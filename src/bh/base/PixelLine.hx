@@ -8,11 +8,25 @@ class PixelLines extends h2d.Bitmap {
 	var centerX:Float = 0;
 	var centerY:Float = 0;
 
+	/** Where the shapes start from the element's position (`pixels(…): x, y`), scaled with the
+	 *  element: the object stands at its position plus these. **/
+	public var shapesX(default, null):Float = 0;
+	public var shapesY(default, null):Float = 0;
+
 	public function new(width:Int, height:Int, ?parent:h2d.Object) {
 		super(null, parent);
 		this.data = new BitmapData(width, height);
 		this.width = width;
 		this.height = height;
+	}
+
+	/** The shapes start at `x, y` from the element's position now (drawn again): the object moves
+	 *  by the change, keeping its position. **/
+	public function moveShapesTo(x:Float, y:Float):Void {
+		this.x += x - shapesX;
+		this.y += y - shapesY;
+		shapesX = x;
+		shapesY = y;
 	}
 
 	public function clear() {

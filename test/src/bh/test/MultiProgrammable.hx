@@ -1028,6 +1028,39 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpBitmapChildren")
 	public var cpBitmapChildren;
 
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpSlotLeak")
+	public var cpSlotLeak;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpEqArith")
+	public var cpEqArith;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpFwdKeep")
+	public var cpFwdKeep;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpSpacerShow")
+	public var cpSpacerShow;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitText")
+	public var cpAutoFitText;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitRich")
+	public var cpAutoFitRich;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpPixelsPos")
+	public var cpPixelsPos;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpPixelsScaled")
+	public var cpPixelsScaled;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpSlotRebuild")
+	public var cpSlotRebuild;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpArmRef")
+	public var cpArmRef;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpTweenHost")
+	public var cpTweenHost;
+
 	@:manim("test/examples/163-refsSlotsReview/refsSlotsReview.manim", "rsExclRef")
 	public var rsExclRef;
 

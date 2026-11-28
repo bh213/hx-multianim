@@ -549,6 +549,31 @@ class ParticleRuntimeTest extends utest.Test {
 			'a particle at (2000, 300) satisfies the only configured bound (x >= 0) and must survive; the hidden 800x600 default box must not kill it');
 	}
 
+	// Wrap moves a particle across an axis with both sides; an axis with one side has no width to
+	// wrap across, and leaves the particle where it is
+	@Test
+	public function testWrapNeedsBothSidesOfAnAxis():Void {
+		var p = createParticles();
+		var g = createBurstGroup("g", p);
+		g.setBounds(Wrap, 0, 100, null, null);
+		g.emitBurstAt(-5, 0, 0, 0, 1);
+		final both:Dynamic = g.batch.first;
+		final emittedX:Float = both.x;
+		Assert.isTrue(emittedX < 0, "precondition: emitted left of 0 (x " + emittedX + ")");
+		g.checkBounds(cast both);
+		Assert.floatEquals(emittedX + 100, both.x, "both sides: wrapped across the 100 wide axis");
+
+		var one = createBurstGroup("one", p);
+		one.setBounds(Wrap, 0, null, null, null);
+		one.emitBurstAt(-5, 0, 0, 0, 1);
+		final lone:Dynamic = one.batch.first;
+		final loneX:Float = lone.x;
+		Assert.isTrue(loneX < 0, "precondition: emitted left of 0 (x " + loneX + ")");
+		one.checkBounds(cast lone);
+		Assert.isTrue(Math.isFinite(lone.x), "one side: never sent to infinity (x " + lone.x + ")");
+		Assert.floatEquals(loneX, lone.x, "one side: left where it is");
+	}
+
 	// A kill line the game sets after the build (a level's water) kills there and fires the
 	// particles' oncollision sub-emitters; speed is set the same way
 	@Test

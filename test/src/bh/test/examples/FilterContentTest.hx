@@ -100,6 +100,75 @@ class FilterContentTest extends BuilderTestBase {
 		Assert.equals(0, alphaOf(pixels.getPixel(55, 25)), "below the mask: clipped");
 	}
 
+	// The same with the filtered layer flipped (scaleX -1): the mask clips where it is drawn, mirrored
+	@Test
+	public function testAMaskInsideAFlippedFilterClipsWhereItIsDrawn():Void {
+		final built = buildFromSource('
+			#m programmable() {
+				layers() {
+					filter: brightness(1)
+					mask(20, 10) {
+						pos: 10, 0
+						bitmap(generated(color(40, 40, #FF0000))): 0, 0
+					}
+				}
+			}
+		', "m");
+		// control: the same flipped filtered layer with no mask draws its red from 50 down to 10
+		final plain = buildFromSource('
+			#p programmable() {
+				layers() {
+					filter: brightness(1)
+					bitmap(generated(color(40, 40, #FF0000))): 10, 0
+				}
+			}
+		', "p");
+		plain.object.scaleX = -1;
+		plain.object.setPosition(60, 10);
+		final plainPixels = drawn(plain.object, 100, 40);
+		Assert.equals(0xFFFF0000, plainPixels.getPixel(40, 15), "precondition: a flipped filtered layer draws (alpha along y 15: "
+			+ [for (x in 0...12) StringTools.hex(alphaOf(plainPixels.getPixel(x * 5, 15)), 2)].join(" ") + ")");
+
+		built.object.scaleX = -1;
+		built.object.setPosition(60, 10);
+		final pixels = drawn(built.object, 100, 40);
+		// the mask from 10 to 30 is 50 down to 30 flipped about 60; the red runs on to 10
+		final row = [for (x in 0...12) StringTools.hex(alphaOf(pixels.getPixel(x * 5, 15)), 2)].join(" ");
+		Assert.equals(0xFFFF0000, pixels.getPixel(40, 15), "inside the mask: red (alpha every 5 px along y 15: " + row + ")");
+		Assert.equals(0, alphaOf(pixels.getPixel(20, 15)), "past the mask's far side: clipped");
+		Assert.equals(0, alphaOf(pixels.getPixel(40, 25)), "below the mask: clipped");
+	}
+
+	// A mask drawn into a texture (drawTo) from a zoomed scene, with no filter: it clips where it is
+	// drawn in the texture, not where the zoomed screen would have it
+	@Test
+	public function testAMaskDrawnIntoATextureFromAZoomedSceneClipsWhereItIsDrawn():Void {
+		final built = buildFromSource('
+			#m programmable() {
+				mask(20, 10) {
+					pos: 10, 0
+					bitmap(generated(color(40, 40, #FF0000))): 0, 0
+				}
+			}
+		', "m");
+		final scene = new h2d.Scene();
+		scene.scaleMode = Zoom(2);
+		built.object.setPosition(20, 10);
+		scene.addChild(built.object);
+		scene.syncOnly(0);
+		final texture = new h3d.mat.Texture(100, 40, [Target]);
+		texture.clear(0, 0);
+		built.object.drawTo(texture);
+		final pixels = texture.capturePixels();
+		texture.dispose();
+		scene.dispose();
+		pixels.convert(BGRA);
+		// the mask from 30 to 50 by 10 to 20 in the texture
+		Assert.equals(0xFFFF0000, pixels.getPixel(35, 15), "inside the mask: red");
+		Assert.equals(0, alphaOf(pixels.getPixel(55, 15)), "right of the mask: clipped");
+		Assert.equals(0, alphaOf(pixels.getPixel(35, 25)), "below the mask: clipped");
+	}
+
 	// The same through a scene zoomed by 1.5 (a page zoom that is not whole), drawn as the screen is
 	@Test
 	public function testAMaskInsideAFilterClipsWhereItIsDrawnInAZoomedScene():Void {

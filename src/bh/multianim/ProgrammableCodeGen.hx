@@ -123,6 +123,7 @@ class ProgrammableCodeGen {
 	static var dynamicNameRefFields:Array<{fieldName:String, explicitName:Null<String>, node:Node}> = [];
 	static var literalDynamicRefSiteFields:Array<String> = []; // fieldNames of literal-name dynamicRefs with forwarded $param values
 	static var staticRefRebuildFields:Array<String> = []; // fieldNames of staticRefs rebuilt when a $param they use changes
+	static var dynamicRefSentFields:Array<String> = []; // fieldNames of dynamicRefs whose forwarded arguments are kept as last sent
 	// Indexed #name[$i] dynamicRefs in a static-unrolled repeat. Map key "base idx" -> the per-site
 	// result field ("_dynref_lit_<fieldName>"), so each iteration is addressable as getDynamicRef("base idx"),
 	// matching the builder's resolveDynamicRefKey (MultiAnimBuilder.hx). The shared _comp_<prog> field is
@@ -238,6 +239,7 @@ class ProgrammableCodeGen {
 		dynamicNameRefFields = [];
 		literalDynamicRefSiteFields = [];
 		staticRefRebuildFields = [];
+		dynamicRefSentFields = [];
 		indexedDynamicRefFields = new Map();
 		hasBuilderParameterPlaceholders = false;
 		untrackedParamRefs = new Map();
@@ -1075,7 +1077,9 @@ class ProgrammableCodeGen {
 					final valExpr:Expr = macro $v{loopVal};
 					mapExprs.push(macro _slotPP.set($keyExpr, $valExpr));
 				}
-				mapExprs.push(macro $p{["this", handleField]} = this._pb.buildParameterizedSlot($progNameExpr, $slotNameExpr, _slotPP, $containerExpr));
+				// the slot's own rebuild reaches the instance's rebuild listeners (builder: its parentContext)
+				mapExprs.push(macro $p{["this", handleField]} = this._pb.buildParameterizedSlot($progNameExpr, $slotNameExpr, _slotPP, $containerExpr,
+					this._fireRebuildListeners));
 				constructorExprs.push(macro $b{mapExprs});
 			} else {
 				constructorExprs.push(macro {
@@ -1512,10 +1516,18 @@ class ProgrammableCodeGen {
 		}
 
 		// 8b. Transition control methods (on instance)
+		// setTweenManager on every instance: its own transitions, and those of its dynamicRef children
+		// and parameterized slots (builder: BuilderResult.setTweenManager)
+		instanceFields.push(makeMethod("setTweenManager", [
+			hasTransitions ? macro { if (this._transHelper != null) this._transHelper.tweenManager = tm; } : macro {},
+			macro if (tm != null) {
+				for (_r in this.getDynamicRefResults())
+					if (_r.incrementalContext != null) _r.setTweenManager(tm);
+				for (_e in this.getSlotEntries())
+					if (_e.handle.incrementalContext != null) _e.handle.incrementalContext.setTweenManager(tm);
+			}
+		], [{name: "tm", type: macro :Null<bh.base.TweenManager>}], macro :Void, [APublic], pos));
 		if (hasTransitions) {
-			instanceFields.push(makeMethod("setTweenManager", [
-				macro { if (this._transHelper != null) this._transHelper.tweenManager = tm; }
-			], [{name: "tm", type: macro :Null<bh.base.TweenManager>}], macro :Void, [APublic], pos));
 			instanceFields.push(makeMethod("cancelAllTransitions", [
 				macro { if (this._transHelper != null) this._transHelper.cancelAllTransitions(); }
 			], [], macro :Void, [APublic], pos));
@@ -1885,6 +1897,11 @@ class ProgrammableCodeGen {
 		// them (the constructor's full pass, a batch naming two of its params) builds nothing.
 		for (fn in staticRefRebuildFields) {
 			instanceFields.push(makeField("_sref_vals_" + fn, FVar(macro :Array<Dynamic>, null), [APrivate], pos));
+		}
+		// A dynamicRef's forwarded arguments as last sent to its child: an update sends only those whose
+		// value changed, so a value set on the child itself stays until its own argument changes
+		for (fn in dynamicRefSentFields) {
+			instanceFields.push(makeField("_dynref_sent_" + fn, FVar(macro :Null<Map<String, Dynamic>>, null), [APrivate], pos));
 		}
 		final hasDynamicRefs = Lambda.count(dynamicRefFields) > 0 || Lambda.count(indexedDynamicRefFields) > 0 || dynamicNameRefFields.length > 0;
 		// @switch arms and param-dependent repeat bodies both register dynamicRefs into a runtime
@@ -2368,7 +2385,7 @@ class ProgrammableCodeGen {
 
 		// Position
 		ensureHexLayoutIfNeeded(node.pos, node, fields, ctorExprs, pos);
-		final posExpr = withIterationOffset(generatePositionExpr(node.pos, fieldName, pos, node), fieldName, parentField);
+		final posExpr = withIterationOffset(withPixelsShapes(generatePositionExpr(node.pos, fieldName, pos, node), node, fieldName), fieldName, parentField);
 		if (posExpr != null)
 			ctorExprs.push(posExpr);
 
@@ -2499,7 +2516,7 @@ class ProgrammableCodeGen {
 		if (node.pos != null) {
 			final posParamRefs = collectPositionParamRefs(node.pos);
 			if (posParamRefs.length > 0) {
-				final posUpdate = withIterationOffset(generatePositionExpr(node.pos, fieldName, pos, node), fieldName, parentField);
+				final posUpdate = withIterationOffset(withPixelsShapes(generatePositionExpr(node.pos, fieldName, pos, node), node, fieldName), fieldName, parentField);
 				if (posUpdate != null) {
 					expressionUpdates.push({
 						fieldName: fieldName,
@@ -2550,17 +2567,31 @@ class ProgrammableCodeGen {
 					if (fp.isAbsolute) propStmts.push(macro _props.isAbsolute = true);
 				}
 				ctorExprs.push({expr: EBlock(propStmts), pos: pos});
-				// Build restore expression for _applyVisibility (re-apply after addChildAt)
-				if (!isSpacer && fp != null && sentinelName != null) {
+				// Build restore expression for _applyVisibility (re-apply after addChildAt): Heaps'
+				// Flow.removeChild drops the child's properties, so a spacer shown again needs its
+				// size back as much as an element its @flow.* settings
+				if (sentinelName != null) {
+					final restoreProps:Array<Expr> = [];
+					switch (node.type) {
+						case SPACER(width, height):
+							final wExpr = width != null ? rvToExprInt(width) : macro 0;
+							final hExpr = height != null ? rvToExprInt(height) : macro 0;
+							restoreProps.push(macro _props.minWidth = $wExpr);
+							restoreProps.push(macro _props.minHeight = $hExpr);
+						default:
+					}
+					if (fp != null) {
+						if (fp.hAlign != null) restoreProps.push(macro _props.horizontalAlign = ${flowAlignToExpr(fp.hAlign)});
+						if (fp.vAlign != null) restoreProps.push(macro _props.verticalAlign = ${flowAlignToExpr(fp.vAlign)});
+						if (fp.offsetX != null) restoreProps.push(macro _props.offsetX = ${rvToExprInt(fp.offsetX)});
+						if (fp.offsetY != null) restoreProps.push(macro _props.offsetY = ${rvToExprInt(fp.offsetY)});
+						if (fp.isAbsolute) restoreProps.push(macro _props.isAbsolute = true);
+					}
 					final restoreStmts:Array<Expr> = [];
 					restoreStmts.push(macro final _fp = Std.downcast($parentRef, h2d.Flow));
 					restoreStmts.push(macro if (_fp != null) {
 						final _props = _fp.getProperties($fieldRef);
-						${if (fp.hAlign != null) macro _props.horizontalAlign = ${flowAlignToExpr(fp.hAlign)} else macro {}}
-						${if (fp.vAlign != null) macro _props.verticalAlign = ${flowAlignToExpr(fp.vAlign)} else macro {}}
-						${if (fp.offsetX != null) macro _props.offsetX = ${rvToExprInt(fp.offsetX)} else macro {}}
-						${if (fp.offsetY != null) macro _props.offsetY = ${rvToExprInt(fp.offsetY)} else macro {}}
-						${if (fp.isAbsolute) macro _props.isAbsolute = true else macro {}}
+						$b{restoreProps};
 					});
 					flowRestoreExpr = {expr: EBlock(restoreStmts), pos: pos};
 				}
@@ -2863,7 +2894,7 @@ class ProgrammableCodeGen {
 		// One per emitted switch (the ordinal repeats across unrolled copies).
 		final sinkField = "_swSink" + (switchCounter++);
 		fields.push(makeField(sinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
-		ctorExprs.push(macro $p{["this", sinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults());
+		ctorExprs.push(macro $p{["this", sinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
 		switchSinkFields.push(sinkField);
 
 		// Check if all non-default arms are pure enum (CoEnums)
@@ -3472,7 +3503,7 @@ class ProgrammableCodeGen {
 		// the @switch arm sink). Allocated once in the ctor; evicted + repopulated per rebuild.
 		final repeatSinkField = containerField + "_sink";
 		fields.push(makeField(repeatSinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
-		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults());
+		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
 		repeatSinkFields.push(repeatSinkField);
 
 		// Build loop body expressions from child nodes. currentRepeatSinkField routes each child's
@@ -5146,7 +5177,7 @@ class ProgrammableCodeGen {
 		// build of this 2D param-dependent repeat body (see rebuildRepeatChildren for rationale).
 		final repeatSinkField = containerField + "_sink";
 		fields.push(makeField(repeatSinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
-		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults());
+		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
 		repeatSinkFields.push(repeatSinkField);
 
 		// Build loop body expressions from child nodes, routed through this repeat's sink.
@@ -5650,6 +5681,51 @@ class ProgrammableCodeGen {
 
 	// ==================== DynamicRef ====================
 
+	/** A forwarded-param update of a dynamicRef: into `_refParams`, the arguments that use a param and
+	 *  whose value is not the one last sent (`this.<sentField>`); a literal argument is the child's from
+	 *  its build on. Builder parity: trackDynamicRef sends an argument only when a param it uses
+	 *  changes, so a value set on the child itself stays. */
+	static function forwardChangedArgumentsExprs(parameters:Map<String, ReferenceableValue>, valueOf:(String, ReferenceableValue) -> Expr,
+			sentField:String):Array<Expr> {
+		final out:Array<Expr> = [macro final _refParams = new Map<String, Dynamic>()];
+		out.push(macro final _sent:Null<Map<String, Dynamic>> = $p{["this", sentField]});
+		for (key => val in parameters) {
+			final refs:Array<String> = [];
+			collectParamRefsImpl(val, refs);
+			if (refs.length == 0) continue;
+			final valExpr = valueOf(key, val);
+			out.push(macro {
+				final _v:Dynamic = $valExpr;
+				if (_sent == null || !_sent.exists($v{key}) || _sent.get($v{key}) != _v)
+					_refParams.set($v{key}, _v);
+			});
+		}
+		return out;
+	}
+
+	/** Sends `_refParams` (forwardChangedArgumentsExprs) to `resultExpr`'s child in one batch, then
+	 *  keeps them as last sent. */
+	static function sendForwardedArgumentsExpr(resultExpr:Expr):Expr {
+		return macro {
+			final _result = $resultExpr;
+			if (_refParams.iterator().hasNext() && _result != null && _result.incrementalContext != null) {
+				_result.incrementalContext.beginUpdate();
+				try {
+					for (_k => _v in _refParams) {
+						_result.incrementalContext.setParameter(_k, _v);
+					}
+					_result.incrementalContext.endUpdate();
+				} catch (_e:Dynamic) {
+					_result.incrementalContext.cancelUpdate();
+					throw _e;
+				}
+				if (_sent != null)
+					for (_k => _v in _refParams)
+						_sent.set(_k, _v);
+			}
+		};
+	}
+
 	static function generateDynamicRefCreate(node:Node, fieldName:String, externalReference:Null<String>,
 			programmableRef:String, parameters:Map<String, ReferenceableValue>, pos:Position):CreateResult {
 		final fieldRef = macro $p{["this", fieldName]};
@@ -5720,6 +5796,12 @@ class ProgrammableCodeGen {
 				$p{["this", resultField]} = _result;
 			});
 		}
+		// The arguments the child was built with, as last sent
+		final sentField = "_dynref_sent_" + fieldName;
+		if (hasForwardedRefs) {
+			dynamicRefSentFields.push(fieldName);
+			mapBuildExprs.push(macro $p{["this", sentField]} = _refParams.copy());
+		}
 
 		createExprs.push(macro $b{mapBuildExprs});
 
@@ -5728,27 +5810,9 @@ class ProgrammableCodeGen {
 		// them via incrementalContext.trackDynamicRef (MultiAnimBuilder.hx). Mirrors the
 		// dynamic-name variant below.
 		if (hasForwardedRefs) {
-			final fwdUpdateExprs:Array<Expr> = [macro final _refParams = new Map<String, Dynamic>()];
-			for (key => val in parameters) {
-				final keyExpr:Expr = macro $v{key};
-				final valExpr = dynamicRefForwardValueExpr(val, refNameExpr, key, externalReference, programmableRef);
-				fwdUpdateExprs.push(macro _refParams.set($keyExpr, $valExpr));
-			}
-			fwdUpdateExprs.push(macro {
-				final _result = $p{["this", siteResultField]};
-				if (_result != null && _result.incrementalContext != null) {
-					_result.incrementalContext.beginUpdate();
-					try {
-						for (_k => _v in _refParams) {
-							_result.incrementalContext.setParameter(_k, _v);
-						}
-						_result.incrementalContext.endUpdate();
-					} catch (_e:Dynamic) {
-						_result.incrementalContext.cancelUpdate();
-						throw _e;
-					}
-				}
-			});
+			final fwdUpdateExprs = forwardChangedArgumentsExprs(parameters,
+				(key, val) -> dynamicRefForwardValueExpr(val, refNameExpr, key, externalReference, programmableRef), sentField);
+			fwdUpdateExprs.push(sendForwardedArgumentsExpr(macro $p{["this", siteResultField]}));
 			expressionUpdates.push({
 				fieldName: fieldName + "_fwd",
 				updateExpr: macro $b{fwdUpdateExprs},
@@ -5858,6 +5922,13 @@ class ProgrammableCodeGen {
 				$fieldRef = _result != null && _result.object != null ? _result.object : new h2d.Object();
 				$p{["this", resultField]} = _result;
 			});
+		// The arguments the child was built with, as last sent (a template swap builds with them again)
+		final sentField = "_dynref_sent_" + fieldName;
+		final hasForwardedArguments = parameters != null && [for (_ => val in parameters) collectParamRefs(val).length].filter(n -> n > 0).length > 0;
+		if (hasForwardedArguments) {
+			dynamicRefSentFields.push(fieldName);
+			mapBuildExprs.push(macro $p{["this", sentField]} = _refParams.copy());
+		}
 		createExprs.push(macro $b{mapBuildExprs});
 
 		// Generate rebuild expression for when the template param changes
@@ -5879,6 +5950,7 @@ class ProgrammableCodeGen {
 				if (_result != null && _result.object != null) $p{["this", containerField]}.addChild(_result.object);
 				$p{["this", resultField]} = _result;
 				$p{["this", nameField]} = _newName;
+				${hasForwardedArguments ? macro $p{["this", sentField]} = _refParams.copy() : macro {}};
 			}
 		});
 
@@ -5899,30 +5971,10 @@ class ProgrammableCodeGen {
 			}
 			if (forwardedParamRefs.length > 0) {
 				// When forwarded params change, update the child's parameters via its incremental context
-				final fwdUpdateExprs:Array<Expr> = [macro final _refParams = new Map<String, Dynamic>()];
-				if (parameters != null) {
-					for (key => val in parameters) {
-						final keyExpr:Expr = macro $v{key};
-						// to the template showing now
-						final valExpr = dynamicRefForwardValueExpr(val, macro $p{["this", nameField]}, key, externalReference);
-						fwdUpdateExprs.push(macro _refParams.set($keyExpr, $valExpr));
-					}
-				}
-				fwdUpdateExprs.push(macro {
-					final _result = $p{["this", resultField]};
-					if (_result != null && _result.incrementalContext != null) {
-						_result.incrementalContext.beginUpdate();
-						try {
-							for (_k => _v in _refParams) {
-								_result.incrementalContext.setParameter(_k, _v);
-							}
-							_result.incrementalContext.endUpdate();
-						} catch (_e:Dynamic) {
-							_result.incrementalContext.cancelUpdate();
-							throw _e;
-						}
-					}
-				});
+				// (to the template showing now): only the arguments whose value changed
+				final fwdUpdateExprs = forwardChangedArgumentsExprs(parameters,
+					(key, val) -> dynamicRefForwardValueExpr(val, macro $p{["this", nameField]}, key, externalReference), sentField);
+				fwdUpdateExprs.push(sendForwardedArgumentsExpr(macro $p{["this", resultField]}));
 				expressionUpdates.push({
 					fieldName: fieldName + "_fwd",
 					updateExpr: macro $b{fwdUpdateExprs},
@@ -7035,6 +7087,32 @@ class ProgrammableCodeGen {
 		};
 	}
 
+	/** The scale pixels' shapes offset is taken at: the element's own, as the builder's. */
+	static function pixelsShapesScale(node:Node):Expr {
+		return node.scale != null ? rvToExpr(node.scale) : macro 1.0;
+	}
+
+	/** A pixels element's position set (`setPosition`, from generatePositionExpr), then past it to
+	 *  where its shapes start, as the builder places it. With no position written the shapes' offset
+	 *  stands as the create put it. */
+	static function withPixelsShapes(posExpr:Null<Expr>, node:Node, fieldName:String):Null<Expr> {
+		if (posExpr == null) return null;
+		switch node.type {
+			case PIXELS(_):
+			default: return posExpr;
+		}
+		switch posExpr.expr {
+			case ECall({expr: EField(_, "addAlignEntry", _)}, _): return posExpr;
+			default:
+		}
+		final fieldRef = macro $p{["this", fieldName]};
+		return macro {
+			$posExpr;
+			$fieldRef.x += $fieldRef.shapesX;
+			$fieldRef.y += $fieldRef.shapesY;
+		};
+	}
+
 	static function generatePixelsCreate(node:Node, fieldName:String, shapes:Array<PixelShapes>, pos:Position):CreateResult {
 		final fieldRef = macro $p{["this", fieldName]};
 		final createExprs:Array<Expr> = [];
@@ -7152,10 +7230,13 @@ class ProgrammableCodeGen {
 				}
 			}
 
+			// where the shapes start, scaled with the element; the position is added past it
+			final shapesScale = pixelsShapesScale(node);
 			createExprs.push(macro {
 				final _pl:bh.base.PixelLine.PixelLines = cast $fieldRef;
 				_pl.updateBitmap();
-				_pl.setPosition($v{minX}, $v{minY});
+				final _s:Float = $shapesScale;
+				_pl.moveShapesTo($v{minX} * _s, $v{minY} * _s);
 			});
 
 			return {
@@ -7260,18 +7341,25 @@ class ProgrammableCodeGen {
 			// tile/data/size into the existing PixelLines so the scene-graph attachment is preserved.
 			final redrawName = "_redraw_" + fieldName;
 			final redrawBody:Array<Expr> = drawBlock.copy();
+			// where the shapes start, scaled with the element; a redraw moves by its change, keeping
+			// the element's position (and a repeat's offset)
+			final shapesScale = pixelsShapesScale(node);
 			redrawBody.push(macro {
 				$fieldRef.tile = _pl.tile;
 				$fieldRef.data = _pl.data;
 				$fieldRef.width = _pl.tile.width;
 				$fieldRef.height = _pl.tile.height;
-				$fieldRef.setPosition(_minX, _minY);
+				final _s:Float = $shapesScale;
+				$fieldRef.moveShapesTo(_minX * _s, _minY * _s);
 			});
 
 			// Ctor body — same draw block, then assigns the fresh _pl to $fieldRef (first-time init).
 			final ctorBlock:Array<Expr> = drawBlock.copy();
 			ctorBlock.push(macro $fieldRef = _pl);
-			ctorBlock.push(macro _pl.setPosition(_minX, _minY));
+			ctorBlock.push(macro {
+				final _s:Float = $shapesScale;
+				_pl.moveShapesTo(_minX * _s, _minY * _s);
+			});
 			createExprs.push(macro $b{ctorBlock});
 
 			// Collect all param refs across every shape for exprUpdate dependencies.
@@ -8351,11 +8439,17 @@ class ProgrammableCodeGen {
 		final textParamRefs = collectParamRefs(textDef.text);
 		if (textParamRefs.length > 0) {
 			// For incremental updates, always use runtime conversion for rich text
-			final updateExpr = if (isRichText) {
+			final assignExpr = if (isRichText) {
 				macro $fieldRef.text = bh.multianim.TextMarkupConverter.convert($rawTextExpr);
 			} else {
 				textAssign;
 			}
+			// autoFit picks the font again for the new text, from the declared one (builder: applyAutoFit)
+			final updateExpr = autoFitCall == null ? assignExpr : macro {
+				$fieldRef.font = this._pb.loadFont($fontExpr);
+				$assignExpr;
+				$autoFitCall;
+			};
 			exprUpdates.push({
 				fieldName: fieldName,
 				updateExpr: updateExpr,

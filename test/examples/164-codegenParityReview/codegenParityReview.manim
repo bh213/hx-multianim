@@ -507,3 +507,86 @@ layouts {
     @(dim=>true) apply { alpha: 0.5 }
   }
 }
+// A parameterized slot inside a @switch arm, holding a dynamicRef and an interactive the slot can
+// hide: hidden when the arm is built again, their registrations go with the old arm
+#cpSlotLeakChild programmable() {
+  bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+}
+#cpSlotLeak programmable(k:[a, b]=a) {
+  @switch(k) {
+    a {
+      #s slot(p:bool=true) {
+        @(p=>true) #d dynamicRef(cpSlotLeakChild): 0, 0
+        @(p=>true) interactive(10, 10, "inSlot"): 0, 0
+      }
+    }
+    b: bitmap(generated(color(1, 1, #FFFFFF))): 0, 0;
+  }
+}
+// == and != with arithmetic on numbers compare the numbers: 1 + 1 == 2, 1.5 * 2 == 3
+#cpEqArith programmable(i:int=1, n:int=2, f:float=1.5) {
+  bitmap(generated(color(?($i + 1 == $n) 7 : 3, 4, #FFFFFF))): 0, 0
+  bitmap(generated(color(?($f * 2 == 3) 9 : 5, 4, #FFFFFF))): 0, 10
+  bitmap(generated(color(?($i + 1 != $n) 11 : 13, 4, #FFFFFF))): 0, 20
+}
+// A dynamicRef's argument is sent to the child only when a param it uses changes
+#cpFwdKeepChild programmable(a:int=0, b:int=0) {
+  bitmap(generated(color($a + 1, 4, #FFFFFF))): 0, 0
+  bitmap(generated(color($b + 1, 4, #FFFFFF))): 0, 10
+}
+#cpFwdKeep programmable(x:int=0, y:int=5) {
+  #c dynamicRef(cpFwdKeepChild, a => $x, b => 5): 0, 0
+  #d dynamicRef(cpFwdKeepChild, a => $x, b => $y): 0, 20
+}
+// A spacer in a flow, hidden and shown again, keeps its size
+#cpSpacerShow programmable(on:bool=true) {
+  flow(layout: horizontal) {
+    @(on=>true) spacer(10, 0);
+    bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+  }
+}
+// autoFit picks the font again when the text changes
+#cpAutoFitText programmable(label:string="Hi") {
+  text(m6x11, $label, #FFFFFF, left, 60, lineBreak: false, autoFit: width [m3x6]): 0, 0
+}
+#cpAutoFitRich programmable(label:string="Hi") {
+  richText(m6x11, $label, #FFFFFF, left, 60, lineBreak: false, autoFit: width [m3x6]): 0, 0
+}
+// pixels stand at their position plus where their shapes start (4, 4), scaled with the element
+#cpPixelsPos programmable(w:uint=10, x:int=20) {
+  pixels(filledRect 4, 4, $w, 2, #FFFFFF): $x, 20
+}
+#cpPixelsScaled programmable() {
+  @scale(2) pixels(filledRect 4, 4, 6, 2, #FFFFFF): 20, 20
+}
+// A rebuild inside a parameterized slot, or inside a dynamicRef in a @switch arm, reaches the
+// instance's rebuild listeners
+#cpSlotRebuild programmable() {
+  #s slot(p:bool=true) {
+    @(p=>true) bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+    @else interactive(10, 10, "late"): 0, 0
+  }
+}
+#cpArmRefChild programmable(n:int=0) {
+  bitmap(generated(color($n + 1, 4, #FFFFFF))): 0, 0
+}
+#cpArmRef programmable(k:[a, b]=a) {
+  @switch(k) {
+    a {
+      #d dynamicRef(cpArmRefChild, n => 1): 0, 0
+    }
+    b: bitmap(generated(color(2, 2, #FFFFFF))): 0, 0;
+  }
+}
+// The tween manager reaches a dynamicRef child and a parameterized slot, the host having no
+// transitions of its own
+#cpTweenChild programmable(on:bool=true) {
+  transition { on: fade(0.2) }
+  @(on=>true) bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+}
+#cpTweenHost programmable() {
+  #c dynamicRef(cpTweenChild): 0, 0
+  #s slot(on:bool=true) {
+    @(on=>true) bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+  }
+}

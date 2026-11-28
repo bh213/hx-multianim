@@ -495,6 +495,8 @@ A float alone there (`line(c, 1, 0, 0, 2.5, 0)`) is still an error. A position k
 
 All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - c`). Comparisons sit below additive, so `$a + $b < $c` parses as `($a + $b) < $c`. Unary `-` binds at the atom level, before any infix operator.
 
+`==` and `!=` compare text when a side is a string (a literal, a word, a `string` parameter) or an enum parameter (by its value's name: `?($status == hover)`), and numbers otherwise: `?($i + 1 == $n)` adds, `?($f * 2 == 3)` holds for `f = 1.5`. The same in the builder and codegen.
+
 **Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen.
 
 ### Ternary
@@ -1427,7 +1429,7 @@ group.shutdownSpeedCurve = myCurve;
 - No-op on non-looping groups, except that it marks a burst-driven (`count: 0`) group done so its container can end
 - After shutdown, `emitBurstAt()` still works (manual one-shot effects)
 - `emitBurstAt(x, y, vx, vy, count, ?tint)` / `emitBurst(count, ?tint)` — `tint` (0xRRGGBB) colours the burst's particles, multiplied into `colorStops` or their colour when the group has none; `group.tint = 0xRRGGBB` is the tint of every particle born from then on (null: none; a burst's own tint wins; live particles keep theirs); a sub-emitter's particles are born in their parent's tint. One group in white and greys serves every colour
-- `group.setBounds(mode, ?minX, ?maxX, ?minY, ?maxY)` sets the bounds after the build (a side left out is unbounded; lines are kept, `group.clearBoundsLines()` takes them away, `addBoundsLine` adds): a kill line only the game knows (`setBounds(Kill, null, null, null, waterY)`) kills there and fires the particles' `oncollision` sub-emitters. `group.setSpeed(speed, ?speedRand)` sets the speed particles are born with. Both apply from the next update / the next particle born
+- `group.setBounds(mode, ?minX, ?maxX, ?minY, ?maxY)` sets the bounds after the build (a side left out is unbounded, and `Wrap` wraps only an axis with both sides; lines are kept, `group.clearBoundsLines()` takes them away, `addBoundsLine` adds): a kill line only the game knows (`setBounds(Kill, null, null, null, waterY)`) kills there and fires the particles' `oncollision` sub-emitters. `group.setSpeed(speed, ?speedRand)` sets the speed particles are born with. Both apply from the next update / the next particle born
 - A burst (`emitBurst`/`emitBurstAt`, or a sub-emitter) into a group with particles of its own (`count > 0`) not drawn yet starts that group first, as its first frame would: its own particles plus the burst's
 - `group.emitFilter = (x:Float, y:Float) -> Bool` — filter particles by world-space spawn position (return `false` to discard). Works for both relative and non-relative groups
 - `particles.worldAnchor : Null<h2d.Object>` — designated world-space anchor for `relative: false` groups. When non-null, non-relative emit position/velocity/scale/rotation bake into `worldAnchor`'s local frame (not full scene space) and the draw branch renders through `worldAnchor`'s transform. Set this on a per-emitter trail's `Particles` container with the scene's world-root so the trail stays anchored to the world during camera pan/zoom. Null (default) preserves legacy screen-space baking. Runtime-only — no DSL surface
@@ -1751,7 +1753,7 @@ The `transition { }` block is declarative and unconditional — `@` modifiers (c
 - Parameter names must match declared parameters
 - Requires `TweenManager` — auto-injected when using `ScreenManager.buildFromResource()` or when `MultiAnimBuilder.tweenManager` is set
 - Falls back to instant visibility when no TweenManager is available
-- Codegen path (`@:manim`): generates `CodegenTransitionHelper` with `setTweenManager(tm)` and `cancelAllTransitions()` methods; factory auto-injects `tweenManager` from `ProgrammableBuilder`
+- Codegen path (`@:manim`): generates `CodegenTransitionHelper` with `setTweenManager(tm)` and `cancelAllTransitions()` methods; factory auto-injects `tweenManager` from `ProgrammableBuilder`. Every instance has `setTweenManager(tm)` (one with no transitions of its own too): it reaches its dynamicRef children and parameterized slots, as `BuilderResult.setTweenManager` does; the factory's `tweenManager` reaches the children it builds
 
 ### Behavior
 

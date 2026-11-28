@@ -1003,14 +1003,62 @@ class IncrementalUpdateContext {
 	 *  conditional/deferred bookkeeping intact (deferred-arm re-materialization) can reap
 	 *  just the child-ref state. Must run BEFORE removeRegistrationsUnder — it walks
 	 *  ir.dynamicRefs, which that helper splices. */
+	/** A parameterized slot under `container` keeps what its own `@()`/`@else` hides out of the scene
+	 *  graph (detached: no parent), yet registered in `ir` with the rest of the slot. Those roots, and
+	 *  the ones slots under them keep: a cleanup of `container` reaches what is in them too, which no
+	 *  parent walk does. Null when there are none (nothing allocated). */
+	public static function slotHiddenRootsUnder(ir:InternalBuilderResults, container:h2d.Object, keepContainer:Bool):Null<Array<h2d.Object>> {
+		var roots:Null<Array<h2d.Object>> = null;
+		var seen:Null<Array<SlotHandle>> = null;
+		var more = true;
+		while (more) {
+			more = false;
+			for (entry in ir.slots) {
+				final handle = entry.handle;
+				final ctx = handle.incrementalContext;
+				if (ctx == null || (seen != null && seen.indexOf(handle) >= 0)) continue;
+				if (!underOrHiddenIn(handle.container, container, keepContainer, roots)) continue;
+				if (seen == null) seen = [];
+				seen.push(handle);
+				for (e in ctx.conditionalEntries)
+					if (e.object.parent == null) {
+						if (roots == null) roots = [];
+						if (roots.indexOf(e.object) < 0) {
+							roots.push(e.object);
+							more = true; // a slot under it is reached on the next pass
+						}
+					}
+			}
+		}
+		return roots;
+	}
+
+	/** `obj` is under `container` (or is it, unless `keepContainer`), or in a tree out of the scene
+	 *  graph whose top is one of `hiddenRoots` (slotHiddenRootsUnder). */
+	public static function underOrHiddenIn(obj:Null<h2d.Object>, container:h2d.Object, keepContainer:Bool,
+			hiddenRoots:Null<Array<h2d.Object>>):Bool {
+		if (obj == null) return false;
+		if (obj == container) return !keepContainer;
+		var top:h2d.Object = obj;
+		while (true) {
+			final p = top.parent;
+			if (p == null) break;
+			if (p == container) return true;
+			top = p;
+		}
+		return hiddenRoots != null && hiddenRoots.indexOf(top) >= 0;
+	}
+
 	public function pruneDiscardedDynamicRefChildren(ir:InternalBuilderResults, container:h2d.Object):Void {
 		// Each per-key array may hold multiple writers (unnamed sites colliding on the same key);
 		// walk every writer so a multi-writer arm cleanup drops all dependent dynamicRefBindings.
+		// One a slot under the container hides goes with it too.
+		final hiddenRoots = slotHiddenRootsUnder(ir, container, false);
 		final removedChildContexts:Array<IncrementalUpdateContext> = [];
 		for (_ => arr in ir.dynamicRefs) {
 			for (result in arr) {
 				final obj = result.object;
-				final isUnder = obj == container || (obj.parent != null && isDescendantOf(obj, container));
+				final isUnder = underOrHiddenIn(obj, container, false, hiddenRoots);
 				if (!isUnder) continue;
 				if (result.incrementalContext != null) {
 					removedChildContexts.push(result.incrementalContext);
@@ -3391,8 +3439,13 @@ class SwitchArmResults {
 	@:allow(bh.multianim.MultiAnimBuilder)
 	var inPlace:Null<ArmInPlace> = null;
 
-	public function new() {
+	/** The codegen instance's rebuild listeners: what a dynamicRef or parameterized slot built in the
+	 *  arm or body runs when it rebuilds on its own (it has no enclosing context to tell). */
+	public final onChildRebuilt:Null<Void -> Void>;
+
+	public function new(?onChildRebuilt:Void -> Void) {
 		ir = {names: new Map(), interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
+		this.onChildRebuilt = onChildRebuilt;
 	}
 
 	/** True when a change of `param` only sets the arm's shaders in place (`setSwitchArmInPlace`),
@@ -3566,6 +3619,10 @@ class MultiAnimBuilder {
 
 	/** The context a dynamicRef child or a parameterized slot built here belongs to: the one being
 	 *  built for (tracked or not), else the one an arm or repeat is built again for. */
+	/** While a codegen `@switch` arm or repeat body is built (no context to link to): what a dynamicRef
+	 *  or parameterized slot in it runs when it rebuilds on its own (`SwitchArmResults.onChildRebuilt`). */
+	var unlinkedRebuilt:Null<Void -> Void> = null;
+
 	inline function linkContext():Null<IncrementalUpdateContext> {
 		return incrementalContext != null ? incrementalContext : hostContext;
 	}
@@ -3817,15 +3874,11 @@ class MultiAnimBuilder {
 	 *  are still intact for the descendant walk. `keepContainer`: what is registered on `container`
 	 *  itself stays (it is not rebuilt). */
 	private static function removeRegistrationsUnder(ir:InternalBuilderResults, container:h2d.Object, keepContainer:Bool = false):Void {
+		// What a parameterized slot under the container hides is out of the scene graph, though
+		// registered with the slot: it goes too (found before the slots themselves are evicted)
+		final hiddenRoots = IncrementalUpdateContext.slotHiddenRootsUnder(ir, container, keepContainer);
 		function isUnder(obj:Null<h2d.Object>):Bool {
-			if (obj == null) return false;
-			if (obj == container) return !keepContainer;
-			var p = obj.parent;
-			while (p != null) {
-				if (p == container) return true;
-				p = p.parent;
-			}
-			return false;
+			return IncrementalUpdateContext.underOrHiddenIn(obj, container, keepContainer, hiddenRoots);
 		}
 
 		// interactives: MAObject extends h2d.Object directly
@@ -4189,6 +4242,22 @@ class MultiAnimBuilder {
 		}
 	}
 
+	/** An operand of `==`/`!=` that is text: a string literal or word, a string or enum parameter, a
+	 *  callback giving text. */
+	function isTextOperand(v:ReferenceableValue):Bool {
+		return switch v {
+			case RVString(_): true;
+			case RVReference(ref):
+				switch indexedParams.get(ref) {
+					case Index(_, _) | StringValue(_): true;
+					default: false;
+				}
+			case RVCallbacks(_, defaultValue) | RVCallbacksWithIndex(_, _, defaultValue):
+				defaultValue == null || isTextOperand(defaultValue);
+			default: false;
+		}
+	}
+
 	function resolveAsBool(v:ReferenceableValue):Bool {
 		// Narrow the comparison fallback to "operands aren't numeric" — real
 		// errors (missing refs, division by zero) re-throw instead of being
@@ -4205,10 +4274,15 @@ class MultiAnimBuilder {
 		return switch v {
 			case EBinop(op, e1, e2):
 				switch op {
+					// Text against text (a string or an enum on either side) as text, enum values by
+					// name; numbers as numbers, so `$i + 1 == $n` adds rather than joins "2" and "1"
+					// (codegen's rvToExpr decides the same way, isStringOrEnumRV)
 					case OpEq:
-						resolveAsString(e1) == resolveAsString(e2);
+						if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) == resolveAsString(e2);
+						else compareNumericOrString(e1, e2, (a, b) -> a == b, (a, b) -> a == b);
 					case OpNotEq:
-						resolveAsString(e1) != resolveAsString(e2);
+						if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) != resolveAsString(e2);
+						else compareNumericOrString(e1, e2, (a, b) -> a != b, (a, b) -> a != b);
 					case OpLess:
 						compareNumericOrString(e1, e2, (a, b) -> a < b, (a, b) -> a < b);
 					case OpGreater:
@@ -5647,7 +5721,7 @@ class MultiAnimBuilder {
 						}, textRefs, object);
 					}
 				}
-			case NINEPATCH(sheet, tilename, width, height, _, index, _):
+			case NINEPATCH(sheet, tilename, width, height, _, index, fps):
 				final npRefs:Array<String> = [];
 				collectParamRefs(width, npRefs);
 				collectParamRefs(height, npRefs);
@@ -5657,9 +5731,19 @@ class MultiAnimBuilder {
 				collectParamRefs(sheet, srcRefs);
 				collectParamRefs(tilename, srcRefs);
 				if (index != null) collectParamRefs(index, srcRefs);
-				if (npRefs.length > 0 || srcRefs.length > 0) {
+				// `fps: $speed`: the rate the frames play at, set in place as codegen does
+				final fpsRefs:Array<String> = [];
+				if (fps != null) collectParamRefs(fps, fpsRefs);
+				if (npRefs.length > 0 || srcRefs.length > 0 || fpsRefs.length > 0) {
 					final sg = switch builtObject { case NinePatch(sg): sg; default: null; };
 					if (sg != null) {
+						if (fpsRefs.length > 0 && Std.isOfType(sg, bh.base.AnimatedScaleGrid)) {
+							final anim:bh.base.AnimatedScaleGrid = cast sg;
+							final fpsCapture:Null<ReferenceableValue> = fps;
+							ctx.trackExpression(() -> {
+								if (fpsCapture != null) anim.fps = resolveAsNumber(fpsCapture);
+							}, fpsRefs, object);
+						}
 						if (npRefs.length > 0) {
 							final wCapture = width;
 							final hCapture = height;
@@ -5785,8 +5869,9 @@ class MultiAnimBuilder {
 							// Update constraint size so Bitmap doesn't stretch the new tile to the old canvas dimensions
 							pl.width = result.pixelLines.tile.width;
 							pl.height = result.pixelLines.tile.height;
-							// Update position for new bounds (minX/minY change when shapes have dynamic widths)
-							pl.setPosition(result.minX * pixelScaleCapture, result.minY * pixelScaleCapture);
+							// The shapes may start elsewhere now (a width from a param): moved by that,
+							// keeping the element's position and its repeat offset
+							pl.moveShapesTo(result.minX * pixelScaleCapture, result.minY * pixelScaleCapture);
 						}, pxRefs, object);
 					}
 				}
@@ -5956,6 +6041,11 @@ class MultiAnimBuilder {
 				final nodeCapture = node;
 				final gcs = MultiAnimParser.getGridCoordinateSystem(node);
 				final hcs = MultiAnimParser.getHexCoordinateSystem(node);
+				// pixels stand where their shapes start past the position
+				final pixelLines:Null<bh.base.PixelLine.PixelLines> = switch builtObject {
+					case Pixels(pl): pl;
+					default: null;
+				};
 				ctx.trackExpression(() -> {
 					// NAMED_COORD / EXTRA_POINT_REF resolution walks `currentNode`'s parent
 					// chain. Restore it for the closure so re-resolution finds the same
@@ -5964,8 +6054,8 @@ class MultiAnimBuilder {
 					currentNode = nodeCapture;
 					try {
 						final p = calculatePosition(posCapture, gcs, hcs);
-						object.x = p.x + offsetX;
-						object.y = p.y + offsetY;
+						object.x = p.x + offsetX + (pixelLines == null ? 0 : pixelLines.shapesX);
+						object.y = p.y + offsetY + (pixelLines == null ? 0 : pixelLines.shapesY);
 					} catch (e:Dynamic) {
 						currentNode = prev;
 						throw e;
@@ -7602,6 +7692,12 @@ class MultiAnimBuilder {
 				// Its own rebuilds reach the result's rebuild listeners (a screen resyncs on them)
 				if (linkCtx != null && result.incrementalContext != null)
 					result.incrementalContext.parentContext = linkCtx;
+				else {
+					// a codegen @switch arm or repeat body: the instance's listeners, told directly
+					final relay = unlinkedRebuilt;
+					if (relay != null && result.incrementalContext != null)
+						result.incrementalContext.addRebuildListener(relay);
+				}
 				#if MULTIANIM_DEV
 				// The child's inputs are this site's arguments: a hot reload applies the file's
 				if (result.incrementalContext != null)
@@ -8555,8 +8651,7 @@ class MultiAnimBuilder {
 				final pixelsResult = drawPixels(shapes, gridCoordinateSystem, hexCoordinateSystem);
 				// Scale the position offset so pixel content aligns correctly when scale > 1
 				final pixelScale = node.scale != null ? resolveAsNumber(node.scale) : 1.0;
-				
-				pixelsResult.pixelLines.setPosition(pixelsResult.minX * pixelScale, pixelsResult.minY * pixelScale);
+				pixelsResult.pixelLines.moveShapesTo(pixelsResult.minX * pixelScale, pixelsResult.minY * pixelScale);
 				Pixels(pixelsResult.pixelLines);
 			case INTERACTIVE(width, height, id, debug, metadata):
 				var resolvedMeta:ResolvedSettings = null;
@@ -8746,6 +8841,10 @@ class MultiAnimBuilder {
 				slotIncrementalCtx = new IncrementalUpdateContext(this, mergedParams, builderParams, node);
 				slotIncrementalCtx.rootObject = object;
 				slotIncrementalCtx.parentContext = slotHostCtx;
+				// a codegen @switch arm or repeat body: the instance's listeners, told directly
+				final relay = unlinkedRebuilt;
+				if (slotHostCtx == null && relay != null)
+					slotIncrementalCtx.addRebuildListener(relay);
 				// The enclosing context's manager when this builder has none (an imported file's, or
 				// one set on the result after its build)
 				final slotTweens = tweenManager != null ? tweenManager : (slotHostCtx != null ? slotHostCtx.tweenManager : null);
@@ -11282,8 +11381,11 @@ class MultiAnimBuilder {
 
 	/** Build a parameterized slot's children into its container with incremental mode.
 	 *  Used by codegen (via ProgrammableBuilder) for parameterized slots. */
+	/** `onRebuilt` runs when the slot rebuilds on its own (`SlotHandle.setParameter`, or a dynamicRef in
+	 *  it): the codegen instance's rebuild listeners, as a builder result's slot reaches its own.
+	 *  `tweens` animates the slot's transitions (the instance's manager), else this builder's. */
 	public function buildSlotContent(programmableName:String, slotName:String,
-			parentParams:Map<String, Dynamic>, container:h2d.Object):SlotHandle {
+			parentParams:Map<String, Dynamic>, container:h2d.Object, ?onRebuilt:Void -> Void, ?tweens:TweenManager):SlotHandle {
 		final progNode = multiParserResult.nodes.get(programmableName);
 		if (progNode == null)
 			throw builderError('buildSlotContent: programmable "$programmableName" not found');
@@ -11337,8 +11439,11 @@ class MultiAnimBuilder {
 			this.builderParams = builderParams;
 			final slotCtx = new IncrementalUpdateContext(this, mergedParams, builderParams, slotNode);
 			slotCtx.rootObject = container;
-			if (tweenManager != null)
-				slotCtx.setTweenManager(tweenManager);
+			final slotTweens:Null<TweenManager> = tweens != null ? tweens : tweenManager;
+			if (slotTweens != null)
+				slotCtx.setTweenManager(slotTweens);
+			if (onRebuilt != null)
+				slotCtx.addRebuildListener(onRebuilt);
 			this.incrementalMode = true;
 			this.incrementalContext = slotCtx;
 
@@ -11482,6 +11587,7 @@ class MultiAnimBuilder {
 			final recorded:Null<Array<ArmShader>> = sink != null ? [] : null;
 			// Captured before pushBuilderState resets builderParams
 			final parentBP = this.builderParams;
+			final savedUnlinked = unlinkedRebuilt;
 			pushBuilderState();
 			try {
 				final bp = enterSwitchArmState(progNode, switchNode, parentParams, parentBP);
@@ -11489,8 +11595,10 @@ class MultiAnimBuilder {
 					? sink.ir
 					: {names: new Map(), interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
 				armShaderSink = recorded;
+				unlinkedRebuilt = sink != null ? sink.onChildRebuilt : null;
 				for (child in resolveConditionalChildren(arm.children))
 					build(child, ObjectMode(container), cast gridCS, cast hexCS, ir, bp);
+				unlinkedRebuilt = savedUnlinked;
 				armShaderSink = savedSink;
 				// The arm's shaders a later change sets in place (setSwitchArmInPlace), worked out with
 				// the arm's parameters and @finals still in place
@@ -11500,6 +11608,7 @@ class MultiAnimBuilder {
 			} catch (e:Dynamic) {
 				// Keep the state stack balanced and the live indexedParams restored on any
 				// throw — same unwind contract as buildWithParameters
+				unlinkedRebuilt = savedUnlinked;
 				armShaderSink = savedSink;
 				popBuilderState();
 				throw e;
@@ -11730,6 +11839,7 @@ class MultiAnimBuilder {
 		final parentBP = this.builderParams;
 		final gridCS = MultiAnimParser.getGridCoordinateSystem(node);
 		final hexCS = MultiAnimParser.getHexCoordinateSystem(node);
+		final savedUnlinked = unlinkedRebuilt;
 		pushBuilderState();
 		try {
 			final resolvedParams:Map<String, ResolvedIndexParameters> = new Map();
@@ -11758,12 +11868,15 @@ class MultiAnimBuilder {
 			final ir:InternalBuilderResults = sink != null
 				? sink.ir
 				: {names: [], interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
+			unlinkedRebuilt = sink != null ? sink.onChildRebuilt : null;
 			build(node, ObjectMode(parent), cast gridCS, cast hexCS, ir, bp);
+			unlinkedRebuilt = savedUnlinked;
 			popBuilderState();
 			return if (into != null) null else if (parent.numChildren > 0) parent.getChildAt(0) else null;
 		} catch (e:Dynamic) {
 			// Keep the state stack balanced and the live indexedParams restored on any
 			// throw — same unwind contract as buildWithParameters
+			unlinkedRebuilt = savedUnlinked;
 			popBuilderState();
 			throw e;
 		}

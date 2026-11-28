@@ -267,6 +267,11 @@ class ProgrammableBuilder {
 		target.checkRefArguments(name, parameters);
 		final result = target.buildingFrom(externalRef == null ? fromProgrammable : null,
 			() -> target.buildWithParameters(name, parameters, refBuilderParams(), null, true));
+		// The factory's tween manager animates the child's transitions (the builder's own, when the
+		// loader's builder has one, is already on it)
+		final tm = tweenManager;
+		if (tm != null && result != null && result.isIncremental)
+			result.setTweenManager(tm);
 		// `hide => [...]`: as the builder's DYNAMIC_REF, on what it draws now and after each rebuild of
 		// its own, in the one listener with `onChildRebuilt` (two would be copied on every rebuild)
 		var listener:Null<Void -> Void> = onChildRebuilt;
@@ -302,8 +307,8 @@ class ProgrammableBuilder {
 	/** Build a parameterized slot's children via the builder (for SLOT nodes with parameters in codegen).
 	 *  Returns a SlotHandle with IncrementalUpdateContext for runtime setParameter() calls. */
 	public function buildParameterizedSlot(programmableName:String, slotName:String,
-			parentParams:Map<String, Dynamic>, container:h2d.Object):SlotHandle {
-		return getBuilder().buildSlotContent(programmableName, slotName, parentParams, container);
+			parentParams:Map<String, Dynamic>, container:h2d.Object, ?onRebuilt:Void -> Void):SlotHandle {
+		return getBuilder().buildSlotContent(programmableName, slotName, parentParams, container, onRebuilt, tweenManager);
 	}
 
 	/** Build a particle system via the builder (for PARTICLES nodes).

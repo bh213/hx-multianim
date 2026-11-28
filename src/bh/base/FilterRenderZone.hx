@@ -11,8 +11,10 @@ import haxe.macro.Expr;
 	screen, and never takes away where the filter's texture starts: a mask under a filter clips off to
 	the side by the content left of it, and at a page zoom that is not whole by the zoom again. This
 	build macro, put on `RenderContext` by `AtlasMacroInit.init()`, maps the zone through the target
-	the filter draws into (its own view, `pushTarget`'s) instead. Drawing to the screen is as Heaps has
-	it. Compile with `-D multianim_heaps_render_zone` to keep Heaps' `setRZ` whole.
+	the filter draws into (its own view, `pushTarget`'s) instead, and so for any texture drawn into
+	(`drawTo` from a zoomed scene too); a flipped object's zone is put the right way round. Drawing to
+	the screen is as Heaps has it. Compile with `-D multianim_heaps_render_zone` to keep Heaps' `setRZ`
+	whole.
 **/
 class FilterRenderZone {
 	public static function init():Void {
@@ -29,7 +31,9 @@ class FilterRenderZone {
 				case FFun(fn) if (fn.expr != null && fn.args.length == 4 && haxe.macro.ExprTools.toString(fn.expr).indexOf("filterMatrixA") >= 0):
 					final heaps = fn.expr;
 					fn.expr = macro {
-						if (inFilter != null && curTarget != null) {
+						// Into any texture (a filter's, drawTo's): outside a filter the filter matrix
+						// is the identity, so the zone goes through that texture's view alone
+						if (curTarget != null) {
 							hasRenderZone = true;
 							renderX = x;
 							renderY = y;
@@ -47,10 +51,16 @@ class FilterRenderZone {
 							final ry2 = x2 * fb.x + y2 * fb.y + fb.z;
 							final halfW = curTarget.width / 2;
 							final halfH = curTarget.height / 2;
-							final px1 = (rx1 * viewA + viewX + 1) * halfW;
-							final py1 = (ry1 * viewD + viewY + 1) * halfH;
-							final px2 = (rx2 * viewA + viewX + 1) * halfW;
-							final py2 = (ry2 * viewD + viewY + 1) * halfH;
+							final ax = (rx1 * viewA + viewX + 1) * halfW;
+							final ay = (ry1 * viewD + viewY + 1) * halfH;
+							final bx = (rx2 * viewA + viewX + 1) * halfW;
+							final by = (ry2 * viewD + viewY + 1) * halfH;
+							// a flipped object (a negative scale) puts the far corner first: a zone
+							// of negative size, which the driver refuses, leaving the last one on
+							final px1 = Math.min(ax, bx);
+							final py1 = Math.min(ay, by);
+							final px2 = Math.max(ax, bx);
+							final py2 = Math.max(ay, by);
 							engine.setRenderZone(Std.int(px1 + 1e-10), Std.int(py1 + 1e-10), Std.int(px2 - px1 + 1e-10), Std.int(py2 - py1 + 1e-10));
 							return;
 						}

@@ -1395,12 +1395,17 @@ class ParticleGroup {
 				return true;
 
 			case Wrap:
+				// An axis with a side left out (setBounds) has no width to wrap across: left alone
 				var width = boundsMaxX - boundsMinX;
 				var height = boundsMaxY - boundsMinY;
-				if (p.x < boundsMinX) p.x += width;
-				else if (p.x > boundsMaxX) p.x -= width;
-				if (p.y < boundsMinY) p.y += height;
-				else if (p.y > boundsMaxY) p.y -= height;
+				if (Math.isFinite(width) && width > 0) {
+					if (p.x < boundsMinX) p.x += width;
+					else if (p.x > boundsMaxX) p.x -= width;
+				}
+				if (Math.isFinite(height) && height > 0) {
+					if (p.y < boundsMinY) p.y += height;
+					else if (p.y > boundsMaxY) p.y -= height;
+				}
 				// Line bounds don't apply to wrap mode
 				return true;
 		}

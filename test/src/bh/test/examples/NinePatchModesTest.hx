@@ -316,6 +316,15 @@ class NinePatchModesTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testBuilder_FpsFollowsItsParam():Void {
+		final result = BuilderTestBase.buildFromFile(FIXTURE, "npAnim", ["speed" => 10.0], Incremental);
+		final anim:AnimatedScaleGrid = cast firstGrid(result.object);
+		Assert.equals(10., anim.fps);
+		result.setParameter("speed", 20.0);
+		Assert.equals(20., anim.fps, "builder: setParameter(speed) changes the rate, as in codegen");
+	}
+
+	@Test
 	public function testAnimatedGridSyncAdvancesWithTheScene():Void {
 		final scene = new h2d.Scene();
 		final result = BuilderTestBase.buildFromFile(FIXTURE, "npAnim", ["speed" => 4.0]);

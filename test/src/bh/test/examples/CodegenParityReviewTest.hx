@@ -1390,4 +1390,255 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		final inst:Dynamic = createMp().cpBitmapChildren.create();
 		checkBitmapBodyIsBuilt(cast inst, v -> inst.setParameter("dim", v), "codegen");
 	}
+
+	// ==================== A slot's hidden element when its @switch arm is built again ====================
+
+	static function checkSlotHiddenThenArmBuiltAgain(live:bh.multianim.LiveProgrammable, setParameter:(String, Dynamic) -> Void,
+			getSlot:String -> bh.multianim.MultiAnimBuilder.SlotHandle, getDynamicRef:String -> BuilderResult, label:String):Void {
+		Assert.equals(1, live.getInteractives().length, label + ": precondition: the slot's interactive");
+		getSlot("s").setParameter("p", false);
+		Assert.isNull(errorOf(() -> setParameter("k", "b")), label + ": the arm goes");
+		final err = errorOf(() -> setParameter("k", "a"));
+		Assert.isNull(err, label + ": the arm built again registers its slot's dynamicRef and interactive once; got " + err);
+		Assert.equals(1, live.getInteractives().length, label + ": the new slot's interactive, none of the old arm's");
+		Assert.equals(1, live.getDynamicRefResults().length, label + ": the new slot's dynamicRef, not the old arm's too");
+		var ref:Null<BuilderResult> = null;
+		Assert.isNull(errorOf(() -> ref = getDynamicRef("d")), label + ": #d is one dynamicRef");
+		Assert.isTrue(ref != null && bh.multianim.LiveProgrammable.LiveProgrammableTools.isDrawnUnder(ref.object, live.getRoot()), label + ": #d is the one drawn now");
+	}
+
+	@Test
+	public function testSlotHiddenElementWhenItsArmIsBuiltAgain_Builder_GoesWithTheOldArm():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpSlotLeak", null, Incremental);
+		checkSlotHiddenThenArmBuiltAgain(r, r.setParameter, n -> r.getSlot(n), n -> r.getDynamicRef(n), "builder");
+	}
+
+	@Test
+	public function testSlotHiddenElementWhenItsArmIsBuiltAgain_Codegen_GoesWithTheOldArm():Void {
+		final inst:Dynamic = createMp().cpSlotLeak.create();
+		checkSlotHiddenThenArmBuiltAgain(cast inst, (k, v) -> inst.setParameter(k, v), n -> inst.getSlot(n, null, null), n -> inst.getDynamicRef(n),
+			"codegen");
+	}
+
+	// ==================== == and != with arithmetic ====================
+
+	@Test
+	public function testEqualityWithArithmetic_Builder_ComparesTheNumbers():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpEqArith", null, Incremental);
+		Assert.equals("7,9,13", widths(r.object), "builder: 1 + 1 == 2, 1.5 * 2 == 3, and 1 + 1 != 2 is false");
+		r.setParameter("n", 3);
+		Assert.equals("3,9,11", widths(r.object), "builder: 1 + 1 == 3 is false, != true");
+	}
+
+	@Test
+	public function testEqualityWithArithmetic_Codegen_ComparesTheNumbers():Void {
+		final inst:Dynamic = createMp().cpEqArith.create();
+		Assert.equals("7,9,13", widths(cast inst), "codegen: 1 + 1 == 2, 1.5 * 2 == 3, and 1 + 1 != 2 is false");
+		inst.setParameter("n", 3);
+		Assert.equals("3,9,11", widths(cast inst), "codegen: 1 + 1 == 3 is false, != true");
+	}
+
+	// ==================== A dynamicRef argument the child was given directly ====================
+
+	static function checkChildValueKept(setParameter:(String, Dynamic) -> Void, getDynamicRef:String -> BuilderResult, label:String):Void {
+		final c = getDynamicRef("c");
+		final d = getDynamicRef("d");
+		Assert.equals("1,6", widths(c.object), label + ": precondition: a = 0, b = 5");
+		c.setParameter("b", 7);
+		d.setParameter("b", 7);
+		setParameter("x", 1);
+		Assert.equals("2,8", widths(c.object), label + ": x reaches a; b, a literal, keeps the 7 set on the child");
+		Assert.equals("2,8", widths(d.object), label + ": x reaches a; b, from y that did not change, keeps the 7");
+		setParameter("y", 3);
+		Assert.equals("2,4", widths(d.object), label + ": y changing sends b again");
+	}
+
+	@Test
+	public function testDynamicRefArgument_Builder_SentOnlyWhenItsParamChanges():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpFwdKeep", null, Incremental);
+		checkChildValueKept(r.setParameter, n -> r.getDynamicRef(n), "builder");
+	}
+
+	@Test
+	public function testDynamicRefArgument_Codegen_SentOnlyWhenItsParamChanges():Void {
+		final inst:Dynamic = createMp().cpFwdKeep.create();
+		checkChildValueKept((k, v) -> inst.setParameter(k, v), n -> inst.getDynamicRef(n), "codegen");
+	}
+
+	// ==================== A spacer in a flow, hidden and shown ====================
+
+	static function findFlow(root:h2d.Object):Null<h2d.Flow> {
+		final f = Std.downcast(root, h2d.Flow);
+		if (f != null) return f;
+		for (i in 0...root.numChildren) {
+			final found = findFlow(root.getChildAt(i));
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	static function checkSpacerKeepsItsSize(root:h2d.Object, setOn:Bool -> Void, label:String):Void {
+		final flow = findFlow(root);
+		final bmp = Lambda.find(BuilderTestBase.findVisibleBitmapDescendants(root), b -> Std.int(b.tile.width) == 4);
+		Assert.notNull(flow, label + ": the flow");
+		Assert.notNull(bmp, label + ": the bitmap");
+		if (flow == null || bmp == null) return;
+		flow.reflow();
+		Assert.floatEquals(10, bmp.x, label + ": precondition: after the 10 wide spacer");
+		setOn(false);
+		flow.reflow();
+		Assert.floatEquals(0, bmp.x, label + ": the spacer hidden");
+		setOn(true);
+		flow.reflow();
+		Assert.floatEquals(10, bmp.x, label + ": the spacer shown again is 10 wide");
+	}
+
+	@Test
+	public function testSpacerHiddenAndShown_Builder_KeepsItsSize():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpSpacerShow", null, Incremental);
+		checkSpacerKeepsItsSize(r.object, v -> r.setParameter("on", v), "builder");
+	}
+
+	@Test
+	public function testSpacerHiddenAndShown_Codegen_KeepsItsSize():Void {
+		final inst:Dynamic = createMp().cpSpacerShow.create();
+		checkSpacerKeepsItsSize(cast inst, v -> inst.setParameter("on", v), "codegen");
+	}
+
+	// ==================== autoFit when the text changes ====================
+
+	static function checkAutoFitFollowsTheText(root:h2d.Object, setLabel:String -> Void, label:String):Void {
+		final texts = BuilderTestBase.findAllTextDescendants(root);
+		Assert.equals(1, texts.length, label + ": the text");
+		if (texts.length != 1) return;
+		final t = texts[0];
+		final primary = t.font;
+		setLabel("A VERY LONG NAME INDEED");
+		Assert.notEquals(primary, t.font, label + ": too wide for the primary font, the fallback");
+		setLabel("Hi");
+		Assert.equals(primary, t.font, label + ": short again, the primary font");
+	}
+
+	@Test
+	public function testAutoFitWhenTheTextChanges_Builder_PicksTheFontAgain():Void {
+		for (name in ["cpAutoFitText", "cpAutoFitRich"]) {
+			final r = BuilderTestBase.buildFromFile(FIXTURE, name, null, Incremental);
+			checkAutoFitFollowsTheText(r.object, v -> r.setParameter("label", v), "builder " + name);
+		}
+	}
+
+	@Test
+	public function testAutoFitWhenTheTextChanges_Codegen_PicksTheFontAgain():Void {
+		final text:Dynamic = createMp().cpAutoFitText.create();
+		checkAutoFitFollowsTheText(cast text, v -> text.setParameter("label", v), "codegen text");
+		final rich:Dynamic = createMp().cpAutoFitRich.create();
+		checkAutoFitFollowsTheText(cast rich, v -> rich.setParameter("label", v), "codegen richText");
+	}
+
+	// ==================== Where pixels stand ====================
+
+	static function findPixels(root:h2d.Object):Null<bh.base.PixelLine.PixelLines> {
+		final p = Std.downcast(root, bh.base.PixelLine.PixelLines);
+		if (p != null) return p;
+		for (i in 0...root.numChildren) {
+			final found = findPixels(root.getChildAt(i));
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	static function pixelsAt(root:h2d.Object):String {
+		final p = findPixels(root);
+		if (p == null) return "no pixels";
+		final at = offsetToRoot(p, root);
+		return Std.int(at.x) + "," + Std.int(at.y);
+	}
+
+	static function checkPixelsStandWhereTheirShapesStart(root:h2d.Object, setParameter:(String, Dynamic) -> Void, label:String):Void {
+		Assert.equals("24,24", pixelsAt(root), label + ": at 20, 20 plus the shapes' 4, 4");
+		setParameter("w", 12);
+		Assert.equals("24,24", pixelsAt(root), label + ": redrawn, still there");
+		setParameter("x", 30);
+		Assert.equals("34,24", pixelsAt(root), label + ": moved to 30, plus 4");
+		setParameter("w", 8);
+		Assert.equals("34,24", pixelsAt(root), label + ": redrawn after the move, still there");
+	}
+
+	@Test
+	public function testPixelsPosition_Builder_IsThePositionPlusWhereTheShapesStart():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpPixelsPos", null, Incremental);
+		checkPixelsStandWhereTheirShapesStart(r.object, r.setParameter, "builder");
+		Assert.equals("28,28", pixelsAt(BuilderTestBase.buildFromFile(FIXTURE, "cpPixelsScaled", null).object),
+			"builder: at 20, 20 plus the shapes' 4, 4 scaled by 2");
+	}
+
+	@Test
+	public function testPixelsPosition_Codegen_IsThePositionPlusWhereTheShapesStart():Void {
+		final inst:Dynamic = createMp().cpPixelsPos.create();
+		checkPixelsStandWhereTheirShapesStart(cast inst, (k, v) -> inst.setParameter(k, v), "codegen");
+		Assert.equals("28,28", pixelsAt(cast createMp().cpPixelsScaled.create()), "codegen: at 20, 20 plus the shapes' 4, 4 scaled by 2");
+	}
+
+	// ==================== Rebuilds inside a slot or an arm's dynamicRef ====================
+
+	static function checkInnerRebuildsReachTheListeners(slotHost:bh.ui.UIInteractiveSource, slot:bh.multianim.MultiAnimBuilder.SlotHandle,
+			armHost:bh.ui.UIInteractiveSource, armRef:BuilderResult, label:String):Void {
+		var fired = 0;
+		slotHost.addRebuildListener(() -> fired++);
+		slot.setParameter("p", false);
+		Assert.equals(1, fired, label + ": the slot's rebuild reaches the host's listeners");
+		Assert.equals(1, slotHost.getInteractives().length, label + ": and the interactive it shows is the host's");
+		var armFired = 0;
+		armHost.addRebuildListener(() -> armFired++);
+		armRef.setParameter("n", 3);
+		Assert.equals(1, armFired, label + ": a dynamicRef in a @switch arm rebuilding reaches the host's listeners");
+	}
+
+	@Test
+	public function testRebuildInsideASlotOrAnArmsRef_Builder_ReachesTheListeners():Void {
+		final slotHost = BuilderTestBase.buildFromFile(FIXTURE, "cpSlotRebuild", null, Incremental);
+		final armHost = BuilderTestBase.buildFromFile(FIXTURE, "cpArmRef", null, Incremental);
+		checkInnerRebuildsReachTheListeners(slotHost, slotHost.getSlot("s"), armHost, armHost.getDynamicRef("d"), "builder");
+	}
+
+	@Test
+	public function testRebuildInsideASlotOrAnArmsRef_Codegen_ReachesTheListeners():Void {
+		final slotHost:Dynamic = createMp().cpSlotRebuild.create();
+		final armHost:Dynamic = createMp().cpArmRef.create();
+		checkInnerRebuildsReachTheListeners(cast slotHost, slotHost.getSlot("s", null, null), cast armHost, armHost.getDynamicRef("d"), "codegen");
+	}
+
+	// ==================== The tween manager reaching refs and slots ====================
+
+	static function checkTweenManagerReachesChildren(ref:BuilderResult, slot:bh.multianim.MultiAnimBuilder.SlotHandle, tm:bh.base.TweenManager,
+			label:String):Void {
+		Assert.isTrue(ref.incrementalContext != null && ref.incrementalContext.tweenManager == tm, label + ": the dynamicRef child has it");
+		Assert.isTrue(slot.incrementalContext != null && slot.incrementalContext.tweenManager == tm, label + ": the parameterized slot has it");
+	}
+
+	@Test
+	public function testTweenManagerSetOnTheHost_Builder_ReachesRefsAndSlots():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpTweenHost", null, Incremental);
+		final tm = new bh.base.TweenManager();
+		r.setTweenManager(tm);
+		checkTweenManagerReachesChildren(r.getDynamicRef("c"), r.getSlot("s"), tm, "builder");
+	}
+
+	@Test
+	public function testTweenManagerSetOnTheInstance_Codegen_ReachesRefsAndSlots():Void {
+		final inst:Dynamic = createMp().cpTweenHost.create();
+		final tm = new bh.base.TweenManager();
+		final err = errorOf(() -> inst.setTweenManager(tm));
+		Assert.isNull(err, "codegen: an instance with no transitions of its own takes a tween manager; got " + err);
+		checkTweenManagerReachesChildren(inst.getDynamicRef("c"), inst.getSlot("s", null, null), tm, "codegen");
+	}
+
+	@Test
+	public function testTweenManagerOnTheFactory_Codegen_ReachesRefsAndSlots():Void {
+		final mp = createMp();
+		final tm = new bh.base.TweenManager();
+		mp.cpTweenHost.tweenManager = tm;
+		final inst:Dynamic = mp.cpTweenHost.create();
+		checkTweenManagerReachesChildren(inst.getDynamicRef("c"), inst.getSlot("s", null, null), tm, "codegen factory");
+	}
 }

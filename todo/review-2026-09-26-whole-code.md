@@ -515,10 +515,11 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   literals throw code `not_a_number` (:3355), and both fallbacks filter on that code (:3229-3235,
   :3518-3524). The message ("reference first is not a value but StringValue") sends an agent to fix a
   valid `.manim`.
-- [ ] `BLD-22` **P1** **Incremental `pixels` jumps on the first `setParameter`** — the initial build adds
+- [x] `BLD-22` **P1** **Incremental `pixels` jumps on the first `setParameter`** — the initial build adds
   the node position on top of the canvas offset (:6670-6675, :6808-6811); the redraw closure resets to
   the canvas offset only (:4532) and the position closure overwrites without it (:4681-4683).
   `pixels {...}: 100, 50` snaps to (0,0). The existing test uses position 0.
+  **FIXED 2026-11-28**: `PixelLines.shapesX`/`shapesY` + `moveShapesTo`; build, redraw and position change keep position + repeat offset + scaled shapes offset, in codegen too. `CodegenParityReviewTest.testPixelsPosition_Builder` / `_Codegen`.
 - [x] `BLD-25` **P1** **Inline 2D palettes are unusable** — `buildPalettes` drops the width of
   `palette(2d: N) {...}` (:7220-7221), so `palette(name, x, y)`, `replacePalette` and codegen's
   `getPaletteColor2D` all throw `palette is not 2d` (a plain string, no position) for a palette declared
@@ -627,6 +628,7 @@ sinks (use `rvToExprInt`, or `rvToExpr(x, true)` for strings) closes CG-25, CG-2
   and never on text updates (builder refits, MultiAnimBuilder.hx:4386-4391); with `maxWidth: grid` it
   passes `fitWidth = null` so the first fallback font always wins (:6844-6860; ProgrammableBuilder.hx:
   619-646); `scale: $param` is baked as 1.0. Residue of CG-23.
+  **PARTLY FIXED 2026-11-28**: a text update now resets the font and fits again (`CodegenParityReviewTest.testAutoFitWhenTheTextChanges_Codegen`); the `maxWidth: grid` and `scale: $param` halves stay open.
 - [ ] `CG-29` **P2** **Wave segments with fractional counts end in the wrong place** — codegen omits the
   residual lateral offset the builder fix added (:10088-10095 vs MultiAnimPaths.hx:228-245), so the next
   segment's start and the Stretch endpoint differ.
