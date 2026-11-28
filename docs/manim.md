@@ -4164,7 +4164,7 @@ if (overlay != null) modalOverlayConfig = overlay;
 ```
 
 Opened over another dialog, the dialog under it leaves the scene and comes back when the top one
-closes. Code may set `modalOverlayConfig` itself (`{color, alpha, fadeIn, fadeOut, blur}`); the
+closes, with its own overlay and blur again. Code may set `modalOverlayConfig` itself (`{color, alpha, fadeIn, fadeOut, blur}`); the
 `.manim` settings read in `load()` win over it.
 
 ---

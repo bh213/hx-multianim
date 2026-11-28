@@ -1141,6 +1141,9 @@ class ScreenManager {
 		switch mode {
 			case Dialog(_, _, _, _):
 				closeDialogWithTransition(None);
+				// A dialog under that one is shown again by the close, with its overlay and blur; the
+				// switch below takes that dialog away too, and nothing on that path removes an overlay.
+				removeModalOverlay();
 			default:
 		}
 
@@ -1250,10 +1253,17 @@ class ScreenManager {
 		switch mode {
 			case Dialog(dialog, caller, previousMode, dialogName):
 				final result = takeExitResponse(dialog);
+				// A dialog under this one is shown again with its own overlay: only one overlay is
+				// kept, and this dialog's took the place of the one under it when it opened.
+				final underneath = switch previousMode {
+					case Dialog(prevDialog, _, _, _): prevDialog;
+					default: null;
+				};
 				if (transition == null || transition.match(None)) {
 					removeModalOverlay();
 					// Close first, then deliver (see update()).
 					updateScreenMode(previousMode);
+					if (underneath != null) showOverlayOf(underneath);
 					caller.onScreenEvent(UIOnControllerEvent(OnDialogResult(dialogName, result)), null);
 					return;
 				}
@@ -1292,13 +1302,16 @@ class ScreenManager {
 					default:
 				}
 
-				// Tween overlay out
+				// Tween overlay out; with a dialog under this one that dims the screen, only down to its
+				// alpha: its own overlay takes this one's place when the fade ends, with no flash between.
 				final overlayConfig = readOverlayConfig(dialog);
+				final underneathConfig = underneath != null ? readOverlayConfig(underneath) : null;
 				if (overlayConfig != null)
-					tweenOverlayOut(overlayConfig, transition);
+					tweenOverlayOut(overlayConfig, transition, underneathConfig != null ? (underneathConfig.alpha ?? 0.5) : 0.0);
 
 				transitionCleanup = () -> {
 					removeModalOverlay();
+					if (underneath != null) showOverlayOf(underneath);
 					dialog.getController().lifecycleEvent(LifecycleControllerFinished);
 					dialog.onScreenEvent(UILeaving, null);
 					dialog.onScreenEvent(UIOnControllerEvent(Leaving), null);
@@ -1552,6 +1565,20 @@ class ScreenManager {
 
 	// ==================== Modal Overlay ====================
 
+	/**
+	 * A dialog shown again once the dialog over it closes gets its own overlay back at once, with
+	 * its blur: opening the dialog over it had taken that overlay away. Nothing for a dialog with none.
+	 */
+	function showOverlayOf(dialog:UIScreen):Void {
+		final config = readOverlayConfig(dialog);
+		if (config == null) return;
+		removeModalOverlay();
+		modalOverlay = createModalOverlay(config);
+		if (config.blur != null && config.blur > 0 && activeScreens.contains(dialog))
+			applyBlurToUnderlyingScreens(config.blur, dialog);
+		modalOverlay.alpha = modalOverlayTargetAlpha;
+	}
+
 	function readOverlayConfig(dialog:UIScreen):Null<ModalOverlayConfig> {
 		if (Std.isOfType(dialog, UIScreenBase)) {
 			return cast(dialog, UIScreenBase).modalOverlayConfig;
@@ -1665,21 +1692,24 @@ class ScreenManager {
 		tween.skipFirstDt = true;
 	}
 
-	function tweenOverlayOut(config:ModalOverlayConfig, ?transition:ScreenTransition):Void {
+	/** Fade the overlay to `toAlpha`. Above 0 another dialog's overlay replaces it in the cleanup, so
+	 *  with no fade to run it is left as it is rather than removed. */
+	function tweenOverlayOut(config:ModalOverlayConfig, ?transition:ScreenTransition, toAlpha:Float = 0.0):Void {
 		final overlay = modalOverlay;
 		if (overlay == null) return;
+		final replaced = toAlpha > 0;
 		if (transition == null || transition.match(None)) {
-			removeModalOverlay();
+			if (!replaced) removeModalOverlay();
 			return;
 		}
 		final te = getTransitionDurationAndEasing(transition);
 		final duration = config.fadeOut ?? te.duration;
 		if (duration <= 0) {
-			removeModalOverlay();
+			if (!replaced) removeModalOverlay();
 			return;
 		}
 		tweens.cancelAll(overlay);
-		tweens.tween(overlay, duration, [Alpha(0.0)], te.easing);
+		tweens.tween(overlay, duration, [Alpha(toAlpha)], te.easing);
 		// Actual removal happens in transitionCleanup
 	}
 
