@@ -94,6 +94,8 @@ class DevBridge implements IDevBridgeHost {
 	var builtInQueries:Map<String, RegisteredOp> = new Map();
 	var commandRegistry:Map<String, RegisteredOp> = new Map();
 	var eventRegistry:Map<String, RegisteredEvent> = new Map();
+	/** Called around every capture of the `screenshot` tool (`addScreenshotHook`). */
+	var screenshotHooks:Array<(capturing:Bool) -> Void> = [];
 	var gameEventBuffer:Array<Dynamic> = [];
 	var gameEventDropped:Int = 0;
 	var nextGameEventId:Int = 1;
@@ -587,6 +589,32 @@ class DevBridge implements IDevBridgeHost {
 		pushEvent("game_event", entry);
 	}
 
+	/** Calls `hook(true)` just before the `screenshot` tool draws the scene for a capture, and
+	 *  `hook(false)` once it is drawn (also when drawing it failed). For what the game shows on
+	 *  screen but a capture should leave out, such as a debug overlay or a bar that only tells the
+	 *  player what the tool asking for the capture is doing: hide it on `true`, show it again on
+	 *  `false`. Only the capture is drawn in between, never the window, so the player never sees it
+	 *  hidden. Hooks are called in the order they were added, and told `false` in reverse order. */
+	public function addScreenshotHook(hook:(capturing:Bool) -> Void):Void {
+		if (screenshotHookIndex(hook) < 0)
+			screenshotHooks.push(hook);
+	}
+
+	/** Stops calling a hook given to `addScreenshotHook`. */
+	public function removeScreenshotHook(hook:(capturing:Bool) -> Void):Void {
+		final i = screenshotHookIndex(hook);
+		if (i >= 0)
+			screenshotHooks.splice(i, 1);
+	}
+
+	// A bound method (`overlay.onCapture`) is a new closure each time it is read: compared as methods.
+	function screenshotHookIndex(hook:(capturing:Bool) -> Void):Int {
+		for (i in 0...screenshotHooks.length)
+			if (Reflect.compareMethods(screenshotHooks[i], hook))
+				return i;
+		return -1;
+	}
+
 	function assertOpNameFree(op:String):Void {
 		if (queryRegistry.exists(op) || commandRegistry.exists(op))
 			throw new haxe.Exception('DevBridge: op "$op" already registered');
@@ -757,13 +785,29 @@ class DevBridge implements IDevBridgeHost {
 		var width:Int = engine.width;
 		var height:Int = engine.height;
 
-		var renderTexture = new h3d.mat.Texture(width, height, [Target]);
-		engine.pushTarget(renderTexture);
-		engine.clear(0x1f1f1fff, 1);
-		s2d.render(engine);
-		var pixels = renderTexture.capturePixels(0, 0, h2d.col.IBounds.fromValues(0, 0, width, height));
-		engine.popTarget();
-		renderTexture.dispose();
+		// The game's screenshot hooks hide what a capture leaves out, and are told again once it is
+		// drawn, also when drawing it throws. Only the render target is drawn in between, never the
+		// window, so the player does not see anything hidden.
+		final hooks = screenshotHooks.copy();
+		var told = 0;
+		var pixels:hxd.Pixels;
+		try {
+			for (hook in hooks) {
+				hook(true);
+				told++;
+			}
+			var renderTexture = new h3d.mat.Texture(width, height, [Target]);
+			engine.pushTarget(renderTexture);
+			engine.clear(0x1f1f1fff, 1);
+			s2d.render(engine);
+			pixels = renderTexture.capturePixels(0, 0, h2d.col.IBounds.fromValues(0, 0, width, height));
+			engine.popTarget();
+			renderTexture.dispose();
+		} catch (e:haxe.Exception) {
+			screenshotTaken(hooks, told);
+			throw e;
+		}
+		screenshotTaken(hooks, told);
 
 		#if (js && !hxnodejs)
 		// format.png needs haxe.zip.Compress, which the browser target lacks; the browser has its own
@@ -798,6 +842,13 @@ class DevBridge implements IDevBridgeHost {
 			height: h,
 		};
 		#end
+	}
+
+	/** Tells the first `told` hooks that the capture is drawn, the last told first. */
+	static function screenshotTaken(hooks:Array<(capturing:Bool) -> Void>, told:Int):Void {
+		var i = told;
+		while (i > 0)
+			hooks[--i](false);
 	}
 
 	#if (js && !hxnodejs)

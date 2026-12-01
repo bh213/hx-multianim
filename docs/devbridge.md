@@ -235,6 +235,19 @@ Capture current frame as PNG.
 
 Returns: `base64` (PNG data), `width`, `height`.
 
+The game can leave something on screen out of every capture, such as a debug overlay or a bar
+that only tells the player what the tool is doing. `addScreenshotHook(hook)` calls `hook(true)`
+just before the scene is drawn for the capture and `hook(false)` once it is drawn, also when
+drawing fails. Only the capture is drawn in between, never the window, so the player never sees it
+hidden. Hooks are told `true` in the order they were added and `false` in reverse order;
+`removeScreenshotHook(hook)` stops one.
+
+```haxe
+#if MULTIANIM_DEV
+bridge.addScreenshotHook(capturing -> overlay.visible = !capturing);
+#end
+```
+
 #### `inspect_element`
 Detailed info about a named element (position, size, visibility, text).
 

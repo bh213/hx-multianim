@@ -164,6 +164,84 @@ class DevBridgeTest extends BuilderTestBase {
 		Assert.equals(canonicalError, aliasError);
 	}
 
+	// ==================== Screenshot hooks ====================
+
+	/** The colour at the middle of a `screenshot` reply, as 0xRRGGBB. */
+	static function middleOfShot(shot:Dynamic):Int {
+		final png = haxe.crypto.Base64.decode(shot.base64);
+		final bgra = format.png.Tools.extract32(new format.png.Reader(new haxe.io.BytesInput(png)).read());
+		final w:Int = shot.width;
+		final h:Int = shot.height;
+		final p = ((h >> 1) * w + (w >> 1)) * 4;
+		return (bgra.get(p + 2) << 16) | (bgra.get(p + 1) << 8) | bgra.get(p);
+	}
+
+	/** A magenta sheet over the whole scene, above everything else on it. */
+	static function sheetOverTheScene():h2d.Bitmap {
+		final sheet = new h2d.Bitmap(h2d.Tile.fromColor(0xFF00FF, 8192, 8192));
+		sheet.setPosition(-4096, -4096);
+		bh.test.VisualTestBase.appInstance.s2d.add(sheet, 1000);
+		return sheet;
+	}
+
+	@Test
+	public function testScreenshotHook_aCaptureLeavesOutWhatItHides():Void {
+		final bridge = createTestBridge();
+		final sheet = sheetOverTheScene();
+		try {
+			Assert.equals(0xFF00FF, middleOfShot(bridge.dispatch("screenshot", {})), "no hook: the sheet is in the capture");
+
+			final told:Array<Bool> = [];
+			final hook = (capturing:Bool) -> {
+				told.push(capturing);
+				Assert.equals(capturing, sheet.visible, "the sheet is still shown when the hook is told");
+				sheet.visible = !capturing;
+			};
+			bridge.addScreenshotHook(hook);
+			bridge.addScreenshotHook(hook); // the same hook twice is called once
+			Assert.notEquals(0xFF00FF, middleOfShot(bridge.dispatch("screenshot", {})), "hidden by the hook: not in the capture");
+			Assert.same([true, false], told);
+			Assert.isTrue(sheet.visible, "shown again once the capture is drawn");
+
+			bridge.removeScreenshotHook(hook);
+			Assert.equals(0xFF00FF, middleOfShot(bridge.dispatch("screenshot", {})), "removed: the sheet is captured again");
+			Assert.same([true, false], told);
+		} catch (e:haxe.Exception) {
+			sheet.remove();
+			throw e;
+		}
+		sheet.remove();
+	}
+
+	@Test
+	public function testScreenshotHook_orderAndAHookThatThrows():Void {
+		final bridge = createTestBridge();
+		final log:Array<String> = [];
+		bridge.addScreenshotHook(capturing -> log.push('a $capturing'));
+		bridge.addScreenshotHook(capturing -> log.push('b $capturing'));
+		bridge.dispatch("screenshot", {});
+		Assert.same(["a true", "b true", "b false", "a false"], log, "told in order, and again in reverse");
+
+		// A hook that throws on true stops the capture; the hooks told before it are told false.
+		log.resize(0);
+		final failing = (capturing:Bool) -> {
+			log.push('c $capturing');
+			if (capturing)
+				throw new haxe.Exception("cannot hide");
+		};
+		bridge.addScreenshotHook(failing);
+		bridge.addScreenshotHook(capturing -> log.push('d $capturing'));
+		var threw = false;
+		try {
+			bridge.dispatch("screenshot", {});
+		} catch (e:haxe.Exception) {
+			threw = true;
+			Assert.equals("cannot hide", e.message);
+		}
+		Assert.isTrue(threw, "the hook's error reaches the caller");
+		Assert.same(["a true", "b true", "c true", "b false", "a false"], log);
+	}
+
 	// ==================== Static Helpers ====================
 
 	@Test
