@@ -2962,12 +2962,14 @@ class TileMap extends h2d.Object {
 								final sprite = new h2d.Bitmap(t);
 								sprite.x = x;
 								if (grid.kind == Orthogonal) {
-									// its feet the bottom of its picture as drawn, the offset in it, or of
-									// the cells it stands on, whichever is lower on screen: a frame lifted
-									// by the offset still stands on its row, one shorter than its cells on
-									// their bottom. Where it is drawn does not change.
+									// its feet the bottom of its picture as drawn, the tileset's offset in it, or
+									// of the cells it stands on, whichever is lower on screen: a frame lifted by
+									// the offset still stands on its row, one shorter than its cells on their
+									// bottom. The cell's own offset moves the picture, not where it sorts: a
+									// decal drawn lower on a wall's face still sorts with the wall. Where it is
+									// drawn does not change.
 									final cells = entry.cell != null && entry.cell.height != null ? entry.cell.height : 1;
-									final picture = y + frame.height;
+									final picture = y - entry.offsetY + frame.height;
 									final standsOn = (cy - entry.anchorY + cells) * tileSize;
 									final feet = picture > standsOn ? picture : standsOn;
 									t.dy += y - feet;

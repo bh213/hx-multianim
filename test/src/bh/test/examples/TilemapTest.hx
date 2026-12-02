@@ -2363,6 +2363,15 @@ class TilemapTest extends BuilderTestBase {
 			Assert.floatEquals(8 - 8 + 3, b.y + b.tile.dy, "top: its cell, the tileset's offset, then its own");
 			Assert.floatEquals(16, b.y, "sorted at the bottom of its cell, below its picture");
 		}
+		// a cell's own offset moves its picture past its cell's bottom and not where it sorts: a decal
+		// drawn lower on a wall's face still sorts with the wall, not with what stands in front of it
+		final lowered = standing(thingsMap(rows, "sorted", 'tileOffset: 0, -8 cell flower { offset: 0, 12 }'));
+		Assert.equals(1, lowered.length);
+		if (lowered.length == 1) {
+			final b:h2d.Bitmap = cast lowered[0];
+			Assert.floatEquals(8 - 8 + 12, b.y + b.tile.dy, "top: its cell, the tileset's offset, then its own");
+			Assert.floatEquals(16, b.y, "sorted at the bottom of its cell, though its picture reaches 4 px below it");
+		}
 	}
 
 	@Test
