@@ -105,6 +105,11 @@ private typedef LayerEntry = {
 	final anchorY:Int;
 	final cell:Null<TilesetCellDef>;
 	final metadata:ResolvedSettings;
+	/** Pixels its picture is moved past the tileset's offset (the cell's `offset:`). **/
+	final offsetX:Int;
+	final offsetY:Int;
+	/** The clock its frames play by (`fps:` on its cell), an index into the map's clocks; -1: its frames are variants by position. **/
+	final clock:Int;
 }
 
 /**
@@ -133,6 +138,17 @@ private typedef GroundTransition = {
 	final mask:Array<Array<Int>>;
 }
 
+/**
+	A clock an animation is shown by, shared by every chunk: the time into its frame, the frame shown,
+	how many frames, and seconds a frame.
+**/
+private typedef AnimClock = {
+	var time:Float;
+	var index:Int;
+	final frames:Int;
+	final seconds:Float;
+}
+
 /** The step from a cell to its neighbour toward a side, as `TileMap.towardStep` says it. **/
 typedef TowardStep = {
 	final dx:Int;
@@ -149,7 +165,7 @@ private class Chunk {
 	public final parts:Array<Null<h2d.Object>>;
 	/** Objects of several cells anchored in this chunk, among the actors. **/
 	public var objects:Array<h2d.Object> = [];
-	/** An animated terrain's frames in this chunk, by the terrain's index. **/
+	/** An animation's frames in this chunk, by its clock (`terrain`: a terrain's index, or past the terrains a cell's clock). **/
 	public var animated:Array<{terrain:Int, frames:Array<h2d.Object>}> = [];
 	/** Its tiles are to be drawn again. **/
 	public var dirty = true;
@@ -302,8 +318,10 @@ class TileMap extends h2d.Object {
 	// by cell index (what `drawLayers` puts a raised cell's layer cells into)
 	var chunkPlans:Array<GroundPlan> = [];
 	var columnOf:Map<Int, ColumnTiles> = [];
-	// Per terrain: the clock of its animation, shared by every chunk
-	var animClocks:Array<{time:Float, index:Int}> = [];
+	// The clocks of the animations, shared by every chunk: one a terrain (by its index, its frames its
+	// autotiles), then one for each cell that plays its frames (`fps:`), by cell and frame count, which
+	// every layer placing it shares
+	var animClocks:Array<AnimClock> = [];
 	// Per cell, kept as the rows are and read without a draw: its terrain's index in the tileset
 	// (-1 for none), its level (0 without levels), and its platform's index in `platformNames` (-1
 	// for the ground); the rows are strings, and a character read from one is a string made
@@ -476,7 +494,11 @@ class TileMap extends h2d.Object {
 			for (t in tileset.transitions)
 				t.ignore == null || t.ignore.length == 0 ? null : [for (terrain in tileset.terrains) t.ignore.contains(terrain.name)]
 		];
-		animClocks = [for (_ in tileset.terrains) {time: 0.0, index: 0}];
+		animClocks = [
+			for (t in tileset.terrains)
+				{time: 0.0, index: 0, frames: t.autotiles.length, seconds: (t.duration != null ? t.duration : 1000) / 1000}
+		];
+		final cellClocks:Map<String, Int> = [];
 		final cells = width * height;
 		terrainIndex = [for (cy in 0...height) for (cx in 0...width) terrainIndexOf(this.def.legend.get(this.def.terrain[cy].charAt(cx)))];
 		platformNames = [];
@@ -499,23 +521,34 @@ class TileMap extends h2d.Object {
 			for (ch => name in l.legend) {
 				final cell = cellDef(name);
 				of.set(ch, entries.length);
+				final frames = ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name);
 				entries.push({
 					name: name,
-					frames: ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name),
+					frames: frames,
 					draw: cell != null && cell.draw != null ? cell.draw : (l.draw != null ? l.draw : "under"),
 					anchorX: cell != null && cell.anchorX != null ? cell.anchorX : 0,
 					anchorY: cell != null && cell.anchorY != null ? cell.anchorY : 0,
 					cell: cell,
 					metadata: cellMetadata.get(name),
+					offsetX: cell != null && cell.offsetX != null ? cell.offsetX : 0,
+					offsetY: cell != null && cell.offsetY != null ? cell.offsetY : 0,
+					clock: cellClockOf(cell, frames, cellClocks),
 				});
 			}
 			layerEntries.push(entries);
 			layerEntryOf.push(of);
 		}
 		hasSideCells = false;
+		var cellOffset = 0;
 		for (entries in layerEntries)
-			for (e in entries)
+			for (e in entries) {
 				if (e.draw == "side") hasSideCells = true;
+				if (e.draw == "side" && e.clock >= 0)
+					throw BuilderError.of('tilemap $mapName: cell ' + e.name + ' plays its frames (fps:), and a layer draws it in place of a side, where its frames are its pieces',
+						"tilemap_cell_fps");
+				final reach = Std.int(Math.abs(e.offsetX) + Math.abs(e.offsetY));
+				if (reach > cellOffset) cellOffset = reach;
+			}
 		layerCell = [];
 		covers = [];
 		for (li in 0...this.def.layers.length)
@@ -535,7 +568,8 @@ class TileMap extends h2d.Object {
 				if (reach > objectReach) objectReach = reach;
 			}
 		// on the square grid the tileset's offset moves every tile that far past its chunk too
-		cullMargin = grid.kind == Orthogonal ? (1 + objectReach) * tileSize + Std.int(Math.abs(grid.offsetX) + Math.abs(grid.offsetY)) : marginOffGrid();
+		cullMargin = (grid.kind == Orthogonal ? (1 + objectReach) * tileSize + Std.int(Math.abs(grid.offsetX) + Math.abs(grid.offsetY)) : marginOffGrid())
+			+ cellOffset;
 		readRises();
 		makePasses();
 		makeChunks();
@@ -1145,17 +1179,35 @@ class TileMap extends h2d.Object {
 	}
 
 	/**
-		Steps the animated terrains and sorts the actors by their feet. Only `sync` calls it, with the
-		frame's time, so a map moves by itself while it is drawn and a game has nothing to call.
+		The clock a layer entry of `cell` with these frames plays by: the cell's, for its frame count,
+		made once a source and shared by every layer that places it; -1 when the cell does not play its
+		frames (no `fps:`, or a single frame).
+	**/
+	function cellClockOf(cell:Null<TilesetCellDef>, frames:Array<MapFrame>, made:Map<String, Int>):Int {
+		final fps = cell != null ? cell.fps : null;
+		if (cell == null || fps == null || frames.length < 2)
+			return -1;
+		final key = cell.name + "/" + frames.length;
+		final known = made.get(key);
+		if (known != null)
+			return known;
+		animClocks.push({time: 0.0, index: 0, frames: frames.length, seconds: 1 / fps});
+		made.set(key, animClocks.length - 1);
+		return animClocks.length - 1;
+	}
+
+	/**
+		Steps the animations (the terrains', the cells' that play their frames) and sorts the actors by
+		their feet. Only `sync` calls it, with the frame's time, so a map moves by itself while it is
+		drawn and a game has nothing to call.
 	**/
 	function step(dt:Float):Void {
 		for (i in 0...animClocks.length) {
-			final terrain = tileset.terrains[i];
-			final frames = terrain.autotiles.length;
+			final clock = animClocks[i];
+			final frames = clock.frames;
 			if (frames < 2)
 				continue;
-			final clock = animClocks[i];
-			final duration = (terrain.duration != null ? terrain.duration : 1000) / 1000;
+			final duration = clock.seconds;
 			clock.time += dt;
 			var index = clock.index;
 			while (clock.time >= duration) {
@@ -2776,10 +2828,15 @@ class TileMap extends h2d.Object {
 			final entry = layerEntries[li][e];
 			if (!standsAlone(entry))
 				continue;
-			final frame = entry.frames[Autotile.variantAt(cx, cy, entry.frames.length)];
-			final y = grid.frameY(cx, cy, frame.height) - liftAt(cx, cy);
-			if (reachesBelow(cx, cy, y, frame.tile))
-				addCut(sink, cx, cy, grid.frameX(cx, cy, frame.width), y, frame.tile, false);
+			final frames = entry.frames;
+			final clock = entry.clock;
+			final count = clock >= 0 ? frames.length : 1;
+			for (k in 0...count) {
+				final frame = clock >= 0 ? frames[k] : frames[Autotile.variantAt(cx, cy, frames.length)];
+				final y = grid.frameY(cx, cy, frame.height) - liftAt(cx, cy) + entry.offsetY;
+				if (reachesBelow(cx, cy, y, frame.tile))
+					addCut(clock >= 0 ? new FrameSink(sink, clock, count, k) : sink, cx, cy, grid.frameX(cx, cy, frame.width) + entry.offsetX, y, frame.tile, false);
+			}
 		}
 	}
 
@@ -2839,84 +2896,132 @@ class TileMap extends h2d.Object {
 						draw = "under";
 					}
 					final frames = entry.frames;
-					final frame = frames[Autotile.variantAt(cx, cy, frames.length)];
-					final tile = frame.tile;
-					// an object of several cells is drawn from its top-left, the layer's character at its
-					// anchor; off the square grid it stands on its footprint's box
-					var x:Float, y:Float;
-					var footY = 0.0;
-					var footprint:Null<CellRect> = null;
-					if (grid.kind == Orthogonal) {
-						// the tileset's offset moves the picture; what stands among the actors still
-						// sorts by its cells (below)
-						x = (cx - entry.anchorX) * tileSize + grid.offsetX;
-						y = (cy - entry.anchorY) * tileSize + grid.offsetY;
-					} else {
-						final r = footprintOf(entry.cell, cx, cy);
-						footprint = r;
-						final box = grid.bounds(r.x0, r.y0, r.x1, r.y1, scratchBounds);
-						x = grid.frameLeft(box.xMin, frame.width, box.width);
-						// on a raised cell, lifted with it (an object by its anchor's level)
-						y = grid.frameTop(box.yMin, frame.height, box.height) - liftAt(cx, cy);
-						footY = (box.yMin + box.yMax) / 2;
+					// a cell that plays its frames (`fps:`) draws each in turn, into a run its clock
+					// shows; one that does not draws the variant its position picks
+					final clock = entry.clock;
+					final count = clock >= 0 ? frames.length : 1;
+					final objectsBefore = c.objects.length;
+					final framesFrom:Array<Int> = clock >= 0 ? [] : EMPTY_ROW;
+					for (k in 0...count) {
+						if (clock >= 0)
+							framesFrom.push(c.objects.length);
+						final frame = clock >= 0 ? frames[k] : frames[Autotile.variantAt(cx, cy, frames.length)];
+						final tile = frame.tile;
+						inline function put(sink:TileSink, x:Float, y:Float, tile:h2d.Tile)
+							if (clock >= 0) sink.addFrame(clock, count, k, x, y, tile) else sink.add(x, y, tile);
+						// an object of several cells is drawn from its top-left, the layer's character at its
+						// anchor; off the square grid it stands on its footprint's box
+						var x:Float, y:Float;
+						var footY = 0.0;
+						var footprint:Null<CellRect> = null;
+						if (grid.kind == Orthogonal) {
+							// the tileset's offset moves the picture; what stands among the actors still
+							// sorts by its cells (below)
+							x = (cx - entry.anchorX) * tileSize + grid.offsetX + entry.offsetX;
+							y = (cy - entry.anchorY) * tileSize + grid.offsetY + entry.offsetY;
+						} else {
+							final r = footprintOf(entry.cell, cx, cy);
+							footprint = r;
+							final box = grid.bounds(r.x0, r.y0, r.x1, r.y1, scratchBounds);
+							x = grid.frameLeft(box.xMin, frame.width, box.width) + entry.offsetX;
+							// on a raised cell, lifted with it (an object by its anchor's level)
+							y = grid.frameTop(box.yMin, frame.height, box.height) - liftAt(cx, cy) + entry.offsetY;
+							footY = (box.yMin + box.yMax) / 2;
+						}
+						// a raised cell's own cells under the actors are drawn on its column, among them
+						final column = draw != "actors" && draw != "over" && draw != "top" ? columnOf.get(cy * width + cx) : null;
+						if (column != null) {
+							put(column, x, y, tile);
+							continue;
+						}
+						switch draw {
+							case "actors":
+								// an object of several cells off the square grid: in strips, each sorted by
+								// the front cell of the footprint under it
+								if (footprint != null && (footprint.x1 - footprint.x0 > 1 || footprint.y1 - footprint.y0 > 1)) {
+									if (grid.kind == Isometric)
+										addStrips(c, footprint, x, y, tile);
+									else
+										addHexStrips(c, footprint, x, y, tile);
+									continue;
+								}
+								// off the square grid, what reaches below the cell's top is the ground's, drawn
+								// with it (`emitStandingBelow`); the rest stands among the actors, sorted by
+								// the middle of the cell's box
+								if (grid.kind != Orthogonal && chunkPlans.length > 0 && reachesBelow(cx, cy, y, tile)) {
+									final standing = new ColumnTiles(this, c, footY);
+									standing.object.visible = c.shown;
+									actors.add(standing.object, 0);
+									c.objects.push(standing.object);
+									addCut(standing, cx, cy, x, y, tile, true);
+									continue;
+								}
+								// among the actors, standing on its feet: its y is its bottom edge, which sorts
+								// it; off the square grid, the middle of its footprint's box
+								final t = tile.clone();
+								final sprite = new h2d.Bitmap(t);
+								sprite.x = x;
+								if (grid.kind == Orthogonal) {
+									// its feet the bottom of its picture as drawn, the offset in it, or of
+									// the cells it stands on, whichever is lower on screen: a frame lifted
+									// by the offset still stands on its row, one shorter than its cells on
+									// their bottom. Where it is drawn does not change.
+									final cells = entry.cell != null && entry.cell.height != null ? entry.cell.height : 1;
+									final picture = y + frame.height;
+									final standsOn = (cy - entry.anchorY + cells) * tileSize;
+									final feet = picture > standsOn ? picture : standsOn;
+									t.dy += y - feet;
+									sprite.y = feet;
+								} else {
+									t.dy += y - footY;
+									sprite.y = footY;
+								}
+								sprite.visible = c.shown;
+								actors.add(sprite, 0);
+								c.objects.push(sprite);
+							case "over": put(over, x, y, tile);
+							case "top": put(top, x, y, tile);
+							case "side" if (side != null): put(side, x, y, tile);
+							default: put(under, x, y, tile);
+						}
 					}
-					// a raised cell's own cells under the actors are drawn on its column, among them
-					final column = draw != "actors" && draw != "over" && draw != "top" ? columnOf.get(cy * width + cx) : null;
-					if (column != null) {
-						column.add(x, y, tile);
-						continue;
-					}
-					switch draw {
-						case "actors":
-							// an object of several cells off the square grid: in strips, each sorted by
-							// the front cell of the footprint under it
-							if (footprint != null && (footprint.x1 - footprint.x0 > 1 || footprint.y1 - footprint.y0 > 1)) {
-								if (grid.kind == Isometric)
-									addStrips(c, footprint, x, y, tile);
-								else
-									addHexStrips(c, footprint, x, y, tile);
-								continue;
-							}
-							// off the square grid, what reaches below the cell's top is the ground's, drawn
-							// with it (`emitStandingBelow`); the rest stands among the actors, sorted by
-							// the middle of the cell's box
-							if (grid.kind != Orthogonal && chunkPlans.length > 0 && reachesBelow(cx, cy, y, tile)) {
-								final standing = new ColumnTiles(this, c, footY);
-								standing.object.visible = c.shown;
-								actors.add(standing.object, 0);
-								c.objects.push(standing.object);
-								addCut(standing, cx, cy, x, y, tile, true);
-								continue;
-							}
-							// among the actors, standing on its feet: its y is its bottom edge, which sorts
-							// it; off the square grid, the middle of its footprint's box
-							final t = tile.clone();
-							final sprite = new h2d.Bitmap(t);
-							sprite.x = x;
-							if (grid.kind == Orthogonal) {
-								// its feet the bottom of its picture as drawn, the offset in it, or of
-								// the cells it stands on, whichever is lower on screen: a frame lifted
-								// by the offset still stands on its row, one shorter than its cells on
-								// their bottom. Where it is drawn does not change.
-								final cells = entry.cell != null && entry.cell.height != null ? entry.cell.height : 1;
-								final picture = y + frame.height;
-								final standsOn = (cy - entry.anchorY + cells) * tileSize;
-								final feet = picture > standsOn ? picture : standsOn;
-								t.dy += y - feet;
-								sprite.y = feet;
-							} else {
-								t.dy += y - footY;
-								sprite.y = footY;
-							}
-							sprite.visible = c.shown;
-							actors.add(sprite, 0);
-							c.objects.push(sprite);
-						case "over": over.add(x, y, tile);
-						case "top": top.add(x, y, tile);
-						case "side" if (side != null): side.add(x, y, tile);
-						default: under.add(x, y, tile);
-					}
+					if (clock >= 0 && c.objects.length > objectsBefore)
+						animateObjects(c, entry, clock, framesFrom);
 				}
+		}
+	}
+
+	/**
+		The objects among the actors a cell that plays its frames drew, frame by frame from
+		`framesFrom[k]` in the chunk's objects: each piece (a sprite, a standing part, a strip) of every
+		frame in one holder among the actors, sorted where the first frame's piece is, the frames in it
+		shown in turn by the cell's clock. The holder goes with its chunk; the frames inside it, with the
+		clock. Frames that cut into a different number of pieces are a `tilemap_cell_fps` error.
+	**/
+	function animateObjects(c:Chunk, entry:LayerEntry, clock:Int, framesFrom:Array<Int>):Void {
+		final count = framesFrom.length;
+		final drawn = c.objects.splice(framesFrom[0], c.objects.length - framesFrom[0]);
+		final pieces = (count > 1 ? framesFrom[1] : drawn.length + framesFrom[0]) - framesFrom[0];
+		if (pieces * count != drawn.length)
+			throw BuilderError.of('tilemap $mapName: cell ' + entry.name + ' plays its frames (fps:), but they are not alike: they cut into different pieces among the actors',
+				"tilemap_cell_fps");
+		for (j in 0...pieces) {
+			final first = drawn[j];
+			final holder = new h2d.Object();
+			holder.y = first.y;
+			final shown:Array<h2d.Object> = [];
+			for (k in 0...count) {
+				final o = drawn[k * pieces + j];
+				o.remove();
+				o.y -= holder.y;
+				o.visible = true;
+				holder.addChild(o);
+				shown.push(o);
+			}
+			holder.visible = c.shown;
+			actors.add(holder, 0);
+			c.objects.push(holder);
+			animate(c, clock, shown);
 		}
 	}
 
@@ -3173,6 +3278,29 @@ private interface TileSink {
 
 	/** Frame `frame` of `frames` of an animated terrain's tile (`terrain` its index): shown as its terrain's clock says. **/
 	function addFrame(terrain:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile):Void;
+}
+
+/** A sink's frame `frame` of `frames` of a clock: what is added to it is that frame's (a cell that plays its frames, cut as a still one is). **/
+private class FrameSink implements TileSink {
+	final inner:TileSink;
+	final clock:Int;
+	final frames:Int;
+	final frame:Int;
+
+	public function new(inner:TileSink, clock:Int, frames:Int, frame:Int) {
+		this.inner = inner;
+		this.clock = clock;
+		this.frames = frames;
+		this.frame = frame;
+	}
+
+	public function add(x:Float, y:Float, tile:h2d.Tile):Void {
+		inner.addFrame(clock, frames, frame, x, y, tile);
+	}
+
+	public function addFrame(clock:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile):Void {
+		inner.addFrame(clock, frames, frame, x, y, tile);
+	}
 }
 
 /**

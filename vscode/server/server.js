@@ -14034,6 +14034,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var height = null;
 		var anchorX = null;
 		var anchorY = null;
+		var offsetX = null;
+		var offsetY = null;
+		var fps = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
@@ -14046,36 +14049,62 @@ bh_multianim_MacroManimParser.prototype = {
 					draw = this.parseTilemapDraw("cell " + name);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"size")) {
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"offset")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						if(width != null) {
-							this.error("cell " + name + ": size already set");
+						if(offsetX != null) {
+							this.error("cell " + name + ": offset already set");
 						}
-						width = this.parseInteger();
+						offsetX = this.parseInteger();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-						height = this.parseInteger();
-						if(width <= 0 || height <= 0) {
-							this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
-						}
+						offsetY = this.parseInteger();
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"anchor")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"fps")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							if(anchorX != null) {
-								this.error("cell " + name + ": anchor already set");
+							if(fps != null) {
+								this.error("cell " + name + ": fps already set");
 							}
-							anchorX = this.parseInteger();
-							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-							anchorY = this.parseInteger();
+							var rate = this.parseFloat_();
+							if(rate <= 0) {
+								this.error("cell " + name + ": fps is more than 0 (frames a second), got " + rate);
+							}
+							fps = rate;
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"metadata")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"size")) {
 								this.advance();
-								metadata = this.parseTileMetadata();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								if(width != null) {
+									this.error("cell " + name + ": size already set");
+								}
+								width = this.parseInteger();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+								height = this.parseInteger();
+								if(width <= 0 || height <= 0) {
+									this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
+								}
 							} else {
-								this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+								var s4 = _g1;
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"anchor")) {
+									this.advance();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+									if(anchorX != null) {
+										this.error("cell " + name + ": anchor already set");
+									}
+									anchorX = this.parseInteger();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+									anchorY = this.parseInteger();
+								} else {
+									var s5 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"metadata")) {
+										this.advance();
+										metadata = this.parseTileMetadata();
+									} else {
+										this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+									}
+								}
 							}
 						}
 					}
@@ -14086,6 +14115,9 @@ bh_multianim_MacroManimParser.prototype = {
 		}
 		if(anchorX != null && width == null) {
 			this.error("cell " + name + ": anchor: is for a cell with a size: (an object of several cells)");
+		}
+		if(fps != null && draw == "side") {
+			this.error("cell " + name + ": fps: plays its frames, but a cell drawn in place of a side uses them otherwise: on a lifted map its frames are its pieces a level");
 		}
 		if(width != null) {
 			var w = width;
@@ -14105,7 +14137,7 @@ bh_multianim_MacroManimParser.prototype = {
 				draw = "actors";
 			}
 		}
-		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, metadata : metadata};
+		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, offsetX : offsetX, offsetY : offsetY, fps : fps, metadata : metadata};
 	}
 	,parseTilemapDraw: function(what) {
 		var where = this.expectIdentifierOrString();

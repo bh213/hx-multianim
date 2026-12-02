@@ -8503,6 +8503,9 @@ class MacroManimParser {
 		var height:Null<Int> = null;
 		var anchorX:Null<Int> = null;
 		var anchorY:Null<Int> = null;
+		var offsetX:Null<Int> = null;
+		var offsetY:Null<Int> = null;
+		var fps:Null<Float> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8510,6 +8513,22 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					draw = parseTilemapDraw('cell $name');
+				case TIdentifier(s) if (isKeyword(s, "offset")):
+					// pixels its picture is moved, past the tileset's tileOffset
+					advance();
+					expect(TColon);
+					if (offsetX != null) error('cell $name: offset already set');
+					offsetX = parseInteger();
+					expect(TComma);
+					offsetY = parseInteger();
+				case TIdentifier(s) if (isKeyword(s, "fps")):
+					// its frames an animation, played in a loop, in place of variants by position
+					advance();
+					expect(TColon);
+					if (fps != null) error('cell $name: fps already set');
+					final rate = parseFloat_();
+					if (rate <= 0) error('cell $name: fps is more than 0 (frames a second), got $rate');
+					fps = rate;
 				case TIdentifier(s) if (isKeyword(s, "size")):
 					advance();
 					expect(TColon);
@@ -8534,6 +8553,8 @@ class MacroManimParser {
 		}
 		if (anchorX != null && width == null)
 			error('cell $name: anchor: is for a cell with a size: (an object of several cells)');
+		if (fps != null && draw == "side")
+			error('cell $name: fps: plays its frames, but a cell drawn in place of a side uses them otherwise: on a lifted map its frames are its pieces a level');
 		if (width != null) {
 			final w:Int = width;
 			final h:Int = height ?? 1;
@@ -8548,7 +8569,18 @@ class MacroManimParser {
 			if (draw == null)
 				draw = "actors";
 		}
-		return {name: name, draw: draw, width: width, height: height, anchorX: anchorX, anchorY: anchorY, metadata: metadata};
+		return {
+			name: name,
+			draw: draw,
+			width: width,
+			height: height,
+			anchorX: anchorX,
+			anchorY: anchorY,
+			offsetX: offsetX,
+			offsetY: offsetY,
+			fps: fps,
+			metadata: metadata
+		};
 	}
 
 	/**

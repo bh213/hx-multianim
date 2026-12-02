@@ -2326,6 +2326,98 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isTrue(at(before) > at(objects[0]), "a figure on the row below is in front of it");
 	}
 
+	// ===== A cell's own offset and frames that play =====
+
+	/** A map of things only (no terrain), one layer of cells, drawn whole. **/
+	static function thingsMap(rows:String, ?draw:String = "under", ?tilesetExtra:String = "", ?atlasExtra:String = ""):TileMap {
+		final map = builderFromSource('
+			#fp atlas2("$TILESET_PNG") {
+				flower: 16, 8, 8, 8
+				blink: 16, 8, 8, 8, index: 0
+				blink: 32, 24, 8, 8, index: 1
+				blink: 88, 160, 8, 8, index: 2
+				$atlasExtra
+			}
+			#props tileset { tileSize: 8 atlas: "fp" $tilesetExtra }
+			#m tilemap { tileset: props size: 4, 3 legend { " ": none } terrain: ["    ", "    ", "    "]
+				layer things { draw: $draw legend { "f": flower, "b": blink } rows: $rows } }
+		').buildTilemap("m");
+		map.redraw();
+		return map;
+	}
+
+	@Test
+	public function testACellsOffsetMovesItsPictureBesideTheTilesets() {
+		final rows = '["    ", " f  ", "    "]';
+		final plain = pixelsOf(thingsMap(rows, "under", 'tileOffset: 1, 1'));
+		final moved = pixelsOf(thingsMap(rows, "under", 'tileOffset: 1, 1 cell flower { offset: 3, -2 }'));
+		Assert.isNull(offsetDifference(plain, moved, 3, -2), "the flower drawn 3 px right and 2 up, past the tileset's own offset");
+		Assert.notNull(offsetDifference(plain, moved, 0, 0), "and not where it was");
+		// among the actors: the picture moves, and it still stands on its cell
+		final sorted = thingsMap(rows, "sorted", 'tileOffset: 0, -8 cell flower { offset: 2, 3 }');
+		final objects = standing(sorted);
+		Assert.equals(1, objects.length);
+		if (objects.length == 1) {
+			final b:h2d.Bitmap = cast objects[0];
+			Assert.floatEquals(8 + 2, b.x + b.tile.dx, "left: its cell, then its own offset");
+			Assert.floatEquals(8 - 8 + 3, b.y + b.tile.dy, "top: its cell, the tileset's offset, then its own");
+			Assert.floatEquals(16, b.y, "sorted at the bottom of its cell, below its picture");
+		}
+	}
+
+	@Test
+	public function testACellWithFpsPlaysItsFramesInTurn() {
+		// two cells of an indexed name: without fps each takes a variant by position; with it both
+		// show the first frame and step together, 10 a second
+		final map = thingsMap('["b   ", "  b ", "    "]', "under", 'cell blink { fps: 10 }');
+		final animated:Array<{frames:Array<h2d.Object>}> = @:privateAccess map.chunks[0].animated;
+		Assert.equals(1, animated.length, "one run in the chunk's pass, both cells in it");
+		if (animated.length != 1)
+			return;
+		final frames = animated[0].frames;
+		Assert.equals(3, frames.length, "a frame of the name a frame of the run");
+		Assert.isTrue(frames[0].visible && !frames[1].visible && !frames[2].visible);
+		Assert.equals(2, tilesUnder(frames[0]), "both cells in the first frame");
+		@:privateAccess map.step(0.15);
+		Assert.isTrue(!frames[0].visible && frames[1].visible, "the second frame after 150 ms at 10 a second");
+		@:privateAccess map.step(0.2);
+		Assert.isTrue(frames[0].visible, "and round again");
+	}
+
+	@Test
+	public function testACellWithFpsAmongTheActorsPlaysItsFrames() {
+		final map = thingsMap('["    ", " b  ", "    "]', "sorted", 'cell blink { fps: 5 }');
+		final animated:Array<{frames:Array<h2d.Object>}> = @:privateAccess map.chunks[0].animated;
+		Assert.equals(1, animated.length);
+		if (animated.length != 1)
+			return;
+		final frames = animated[0].frames;
+		Assert.equals(3, frames.length);
+		// the frames in one holder among the actors, which goes with the chunk; the clock shows one of them
+		final holder = frames[0].parent;
+		Assert.isTrue(holder != null && holder.parent == map.actors, "the frames' holder is among the actors");
+		Assert.isTrue(frames[1].parent == holder && frames[2].parent == holder, "every frame in it");
+		Assert.floatEquals(16, holder != null ? holder.y : -1, "sorted where the cell stands");
+		Assert.isTrue(frames[0].visible && !frames[1].visible);
+		@:privateAccess map.step(0.25);
+		Assert.isTrue(!frames[0].visible && frames[1].visible, "the second frame after 250 ms at 5 a second");
+	}
+
+	@Test
+	public function testCellOffsetAndFpsErrors() {
+		function expect(fragment:String, cell:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError('#t tileset { tileSize: 8 atlas: "fp" $cell }');
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("offset already set", 'cell a { offset: 1, 1 offset: 2, 2 }');
+		expect("fps is more than 0", 'cell a { fps: 0 }');
+		expect("its frames are its pieces", 'cell a { fps: 4 draw: side }');
+		Assert.equals("tilemap_cell_fps",
+			builderErrorCode(() -> thingsMap('["    ", " b  ", "    "]', "side", 'cell blink { fps: 5 }')),
+			"a layer drawn in a side's place cannot play a cell's frames");
+	}
+
 	@Test
 	public function testATileOffsetWidensTheViewOfAChunk() {
 		// chunks of 2 rows; the offset draws the first chunk's tiles 5 cells lower, where a view of rows 5 to 7 sees them

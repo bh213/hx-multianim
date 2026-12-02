@@ -2027,6 +2027,8 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `rise n <terrain> { … }` | The same where the higher cell is of that terrain. A terrain with rises of its own toward a side uses only those there |
 | `platform name { … }` | A kind of higher level that is not the ground raised: a tree top, a roof (below) |
 | `cell name { … }` | What a named cell of a map's layers is, wherever it is placed: `draw:` (`under`, `over`, `top`, `sorted`: among them, sorted by its feet (`actors` is the older word, still taken), or `side`: in place of a rise's side, below) and `metadata` |
+| `cell name { offset: x, y }` | Pixels its picture is moved, past the tileset's `tileOffset`: a banner drawn a few pixels lower than the wall it hangs on, in the wall's tileset. Where it sorts among the actors stays on its cells |
+| `cell name { fps: n }` | Its frames play in a loop, `n` a second, instead of being variants by position: a fountain's water, a torch. Every placed cell shows the same frame (one clock a cell, shared by every layer and chunk); drawn `sorted`, its frames take turns where the cell stands among the actors. Not with `draw: side`, whose frames are its pieces |
 | `cell name { size: w, h anchor: x, y }` | An object of several cells (a tree, a house) whose frames are `w` by `h` cells: the layer's character marks its `anchor` cell (its bottom-left one unless given, counted from its top-left), it is drawn among the actors standing on its feet unless `draw:` says otherwise, and every cell it covers is it (`cellAt`, `metadataAt`; `objectAt` says where its anchor is). It must lie inside the map and cover no other cell of its layer |
 
 | In a terrain | |

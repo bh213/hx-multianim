@@ -1129,6 +1129,11 @@ typedef TilesetCellDef = {
 	/** The cell of the object the layer's character marks, from its top-left: (0, height - 1) when not given. **/
 	var ?anchorX:Int;
 	var ?anchorY:Int;
+	/** `offset: x, y`: pixels its picture is moved, past the tileset's `tileOffset`; where it sorts among the actors stays on its cells. **/
+	var ?offsetX:Int;
+	var ?offsetY:Int;
+	/** `fps: n`: its frames are an animation played in a loop, n a second, instead of variants by position. **/
+	var ?fps:Float;
 	var metadata:Map<String, ParsedSettingValue>;
 }
 
