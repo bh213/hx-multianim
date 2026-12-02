@@ -10447,7 +10447,9 @@ class MultiAnimBuilder {
 			for (c => cell in l.legend) {
 				if (!has(sheet, cell, layersOwn))
 					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ': "$c" is $cell, which sheet $sheet has not', "tilemap_missing_cell");
-				// an object of several cells is as big as its size says, in every frame
+				// an object of several cells is as wide as its size says, and at least as tall, in every
+				// frame: a frame taller than its cells reaches past them (into the cells behind it, lifted
+				// by the tileset's tileOffset, as a 3/4 view's wall top does) and still stands on them
 				// (on the square grid: off it an object's frame stands on its footprint, as tall as it is)
 				final sized = Lambda.find(ts.cells, x -> x.name == cell && x.width != null);
 				if (sized != null && (ts.grid == null || ts.grid.kind == "orthogonal")) {
@@ -10456,8 +10458,8 @@ class MultiAnimBuilder {
 					final frames = framesIn(sheet, cell, layersOwn);
 					if (frames != null)
 						for (f in frames)
-							if (f.width != w || f.height != h)
-								throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell is ' + sized.width + 'x' + sized.height + ' cells, ' + w + 'x$h pixels, but sheet $sheet draws it ' + f.width + 'x' + f.height, "tilemap_cell_size");
+							if (f.width != w || f.height < h)
+								throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell is ' + sized.width + 'x' + sized.height + ' cells, ' + w + 'x$h pixels (as wide, at least as tall), but sheet $sheet draws it ' + f.width + 'x' + f.height, "tilemap_cell_size");
 				}
 			}
 		}

@@ -2060,11 +2060,12 @@ class TilemapTest extends BuilderTestBase {
 	';
 
 	/** A map of grass with a wall terrain drawn among the actors, in chunks of `chunkSize` (one chunk by default). **/
-	static function wallMap(map:String, ?extraTileset:String = "", ?chunkSize:Int = 32):TileMap {
+	static function wallMap(map:String, ?extraTileset:String = "", ?chunkSize:Int = 32, ?extraAtlas:String = ""):TileMap {
 		final was = TileMap.defaultChunkSize;
 		TileMap.defaultChunkSize = chunkSize;
 		try {
-			final built = builderFromSource(source(WALLS + map, 'terrain wall { autotile: wallA draw: sorted metadata { wall:bool => true } } ' + extraTileset))
+			final built = builderFromSource(source(WALLS + map, 'terrain wall { autotile: wallA draw: sorted metadata { wall:bool => true } } ' + extraTileset,
+				extraAtlas))
 				.buildTilemap("m");
 			TileMap.defaultChunkSize = was;
 			built.redraw();
@@ -2280,6 +2281,49 @@ class TilemapTest extends BuilderTestBase {
 		before.sort(Reflect.compare);
 		after.sort(Reflect.compare);
 		Assert.same(before, after, "the wall's row and the tree sort where they did");
+	}
+
+	@Test
+	public function testATallCellSortsWhereItStandsWithAnOffset() {
+		// 8 px cells, frames two cells tall lifted a cell (tileOffset: 0, -8), as a 3/4 view's are. The
+		// fountain on the wall's row 2 is drawn at y 8 to 24 and stands on that row: it sorts at 24,
+		// after the row (23.5) and before a figure whose feet are on row 3
+		final map = wallMap('#m tilemap { tileset: plains size: 4, 5 legend { ".": grass, "w": wall } terrain: ["....", "....", "wwww", "....", "...."]
+			layer deco { legend { "f": fountain } rows: ["    ", "    ", " f  ", "    ", "    "] } }',
+			'cell fountain { draw: sorted } tileOffset: 0, -8', 32, 'fountain: 0, 0, 8, 16');
+		final objects = standing(map);
+		final row = Lambda.find(objects, o -> o.y == 3 * 8 - 0.5);
+		final fountain = Lambda.find(objects, o -> o != row);
+		Assert.notNull(row, "the wall's row");
+		Assert.notNull(fountain, "the fountain among the actors");
+		if (row == null || fountain == null)
+			return;
+		Assert.floatEquals(24, fountain.y, "sorted at the bottom of the row it stands on, where its picture ends too");
+		final figure = actorAt(map, 28); // feet on row 3, in front of the fountain
+		@:privateAccess map.step(0);
+		final at = map.actors.getChildIndex;
+		Assert.isTrue(at(fountain) > at(row), "the fountain is drawn over its wall row");
+		Assert.isTrue(at(figure) > at(fountain), "a figure on the row below is drawn over the fountain");
+	}
+
+	@Test
+	public function testAnObjectTallerThanItsSizeSortsAtTheBottomOfItsCells() {
+		// a column standing on three cells (rows 3 to 5) whose frame is four cells tall, its top a cell
+		// over the cell behind it once lifted by the offset: drawn at y 16 to 48, sorted at 48
+		final map = wallMap('#m tilemap { tileset: plains size: 3, 7 legend { ".": grass } terrain: [' + rows("...", 7) + ']
+			layer props { legend { "c": column } rows: [' + rows("   ", 5) + ', " c ", "   "] } }',
+			'cell column { size: 1, 3 anchor: 0, 2 } tileOffset: 0, -8', 32, 'column: 0, 0, 8, 32');
+		final objects = standing(map);
+		Assert.equals(1, objects.length, "the column among the actors");
+		if (objects.length != 1)
+			return;
+		Assert.floatEquals(48, objects[0].y, "sorted at the bottom of its cells");
+		final behind = actorAt(map, 44); // feet on its own last row
+		final before = actorAt(map, 50); // feet on the row below
+		@:privateAccess map.step(0);
+		final at = map.actors.getChildIndex;
+		Assert.isTrue(at(behind) < at(objects[0]), "a figure on its cells is behind it");
+		Assert.isTrue(at(before) > at(objects[0]), "a figure on the row below is in front of it");
 	}
 
 	@Test
