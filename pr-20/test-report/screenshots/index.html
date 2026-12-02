@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-02 16:48:42</div>
+    <div class="timestamp">Generated: 2026-12-02 18:26:52</div>
     <div class="summary">
         <strong>Summary:</strong> 116 tests,         <span style="color: #4CAF50;">116 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1s, visual 28.3s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.6s, visual 31.6s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>23555 assertions:</strong>             <span style="color: #4CAF50;">23555 passed</span>
+            <strong>23590 assertions:</strong>             <span style="color: #4CAF50;">23590 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -3671,6 +3671,9 @@
             <div class="unit-class">
                 <div class="unit-class-name">TilemapTest</div>
                 <div class="unit-method pass">testACellDrawnInPlaceOfTheSideHidesThePiecesItCovers: OK <span class="dots">...................</span></div>
+                <div class="unit-method pass">testACellWithFpsAmongTheActorsPlaysItsFrames: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testACellWithFpsPlaysItsFramesInTurn: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testACellsOffsetMovesItsPictureBesideTheTilesets: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testAChangeIsDrawnAgainInItsChunkOnly: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testAChangeOutsideTheMapIsAnError: OK <span class="dots">..........</span></div>
                 <div class="unit-method pass">testAChunkIsDrawnFromGridsOverItselfAndACellAroundOnly: OK <span class="dots">.....</span></div>
@@ -3702,6 +3705,7 @@
                 <div class="unit-method pass">testASortedTerrainStandsAmongTheActorsARowAnObject: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testASortedTerrainsTransitionIsDrawnInItsRow: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAStepTowardANeighbourIsNotMadeEachTime: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testATallCellSortsWhereItStandsWithAnOffset: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testATerrainChangeReachesAsFarAsTheSidesItsRiseDraws: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testATerrainsOwnEdge: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testATileOffsetMovesEveryTileOnTheSquareGrid: OK <span class="dots">..</span></div>
@@ -3721,8 +3725,10 @@
                 <div class="unit-method pass">testAnObjectMayBeDrawnWithTheLayerInstead: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAnObjectOfSeveralCellsStandsAmongTheActorsOnItsAnchor: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testAnObjectReachingIntoTheViewIsDrawnWithItsChunk: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAnObjectTallerThanItsSizeSortsAtTheBottomOfItsCells: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAnimatedTerrainSwapsItsFrames: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAnimatedTerrainsKeepOneClockAcrossChunks: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testCellOffsetAndFpsErrors: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testCellsWithTheSameMetadataShareOneSettings: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testChangesRedrawAndLeaveTheFileAlone: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testChunkBordersDrawTheSameAsOneChunk: OK <span class="dots">....</span></div>
