@@ -2413,6 +2413,25 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testACellsFramesThatCutIntoDifferentPiecesAreRefused() {
+		// frames cut into 2, 1 and 3 pieces among the actors: as many as three frames of 2 would be, and
+		// still not alike (on the isometric and hex grids a narrow frame's strips past its picture are dropped)
+		final map = thingsMap('["    ", " b  ", "    "]', "sorted", 'cell blink { fps: 5 }');
+		final c = @:privateAccess map.chunks[0];
+		final from = c.objects.length;
+		for (_ in 0...6)
+			c.objects.push(new h2d.Object());
+		final entry = @:privateAccess map.layerEntries[0].filter(e -> e.name == "blink")[0];
+		var refused = "";
+		try {
+			@:privateAccess map.animateObjects(c, entry, 0, [from, from + 2, from + 3]);
+		} catch (e:Dynamic) {
+			refused = Std.string(e);
+		}
+		Assert.stringContains("not alike", refused, "each frame cuts into the same number of pieces, not only their sum");
+	}
+
+	@Test
 	public function testCellOffsetAndFpsErrors() {
 		function expect(fragment:String, cell:String, ?pos:haxe.PosInfos) {
 			final error = parseExpectingError('#t tileset { tileSize: 8 atlas: "fp" $cell }');

@@ -3004,7 +3004,12 @@ class TileMap extends h2d.Object {
 		final count = framesFrom.length;
 		final drawn = c.objects.splice(framesFrom[0], c.objects.length - framesFrom[0]);
 		final pieces = (count > 1 ? framesFrom[1] : drawn.length + framesFrom[0]) - framesFrom[0];
-		if (pieces * count != drawn.length)
+		// every frame as many pieces as the first, not only the sum: 2, 1 and 3 add up as three 2s do
+		var alike = pieces * count == drawn.length;
+		for (k in 1...count - 1)
+			if (framesFrom[k + 1] - framesFrom[k] != pieces)
+				alike = false;
+		if (!alike)
 			throw BuilderError.of('tilemap $mapName: cell ' + entry.name + ' plays its frames (fps:), but they are not alike: they cut into different pieces among the actors',
 				"tilemap_cell_fps");
 		for (j in 0...pieces) {
