@@ -1614,6 +1614,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(178, "tilemapSideCellsLifted", () -> createMp().tilemapSideCellsLifted.create(), async, "tilemapSideCellsLifted");
 	}
 
+	// A tall wall drawn among the figures (draw: sorted) with tileOffset on the square grid
+	@Test
+	public function test181_TilemapSorted(async:utest.Async):Void {
+		simpleMacroTest(181, "tilemapSorted", () -> createMp().tilemapSorted.create(), async, "tilemapSorted", null, 4.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

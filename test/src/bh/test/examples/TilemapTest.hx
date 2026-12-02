@@ -1042,7 +1042,7 @@ class TilemapTest extends BuilderTestBase {
 			"a cell of two by two is drawn 16x16, the flower is 8x8");
 		Assert.stringContains("anchor 2, 0 is outside", parseExpectingError(source(head, 'cell tree { size: 2, 2 anchor: 2, 0 }')));
 		Assert.stringContains("anchor: is for a cell with a size:", parseExpectingError(source(head, 'cell tree { anchor: 0, 0 }')));
-		Assert.stringContains("or actors", parseExpectingError(source(head, 'cell tree { draw: sideways }')));
+		Assert.stringContains("or sorted", parseExpectingError(source(head, 'cell tree { draw: sideways }')));
 	}
 
 	// ===== Cells drawn in place of a side (`draw: side`) =====
@@ -2049,6 +2049,252 @@ class TilemapTest extends BuilderTestBase {
 				Assert.equals("grass", map?.terrainAt(1, 1));
 			}
 		}
+	}
+
+	// ===== A terrain among the actors (`draw: sorted`) =====
+
+	static final WALLS = '
+		#wallA autotile { format: blob47 tileSize: 8 demo: #AA4422, #CC8844 }
+		#wallB autotile { format: blob47 tileSize: 8 demo: #CC6644, #EEAA66 }
+		#wallEdge autotile { format: blob47 tileSize: 8 demo: #FFFF00, #FFFF00 }
+	';
+
+	/** A map of grass with a wall terrain drawn among the actors, in chunks of `chunkSize` (one chunk by default). **/
+	static function wallMap(map:String, ?extraTileset:String = "", ?chunkSize:Int = 32):TileMap {
+		final was = TileMap.defaultChunkSize;
+		TileMap.defaultChunkSize = chunkSize;
+		try {
+			final built = builderFromSource(source(WALLS + map, 'terrain wall { autotile: wallA draw: sorted metadata { wall:bool => true } } ' + extraTileset))
+				.buildTilemap("m");
+			TileMap.defaultChunkSize = was;
+			built.redraw();
+			return built;
+		} catch (e:Dynamic) {
+			TileMap.defaultChunkSize = was;
+			throw e;
+		}
+	}
+
+	/** A chunk's objects among the actors. **/
+	static function standing(map:TileMap, ?chunk:Int = 0):Array<h2d.Object> {
+		return (@:privateAccess map.chunks[chunk].objects : Array<h2d.Object>).filter(o -> o.parent == map.actors);
+	}
+
+	/** Tiles drawn under an object, in every TileGroup below it (an animated terrain's frames counted each). **/
+	static function tilesUnder(o:h2d.Object):Int {
+		var n = 0;
+		for (child in o) {
+			final g = Std.downcast(child, h2d.TileGroup);
+			n += g != null ? g.count() : tilesUnder(child);
+		}
+		return n;
+	}
+
+	/** Tiles a map's first chunk drew on the ground, under the actors. **/
+	static function groundTiles(map:TileMap):Int {
+		var n = 0;
+		for (o in groundOf(map, 0)) {
+			final g = Std.downcast(o, h2d.TileGroup);
+			n += g != null ? g.count() : tilesUnder(o);
+		}
+		return n;
+	}
+
+	/** The same map with the wall on the ground (`draw: ground`), drawn whole. **/
+	static function wallMapOnTheGround(map:String, ?extraTileset:String = ""):TileMap {
+		final built = builderFromSource(source(WALLS + map, 'terrain wall { autotile: wallA draw: ground } ' + extraTileset)).buildTilemap("m");
+		built.redraw();
+		return built;
+	}
+
+	static function actorAt(map:TileMap, y:Float):h2d.Object {
+		final actor = new h2d.Object();
+		actor.y = y;
+		map.addActor(actor);
+		return actor;
+	}
+
+	@Test
+	public function testASortedTerrainStandsAmongTheActorsARowAnObject() {
+		final text = '#m tilemap { tileset: plains size: 4, 4 legend { ".": grass, "w": wall } terrain: ["....", "wwww", "....", "...."] }';
+		final map = wallMap(text);
+		final rows = standing(map);
+		Assert.equals(1, rows.length, "the wall's one row, among the actors");
+		if (rows.length != 1)
+			return;
+		final row = rows[0];
+		Assert.floatEquals(2 * 8 - 0.5, row.y, "sorted by the bottom of its cells, less half a pixel");
+		Assert.equals(4, tilesUnder(row), "the row's four wall tiles are in it");
+		// the terrains below it are still drawn under its cells, on the ground, as under any terrain after them
+		Assert.equals(groundTiles(wallMapOnTheGround(text)) - 4, groundTiles(map), "the ground has every tile but the wall's");
+		Assert.isTrue(map.metadataAt(1, 1).getBoolOrDefault("wall", false), "its metadata as any terrain's");
+		// added in the wrong order on purpose: the sort puts them right
+		final south = actorAt(map, 20); // feet on the row below
+		final onLine = actorAt(map, 16); // feet on the row's bottom line
+		final inside = actorAt(map, 12); // feet in the wall's own row
+		final north = actorAt(map, 6); // feet on the row above
+		@:privateAccess map.step(0);
+		final at = map.actors.getChildIndex;
+		Assert.isTrue(at(north) < at(row), "an actor on the row above is drawn before the wall: the wall hides it");
+		Assert.isTrue(at(inside) < at(row), "and one inside the wall's row");
+		Assert.isTrue(at(onLine) > at(row), "one exactly on the row's bottom line is drawn after it");
+		Assert.isTrue(at(south) > at(row), "and one on the row below");
+	}
+
+	@Test
+	public function testASortedRowAcrossAChunkBorderSortsByOneKey() {
+		final map = wallMap('#m tilemap { tileset: plains size: 4, 4 legend { ".": grass, "w": wall } terrain: ["....", "wwww", "....", "...."] }', "", 2);
+		final left = standing(map, 0);
+		final right = standing(map, 1);
+		Assert.equals(1, left.length, "the first chunk's half of the row");
+		Assert.equals(1, right.length, "the second chunk's half");
+		if (left.length == 1 && right.length == 1) {
+			Assert.floatEquals(left[0].y, right[0].y, "both halves sort by the same key");
+			Assert.equals(2, tilesUnder(left[0]));
+			Assert.equals(2, tilesUnder(right[0]));
+		}
+	}
+
+	@Test
+	public function testAnAnimatedSortedTerrainShowsItsFramesInItsRow() {
+		final map = wallMap('#m tilemap { tileset: plains size: 3, 3 legend { ".": grass, "l": lava } terrain: ["...", "lll", "..."] }',
+			'terrain lava { autotile: wallA, wallB duration: 100 draw: sorted }');
+		final rows = standing(map);
+		Assert.equals(1, rows.length);
+		// the water below it is animated too, drawn on the ground under the lava's cells
+		final all:Array<{frames:Array<h2d.Object>}> = @:privateAccess map.chunks[0].animated;
+		final animated = all.filter(a -> rows.length == 1 && a.frames[0].parent == rows[0]);
+		Assert.equals(1, animated.length, "the lava's frames, run by its clock");
+		if (rows.length != 1 || animated.length != 1)
+			return;
+		final first = animated[0].frames[0];
+		final second = animated[0].frames[1];
+		Assert.isTrue(first.parent == rows[0] && second.parent == rows[0], "both frames are in the row's object");
+		Assert.isTrue(first.visible && !second.visible);
+		@:privateAccess map.step(0.15);
+		Assert.isTrue(!first.visible && second.visible, "the second frame after 150 ms of 100 a frame");
+	}
+
+	@Test
+	public function testALayerCellOnASortedRowIsDrawnAfterIt() {
+		// `draw: sorted` on a layer is what `draw: actors` was, the older word still taken
+		final map = wallMap('#m tilemap { tileset: plains size: 4, 3 legend { ".": grass, "w": wall } terrain: ["....", "wwww", "...."]
+			layer heads { draw: sorted legend { "f": flower } rows: ["    ", " f  ", "    "] }
+			layer old { draw: actors legend { "f": flower } rows: ["    ", "  f ", "    "] } }');
+		final objects = standing(map);
+		Assert.equals(3, objects.length, "the row and the two cells on it");
+		if (objects.length != 3)
+			return;
+		@:privateAccess map.step(0);
+		final row = Lambda.find(objects, o -> o.y == 2 * 8 - 0.5);
+		Assert.notNull(row, "the row's object");
+		for (o in objects)
+			if (o != row)
+				Assert.isTrue(map.actors.getChildIndex(o) > map.actors.getChildIndex(row), "a cell standing on the row is drawn after it");
+	}
+
+	@Test
+	public function testASortedTerrainsTransitionIsDrawnInItsRow() {
+		// cells 1 and 2 of the row meet grass and nothing else; 0 and 3 touch the map's edge too
+		final text = '#m tilemap { tileset: plains size: 4, 3 legend { ".": grass, "w": wall } terrain: ["....", "wwww", "...."] }';
+		final map = wallMap(text, 'transition grass, wall { autotile: wallEdge }');
+		final rows = standing(map);
+		Assert.equals(1, rows.length);
+		if (rows.length == 1)
+			Assert.equals(4 + 2, tilesUnder(rows[0]), "the four wall tiles and the two of the transition, in the row");
+		Assert.equals(groundTiles(wallMapOnTheGround(text, 'transition grass, wall { autotile: wallEdge }')) - 6, groundTiles(map), "none of them on the ground");
+	}
+
+	@Test
+	public function testASortedTerrainLooksTheSameWithNoActors() {
+		// a programmable's map nobody adds actors to: the rows stand over the ground as the terrain lay on it
+		final rows = '["......", ".wwww.", ".w..w.", ".wwww.", "......"]';
+		final sorted = builderFromSource(source(WALLS + '#m tilemap { tileset: plains size: 6, 5 legend { ".": grass, "w": wall } terrain: $rows }',
+			'terrain wall { autotile: wallA draw: sorted }')).buildTilemap("m");
+		final flat = builderFromSource(source(WALLS + '#m tilemap { tileset: plains size: 6, 5 legend { ".": grass, "w": wall } terrain: $rows }',
+			'terrain wall { autotile: wallA }')).buildTilemap("m");
+		Assert.equals(pixelHash(pixelsOf(flat)), pixelHash(pixelsOf(sorted)));
+	}
+
+	@Test
+	public function testSortedTerrainErrors() {
+		function expect(fragment:String, tileset:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(WALLS + tileset);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("draw: is ground", '#t tileset { tileSize: 8 atlas: "fp" terrain w { autotile: wallA draw: actors } }');
+		expect("off the square grid", '#t tileset { grid: isometric, 32, 16 atlas: "fp" terrain w { cells: "grass" draw: sorted } }');
+		expect("off the square grid", '#t tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" draw: sorted } }');
+		expect("drawn on the ground, under the actors", '#t tileset { tileSize: 8 atlas: "fp" terrain w { autotile: wallA draw: sorted } terrain g { cells: "grass" } }');
+		Assert.isNull(parseExpectingError(WALLS + '#t tileset { tileSize: 8 atlas: "fp" terrain g { cells: "grass" draw: ground } terrain w { autotile: wallA draw: sorted } terrain v { cells: "grass" draw: sorted } }'),
+			"ground terrains first, then the sorted ones, of cells or autotiles");
+	}
+
+	// ===== tileOffset on the square grid =====
+
+	/** Where `moved` differs from `plain` drawn `dx`, `dy` pixels further: the count and the first, or null. **/
+	static function offsetDifference(plain:hxd.Pixels, moved:hxd.Pixels, dx:Int, dy:Int):Null<String> {
+		var differ = 0;
+		var first = "";
+		for (y in 0...moved.height)
+			for (x in 0...moved.width) {
+				final px = x - dx;
+				final py = y - dy;
+				if (px < 0 || py < 0 || px >= plain.width || py >= plain.height)
+					continue;
+				if (moved.getPixel(x, y) != plain.getPixel(px, py)) {
+					if (differ == 0)
+						first = 'pixel $x, $y';
+					differ++;
+				}
+			}
+		return differ == 0 ? null : '$differ pixels differ, the first at $first';
+	}
+
+	static final OFFSET_MAP = '
+		#b47 autotile { format: blob47 tileSize: 8 demo: #AA4422, #CC8844 }
+		#m tilemap { tileset: plains size: 6, 6 legend { ".": grass, "d": dirt, "b": bricks }
+			terrain: ["......", ".ddb..", ".dbb..", "......", "......", "......"]
+			levels:  ["000000", "000000", "000000", "001100", "000000", "000000"]
+			layer props { legend { "t": tree, "f": flower, "r": roof } rows: ["     f", "   r  ", "      ", "      ", " t    ", "    f "] } }';
+
+	@Test
+	public function testATileOffsetMovesEveryTileOnTheSquareGrid() {
+		// terrains of cells and of autotiles (corner and blob47), a level's edge and side, layer
+		// cells under and over the actors and an object among them: every one moved alike
+		final cells = 'terrain bricks { autotile: b47 } cell tree { size: 2, 2 }';
+		final plain = pixelsOf(builderFromSource(source(OFFSET_MAP, cells)).buildTilemap("m"));
+		final moved = pixelsOf(builderFromSource(source(OFFSET_MAP, cells + ' tileOffset: 3, -2')).buildTilemap("m"));
+		Assert.isNull(offsetDifference(plain, moved, 3, -2), "the whole map drawn 3 px right and 2 up");
+		Assert.notNull(offsetDifference(plain, moved, 0, 0), "and not where it was");
+	}
+
+	@Test
+	public function testATileOffsetMovesThePictureNotWhereItSorts() {
+		final rows = '["....", "wwww", "....", "...."] layer props { legend { "t": tree } rows: ["    ", "    ", "    ", " t  "] }';
+		final plain = wallMap('#m tilemap { tileset: plains size: 4, 4 legend { ".": grass, "w": wall } terrain: $rows }', 'cell tree { size: 2, 2 }');
+		final moved = wallMap('#m tilemap { tileset: plains size: 4, 4 legend { ".": grass, "w": wall } terrain: $rows }', 'cell tree { size: 2, 2 } tileOffset: 0, -8');
+		final before = [for (o in standing(plain)) o.y];
+		final after = [for (o in standing(moved)) o.y];
+		before.sort(Reflect.compare);
+		after.sort(Reflect.compare);
+		Assert.same(before, after, "the wall's row and the tree sort where they did");
+	}
+
+	@Test
+	public function testATileOffsetWidensTheViewOfAChunk() {
+		// chunks of 2 rows; the offset draws the first chunk's tiles 5 cells lower, where a view of rows 5 to 7 sees them
+		final was = TileMap.defaultChunkSize;
+		TileMap.defaultChunkSize = 2;
+		final map = try builderFromSource(source('#m tilemap { tileset: plains size: 2, 8 legend { ".": grass } terrain: [' + rows("..", 8) + '] }', 'tileOffset: 0, 40'))
+			.buildTilemap("m") catch (e:Dynamic) {
+			TileMap.defaultChunkSize = was;
+			throw e;
+		}
+		TileMap.defaultChunkSize = was;
+		map.cull(0, 40, 16, 24);
+		Assert.isTrue(map.isChunkVisible(0, 0), "the first chunk's tiles are in view, moved there");
 	}
 
 	// ===== The orthogonal grid draws as it did before the grids =====

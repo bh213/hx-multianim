@@ -1038,6 +1038,12 @@ typedef TilesetTerrainDef = {
 	var ?cells:String;
 	/** Milliseconds a frame of an animated terrain. **/
 	var ?duration:Int;
+	/**
+		`draw: sorted`: drawn among the actors instead of on the ground, each row of a chunk's tiles one
+		object sorted by the bottom of its cells (less half a pixel), so what stands behind a tall tile
+		is hidden by it. Square grid only; after every ground terrain in the tileset.
+	**/
+	var ?sorted:Bool;
 	/** What the game reads of a cell of this terrain: `metadata { cost:int => 2, swim:bool => true }`, as settings are written. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1115,7 +1121,7 @@ typedef TilesetPlatformDef = {
 @:nullSafety
 typedef TilesetCellDef = {
 	var name:String;
-	/** Where it is drawn, over the layer's own `draw:`: under, over, top, actors (among them, sorted by its feet), or side (in place of a rise's side it covers). **/
+	/** Where it is drawn, over the layer's own `draw:`: under, over, top, actors (among them, sorted by its feet; written `sorted` or `actors`), or side (in place of a rise's side it covers). **/
 	var ?draw:String;
 	/** In cells; 1 by 1 when not given. **/
 	var ?width:Int;
@@ -1181,7 +1187,7 @@ typedef TilemapLayerDef = {
 	var rows:Array<String>;
 	/** The sheet its cells are in; the tileset's atlas when not given. **/
 	var ?sheet:String;
-	/** `under` the actors (the default; a cell the tileset lists in `over` still goes above them), `over` them, `top`, above everything (shadows), `actors`, or `side`, in place of a rise's side. **/
+	/** `under` the actors (the default; a cell the tileset lists in `over` still goes above them), `over` them, `top`, above everything (shadows), `actors` (written `sorted` or `actors`), or `side`, in place of a rise's side. **/
 	var draw:String;
 }
 

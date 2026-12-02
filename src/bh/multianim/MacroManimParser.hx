@@ -8252,6 +8252,19 @@ class MacroManimParser {
 		final gridKind = grid != null ? grid.kind : "orthogonal";
 		if (lift != null && gridKind == "orthogonal")
 			error("lift: is for the isometric and hex grids: on the orthogonal grid nothing is lifted");
+		// A terrain drawn among the actors: on the square grid only, and after every terrain drawn on
+		// the ground, which is under all the actors and so under it
+		var firstSorted:Null<TilesetTerrainDef> = null;
+		for (t in terrains) {
+			if (t.sorted == true) {
+				if (gridKind != "orthogonal")
+					error('terrain ' + t.name + ': draw: sorted is for the square grid; off the square grid the ground is drawn back to front already, and a raised cell stands among the actors (levels and lift:)');
+				if (firstSorted == null)
+					firstSorted = t;
+			} else if (firstSorted != null)
+				error('terrain ' + t.name + ' is drawn on the ground, under the actors, so under terrain ' + firstSorted.name
+					+ ', which is sorted among them: write it before ' + firstSorted.name + ' (a tileset\'s terrains are drawn bottom first)');
+		}
 		// which way a rise's side may face depends on the grid, said anywhere in the block
 		final towards = switch gridKind {
 			case "isometric": ["down", "se", "sw"];
@@ -8376,6 +8389,7 @@ class MacroManimParser {
 		final autotiles:Array<String> = [];
 		var cells:Null<String> = null;
 		var duration:Null<Int> = null;
+		var sorted = false;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8383,6 +8397,14 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					parseNameList(autotiles);
+				case TIdentifier(s) if (isKeyword(s, "draw")):
+					// ground: under every actor (the default); sorted: among them, a row of cells an object sorted by its bottom
+					advance();
+					expect(TColon);
+					final where = expectIdentifierOrString();
+					if (where != "ground" && where != "sorted")
+						error('terrain $name: draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got $where');
+					sorted = where == "sorted";
 				case TIdentifier(s) if (isKeyword(s, "cells")):
 					advance();
 					expect(TColon);
@@ -8406,7 +8428,7 @@ class MacroManimParser {
 			error('terrain $name: duration: is for an animated terrain, one autotile a frame');
 		if (autotiles.length > 1 && duration == null)
 			error('terrain $name: an animated terrain needs duration: (milliseconds a frame)');
-		return {name: name, autotiles: autotiles, cells: cells, duration: duration, metadata: metadata};
+		return {name: name, autotiles: autotiles, cells: cells, duration: duration, sorted: sorted, metadata: metadata};
 	}
 
 	function parseTilesetRise(riseLevels:Int, terrain:Null<String>, rise:String):TilesetRiseDef {
@@ -8535,8 +8557,11 @@ class MacroManimParser {
 	**/
 	function parseTilemapDraw(what:String):String {
 		final where = expectIdentifierOrString();
+		// `sorted` is the word, as a terrain's; `actors`, the older one, means the same and is what the map reads
+		if (where == "sorted")
+			return "actors";
 		if (where != "under" && where != "over" && where != "top" && where != "actors" && where != "side")
-			error('$what: draw: is under (the actors), over (them), top (above everything), side (in place of a rise\'s side it covers) or actors (among them, sorted by its feet), got $where');
+			error('$what: draw: is under (the actors), over (them), top (above everything), side (in place of a rise\'s side it covers) or sorted (among them, sorted by its feet; also written actors), got $where');
 		return where;
 	}
 

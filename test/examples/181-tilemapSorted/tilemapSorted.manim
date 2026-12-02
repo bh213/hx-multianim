@@ -1,0 +1,51 @@
+version: 1.0
+
+// A wall two cells tall standing among the figures (draw: sorted). Its frames are 16x32, two pieces
+// of brick face, laid with tileOffset: 0, -16: the lower piece on the wall's own cell, the upper one
+// over the cell behind it. The wall's row sorts by the bottom of its cells, so the figure behind it
+// (feet on the row above) has its legs hidden by the bricks, and the two in front of it (feet on the
+// rows below) are drawn over it, the tall one's head above the wall's top. A banner (an opaque tile
+// of the sheet) drawn sorted on the wall's row comes after the row, over the bricks. The doorway in the middle is floor. The figures are decor, sorted
+// with the map's actors by their feet. The art is drawn for these tests (test/res/walls/LICENSE.txt).
+
+#walls atlas2("walls/walls.png") {
+    floor: 0, 0, 16, 16, index: 0
+    floor: 16, 0, 16, 16, index: 1
+    wallHigh: 0, 16, 16, 32, index: 0
+    banner: 48, 0, 16, 16
+}
+
+#wallHigh autotile { format: blob47 tileSize: 16 sheet: "walls", name: "wallHigh" mapping: [46: 0] allowPartialMapping: true }
+
+#hall tileset {
+    tileSize: 16
+    tileOffset: 0, -16
+    atlas: "walls"
+    terrain floor { cells: "floor" }
+    terrain wall { autotile: wallHigh draw: sorted metadata { walk:bool => false } }
+    cell banner { draw: sorted }
+}
+
+#room tilemap {
+    tileset: hall
+    size: 10, 6
+    legend { ".": floor, "#": wall }
+    terrain: [
+        "..........",
+        "..........",
+        "..........",
+        ".####.###.",
+        "..........",
+        "..........",
+    ]
+    layer marks { legend { "h": banner } rows: ["          ", "          ", "          ", "        h ", "          ", "          "] }
+    decor {
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #3070E0)))): 40, 44
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #E05030)))): 56, 76
+        bitmap(pivot(0.5, 1.0, generated(color(8, 44, #40C060)))): 120, 68
+    }
+}
+
+#tilemapSorted programmable() {
+    tilemap(room): 8, 24
+}

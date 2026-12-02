@@ -2014,7 +2014,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `grid: orthogonal, w, h` | Cells `w` by `h` pixels |
 | `grid: isometric, w, h` | Diamonds `w` wide and `h` high, cell (0, 0)'s top corner at the map's origin, columns running down to the right and rows down to the left |
 | `grid: hex, w, h, pointy\|flat, odd\|even[, side]` | Hexes in a `w` by `h` box, corners up (`pointy`, rows pushed) or to the sides (`flat`, columns pushed); `odd` or `even` rows (columns) pushed half a cell over; `side`, the length of the two sides across the push (upright on a pointy hex, level on a flat one), half the box when unsaid. See [Isometric and hex grids](#isometric-and-hex-grids) |
-| `tileOffset: x, y` | Pixels every frame is moved after it is put on its cell (a block whose side hangs below its top: the side's height) |
+| `tileOffset: x, y` | Pixels every frame is moved after it is put on its cell (a block whose side hangs below its top: the side's height; on the square grid a 16x32 wall frame laid from its cell's top, `0, -16`, puts its face on its cell and its cap on the cell behind). What stands among the actors still sorts by its cells, not by its moved picture |
 | `lift: n` | Isometric and hex: pixels a level raises a cell; half a cell's height when unsaid |
 | `atlas: "sheet"` | The sheet (an atlas2 file or inline block) its named cells come from |
 | `edge: autotile` | The outline of a higher level, drawn along the rim of every level above 0 (not its inside, so the terrains on it show); needed when there are rises |
@@ -2026,7 +2026,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `rise any { … }` | The same for every number of levels that has no rise of its own: a fence behind a plateau is the same however high it is |
 | `rise n <terrain> { … }` | The same where the higher cell is of that terrain. A terrain with rises of its own toward a side uses only those there |
 | `platform name { … }` | A kind of higher level that is not the ground raised: a tree top, a roof (below) |
-| `cell name { … }` | What a named cell of a map's layers is, wherever it is placed: `draw:` (`under`, `over`, `top`, `actors`: among them, sorted by its feet, or `side`: in place of a rise's side, below) and `metadata` |
+| `cell name { … }` | What a named cell of a map's layers is, wherever it is placed: `draw:` (`under`, `over`, `top`, `sorted`: among them, sorted by its feet (`actors` is the older word, still taken), or `side`: in place of a rise's side, below) and `metadata` |
 | `cell name { size: w, h anchor: x, y }` | An object of several cells (a tree, a house) whose frames are `w` by `h` cells: the layer's character marks its `anchor` cell (its bottom-left one unless given, counted from its top-left), it is drawn among the actors standing on its feet unless `draw:` says otherwise, and every cell it covers is it (`cellAt`, `metadataAt`; `objectAt` says where its anchor is). It must lie inside the map and cover no other cell of its layer |
 
 | In a terrain | |
@@ -2034,7 +2034,32 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `autotile: a` | An autotile definition of the tileset's file |
 | `autotile: a, b, c` with `duration: ms` | An animated terrain: one autotile a frame |
 | `cells: "name"` | Or the frames of an atlas name, as variants: each cell takes one by its position, the same every time |
+| `draw: sorted` | Square grid: among the actors, not on the ground (`draw: ground`, the default); below |
 | `metadata { … }` | What the game reads of a cell of this terrain |
+
+**A terrain among the actors** (`draw: sorted`, square grid): tall walls drawn in a 3/4 view, whose
+frame is a brick face on the wall's cell and a cap reaching up over the cell behind it, hide what
+stands behind them. Each row of a chunk's tiles of the terrain (its autotile, its transitions', every
+frame of an animated one) is one object among the actors, sorted by the bottom of the row's cells
+less half a pixel: a figure whose feet are in the row above (or in the wall's own row) is drawn before
+it, so the cap covers its lower body, and one on the row below, or its feet exactly on the row's
+bottom line, after it. A layer cell drawn `sorted` on the row (a fountain's head on the wall) is drawn
+after it. Every sorted terrain of a row is in one object, so they keep the tileset's order. A sorted
+terrain comes after every ground terrain in the tileset (the ground is under all the actors), and
+is for the square grid: off it the ground is already drawn back to front and a raised cell stands
+among the actors (both parse errors). With no actors (a programmable's map) it looks as it would on
+the ground.
+
+```manim
+#dungeon tileset {
+    tileSize: 16
+    tileOffset: 0, -16                    // 16x32 wall frames: the face on the wall's cell, the cap above
+    atlas: "walls"
+    terrain floor { cells: "floor" }
+    terrain wall { autotile: wallHigh draw: sorted metadata { walk:bool => false } }
+    cell fountainHead { draw: sorted }
+}
+```
 
 **Height is levels, and on the square grid nothing is lifted** (on the isometric and hex grids a
 higher cell is: see [Isometric and hex grids](#isometric-and-hex-grids)). A map's `levels:` give each cell a level: a digit, or
@@ -2136,15 +2161,15 @@ a meaning: the game says what `wall`, `swim` or `cost` are for.
   file: every terrain, cell and side piece is there (`tilemap_terrain`, `tilemap_missing_cell`), and
   every rise the map has in a direction the tileset draws sides toward has its `rise` (`tilemap_rise`).
 - A layer's cells come from its `sheet:` (the tileset's `atlas` when not given) and are drawn `under`
-  the actors (the default), `over` them, at the `top`, above everything, as `actors`: each among
-  them, sorted by its feet, or in place of a rise's `side` they cover; a `cell` with its own `draw:`
+  the actors (the default), `over` them, at the `top`, above everything, `sorted` (or `actors`): each
+  among them, sorted by its feet, or in place of a rise's `side` they cover; a `cell` with its own `draw:`
   goes there instead.
 - A sheet whose frames its packer trimmed to their pixels (`offset:` and `orig:` in the atlas, as
   TexturePacker writes them) draws as the whole one: every frame a map draws (a terrain's cells, a
   layer's cell, a side's piece, an autotile's tile from a sheet) is put where its whole frame would be,
   and stands on its cell by the whole frame's size; an object's size is checked against it too.
-- Drawing order: terrains, the levels' edges and sides (and the cells drawn in a side's place), the `under` layers; the decor and the actors in
-  one layer sorted by their feet every frame; `over`; `top`. The order holds across the map's
+- Drawing order: terrains, the levels' edges and sides (and the cells drawn in a side's place), the `under` layers; the decor, the actors,
+  the `sorted` terrains' rows and cells in one layer sorted by their feet every frame; `over`; `top`. The order holds across the map's
   chunks: a map drawn in chunks looks as it does drawn in one piece, at their borders too.
 
 ### Isometric and hex grids
@@ -2185,7 +2210,7 @@ and faces, a platform, animated water and a long building among people.
 - **A frame stands on its cell**: on the isometric and hex grids a frame of any size is drawn with its
   bottom on the cell's box's bottom and its middle over the box's middle (as Tiled draws them), then
   moved by `tileOffset`; an object of several cells stands so on the box of the cells it covers. On the
-  square grid a frame is drawn from the cell's top-left, as always.
+  square grid a frame is drawn from the cell's top-left, as always, then moved by `tileOffset` too.
 - **Back to front**: off the square grid the terrains that are not animated are drawn in one pass, row
   by row from the back, each cell's terrains bottom first, so a frame taller than its cell (a block's
   side, a hex's edge) is covered by the cells in front of it. Under a cell of a `cells:` terrain no

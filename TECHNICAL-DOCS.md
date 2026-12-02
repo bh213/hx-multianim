@@ -559,11 +559,28 @@ the next chunk's, the map's last column and row going to the last chunks); `draw
 `meetingPositions` and `rimPositions` fill a `where` grid of that shape with flat loops, no array
 or closure per position, so `buildAutotile` walks the rectangle alone.
 
+**Sorted terrains** (`draw: sorted`, `TilesetTerrainDef.sorted`, square grid only; the parser refuses it
+off it and refuses a ground terrain after a sorted one, so every terrain over a sorted one is sorted
+too): `drawTerrains` hands each to `drawSortedTerrain`, which draws into one object per row of the
+chunk's positions (`sortedRowAt`: a `ColumnTiles` among the actors, pushed into `Chunk.objects` so
+culling, a redraw and `clearChunk` treat it as any object there; keyed by row and by whether it is a
+corner format's row, whose tiles' boxes end half a cell lower), sorted by the bottom of that box less
+half a pixel. A row's autotiles are `autotileGroup` calls over the pass's whole mask with a `where` of
+that row alone (`rowOnly`: the rows above it empty, the row itself shared), so the indices are the
+ground's and a mapping's turns still apply; its transitions likewise, from the chunk's
+`meetingPositions`; an animated terrain's frames are objects of the row run by `animate`. A `cells:`
+terrain adds its variants to the row as `ColumnTiles` tiles; `addObject` ends the row's groups first,
+so what is added later is drawn over it. Every sorted terrain of a row shares the object, keeping the
+tileset's order whatever the sort does with equal keys.
+
 **Grids** (`bh.base.TileGrid`, made by `TileGrid.of(tileset.grid, tileSize, tileOffset)`; `TilesetDef.grid` is
 the parse's `TilesetGridDef`): every place the map put a cell at `c * tileSize` asks the grid
 (`pixelX`/`pixelY`, `frameX`/`frameY`: a frame from the box's top-left on the square grid, standing on
 the box's bottom and centred off it, then `tileOffset`; `cornerX`/`cornerY` for a corner autotile's
-tile; `bounds` for an object's footprint and a chunk's culling box). The square grid's arithmetic is
+tile; `bounds` for an object's footprint and a chunk's culling box). On the square grid `tileOffset`
+moves every tile too: `frameX`/`frameY` add it, an autotile's group is moved by it as a whole
+(`autotileGroup`), a layer cell adds it to its place (a `draw: actors` sprite to its tile's `dy`, its
+`y` still the bottom of its cells), and `cullMargin` grows by it. With no offset the square grid's arithmetic is
 the old one, held by `TilemapTest.testOrthogonalMapsDrawAsBeforeTheGrids` (pixel hashes taken before
 the grid). Off the square grid: `applyCulling` finds the chunks in view from the cells at the view's
 (margined) corners and `inView` tests `bounds`, `cullMargin` is `marginOffGrid` (the biggest frame, the

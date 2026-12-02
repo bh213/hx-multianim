@@ -188,7 +188,12 @@ private class Chunk {
 	  is drawn in their place and order (a doorway, an arch or a drain in a wall face), the run of the
 	  side going on past it as if whole; on the square grid in the sides' pass, after them, as any
 	  layer cell is placed; on a lifted map a piece a level, as the raised cell's side is (`emitSideCells`);
-	- the decor and the actors in one layer, `actors`, sorted by their feet (`y`) every frame.
+	- the decor and the actors in one layer, `actors`, sorted by their feet (`y`) every frame; on the
+	  square grid a terrain drawn `sorted` stands there too, a row of a chunk's tiles one object sorted
+	  by the bottom of its cells (`drawSortedTerrain`).
+
+	The tileset's `tileOffset` moves every frame on every grid; what stands among the actors still
+	sorts by its cells.
 
 	The map is drawn in chunks of `chunkSize` cells a side (`TileMap.defaultChunkSize`, 32), each as
 	it is first in view and again when a cell of it (or, at its border, of a neighbour) changes, so a
@@ -529,7 +534,8 @@ class TileMap extends h2d.Object {
 				final reach = reachOf(e);
 				if (reach > objectReach) objectReach = reach;
 			}
-		cullMargin = grid.kind == Orthogonal ? (1 + objectReach) * tileSize : marginOffGrid();
+		// on the square grid the tileset's offset moves every tile that far past its chunk too
+		cullMargin = grid.kind == Orthogonal ? (1 + objectReach) * tileSize + Std.int(Math.abs(grid.offsetX) + Math.abs(grid.offsetY)) : marginOffGrid();
 		readRises();
 		makePasses();
 		makeChunks();
@@ -1623,8 +1629,16 @@ class TileMap extends h2d.Object {
 			drawGroundInOrder(c);
 			return;
 		}
+		// the rows of the terrains drawn among the actors, made as the first of them draws there
+		var sortedRows:Null<Map<Int, ColumnTiles>> = null;
 		for (i in 0...tileset.terrains.length) {
 			final terrain = tileset.terrains[i];
+			if (terrain.sorted == true) {
+				if (sortedRows == null)
+					sortedRows = [];
+				drawSortedTerrain(c, i, sortedRows);
+				continue;
+			}
 			final frames = terrainFrames[i];
 			if (frames != null) {
 				final groups = new TileGroups(this, c, i);
@@ -1684,6 +1698,112 @@ class TileMap extends h2d.Object {
 				c.animated.push({terrain: i, frames: frameGroups});
 			}
 		}
+	}
+
+	/**
+		A terrain drawn among the actors (`draw: sorted`), on the square grid: each row of the chunk's
+		positions (cells, or the corners of the corner format) one object among them (`sortedRowAt`),
+		holding what the terrain draws there: its own autotile, its transitions' over it, an animated
+		terrain's frames shown in turn; or its cells' variants. Every sorted terrain of a row draws into
+		the one object, bottom first, so they keep the tileset's order whatever the sort does. A row's
+		autotiles are indexed over the whole pass's mask and drawn at that row's positions alone.
+	**/
+	function drawSortedTerrain(c:Chunk, i:Int, rows:Map<Int, ColumnTiles>):Void {
+		final terrain = tileset.terrains[i];
+		final frames = terrainFrames[i];
+		if (frames != null) {
+			for (cy in c.rect.y0...c.rect.y1)
+				for (cx in c.rect.x0...c.rect.x1)
+					if (terrainIndex[cy * width + cx] >= i) {
+						final f = frames[Autotile.variantAt(cx, cy, frames.length)];
+						sortedRowAt(c, rows, cy, false).add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+					}
+			return;
+		}
+		if (terrain.autotiles.length == 0)
+			return;
+		final format = tiles.autotileFormat(terrain.autotiles[0]);
+		final mask = autotileMask(i, format);
+		final positions = positionsOf(c, format);
+		final ownWhere = drawnPositions(mask, format, positions);
+		if (ownWhere == null)
+			return;
+		// where it meets the terrains it has a transition from, found once for the chunk as `drawTerrains` does
+		final transitionIndices = [for (ti in 0...tileset.transitions.length) if (tileset.transitions[ti].to == terrain.name) ti];
+		final meeting:Array<Null<Array<Array<Int>>>> = [
+			for (ti in transitionIndices) {
+				final format = tiles.autotileFormat(tileset.transitions[ti].autotiles[0]);
+				meetingPositions(i, transitionFrom[ti], format, positionsOf(c, format), transitionIgnored[ti]);
+			}
+		];
+		final count = terrain.autotiles.length;
+		for (cy in positions.y0...positions.y1) {
+			final own = rowOnly(ownWhere, cy);
+			if (own == null)
+				continue;
+			final frameObjects:Array<h2d.Object> = [];
+			for (k in 0...count) {
+				final frame = new h2d.Object();
+				frame.addChild(autotileGroup(terrain.autotiles[k], mask, own, passRect.x0, passRect.y0));
+				for (n in 0...transitionIndices.length) {
+					final where = meeting[n];
+					final meets = where != null ? rowOnly(where, cy) : null;
+					if (meets != null) {
+						final tIndex = transitionIndices[n];
+						frame.addChild(autotileGroup(tileset.transitions[tIndex].autotiles[k], transitionMask(tIndex, mask), meets, passRect.x0, passRect.y0));
+					}
+				}
+				frameObjects.push(frame);
+			}
+			final row = sortedRowAt(c, rows, cy, format == Corner);
+			for (frame in frameObjects)
+				row.addObject(frame);
+			if (count > 1)
+				animate(c, i, frameObjects);
+		}
+	}
+
+	/**
+		The object a row of positions of the sorted terrains is drawn in, made as it is first asked for:
+		among the actors, sorted by the bottom of the boxes its tiles are laid on (a cell's; a corner's,
+		half a cell lower than its corner), less half a pixel, so an actor whose feet are in the row or
+		above it is drawn before it, and one on its bottom line or below after it. The tileset's
+		`tileOffset` moves the tiles, not this.
+	**/
+	function sortedRowAt(c:Chunk, rows:Map<Int, ColumnTiles>, cy:Int, corner:Bool):ColumnTiles {
+		final key = cy * 2 + (corner ? 0 : 1);
+		var row = rows.get(key);
+		if (row == null) {
+			final top = corner ? grid.cornerY(0, cy) : grid.pixelY(0, cy);
+			row = new ColumnTiles(this, c, top + grid.tileHeight - 0.5);
+			row.object.visible = c.shown;
+			actors.add(row.object, 0);
+			c.objects.push(row.object);
+			rows.set(key, row);
+		}
+		return row;
+	}
+
+	/**
+		Positions of one row of a pass's grid (`where`, the pass rectangle's corner its `[0][0]`): the
+		rows above it empty and the row itself shared, not copied; null when nothing is set in it.
+	**/
+	function rowOnly(where:Array<Array<Int>>, cy:Int):Null<Array<Array<Int>>> {
+		final index = cy - passRect.y0;
+		if (index < 0 || index >= where.length)
+			return null;
+		final row = where[index];
+		var any = false;
+		for (v in row)
+			if (v != 0) {
+				any = true;
+				break;
+			}
+		if (!any)
+			return null;
+		final rows:Array<Array<Int>> = [for (_ in 0...index) EMPTY_ROW];
+		rows.push(row);
+		return rows;
 	}
 
 	/**
@@ -2246,10 +2366,18 @@ class TileMap extends h2d.Object {
 		return lift > 0 && inside(cx, cy) && levelIndex[cy * width + cx] > 0;
 	}
 
-	/** An autotile over a pass's mask, its tiles put on the map's grid. **/
+	/**
+		An autotile over a pass's mask, its tiles put on the map's grid. On the square grid the group
+		is moved by the tileset's `tileOffset` as a whole (off it the grid moves each tile).
+	**/
 	function autotileGroup(name:String, mask:Array<Array<Int>>, where:Null<Array<Array<Int>>>, x0:Int, y0:Int):h2d.TileGroup {
 		final on = tiles.autotileOn;
-		return grid.kind == Orthogonal || on == null ? tiles.autotile(name, mask, where, x0, y0) : on(name, mask, where, x0, y0, grid);
+		if (grid.kind != Orthogonal && on != null)
+			return on(name, mask, where, x0, y0, grid);
+		final group = tiles.autotile(name, mask, where, x0, y0);
+		group.x += grid.offsetX;
+		group.y += grid.offsetY;
+		return group;
 	}
 
 	/** The index of a terrain of the tileset, -1 for `none` (null, or a name it has not). **/
@@ -2719,8 +2847,10 @@ class TileMap extends h2d.Object {
 					var footY = 0.0;
 					var footprint:Null<CellRect> = null;
 					if (grid.kind == Orthogonal) {
-						x = (cx - entry.anchorX) * tileSize;
-						y = (cy - entry.anchorY) * tileSize;
+						// the tileset's offset moves the picture; what stands among the actors still
+						// sorts by its cells (below)
+						x = (cx - entry.anchorX) * tileSize + grid.offsetX;
+						y = (cy - entry.anchorY) * tileSize + grid.offsetY;
 					} else {
 						final r = footprintOf(entry.cell, cx, cy);
 						footprint = r;
@@ -2764,8 +2894,9 @@ class TileMap extends h2d.Object {
 							final sprite = new h2d.Bitmap(t);
 							sprite.x = x;
 							if (grid.kind == Orthogonal) {
-								t.dy -= frame.height;
-								sprite.y = y + frame.height;
+								// its feet the bottom of its frame laid on its cells, the offset left out
+								t.dy += grid.offsetY - frame.height;
+								sprite.y = y - grid.offsetY + frame.height;
 							} else {
 								t.dy += y - footY;
 								sprite.y = footY;
@@ -3107,8 +3238,9 @@ private class OrderedTiles implements TileSink {
 }
 
 /**
-	A raised cell drawn lifted, among the actors: an object at the cell's middle on the ground (less
-	half a pixel), which is what sorts it, holding its tiles placed where the map puts them.
+	Tiles standing among the actors in one object, whose `y` is what sorts it, holding them placed
+	where the map puts them: a raised cell drawn lifted (at the cell's middle on the ground, less half
+	a pixel), or a row of a sorted terrain on the square grid (at its bottom, less half a pixel).
 **/
 private class ColumnTiles extends OrderedTiles {
 	public final object = new h2d.Object();
@@ -3121,6 +3253,15 @@ private class ColumnTiles extends OrderedTiles {
 
 	override function holder():h2d.Object {
 		return object;
+	}
+
+	/** An object of tiles placed in the map's pixels, drawn over every tile added before it. **/
+	public function addObject(o:h2d.Object):Void {
+		// what is added after it goes into groups after it
+		still = null;
+		run = null;
+		o.y -= shiftY;
+		object.addChild(o);
 	}
 }
 

@@ -13654,6 +13654,22 @@ bh_multianim_MacroManimParser.prototype = {
 		if(lift != null && gridKind == "orthogonal") {
 			this.error("lift: is for the isometric and hex grids: on the orthogonal grid nothing is lifted");
 		}
+		var firstSorted = null;
+		var _g = 0;
+		while(_g < terrains.length) {
+			var t = terrains[_g];
+			++_g;
+			if(t.sorted == true) {
+				if(gridKind != "orthogonal") {
+					this.error("terrain " + t.name + ": draw: sorted is for the square grid; off the square grid the ground is drawn back to front already, and a raised cell stands among the actors (levels and lift:)");
+				}
+				if(firstSorted == null) {
+					firstSorted = t;
+				}
+			} else if(firstSorted != null) {
+				this.error("terrain " + t.name + " is drawn on the ground, under the actors, so under terrain " + firstSorted.name + ", which is sorted among them: write it before " + firstSorted.name + " (a tileset's terrains are drawn bottom first)");
+			}
+		}
 		var towards;
 		switch(gridKind) {
 		case "hex":
@@ -13863,6 +13879,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var autotiles = [];
 		var cells = null;
 		var duration = null;
+		var sorted = false;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
@@ -13875,27 +13892,38 @@ bh_multianim_MacroManimParser.prototype = {
 					this.parseNameList(autotiles);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"cells")) {
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"draw")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						cells = this.expectIdentifierOrString();
+						var where = this.expectIdentifierOrString();
+						if(where != "ground" && where != "sorted") {
+							this.error("terrain " + name + ": draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got " + where);
+						}
+						sorted = where == "sorted";
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"duration")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"cells")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							var ms = this.parseInteger();
-							if(ms <= 0) {
-								this.error("duration must be greater than 0 (milliseconds a frame)");
-							}
-							duration = ms;
+							cells = this.expectIdentifierOrString();
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"metadata")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"duration")) {
 								this.advance();
-								metadata = this.parseTileMetadata();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								var ms = this.parseInteger();
+								if(ms <= 0) {
+									this.error("duration must be greater than 0 (milliseconds a frame)");
+								}
+								duration = ms;
 							} else {
-								this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+								var s4 = _g1;
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"metadata")) {
+									this.advance();
+									metadata = this.parseTileMetadata();
+								} else {
+									this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+								}
 							}
 						}
 					}
@@ -13913,7 +13941,7 @@ bh_multianim_MacroManimParser.prototype = {
 		if(autotiles.length > 1 && duration == null) {
 			this.error("terrain " + name + ": an animated terrain needs duration: (milliseconds a frame)");
 		}
-		return { name : name, autotiles : autotiles, cells : cells, duration : duration, metadata : metadata};
+		return { name : name, autotiles : autotiles, cells : cells, duration : duration, sorted : sorted, metadata : metadata};
 	}
 	,parseTilesetRise: function(riseLevels,terrain,rise) {
 		var sides = [];
@@ -14081,8 +14109,11 @@ bh_multianim_MacroManimParser.prototype = {
 	}
 	,parseTilemapDraw: function(what) {
 		var where = this.expectIdentifierOrString();
+		if(where == "sorted") {
+			return "actors";
+		}
 		if(where != "under" && where != "over" && where != "top" && where != "actors" && where != "side") {
-			this.error("" + what + ": draw: is under (the actors), over (them), top (above everything), side (in place of a rise's side it covers) or actors (among them, sorted by its feet), got " + where);
+			this.error("" + what + ": draw: is under (the actors), over (them), top (above everything), side (in place of a rise's side it covers) or sorted (among them, sorted by its feet; also written actors), got " + where);
 		}
 		return where;
 	}
