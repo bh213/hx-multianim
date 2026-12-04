@@ -1029,6 +1029,19 @@ typedef AutotileDef = {
 	var ?margin:Null<ReferenceableValue>;
 	var ?spacing:Null<ReferenceableValue>;
 	var ?allowPartialMapping:Bool;        // blob47 only: indices with no tile use the closest mapped tile instead of an error
+	/** `rpgmaker: floor | wall | waterfall` with `block: x, y` (tiles): the source image (a `file:`, or a
+	 *  `sheet:` picture by `name:`) is an RPG Maker MV/MZ / VX Ace sheet, the block at `x, y` assembled
+	 *  quarter by quarter into the 47 blob tiles (`format: blob47`). Null: an ordinary source. **/
+	var ?rpgmaker:Null<{kind:RpgMakerAutotile, blockX:Int, blockY:Int}>;
+}
+
+/** How an RPG Maker autotile block is assembled: a floor (A1/A2, 2x3 tiles: each quarter by its two
+ *  sides and their diagonal), a wall (A3/A4, 2x2: by its two sides), a waterfall (A1, 2x1: by west and east). */
+@:nullSafety
+enum RpgMakerAutotile {
+	RMFloor;
+	RMWall;
+	RMWaterfall;
 }
 
 /** A terrain of a tileset (`terrain name { … }`): an autotile, several for an animated one, or the variants of one atlas name. **/

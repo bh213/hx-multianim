@@ -7374,6 +7374,9 @@ class MacroManimParser {
 		var margin:Null<ReferenceableValue> = null;
 		var spacing:Null<ReferenceableValue> = null;
 		var allowPartialMapping:Bool = false;
+		var rpgKind:Null<RpgMakerAutotile> = null;
+		var blockX:Null<Int> = null;
+		var blockY = 0;
 
 		function setSource(s:AutotileSource) {
 			if (source != null)
@@ -7473,6 +7476,27 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					allowPartialMapping = parseBool();
+				case TIdentifier(s) if (isKeyword(s, "rpgmaker")):
+					// an RPG Maker block assembled quarter by quarter into the 47 blob tiles
+					advance();
+					expect(TColon);
+					if (rpgKind != null) error("autotile rpgmaker: already set");
+					final kind = expectIdentifierOrString().toLowerCase();
+					rpgKind = switch kind {
+						case "floor": RMFloor;
+						case "wall": RMWall;
+						case "waterfall": RMWaterfall;
+						default: error('autotile rpgmaker: floor, wall or waterfall, got "$kind"');
+					};
+				case TIdentifier(s) if (isKeyword(s, "block")):
+					// where the RPG Maker block is on the sheet, in tiles from its top left
+					advance();
+					expect(TColon);
+					if (blockX != null) error("autotile block: already set");
+					blockX = parseInteger();
+					expect(TComma);
+					blockY = parseInteger();
+					if (blockX < 0 || blockY < 0) error("autotile block: is a place on the sheet, in tiles, 0 or more");
 				case TIdentifier(s) if (isKeyword(s, "region")):
 					advance();
 					expect(TColon);
@@ -7510,6 +7534,25 @@ class MacroManimParser {
 		}
 		if (allowPartialMapping && fmt != Blob47 && fmt != Hex64)
 			error("autotile allowPartialMapping: only applies to format: blob47 and hex64");
+		if (blockX != null && rpgKind == null)
+			error("autotile block: places an RPG Maker block (rpgmaker: floor, wall or waterfall)");
+		if (rpgKind != null) {
+			switch (src) {
+				case ATSFile(_) | ATSAtlasIndexed(_, _):
+				default: error("autotile rpgmaker: reads a sheet: a file: or a sheet: with name:");
+			}
+			if (fmt != Blob47)
+				error("autotile rpgmaker: is assembled into the 47 blob tiles: format: blob47");
+			if (mapping != null)
+				error("autotile rpgmaker: makes every shape from the block: no mapping:");
+			if (region != null || margin != null || spacing != null)
+				error("autotile rpgmaker: takes block: for where the block is, not region:, margin: or spacing:");
+			switch (tileSize) {
+				case RVInteger(n) if (n % 2 != 0):
+					error('autotile rpgmaker: tileSize must be even (a quarter piece is half a tile), got $n');
+				default:
+			}
+		}
 		if (mapping != null) {
 			switch (src) {
 				case ATSDemo(_, _): error("autotile demo: source generates its own tiles and does not take mapping:");
@@ -7545,7 +7588,8 @@ class MacroManimParser {
 			region: region,
 			margin: margin,
 			spacing: spacing,
-			allowPartialMapping: allowPartialMapping
+			allowPartialMapping: allowPartialMapping,
+			rpgmaker: rpgKind == null ? null : {kind: rpgKind, blockX: blockX ?? 0, blockY: blockY}
 		};
 	}
 

@@ -1620,6 +1620,13 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(181, "tilemapSorted", () -> createMp().tilemapSorted.create(), async, "tilemapSorted", null, 4.0);
 	}
 
+	// ==================== RPG Maker autotiles: a dungeon room from a real VX Ace A4 sheet (CC0) ====================
+
+	@Test
+	public function test184_RpgmakerAutotile(async:utest.Async):Void {
+		simpleMacroTest(184, "rpgmakerAutotile", () -> createMp().rpgmakerAutotile.create(), async, "rpgmakerAutotile", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

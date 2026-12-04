@@ -1,0 +1,43 @@
+version: 1.0
+
+// A dungeon room from a real RPG Maker VX Ace sheet (test/res/kumici/, CC0): the wall tops are its
+// floor-layout block assembled by `rpgmaker: floor`, the brick faces its wall-layout block by
+// `rpgmaker: wall`. The room shows the shapes the assembly makes: the outer corners of the walls,
+// the inner corners where the side walls meet the top one, straight edges, a pillar (one wall-top
+// cell with its face below it), and a doorway in the bottom wall. Only a wall's south face is seen:
+// the top wall's looks into the room, the bottom wall's out of it, in the last row, ending on either
+// side of the doorway. The floor is left empty, so every edge stands against the background.
+
+#kd atlas2("kumici/dungeon-a4.png") {
+    fill: 16, 48, 32, 32
+}
+
+#wallTop autotile { format: blob47 tileSize: 32 rpgmaker: floor file: "kumici/dungeon-a4.png" block: 0, 0 }
+#wallFace autotile { format: blob47 tileSize: 32 rpgmaker: wall file: "kumici/dungeon-a4.png" block: 0, 3 }
+
+#dungeon tileset {
+    tileSize: 32
+    atlas: "kd"
+    terrain face { autotile: wallFace }
+    terrain top { autotile: wallTop }
+}
+
+#room tilemap {
+    tileset: dungeon
+    size: 10, 8
+    legend { ".": none, "f": face, "t": top }
+    terrain: [
+        "tttttttttt",
+        "tfffffffft",
+        "t........t",
+        "t..t.....t",
+        "t..f.....t",
+        "t........t",
+        "tttt..tttt",
+        "ffff..ffff"
+    ]
+}
+
+#rpgmakerAutotile programmable() {
+    tilemap(room): 0, 0
+}

@@ -10799,6 +10799,11 @@ class MultiAnimBuilder {
 	function resolveAutotileSource(name:String, node:Node, def:AutotileDef, tileSize:Int):{count:Int, exact:Bool, desc:String, get:Int->Null<bh.base.TileMap.MapFrame>} {
 		inline function whole(t:Null<h2d.Tile>):Null<bh.base.TileMap.MapFrame>
 			return t == null ? null : bh.base.TileMap.tileFrame(t);
+		final rpg = def.rpgmaker;
+		if (rpg != null) {
+			final assembled = rpgMakerTiles(name, node, def, rpg, tileSize);
+			return {count: assembled.length, exact: true, desc: "rpgmaker:", get: j -> whole(assembled[j])};
+		}
 		return switch def.source {
 			case ATSDemo(edgeColor, fillColor):
 				final demo = generateAutotileDemoTiles(def.format, tileSize, resolveAsColorInteger(edgeColor), resolveAsColorInteger(fillColor));
@@ -10849,6 +10854,103 @@ class MultiAnimBuilder {
 					}
 				};
 		};
+	}
+
+	/**
+		An RPG Maker autotile (`rpgmaker: floor | wall | waterfall`, `block: x, y`): its block on the
+		sheet assembled quarter by quarter into the 47 blob tiles, drawn once into one texture (8 tiles
+		a row) and cut from it; the autotile's cache keeps them. Each quarter of a cell takes one quarter
+		piece of the block, by its two sides and, for a floor, their diagonal (`rpgMakerPiece`), as RPG
+		Maker MV/MZ and VX Ace assemble them.
+	**/
+	function rpgMakerTiles(name:String, node:Node, def:AutotileDef, rpg:{kind:RpgMakerAutotile, blockX:Int, blockY:Int}, tileSize:Int):Array<h2d.Tile> {
+		// The sheet's pixels, read and copied on the CPU: an autotile's tiles are often first asked for
+		// while a tile map is being drawn, where drawing into a texture would upset the render
+		final source:{path:String, x:Int, y:Int, w:Int, h:Int} = switch def.source {
+			case ATSFile(filename): {path: resolveAsString(filename), x: 0, y: 0, w: -1, h: -1};
+			case ATSAtlasIndexed(sheetRef, tileName):
+				final sheetName = resolveAsString(sheetRef);
+				final nameStr = resolveAsString(tileName);
+				final atlas = getOrLoadSheet(sheetName);
+				final frames = atlas.getAnim(nameStr);
+				final first = frames == null || frames.length == 0 ? null : frames[0];
+				if (first == null)
+					throw builderErrorAt(node, 'autotile "$name": sheet "$sheetName" has no tile "$nameStr"', "autotile_missing_tile");
+				final path = atlas.pagePathOf(first.tile);
+				if (path == null)
+					throw builderErrorAt(node, 'autotile "$name": the image of sheet "$sheetName" is not known, so its rpgmaker block cannot be read: use file:', "autotile_missing_tile");
+				{path: path, x: Std.int(first.tile.x), y: Std.int(first.tile.y), w: Std.int(first.tile.width), h: Std.int(first.tile.height)};
+			default: throw builderErrorAt(node, 'autotile "$name": rpgmaker: reads a file: or a sheet: with name:');
+		};
+		final sheet = resourceLoader.loadHXDResource(source.path).toImage().getPixels();
+		sheet.convert(BGRA);
+		final sheetW = source.w < 0 ? sheet.width : source.w;
+		final sheetH = source.h < 0 ? sheet.height : source.h;
+		final q = Std.int(tileSize / 2);
+		final rows = switch rpg.kind {
+			case RMFloor: 3;
+			case RMWall: 2;
+			case RMWaterfall: 1;
+		};
+		final bx = rpg.blockX * tileSize;
+		final by = rpg.blockY * tileSize;
+		if (bx + 2 * tileSize > sheetW || by + rows * tileSize > sheetH)
+			throw builderErrorAt(node, 'autotile "$name": its rpgmaker block at ' + rpg.blockX + ', ' + rpg.blockY + ' (2 x $rows tiles of $tileSize px) runs past the sheet ('
+				+ sheetW + ' x ' + sheetH + ' px)', "autotile_region");
+		// a neighbour mask for every blob index: the first that gives it
+		final masks = [for (_ in 0...bh.base.Autotile.BLOB47_TILE_COUNT) -1];
+		for (m in 0...256) {
+			final i = bh.base.Autotile.getBlob47Index(m);
+			if (masks[i] < 0)
+				masks[i] = m;
+		}
+		final out = hxd.Pixels.alloc(8 * tileSize, 6 * tileSize, BGRA);
+		for (i in 0...masks.length)
+			for (quarter in 0...4) {
+				final piece = rpgMakerPiece(rpg.kind, quarter, masks[i]);
+				out.blit((i % 8) * tileSize + (quarter % 2) * q, Std.int(i / 8) * tileSize + Std.int(quarter / 2) * q, sheet,
+					source.x + bx + piece[0] * q, source.y + by + piece[1] * q, q, q);
+			}
+		final page = h2d.Tile.fromPixels(out);
+		return [for (i in 0...masks.length) page.sub((i % 8) * tileSize, Std.int(i / 8) * tileSize, tileSize, tileSize)];
+	}
+
+	/** The quarter pieces of each case, NW, NE, SW, SE, as [column, row] in the block (quarter-piece units). */
+	static final RPG_FLOOR_FILL = [[2, 4], [1, 4], [2, 3], [1, 3]];
+	static final RPG_FLOOR_INNER = [[2, 0], [3, 0], [2, 1], [3, 1]];
+	static final RPG_FLOOR_SIDE = [[0, 4], [3, 4], [0, 3], [3, 3]];
+	static final RPG_FLOOR_END = [[2, 2], [1, 2], [2, 5], [1, 5]];
+	static final RPG_FLOOR_OUTER = [[0, 2], [3, 2], [0, 5], [3, 5]];
+	static final RPG_WALL_BOTH = [[2, 2], [1, 2], [2, 1], [1, 1]];
+	static final RPG_WALL_SIDE = [[0, 2], [3, 2], [0, 1], [3, 1]];
+	static final RPG_WALL_END = [[2, 0], [1, 0], [2, 3], [1, 3]];
+	static final RPG_WALL_NONE = [[0, 0], [3, 0], [0, 3], [3, 3]];
+	static final RPG_FALL_BOTH = [[2, 0], [1, 0], [2, 1], [1, 1]];
+	static final RPG_FALL_NONE = [[0, 0], [3, 0], [0, 1], [3, 1]];
+
+	/**
+		The quarter piece (column, row in the block) a quarter (0 NW, 1 NE, 2 SW, 3 SE) of a cell with
+		these neighbours (`Autotile.N`, `NE`, …) takes. Its two sides are the one across (W or E) and
+		the one up or down (N or S), its diagonal the one between them. A floor: both sides and the
+		diagonal the fill, both sides without it an inner corner, only up/down a side edge, only across
+		a top or bottom edge, neither an outer corner. A wall: by its two sides alone. A waterfall: by
+		the side across alone.
+	**/
+	static function rpgMakerPiece(kind:RpgMakerAutotile, quarter:Int, m:Int):Array<Int> {
+		final west = quarter % 2 == 0;
+		final north = quarter < 2;
+		final across = (m & (west ? bh.base.Autotile.W : bh.base.Autotile.E)) != 0;
+		final upDown = (m & (north ? bh.base.Autotile.N : bh.base.Autotile.S)) != 0;
+		final diagonal = (m & (north ? (west ? bh.base.Autotile.NW : bh.base.Autotile.NE) : (west ? bh.base.Autotile.SW : bh.base.Autotile.SE))) != 0;
+		final table = switch kind {
+			case RMFloor:
+				if (across && upDown) (diagonal ? RPG_FLOOR_FILL : RPG_FLOOR_INNER) else if (upDown) RPG_FLOOR_SIDE else if (across) RPG_FLOOR_END else RPG_FLOOR_OUTER;
+			case RMWall:
+				if (across && upDown) RPG_WALL_BOTH else if (upDown) RPG_WALL_SIDE else if (across) RPG_WALL_END else RPG_WALL_NONE;
+			case RMWaterfall:
+				across ? RPG_FALL_BOTH : RPG_FALL_NONE;
+		};
+		return table[quarter];
 	}
 
 	/**
@@ -12284,7 +12386,14 @@ class MultiAnimBuilder {
 				for (tl in contents)
 					if (tl.length > 1 && tl[0] == null) tl.shift();
 
-				final inlineAtlas = new InlineAtlas2(contents);
+				// the image its entries are cut from, for what reads their pixels (an RPG Maker autotile)
+				final pagePath:Null<String> = switch atlas2Def.source {
+					case A2SFile(filename): resolveAsString(filename);
+					case A2SSheet(sheetName):
+						final sheet = resourceLoader.loadSheet2(resolveAsString(sheetName));
+						sheet == null ? null : sheet.pagePathOf(sourceTile);
+				};
+				final inlineAtlas = new InlineAtlas2(contents, pagePath);
 				inlineAtlases.set(name, inlineAtlas);
 				return inlineAtlas;
 			default:

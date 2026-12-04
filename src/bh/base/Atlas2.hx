@@ -26,6 +26,9 @@ interface IAtlas2 {
 	/** How many frames the name has (0 when it is not in the atlas). */
 	function ninePatchFrameCount(name:String):Int;
 	function getContents():Map<String, Array<AtlasEntry>>;
+	/** The image file a picture of this atlas is cut from (its page), for reading its pixels on the
+	 *  CPU (an RPG Maker autotile's block); null when unknown. */
+	function pagePathOf(tile:h2d.Tile):Null<String>;
 }
 
 /** The `ScaleGrid` for one atlas entry, or null for a missing one. Shared by every atlas. */
@@ -46,9 +49,16 @@ function ninePatchOfEntry(name:String, entries:Null<Array<AtlasEntry>>, index:In
 
 class InlineAtlas2 implements IAtlas2 {
 	var contents:Map<String, Array<AtlasEntry>>;
+	final pagePath:Null<String>;
 
-	public function new(contents:Map<String, Array<AtlasEntry>>) {
+	/** `pagePath`: the image every entry is cut from, when known. */
+	public function new(contents:Map<String, Array<AtlasEntry>>, ?pagePath:String) {
 		this.contents = contents;
+		this.pagePath = pagePath;
+	}
+
+	public function pagePathOf(tile:h2d.Tile):Null<String> {
+		return pagePath;
 	}
 
 	static function toAnimationFrame(content:AtlasEntry):AnimationFrame {
@@ -93,6 +103,17 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 
 	var contents : Map<String,Array<AtlasEntry>>;
 	var sourceTiles : Array<h2d.Tile>;
+	/** Each page's image file, as `sourceTiles`. */
+	var sourcePaths : Array<String> = [];
+
+	public function pagePathOf(tile:h2d.Tile):Null<String> {
+		getContents();
+		final texture = tile.getTexture();
+		for (i in 0...sourceTiles.length)
+			if (sourceTiles[i].getTexture() == texture)
+				return sourcePaths[i];
+		return null;
+	}
 
     function toAnimationFrame(content) {
         return  new AnimationFrame(content.t, 0, content.offsetX, content.offsetY, content.width, content.height, content.framed == true);
@@ -146,6 +167,7 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 
 		contents = new Map();
 		sourceTiles = [];
+		sourcePaths = [];
 		// Read by index: shift() copies the rest of a large array on every line, which made a
 		// sheet of thousands of frames take seconds to read.
 		var lines = entry.getText().split("\n");
@@ -163,6 +185,7 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 			var tileFile = hxd.res.Loader.currentInstance.load(tileFilename)?.toTile();
 			if (tileFile == null) throw 'Could not load tile $tileFilename';
 			sourceTiles.push(tileFile);
+			sourcePaths.push(tileFilename);
 			// `origin: frame` in a page's header: its pictures drawn alone in their untrimmed frames,
 			// unless an entry says `origin: trimmed`
 			var pageFramed = false;

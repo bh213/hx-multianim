@@ -1847,6 +1847,37 @@ Exactly one source is required. Every source is addressed by a **source index** 
 | `tiles: <tile source> <tile source> ...` | `j`-th listed tile source (`sheet(...)`, `file(...)`, `generated(...)`, ...). |
 | `demo: edgeColor, fillColor` | Generated placeholder tiles, one per autotile index (all in one texture). Takes no `mapping:`. |
 
+### RPG Maker autotiles
+
+RPG Maker MV/MZ (48 px tiles) and VX Ace (32 px), and the indie packs that copy their layout (often
+16 px), keep an autotile as a small block of **quarter pieces**, half a tile each, that the game
+assembles cell by cell. `rpgmaker:` reads such a block from a `file:`, or from a `sheet:` picture by
+`name:` (frame 0), and assembles it into the 47 blob tiles, so the autotile is an ordinary
+`format: blob47` from then on (tile maps, transitions, variants). `block: x, y` is where the block's
+top left is on the sheet, in tiles (default `0, 0`); `tileSize` must be even.
+
+```manim
+#meadow autotile { format: blob47  tileSize: 48  rpgmaker: floor  file: "World_A2.png"  block: 2, 3 }
+#wallTop autotile { format: blob47  tileSize: 48  rpgmaker: wall  sheet: "world", name: "Inside_A4"  block: 0, 3 }
+```
+
+| `rpgmaker:` | Block | Each quarter of a cell takes |
+|---|---|---|
+| `floor` | 2x3 tiles (an A1 water or A2 ground block, an A4 wall top): the shape small top left (a preview, not drawn), the inner corners top right, outer corners, edges and fill in the 2x2 below | by its two sides and their diagonal: both and the diagonal the fill, both without it an inner corner, one an edge, neither an outer corner |
+| `wall` | 2x2 tiles (an A3 roof, an A4 wall face) | by its two sides alone |
+| `waterfall` | 2x1 tiles (an A1 waterfall) | by the side across (west or east) alone |
+
+An A2 sheet is 8 blocks across and 4 down (`block: 0, 0` to `14, 9`); its plain fills (a texture with
+no edges) are no autotiles: use them as a terrain's `cells:`. Animated water (A1) is its frames' blocks
+side by side: one `rpgmaker: floor` autotile a frame, the frames of an animated terrain
+(`terrain sea { autotile: sea0, sea1, sea2, sea1  duration: 250 }`); a waterfall's frames are stacked
+one tile apart. RPG Maker XP's older 3x4 layout is not read.
+
+**Licences.** The layout says nothing about the licence. RPG Maker's own bundled art (and edits of
+it) may be used only in games made with RPG Maker; official DLC and packs sold "for RPG Maker" are
+often limited the same way. Read each pack's terms before using its sheets in a game made with this
+engine: packs that only use the layout under CC or a general licence are fine as their licence says.
+
 ### Mapping
 
 `mapping:` maps autotile indices to source indices. Keys must be valid indices for the format (checked at parse time); duplicate keys are an error.

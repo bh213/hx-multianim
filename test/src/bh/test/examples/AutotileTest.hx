@@ -658,6 +658,112 @@ class AutotileTest extends BuilderTestBase {
 
 	// ==================== Helpers ====================
 
+	// ==================== RPG Maker autotiles ====================
+	//
+	// test/res/rpgm-*.png: synthetic RPG Maker blocks (8 px tiles, 4 px quarter pieces), every
+	// piece a flat colour R = 40 + 50 * column, G = 40 + 35 * row of the piece in its block, so a
+	// tile's four quarters read back as the pieces they were taken from: "c,r c,r c,r c,r" for its
+	// NW, NE, SW and SE quarters. The expected pieces are RPG Maker MV/MZ's shape tables (floor,
+	// wall, waterfall), which VX Ace shares at 32 px.
+
+	static function quartersOf(tile:h2d.Tile):String {
+		final scene = new h2d.Scene();
+		final b = new h2d.Bitmap(tile.sub(0, 0, tile.width, tile.height), scene);
+		scene.syncOnly(0);
+		final texture = new h3d.mat.Texture(8, 8, [Target]);
+		texture.clear(0, 0);
+		b.drawTo(texture);
+		final pixels = texture.capturePixels();
+		texture.dispose();
+		scene.dispose();
+		pixels.convert(BGRA);
+		final out = [];
+		for (q in [[2, 2], [6, 2], [2, 6], [6, 6]]) {
+			final c = pixels.getPixel(q[0], q[1]);
+			out.push(Math.round((((c >> 16) & 0xFF) - 40) / 50) + "," + Math.round((((c >> 8) & 0xFF) - 40) / 35));
+		}
+		return out.join(" ");
+	}
+
+	static function rpgm(kind:String, file:String, ?block:String):MultiAnimBuilder {
+		return builderFromSource('#a autotile { format: blob47 tileSize: 8 rpgmaker: $kind file: "$file"' + (block != null ? ' block: $block' : '') + ' }');
+	}
+
+	/** The pieces the blob47 tile drawn for a cell with these neighbours (Autotile.N, NE, …) was made of. */
+	static function piecesFor(builder:MultiAnimBuilder, neighbours:Int):String {
+		return quartersOf(builder.getAutotileTile("a", Autotile.getBlob47Index(neighbours)));
+	}
+
+	static final ALL = Autotile.N | Autotile.NE | Autotile.E | Autotile.SE | Autotile.S | Autotile.SW | Autotile.W | Autotile.NW;
+	static final SIDES = Autotile.N | Autotile.E | Autotile.S | Autotile.W;
+
+	@Test
+	public function testAnRpgMakerFloorBlockIsAssembledIntoTheBlobTiles():Void {
+		// the coded block is the second of the sheet: at tile 2, 0
+		final b = rpgm("floor", "rpgm-floor.png", "2, 0");
+		Assert.equals("2,4 1,4 2,3 1,3", piecesFor(b, ALL), "surrounded: the fill, crossed so it tiles");
+		Assert.equals("0,2 3,2 0,5 3,5", piecesFor(b, 0), "alone: the four outer corners");
+		Assert.equals("2,0 3,0 2,1 3,1", piecesFor(b, SIDES), "four sides, no diagonal: the inner corners");
+		Assert.equals("2,4 3,0 2,3 1,3", piecesFor(b, ALL & ~Autotile.NE), "one diagonal missing: its quarter an inner corner");
+		Assert.equals("2,2 1,2 2,3 1,3", piecesFor(b, ALL & ~(Autotile.N | Autotile.NE | Autotile.NW)), "open to the north: the top edge");
+		Assert.equals("0,4 3,4 0,3 3,3", piecesFor(b, Autotile.N | Autotile.S), "a strip north to south: the side edges");
+		Assert.equals("2,2 1,2 2,5 1,5", piecesFor(b, Autotile.W | Autotile.E), "a strip west to east: the top and bottom edges");
+	}
+
+	@Test
+	public function testAnRpgMakerFloorFromAnAtlasPicture():Void {
+		final b = builderFromSource('
+			#rp atlas2("rpgm-floor.png") { a2: 0, 0, 32, 24 }
+			#a autotile { format: blob47 tileSize: 8 rpgmaker: floor sheet: "rp", name: "a2" block: 2, 0 }');
+		Assert.equals("2,4 1,4 2,3 1,3", piecesFor(b, ALL), "the block found in the atlas picture, as in the file");
+	}
+
+	@Test
+	public function testAnRpgMakerWallBlockUsesTheSidesOnly():Void {
+		final b = rpgm("wall", "rpgm-wall.png");
+		Assert.equals("2,2 1,2 2,1 1,1", piecesFor(b, SIDES), "four sides");
+		Assert.equals("2,2 1,2 2,1 1,1", piecesFor(b, ALL), "diagonals change nothing");
+		Assert.equals("0,0 3,0 0,3 3,3", piecesFor(b, 0), "alone");
+		Assert.equals("0,2 1,2 0,1 1,1", piecesFor(b, SIDES & ~Autotile.W), "open to the west");
+		Assert.equals("2,0 1,0 2,1 1,1", piecesFor(b, SIDES & ~Autotile.N), "open to the north");
+		Assert.equals("2,2 3,2 2,1 3,1", piecesFor(b, SIDES & ~Autotile.E), "open to the east");
+		Assert.equals("2,2 1,2 2,3 1,3", piecesFor(b, SIDES & ~Autotile.S), "open to the south");
+	}
+
+	@Test
+	public function testAnRpgMakerWaterfallUsesWestAndEastOnly():Void {
+		final b = rpgm("waterfall", "rpgm-waterfall.png");
+		Assert.equals("2,0 1,0 2,1 1,1", piecesFor(b, Autotile.W | Autotile.E), "between two");
+		Assert.equals("2,0 1,0 2,1 1,1", piecesFor(b, ALL), "north and south change nothing");
+		Assert.equals("0,0 1,0 0,1 1,1", piecesFor(b, Autotile.E), "its west end");
+		Assert.equals("2,0 3,0 2,1 3,1", piecesFor(b, Autotile.W), "its east end");
+		Assert.equals("0,0 3,0 0,1 3,1", piecesFor(b, 0), "alone");
+	}
+
+	/** RPG Maker's animated water is its frames' blocks side by side: each an `rpgmaker: floor`
+	 *  autotile, the frames of an animated terrain. */
+	@Test
+	public function testRpgMakerBlocksAreTheFramesOfAnAnimatedTerrain():Void {
+		final b = builderFromSource('
+			#w0 autotile { format: blob47 tileSize: 8 rpgmaker: floor file: "rpgm-floor.png" block: 0, 0 }
+			#w1 autotile { format: blob47 tileSize: 8 rpgmaker: floor file: "rpgm-floor.png" block: 2, 0 }
+			#rp atlas2("rpgm-floor.png") { a2: 0, 0, 32, 24 }
+			#t tileset { tileSize: 8 atlas: "rp" terrain water { autotile: w0, w1 duration: 250 } }
+			#m tilemap { tileset: t size: 3, 3 legend { "~": water } terrain: ["~~~", "~~~", "~~~"] }');
+		final map = b.buildTilemap("m");
+		Assert.equals(3, map.width, "a map of an animated RPG Maker terrain is built");
+		Assert.equals("2,4 1,4 2,3 1,3", quartersOf(b.getAutotileTile("w1", Autotile.getBlob47Index(ALL))), "its second frame from the second block");
+	}
+
+	@Test
+	public function testWhatAnRpgMakerAutotileRefuses():Void {
+		assertParseError('#a autotile { format: corner tileSize: 8 rpgmaker: floor file: "rpgm-floor.png" }', "blob47");
+		assertParseError('#a autotile { format: blob47 tileSize: 8 rpgmaker: floor file: "rpgm-floor.png" mapping: [0: 1] }', "mapping");
+		assertParseError('#a autotile { format: blob47 tileSize: 8 rpgmaker: floor demo: #fff, #000 }', "rpgmaker");
+		assertParseError('#a autotile { format: blob47 tileSize: 8 rpgmaker: roof file: "rpgm-floor.png" }', "floor, wall or waterfall");
+		assertParseError('#a autotile { format: blob47 tileSize: 7 rpgmaker: floor file: "rpgm-floor.png" }', "even");
+	}
+
 	static function assertParseError(source:String, expectedFragment:String, ?pos:haxe.PosInfos):Void {
 		final err = parseExpectingError(source);
 		Assert.notNull(err, "expected a parse error", pos);

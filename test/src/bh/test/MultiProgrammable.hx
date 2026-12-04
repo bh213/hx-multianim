@@ -197,6 +197,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/181-tilemapSorted/tilemapSorted.manim", "tilemapSorted")
 	public var tilemapSorted;
 
+	@:manim("test/examples/184-rpgmakerAutotile/rpgmakerAutotile.manim", "rpgmakerAutotile")
+	public var rpgmakerAutotile;
+
 	@:manim("test/examples/54-codegenPaletteReplace/codegenPaletteReplace.manim", "codegenPaletteReplace")
 	public var paletteReplace;
 

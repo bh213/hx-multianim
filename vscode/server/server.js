@@ -12149,6 +12149,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var margin = null;
 		var spacing = null;
 		var allowPartialMapping = false;
+		var rpgKind = null;
+		var blockX = null;
+		var blockY = 0;
 		var setSource = function(s) {
 			if(source != null) {
 				_gthis.error("autotile has more than one source (use exactly one of sheet:, file:, tiles:, demo:)");
@@ -12307,23 +12310,61 @@ bh_multianim_MacroManimParser.prototype = {
 															allowPartialMapping = this.parseBool();
 														} else {
 															var s12 = _g1;
-															if(bh_multianim_MacroManimParser.isKeyword(s12,"region")) {
+															if(bh_multianim_MacroManimParser.isKeyword(s12,"rpgmaker")) {
 																this.advance();
 																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
-																region = [];
-																while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
-																	this.eatComma();
-																	if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
-																		break;
-																	}
-																	region.push(this.parseIntegerOrReference());
+																if(rpgKind != null) {
+																	this.error("autotile rpgmaker: already set");
 																}
-																if(region.length != 4) {
-																	this.error("autotile region: expects [x, y, width, height], got " + region.length + " values");
+																var kind = this.expectIdentifierOrString().toLowerCase();
+																switch(kind) {
+																case "floor":
+																	rpgKind = bh_multianim_RpgMakerAutotile.RMFloor;
+																	break;
+																case "wall":
+																	rpgKind = bh_multianim_RpgMakerAutotile.RMWall;
+																	break;
+																case "waterfall":
+																	rpgKind = bh_multianim_RpgMakerAutotile.RMWaterfall;
+																	break;
+																default:
+																	rpgKind = this.error("autotile rpgmaker: floor, wall or waterfall, got \"" + kind + "\"");
 																}
 															} else {
-																this.error("unexpected autotile property: " + Std.string(this.tokens[this.tpos].type));
+																var s13 = _g1;
+																if(bh_multianim_MacroManimParser.isKeyword(s13,"block")) {
+																	this.advance();
+																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																	if(blockX != null) {
+																		this.error("autotile block: already set");
+																	}
+																	blockX = this.parseInteger();
+																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																	blockY = this.parseInteger();
+																	if(blockX < 0 || blockY < 0) {
+																		this.error("autotile block: is a place on the sheet, in tiles, 0 or more");
+																	}
+																} else {
+																	var s14 = _g1;
+																	if(bh_multianim_MacroManimParser.isKeyword(s14,"region")) {
+																		this.advance();
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
+																		region = [];
+																		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+																			this.eatComma();
+																			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+																				break;
+																			}
+																			region.push(this.parseIntegerOrReference());
+																		}
+																		if(region.length != 4) {
+																			this.error("autotile region: expects [x, y, width, height], got " + region.length + " values");
+																		}
+																	} else {
+																		this.error("unexpected autotile property: " + Std.string(this.tokens[this.tpos].type));
+																	}
+																}
 															}
 														}
 													}
@@ -12370,6 +12411,39 @@ bh_multianim_MacroManimParser.prototype = {
 		}
 		if(allowPartialMapping && fmt != bh_multianim_AutotileFormat.Blob47 && fmt != bh_multianim_AutotileFormat.Hex64) {
 			this.error("autotile allowPartialMapping: only applies to format: blob47 and hex64");
+		}
+		if(blockX != null && rpgKind == null) {
+			this.error("autotile block: places an RPG Maker block (rpgmaker: floor, wall or waterfall)");
+		}
+		if(rpgKind != null) {
+			switch(src._hx_index) {
+			case 1:
+				var _g = src.sheet;
+				var _g = src.name;
+				break;
+			case 2:
+				var _g = src.filename;
+				break;
+			default:
+				this.error("autotile rpgmaker: reads a sheet: a file: or a sheet: with name:");
+			}
+			if(fmt != bh_multianim_AutotileFormat.Blob47) {
+				this.error("autotile rpgmaker: is assembled into the 47 blob tiles: format: blob47");
+			}
+			if(mapping != null) {
+				this.error("autotile rpgmaker: makes every shape from the block: no mapping:");
+			}
+			if(region != null || margin != null || spacing != null) {
+				this.error("autotile rpgmaker: takes block: for where the block is, not region:, margin: or spacing:");
+			}
+			if(tileSize != null) {
+				if(tileSize._hx_index == 2) {
+					var n = tileSize.i;
+					if(n % 2 != 0) {
+						this.error("autotile rpgmaker: tileSize must be even (a quarter piece is half a tile), got " + n);
+					}
+				}
+			}
 		}
 		if(mapping != null) {
 			if(src._hx_index == 4) {
@@ -12432,7 +12506,14 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
-		return { format : fmt, source : src, tileSize : tileSize, mapping : mapping, alternates : alternates, transforms : transforms, region : region, margin : margin, spacing : spacing, allowPartialMapping : allowPartialMapping};
+		var tmp;
+		if(rpgKind == null) {
+			tmp = null;
+		} else {
+			var tmp1 = blockX;
+			tmp = { kind : rpgKind, blockX : tmp1 != null ? tmp1 : 0, blockY : blockY};
+		}
+		return { format : fmt, source : src, tileSize : tileSize, mapping : mapping, alternates : alternates, transforms : transforms, region : region, margin : margin, spacing : spacing, allowPartialMapping : allowPartialMapping, rpgmaker : tmp};
 	}
 	,parseAutotileMapping: function() {
 		var map = new haxe_ds_IntMap();
@@ -16941,6 +17022,12 @@ var bh_multianim_AutotileSource = $hxEnums["bh.multianim.AutotileSource"] = { __
 	,ATSDemo: ($_=function(edgeColor,fillColor) { return {_hx_index:4,edgeColor:edgeColor,fillColor:fillColor,__enum__:"bh.multianim.AutotileSource",toString:$estr}; },$_._hx_name="ATSDemo",$_.__params__ = ["edgeColor","fillColor"],$_)
 };
 bh_multianim_AutotileSource.__constructs__ = [bh_multianim_AutotileSource.ATSAtlas,bh_multianim_AutotileSource.ATSAtlasIndexed,bh_multianim_AutotileSource.ATSFile,bh_multianim_AutotileSource.ATSTiles,bh_multianim_AutotileSource.ATSDemo];
+var bh_multianim_RpgMakerAutotile = $hxEnums["bh.multianim.RpgMakerAutotile"] = { __ename__:true,__constructs__:null
+	,RMFloor: {_hx_name:"RMFloor",_hx_index:0,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
+	,RMWall: {_hx_name:"RMWall",_hx_index:1,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
+	,RMWaterfall: {_hx_name:"RMWaterfall",_hx_index:2,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
+};
+bh_multianim_RpgMakerAutotile.__constructs__ = [bh_multianim_RpgMakerAutotile.RMFloor,bh_multianim_RpgMakerAutotile.RMWall,bh_multianim_RpgMakerAutotile.RMWaterfall];
 var bh_multianim_Atlas2Source = $hxEnums["bh.multianim.Atlas2Source"] = { __ename__:true,__constructs__:null
 	,A2SFile: ($_=function(filename) { return {_hx_index:0,filename:filename,__enum__:"bh.multianim.Atlas2Source",toString:$estr}; },$_._hx_name="A2SFile",$_.__params__ = ["filename"],$_)
 	,A2SSheet: ($_=function(sheetName) { return {_hx_index:1,sheetName:sheetName,__enum__:"bh.multianim.Atlas2Source",toString:$estr}; },$_._hx_name="A2SSheet",$_.__params__ = ["sheetName"],$_)
