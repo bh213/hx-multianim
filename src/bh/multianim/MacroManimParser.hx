@@ -8955,6 +8955,20 @@ class MacroManimParser {
 						advance();
 						expect(TColon);
 						entry.index = parseInteger();
+					case TIdentifier(s) if (isKeyword(s, "origin")):
+						// drawn alone in its untrimmed frame (`frame`) or as trimmed (`trimmed`, the default)
+						advance();
+						expect(TColon);
+						switch (peek()) {
+							case TIdentifier(v) if (isKeyword(v, "frame")):
+								advance();
+								entry.framed = true;
+							case TIdentifier(v) if (isKeyword(v, "trimmed")):
+								advance();
+								entry.framed = false;
+							default:
+								error('atlas2 entry $name: origin is frame or trimmed, got ' + peek());
+						}
 					default:
 						break;
 				}

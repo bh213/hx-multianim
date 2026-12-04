@@ -123,6 +123,18 @@ class ProgrammableBuilder {
 		return copyTile(anim[index].tile);
 	}
 
+	/** The atlas frame a bitmap of a sheet's picture is drawn in (its entry or page says `origin:
+	 *  frame`), or null: for a trimmed one, a missing one (`loadTile` says so), a frame the name has
+	 *  not. The builder's `framedSheetFrame`, for generated code. */
+	public function framedSheetFrame(sheet:String, name:String, ?index:Int):Null<bh.stateanim.AnimationFrame> {
+		final atlas = getSheet(sheet);
+		if (index == null)
+			return bh.base.FramedBitmap.framedOf(atlas.get(name));
+		final anim = atlas.getAnim(name);
+		final i:Int = index;
+		return anim == null || i < 0 || i >= anim.length ? null : bh.base.FramedBitmap.framedOf(anim[i]);
+	}
+
 	/** Load a tile from a file path.
 	 *  Returns a copy so callers never mutate the cached tile. */
 	public function loadTileFile(filename:String):Tile {

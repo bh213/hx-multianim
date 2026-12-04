@@ -4988,6 +4988,53 @@ class MultiAnimBuilder {
 		};
 	}
 
+	/**
+	 * The atlas frame a bitmap of a sheet source draws its picture in (its entry or page says `origin:
+	 * frame`), through a `center()`/`pivot()`; null for any other source or a trimmed entry.
+	 */
+	function framedSheetFrame(tileSource:TileSource):Null<bh.stateanim.AnimationFrame> {
+		return switch tileSource {
+			case TSSheet(sheet, name): bh.base.FramedBitmap.framedOf(loadTileImpl(resolveAsString(sheet), resolveAsString(name)));
+			case TSSheetWithIndex(sheet, name, index):
+				bh.base.FramedBitmap.framedOf(loadTileImpl(resolveAsString(sheet), resolveAsString(name), resolveAsInteger(index)));
+			case TSPivot(_, _, inner): framedSheetFrame(inner);
+			default: null;
+		};
+	}
+
+	/** Whether a bitmap of the source is a `FramedBitmap`: a sheet's picture, which may be drawn in its frame (now or once a parameter changes). */
+	static function isSheetSource(tileSource:TileSource):Bool {
+		return switch tileSource {
+			case TSSheet(_, _) | TSSheetWithIndex(_, _, _): true;
+			case TSPivot(_, _, inner): isSheetSource(inner);
+			default: false;
+		};
+	}
+
+	/** The point of its frame (0 to 1 across) a framed picture is placed by: a pivot's, or the bitmap's alignment's. */
+	static function frameAnchorX(tileSource:TileSource, hAlign:HorizontalAlign):Float {
+		return switch tileSource {
+			case TSPivot(px, _, _): px;
+			default: switch hAlign {
+					case Left: 0.;
+					case Center: 0.5;
+					case Right: 1.;
+				}
+		};
+	}
+
+	/** The point of its frame (0 to 1 down) a framed picture is placed by: a pivot's, or the bitmap's alignment's. */
+	static function frameAnchorY(tileSource:TileSource, vAlign:VerticalAlign):Float {
+		return switch tileSource {
+			case TSPivot(_, py, _): py;
+			default: switch vAlign {
+					case Top: 0.;
+					case Center: 0.5;
+					case Bottom: 1.;
+				}
+		};
+	}
+
 	function loadTileSource(tileSource):h2d.Tile {
 		final tile = switch tileSource {
 			case TSFile(filename):
@@ -5843,18 +5890,28 @@ class MultiAnimBuilder {
 								final hasPivot = tileSource.match(TSPivot(_, _, _));
 								ctx.trackExpression(() -> {
 									final tile = loadTileSource(tileSourceCapture);
-									// A pivot()'s tile keeps the offset pivot() gave it, as on the first build
-									final dh:Float = if (hasPivot) tile.dy else switch vAlignCapture {
-										case Top: 0.;
-										case Center: -(tile.height * .5);
-										case Bottom: -tile.height;
-									};
-									final wh:Float = if (hasPivot) tile.dx else switch hAlignCapture {
-										case Left: 0.;
-										case Right: -tile.width;
-										case Center: -(tile.width * .5);
-									};
-									bmp.tile = tile.sub(0, 0, tile.width, tile.height, wh, dh);
+									// a picture whose atlas entry says `origin: frame`: placed in its frame, as on the first build
+									final frame = framedSheetFrame(tileSourceCapture);
+									final ax = frameAnchorX(tileSourceCapture, hAlignCapture);
+									final ay = frameAnchorY(tileSourceCapture, vAlignCapture);
+									if (frame != null) {
+										bmp.tile = bh.base.FramedBitmap.placed(tile, frame, ax, ay);
+									} else {
+										// A pivot()'s tile keeps the offset pivot() gave it, as on the first build
+										final dh:Float = if (hasPivot) tile.dy else switch vAlignCapture {
+											case Top: 0.;
+											case Center: -(tile.height * .5);
+											case Bottom: -tile.height;
+										};
+										final wh:Float = if (hasPivot) tile.dx else switch hAlignCapture {
+											case Left: 0.;
+											case Right: -tile.width;
+											case Center: -(tile.width * .5);
+										};
+										bmp.tile = tile.sub(0, 0, tile.width, tile.height, wh, dh);
+									}
+									if (Std.isOfType(bmp, bh.base.FramedBitmap))
+										(cast bmp : bh.base.FramedBitmap).setFrame(frame, ax, ay);
 									switch tileSourceCapture {
 										case TSGenerated(ShaderGround(name, _, _, args)): bmp.filter = groundFilter(bmp.filter, name, args);
 										default:
@@ -6944,21 +7001,27 @@ class MultiAnimBuilder {
 				null;
 			case BITMAP(tileSource, hAlign, vAlign):
 				var tile = loadTileSource(tileSource);
-				var height = tile.height;
-				var width = tile.width;
-				final hasPivot = tileSource.match(TSPivot(_, _, _));
-				var dh = if (hasPivot) tile.dy else switch vAlign {
-					case Top: 0.;
-					case Center: -(height * .5);
-					case Bottom: -height;
-				}
-				var wh = if (hasPivot) tile.dx else switch hAlign {
-					case Left: 0.;
-					case Right: -width;
-					case Center: -(width * .5);
-				}
+				// a picture whose atlas entry says `origin: frame`: where it sat in its frame
+				final frame = framedSheetFrame(tileSource);
+				if (frame != null) {
+					tile = bh.base.FramedBitmap.placed(tile, frame, frameAnchorX(tileSource, hAlign), frameAnchorY(tileSource, vAlign));
+				} else {
+					var height = tile.height;
+					var width = tile.width;
+					final hasPivot = tileSource.match(TSPivot(_, _, _));
+					var dh = if (hasPivot) tile.dy else switch vAlign {
+						case Top: 0.;
+						case Center: -(height * .5);
+						case Bottom: -height;
+					}
+					var wh = if (hasPivot) tile.dx else switch hAlign {
+						case Left: 0.;
+						case Right: -width;
+						case Center: -(width * .5);
+					}
 
-				tile = tile.sub(0, 0, width, height, wh, dh);
+					tile = tile.sub(0, 0, width, height, wh, dh);
+				}
 				tile;
 			case POINT:
 				null;
@@ -7408,23 +7471,34 @@ class MultiAnimBuilder {
 				NinePatch(sg);
 			case BITMAP(tileSource, hAlign, vAlign):
 				var tile = loadTileSource(tileSource);
+				// a picture whose atlas entry says `origin: frame`: where it sat in its frame, aligned over the frame
+				final frame = framedSheetFrame(tileSource);
+				final ax = frameAnchorX(tileSource, hAlign);
+				final ay = frameAnchorY(tileSource, vAlign);
+				if (frame != null) {
+					tile = bh.base.FramedBitmap.placed(tile, frame, ax, ay);
+				} else {
+					var height = tile.height;
+					var width = tile.width;
+					final hasPivot = tileSource.match(TSPivot(_, _, _));
+					var dh = if (hasPivot) tile.dy else switch vAlign {
+						case Top: 0.;
+						case Center: -(height * .5);
+						case Bottom: -height;
+					}
+					var wh = if (hasPivot) tile.dx else switch hAlign {
+						case Left: 0.;
+						case Right: -width;
+						case Center: -(width * .5);
+					}
 
-				var height = tile.height;
-				var width = tile.width;
-				final hasPivot = tileSource.match(TSPivot(_, _, _));
-				var dh = if (hasPivot) tile.dy else switch vAlign {
-					case Top: 0.;
-					case Center: -(height * .5);
-					case Bottom: -height;
+					tile = tile.sub(0, 0, width, height, wh, dh);
 				}
-				var wh = if (hasPivot) tile.dx else switch hAlign {
-					case Left: 0.;
-					case Right: -width;
-					case Center: -(width * .5);
-				}
-
-				tile = tile.sub(0, 0, width, height, wh, dh);
-				var b = new h2d.Bitmap(tile);
+				var b = if (isSheetSource(tileSource)) {
+					final fb = new bh.base.FramedBitmap(tile);
+					fb.setFrame(frame, ax, ay);
+					fb;
+				} else new h2d.Bitmap(tile);
 				switch tileSource {
 					case TSGenerated(ShaderGround(name, _, _, args)): b.filter = groundFilter(null, name, args);
 					default:
@@ -12187,7 +12261,7 @@ class MultiAnimBuilder {
 						tl = [];
 						contents.set(entry.name, tl);
 					}
-					tl[idx] = { t: t, width: origW, height: origH, offsetX: offsetX, offsetY: offsetY, split: split };
+					tl[idx] = { t: t, width: origW, height: origH, offsetX: offsetX, offsetY: offsetY, split: split, framed: entry.framed == true };
 				}
 
 				// Remove leading null if index started at 1

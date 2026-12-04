@@ -1153,4 +1153,16 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/179-fontCapMetrics/fontCapMetrics.manim", "fontCaps")
 	public var fontCaps;
+
+	@:manim("test/examples/182-atlasOriginFrame/atlasOriginFrame.manim", "originByName")
+	public var atlasOriginByName;
+
+	@:manim("test/examples/182-atlasOriginFrame/atlasOriginFrame.manim", "originAligned")
+	public var atlasOriginAligned;
+
+	@:manim("test/examples/182-atlasOriginFrame/atlasOriginFrame.manim", "originIndexed")
+	public var atlasOriginIndexed;
+
+	@:manim("test/examples/182-atlasOriginFrame/atlasOriginFrame.manim", "originFlow")
+	public var atlasOriginFlow;
 }

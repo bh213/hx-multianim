@@ -18,7 +18,7 @@ Quick-lookup reference of all elements, properties, and operations in the `.mani
 | `#name paths { ... }` | Define named movement paths |
 | `#name animatedPath { ... }` | Define animated path with curves, events, and timing |
 | `#name layouts { ... }` | Define named coordinate layouts for positioning |
-| `#name atlas2("file") { ... }` | Define inline sprite atlas from image file |
+| `#name atlas2("file") { ... }` | Define inline sprite atlas from image file: `name: x, y, w, h[, offset: x, y][, orig: w, h][, split: l, r, t, b][, index: n][, origin: frame\|trimmed]` an entry |
 | `#name palette { ... }` | Define color palette |
 | `#name autotile { ... }` | Autotile terrain set (`corner` / `blob47` / `cross` / `hex64` / `connect16`) |
 | `#name tileset { ... }` | What tile maps are drawn with: terrains, rises between levels, named cells, metadata |
@@ -144,6 +144,25 @@ Every root element has a `#name` (an unnamed `curves`/`paths` block names itself
 | `$variable` | Tile from parameter or iterator variable |
 | `center(source)` | Set tile pivot to center (0.5, 0.5) — shorthand for `pivot(0.5, 0.5, source)`. Nested pivot/center rejected at parse time |
 | `pivot(x, y, source)` | Set tile pivot point (0–1 ratio, validated at parse time). Overrides bitmap's hAlign/vAlign. Nested pivot/center rejected at parse time |
+
+**A trimmed atlas picture in its frame (`origin: frame`).** An atlas entry trimmed when packed (`size` smaller than `orig`, `offset` where it sat: x from the left, y from the bottom) is drawn by `bitmap(sheet(…))` as trimmed, its visible pixels at 0, 0, unless the atlas says `origin: frame`: in a page's header (every entry of the page) or on an entry (`origin: trimmed` on an entry takes a page's back). Then the picture is drawn where it sat in its untrimmed frame: 0, 0 is the frame's top left, so a 16×16 picture of a 24×24 frame at `offset: 4, 3` is drawn at 4, 5. Alignment, `center()` and `pivot()` are over the frame, and a flow gives it the frame's size (24×24, not 16×16); its bounds for a hit test are still its visible pixels (`bh.base.FramedBitmap`, made for every `bitmap` of a sheet). A `tilegroup` bitmap is placed so too. An inline atlas entry takes it as `origin: frame` / `origin: trimmed` after its other properties. Any other value is an error. Tile maps and `.anim` frames place trimmed frames in their frames whatever it says.
+
+```
+card_jewels.png
+size: 96, 64
+origin: frame
+diamond_blue
+  xy: 0, 0
+  size: 16, 16
+  orig: 24, 24
+  offset: 4, 3
+jewel_frame
+  xy: 0, 16
+  size: 24, 24
+  orig: 24, 24
+  offset: 0, 0
+  origin: trimmed
+```
 
 ---
 

@@ -19,21 +19,28 @@ class AnimationFrame {
 	**/
 	public final duration:Float;
 
-	public function new(tile:h2d.Tile, duration:Float, offsetx:Int, offsety:Int, width:Int, height:Int) {
+	/**
+		Whether a picture drawn of it alone (`bitmap(sheet(…))`) is placed in its untrimmed frame:
+		its atlas entry (or page) says `origin: frame`. An animation places every frame so anyway.
+	**/
+	public final framed:Bool;
+
+	public function new(tile:h2d.Tile, duration:Float, offsetx:Int, offsety:Int, width:Int, height:Int, framed:Bool = false) {
 		this.tile = tile;
 		this.duration = duration;
 		this.offsetx = offsetx;
 		this.offsety = offsety;
 		this.width = width;
 		this.height = height;
+		this.framed = framed;
 	}
 
 	public function cloneWithDuration(newDuration:Float):AnimationFrame {
-		return new AnimationFrame(tile, newDuration, offsetx, offsety, width, height);
+		return new AnimationFrame(tile, newDuration, offsetx, offsety, width, height, framed);
 	}
 
 	public function cloneWithNewTile(newTile:h2d.Tile):AnimationFrame {
-		return new AnimationFrame(newTile, duration, offsetx, offsety, width, height);
+		return new AnimationFrame(newTile, duration, offsetx, offsety, width, height, framed);
 	}
 
 	/**

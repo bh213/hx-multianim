@@ -4254,7 +4254,21 @@ class ProgrammableCodeGen {
 					default: macro 0.0;
 				};
 				stmts.push(macro final _rt_tile = $bitmapExpr);
-				stmts.push(macro final _rt_bmp = new h2d.Bitmap(_rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
+				// a sheet's picture whose atlas entry says `origin: frame`: placed in its frame, as generateBitmapCreate does
+				final rtFrameExpr = switch (tileSource) {
+					case TSReference(ref) if (iterTileVar != null && ref == iterTileVar): null;
+					default: framedFrameExpr(tileSource);
+				};
+				if (rtFrameExpr != null) {
+					final anchor = frameAnchorOf(tileSource, hAlign, vAlign);
+					final axExpr = macro $v{anchor.x};
+					final ayExpr = macro $v{anchor.y};
+					stmts.push(macro final _rt_frame = $rtFrameExpr);
+					stmts.push(macro final _rt_bmp = new bh.base.FramedBitmap(_rt_frame != null ? bh.base.FramedBitmap.placed(_rt_tile, _rt_frame, $axExpr,
+						$ayExpr) : _rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
+					stmts.push(macro _rt_bmp.setFrame(_rt_frame, $axExpr, $ayExpr));
+				} else
+					stmts.push(macro final _rt_bmp = new h2d.Bitmap(_rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
 				stmts.push(macro $containerRef.addChild(_rt_bmp));
 				// A ground drawn by a shader: the bitmap is given it as its filter, as generateBitmapCreate does
 				switch tileSource {
@@ -8074,6 +8088,43 @@ class ProgrammableCodeGen {
 		return {expr: EArrayDecl(argExprs), pos: pos};
 	}
 
+	/** The frame lookup of a sheet source (through a `center()`/`pivot()`), as the builder's
+	 *  `framedSheetFrame`: null for any other source, whose bitmap is never drawn in a frame. */
+	static function framedFrameExpr(ts:TileSource):Null<Expr> {
+		return switch ts {
+			case TSSheet(sheet, name):
+				final sheetExpr = rvToExpr(sheet);
+				final nameExpr = rvToExpr(name);
+				macro this._pb.framedSheetFrame($sheetExpr, $nameExpr);
+			case TSSheetWithIndex(sheet, name, index):
+				final sheetExpr = rvToExpr(sheet);
+				final nameExpr = rvToExpr(name);
+				final indexExpr = rvToExpr(index);
+				macro this._pb.framedSheetFrame($sheetExpr, $nameExpr, $indexExpr);
+			case TSPivot(_, _, inner): framedFrameExpr(inner);
+			default: null;
+		};
+	}
+
+	/** The point of its frame (0 to 1 across, down) a framed picture is placed by: a pivot's, or the alignment's (the builder's `frameAnchorX`/`Y`). */
+	static function frameAnchorOf(ts:TileSource, hAlign:HorizontalAlign, vAlign:VerticalAlign):{x:Float, y:Float} {
+		return switch ts {
+			case TSPivot(px, py, _): {x: px, y: py};
+			default: {
+					x: switch hAlign {
+						case Left: 0.;
+						case Center: 0.5;
+						case Right: 1.;
+					},
+					y: switch vAlign {
+						case Top: 0.;
+						case Center: 0.5;
+						case Bottom: 1.;
+					}
+				};
+		};
+	}
+
 	static function generateBitmapCreate(node:Node, fieldName:String, tileSource:TileSource, hAlign:HorizontalAlign, vAlign:VerticalAlign, pos:Position):CreateResult {
 		final tileExpr = tileSourceToExpr(tileSource);
 		final fieldRef = macro $p{["this", fieldName]};
@@ -8103,9 +8154,25 @@ class ProgrammableCodeGen {
 			default: null;
 		};
 
+		// A sheet's picture is a FramedBitmap: one whose atlas entry says `origin: frame` is drawn
+		// where it sat in its frame, aligned over the frame, and has the frame's size (as the builder)
+		final frameExpr = framedFrameExpr(tileSource);
+		final anchor = frameAnchorOf(tileSource, hAlign, vAlign);
+		final axExpr = macro $v{anchor.x};
+		final ayExpr = macro $v{anchor.y};
+
 		{
 			final block:Array<Expr> = [macro var tile = $tileExpr];
-			block.push(macro $fieldRef = new h2d.Bitmap(tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr)));
+			if (frameExpr != null) {
+				block.push(macro final _frame = $frameExpr);
+				block.push(macro {
+					final _fb = new bh.base.FramedBitmap(_frame != null ? bh.base.FramedBitmap.placed(tile, _frame, $axExpr, $ayExpr) : tile.sub(0, 0,
+						tile.width, tile.height, $dxExpr, $dyExpr));
+					_fb.setFrame(_frame, $axExpr, $ayExpr);
+					$fieldRef = _fb;
+				});
+			} else
+				block.push(macro $fieldRef = new h2d.Bitmap(tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr)));
 			if (groundExpr != null) block.push(groundExpr);
 			createExprs.push(macro $b{block});
 		}
@@ -8114,7 +8181,13 @@ class ProgrammableCodeGen {
 		if (tileRefs.length > 0) {
 			final update:Array<Expr> = [];
 			update.push(macro var tile = $tileExpr);
-			update.push(macro $fieldRef.tile = tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr));
+			if (frameExpr != null) {
+				update.push(macro final _frame = $frameExpr);
+				update.push(macro $fieldRef.tile = _frame != null ? bh.base.FramedBitmap.placed(tile, _frame, $axExpr, $ayExpr) : tile.sub(0, 0,
+					tile.width, tile.height, $dxExpr, $dyExpr));
+				update.push(macro(cast $fieldRef : bh.base.FramedBitmap).setFrame(_frame, $axExpr, $ayExpr));
+			} else
+				update.push(macro $fieldRef.tile = tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr));
 			if (groundExpr != null) update.push(groundExpr);
 			exprUpdates.push({
 				fieldName: fieldName,

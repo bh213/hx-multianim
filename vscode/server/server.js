@@ -14684,7 +14684,32 @@ bh_multianim_MacroManimParser.prototype = {
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 									entry.index = this.parseInteger();
 								} else {
-									break;
+									var s4 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s4,"origin")) {
+										this.advance();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										var _g2 = this.tokens[this.tpos].type;
+										if(_g2._hx_index == 32) {
+											var _g3 = _g2.s;
+											var v = _g3;
+											if(bh_multianim_MacroManimParser.isKeyword(v,"frame")) {
+												this.advance();
+												entry.framed = true;
+											} else {
+												var v1 = _g3;
+												if(bh_multianim_MacroManimParser.isKeyword(v1,"trimmed")) {
+													this.advance();
+													entry.framed = false;
+												} else {
+													this.error("atlas2 entry " + name + ": origin is frame or trimmed, got " + Std.string(this.tokens[this.tpos].type));
+												}
+											}
+										} else {
+											this.error("atlas2 entry " + name + ": origin is frame or trimmed, got " + Std.string(this.tokens[this.tpos].type));
+										}
+									} else {
+										break;
+									}
 								}
 							}
 						}

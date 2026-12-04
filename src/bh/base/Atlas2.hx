@@ -4,7 +4,17 @@ package bh.base;
 import h2d.ScaleGrid;
 import bh.stateanim.AnimationFrame;
 
-typedef AtlasEntry = { t : h2d.Tile, width : Int, height : Int, offsetX: Int, offsetY:Int, split:Array<Int> };
+/** `framed`: drawn alone in its untrimmed frame (`origin: frame`), see `AnimationFrame.framed`. **/
+typedef AtlasEntry = { t : h2d.Tile, width : Int, height : Int, offsetX: Int, offsetY:Int, split:Array<Int>, ?framed:Bool };
+
+/** Whether an `origin:` value places the picture in its frame: `frame` or `trimmed`, any other an error. **/
+function originIsFrame(value:String, where:String):Bool {
+	return switch StringTools.trim(value) {
+		case "frame": true;
+		case "trimmed": false;
+		case other: throw where + ': origin is frame or trimmed, got "' + other + '"';
+	}
+}
 
 interface IAtlas2 {
 	function get(name:String):AnimationFrame;
@@ -41,7 +51,7 @@ class InlineAtlas2 implements IAtlas2 {
 	}
 
 	static function toAnimationFrame(content:AtlasEntry):AnimationFrame {
-		return new AnimationFrame(content.t, 0, content.offsetX, content.offsetY, content.width, content.height);
+		return new AnimationFrame(content.t, 0, content.offsetX, content.offsetY, content.width, content.height, content.framed == true);
 	}
 
 	public function get(name:String):AnimationFrame {
@@ -84,7 +94,7 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 	var sourceTiles : Array<h2d.Tile>;
 
     function toAnimationFrame(content) {
-        return  new AnimationFrame(content.t, 0, content.offsetX, content.offsetY, content.width, content.height);
+        return  new AnimationFrame(content.t, 0, content.offsetX, content.offsetY, content.width, content.height, content.framed == true);
     }
 
 	 public static function toAtlas2(resource:hxd.res.Any) {
@@ -152,6 +162,9 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 			var tileFile = hxd.res.Loader.currentInstance.load(tileFilename)?.toTile();
 			if (tileFile == null) throw 'Could not load tile $tileFilename';
 			sourceTiles.push(tileFile);
+			// `origin: frame` in a page's header: its pictures drawn alone in their untrimmed frames,
+			// unless an entry says `origin: trimmed`
+			var pageFramed = false;
 			while( i < count ) {
 				if( lines[i].indexOf(":") < 0 ) break;
 				var line = StringTools.trim(lines[i++]).split(": ");
@@ -161,6 +174,8 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 					var parsedWidth = Std.parseInt(wh[0]);
                     var parsedHeight = Std.parseInt(wh[1]);
 					if (parsedWidth != tileFile.width || parsedHeight != tileFile.height) throw 'file $tileFilename does not match';
+				case "origin":
+					pageFramed = originIsFrame(line[1], entry.path + " (" + tileFilename + ")");
 				default:
 				}
 			}
@@ -172,6 +187,7 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 				var key = line;
 				var tileX = 0, tileY = 0, tileW = 0, tileH = 0, origW = 0, origH = 0, index = 0, offsetX = 0, offsetY = 0;
 				var split:Array<Int> = [];
+				var framed = pageFramed;
 				while( i < count ) {
 					var line = StringTools.trim(lines[i]);
 					var prop = line.split(": ");
@@ -207,6 +223,8 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 					case "index":
 						index = Std.parseInt(v);
 						if( index < 0 ) index = 0;
+					case "origin":
+						framed = originIsFrame(v, entry.path + " " + key);
 					default:
 						#if MULTIANIM_TRACE
 						trace("Unknown prop " + prop[0]);
@@ -220,7 +238,7 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 					tl = [];
 					contents.set(key, tl);
 				}
-				tl[index] = { t : t, width : origW, height : origH, offsetX:offsetX, offsetY:offsetY, split:split };
+				tl[index] = { t : t, width : origW, height : origH, offsetX:offsetX, offsetY:offsetY, split:split, framed:framed };
 			}
 		}
 

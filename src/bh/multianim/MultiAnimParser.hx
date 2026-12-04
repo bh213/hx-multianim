@@ -1250,6 +1250,8 @@ typedef Atlas2EntryDef = {
 	var ?origH:Null<Int>;
 	var ?split:Null<Array<Int>>;
 	var ?index:Null<Int>;
+	/** `origin: frame` (true) / `origin: trimmed`: drawn alone in its untrimmed frame or as trimmed (the default). */
+	var ?framed:Null<Bool>;
 }
 
 @:nullSafety
