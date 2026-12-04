@@ -10797,4 +10797,45 @@ class BuilderUnitTest extends BuilderTestBase {
 		Assert.isFalse(slot.disposed, "the slot is the one the content went into");
 		Assert.isTrue(result.getSlot("s").getContent() == icon, "its content survives the param change");
 	}
+
+	static function flowsUnder(o:h2d.Object, ?out:Array<h2d.Flow>):Array<h2d.Flow> {
+		final list = out ?? [];
+		if (Std.isOfType(o, h2d.Flow))
+			list.push(cast o);
+		for (i in 0...o.numChildren)
+			flowsUnder(o.getChildAt(i), list);
+		return list;
+	}
+
+	/** A conditional stands before flow(...) as before any other element (it was read as the start of
+	 *  an @flow.… property); @flow.halign(…) on a child still is one. */
+	@Test
+	public function testAConditionalStandsBeforeAFlow():Void {
+		final result = buildFromSource("
+			#card programmable(status:[picked,open]=picked) {
+				@(status=>picked) flow(layout: vertical, verticalSpacing: 4) {
+					bitmap(generated(color(10, 4, #f00)));
+					@flow.halign(right) bitmap(generated(color(20, 4, #0f0)));
+				}
+				@else flow(layout: horizontal) {
+					bitmap(generated(color(30, 4, #00f)));
+				}
+			}
+		", "card", null, Incremental);
+		var flows = flowsUnder(result.object);
+		Assert.equals(1, flows.length, "the picked arm's flow is the one drawn");
+		if (flows.length == 1) {
+			Assert.equals(2, flows[0].numChildren);
+			Assert.isTrue(flows[0].layout == Vertical, "the vertical flow");
+			final props = flows[0].getProperties(flows[0].getChildAt(1));
+			Assert.isTrue(props != null && props.horizontalAlign == Right, "@flow.halign(right) is still a flow property of the child");
+		}
+		result.setParameter("status", "open");
+		flows = flowsUnder(result.object);
+		Assert.equals(1, flows.length, "the @else arm's flow is the one drawn");
+		if (flows.length == 1) {
+			Assert.equals(1, flows[0].numChildren);
+			Assert.isTrue(flows[0].layout == Horizontal, "the horizontal flow");
+		}
+	}
 }

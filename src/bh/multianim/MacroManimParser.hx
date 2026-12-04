@@ -3575,7 +3575,9 @@ class MacroManimParser {
 						expect(TCurlyOpen);
 						parseSwitchArms(parent, switchParam, currentDefs);
 						return null;
-					case TIdentifier(s) if (isKeyword(s, "flow")):
+					// `@flow.halign(…)`: a flow property only when a `.` follows; `@(cond) flow(…)` is
+					// the element, after a conditional as after none
+					case TIdentifier(s) if (isKeyword(s, "flow") && tpos + 1 < tokens.length && tokens[tpos + 1].type.match(TDot)):
 						advance();
 						expect(TDot);
 						final flowProp = expectIdentifierOrString();

@@ -181,6 +181,72 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		Assert.equals("10", widthsOf(shown.object));
 	}
 
+	static final EXCLUSIVE_BY_VALUE = "
+		#relicA programmable() {
+			bitmap(generated(color(10, 4, #f00))): 0, 0
+		}
+		#relicB programmable() {
+			bitmap(generated(color(20, 4, #0f0))): 0, 0
+		}
+		#relics programmable(state:[waiting,flying,landed]=waiting) {
+			@(state=>waiting) repeatable($i, step(2, dx: 40)) {
+				#relic[$i] dynamicRef(relicA): 0, 0
+			}
+			@(state=>flying) repeatable($i, step(2, dx: 40)) {
+				#relic[$i] dynamicRef(relicB): 0, 10
+			}
+			@(state=>landed) #crown dynamicRef(relicA): 0, 20
+			@(state=>[waiting, flying]) #crown dynamicRef(relicB): 0, 30
+		}
+	";
+
+	/** Two separate @() testing one parameter for values that cannot both hold are never shown
+	 *  together, as an @()/@else chain: they share a #name, indexed in a repeatable too, and the
+	 *  shown arm answers. */
+	@Test
+	public function testSameDynamicRefNameUnderDisjointValuesOfOneParameterAnswersWithTheShownArm():Void {
+		var result:Null<BuilderResult> = null;
+		final err = errorOf(() -> result = BuilderTestBase.buildFromSource(EXCLUSIVE_BY_VALUE, "relics", null, Incremental));
+		Assert.isNull(err, '@(state=>waiting) and @(state=>flying) may share #relic[$$i]: $err');
+		if (result == null)
+			return;
+		final r:BuilderResult = result;
+		Assert.equals("10", widthsOf(r.getDynamicRef("relic 0").object), "precondition: the waiting arm's relic answers at build");
+		Assert.equals("20", widthsOf(r.getDynamicRef("crown").object), "precondition: the [waiting, flying] crown answers at build");
+
+		for (step in [{state: "flying", relic: "20", crown: "20"}, {state: "landed", relic: null, crown: "10"}, {state: "waiting", relic: "10", crown: "20"}]) {
+			final errSet = errorOf(() -> r.setParameter("state", step.state));
+			Assert.isNull(errSet, 'state => ' + step.state + ' must not reject a #name of the arm that appears: $errSet');
+			if (errSet != null)
+				return;
+			if (step.relic != null) {
+				final relic = r.getDynamicRef("relic 1");
+				Assert.isTrue(drawnUnder(relic.object, r.object), step.state + ": getDynamicRef(\"relic 1\") answers with the arm that is shown");
+				Assert.equals(step.relic, widthsOf(relic.object), step.state + ": the shown arm's relic");
+			}
+			final crown = r.getDynamicRef("crown");
+			Assert.isTrue(drawnUnder(crown.object, r.object), step.state + ": getDynamicRef(\"crown\") answers with the arm that is shown");
+			Assert.equals(step.crown, widthsOf(crown.object), step.state + ": the shown arm's crown");
+		}
+	}
+
+	/** Two @() on different parameters may both hold: one #name in them is still a collision. */
+	@Test
+	public function testSameDynamicRefNameUnderTwoParametersStillCollides():Void {
+		final err = errorOf(() -> BuilderTestBase.buildFromSource("
+			#relicA programmable() {
+				bitmap(generated(color(10, 4, #f00))): 0, 0
+			}
+			#clash programmable(a:[x,y]=x, b:[x,y]=y) {
+				@(a=>x) #relic dynamicRef(relicA): 0, 0
+				@(b=>y) #relic dynamicRef(relicA): 0, 10
+			}
+		", "clash", null, Incremental));
+		Assert.notNull(err, "@(a=>x) and @(b=>y) can both hold: one #relic in them is a duplicate");
+		if (err != null)
+			Assert.isTrue(err.indexOf("duplicate dynamicRef name") >= 0, 'the duplicate is named: $err');
+	}
+
 	static final EXCLUSIVE_TEMPLATE = "
 		#panelA programmable() {
 			bitmap(generated(color(10, 4, #f00))): 0, 0
@@ -780,6 +846,30 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		Assert.isTrue(drawnUnder(shown.object, root), "getDynamicRef(\"panel\") answers with the arm that is shown");
 		Assert.equals(10.0, yUnder(shown.object, root), "the @else arm's panel");
 		Assert.equals("20", widthsOf(shown.object));
+	}
+
+	/** Codegen takes two @() on one parameter for values that cannot both hold as exclusive, as the
+	 *  builder: the shared #name (indexed in a repeatable too) is generated, the shown arm answers. */
+	@Test
+	public function testCodegenSameDynamicRefNameUnderDisjointValuesOfOneParameterAnswersWithTheShownArm():Void {
+		final inst:Dynamic = createMp().rsExclByValue.create();
+		final root:h2d.Object = cast inst;
+		final first:BuilderResult = inst.getDynamicRef("relic 0");
+		Assert.equals("10", widthsOf(first.object), "precondition: the waiting arm's relic answers");
+		for (step in [{state: "flying", relic: "20", crown: "20"}, {state: "landed", relic: null, crown: "10"}, {state: "waiting", relic: "10", crown: "20"}]) {
+			final err = errorOf(() -> inst.setParameter("state", step.state));
+			Assert.isNull(err, 'codegen: state => ' + step.state + ' must not throw: $err');
+			if (err != null)
+				return;
+			if (step.relic != null) {
+				final relic:BuilderResult = inst.getDynamicRef("relic 1");
+				Assert.isTrue(drawnUnder(relic.object, root), step.state + ": getDynamicRef(\"relic 1\") answers with the arm that is shown");
+				Assert.equals(step.relic, widthsOf(relic.object), step.state + ": the shown arm's relic");
+			}
+			final crown:BuilderResult = inst.getDynamicRef("crown");
+			Assert.isTrue(drawnUnder(crown.object, root), step.state + ": getDynamicRef(\"crown\") answers with the arm that is shown");
+			Assert.equals(step.crown, widthsOf(crown.object), step.state + ": the shown arm's crown");
+		}
 	}
 
 	@Test

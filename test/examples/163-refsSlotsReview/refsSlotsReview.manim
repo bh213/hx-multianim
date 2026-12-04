@@ -84,3 +84,14 @@ version: 1.0
   @(mode=>a) #panel dynamicRef($tmpl): 0, 0
   @else #panel dynamicRef($tmpl): 0, 10
 }
+// Two separate @() on one parameter, for values that cannot both hold: exclusive as a chain
+#rsExclByValue programmable(state:[waiting,flying,landed]=waiting) {
+  @(state=>waiting) repeatable($i, step(2, dx: 40)) {
+    #relic[$i] dynamicRef(rsPanelA): 0, 0
+  }
+  @(state=>flying) repeatable($i, step(2, dx: 40)) {
+    #relic[$i] dynamicRef(rsPanelB): 0, 10
+  }
+  @(state=>landed) #crown dynamicRef(rsPanelA): 0, 20
+  @(state=>[waiting, flying]) #crown dynamicRef(rsPanelB): 0, 30
+}

@@ -6782,7 +6782,7 @@ bh_multianim_MacroManimParser.prototype = {
 															return null;
 														} else {
 															var s10 = _g1;
-															if(bh_multianim_MacroManimParser.isKeyword(s10,"flow")) {
+															if(bh_multianim_MacroManimParser.isKeyword(s10,"flow") && this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 12) {
 																this.advance();
 																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TDot);
 																var flowProp = this.expectIdentifierOrString();

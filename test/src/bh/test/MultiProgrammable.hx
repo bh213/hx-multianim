@@ -1082,6 +1082,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/163-refsSlotsReview/refsSlotsReview.manim", "rsExclTemplate")
 	public var rsExclTemplate;
 
+	@:manim("test/examples/163-refsSlotsReview/refsSlotsReview.manim", "rsExclByValue")
+	public var rsExclByValue;
+
 	@:manim("test/examples/165-tilemapFill/tilemapFill.manim", "fillHere")
 	public var fillHere;
 

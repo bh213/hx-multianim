@@ -129,6 +129,9 @@ class ProgrammableCodeGen {
 	// matching the builder's resolveDynamicRefKey (MultiAnimBuilder.hx). The shared _comp_<prog> field is
 	// last-writer-wins and cannot distinguish iterations.
 	static var indexedDynamicRefFields:Map<String, String> = new Map();
+	// The site each indexedDynamicRefFields key was generated at: a key generated again in an arm
+	// exclusive with it moves to dynamicRefFields as one #name of exclusive arms (the shown site answers)
+	static var indexedDynamicRefSites:Map<String, Node> = new Map();
 	static var hexLayoutFieldMap:Map<String, String> = new Map(); // layout key → field name
 	static var hexLayoutFieldCount:Int = 0;
 	static var needsLayoutAlign:Bool = false;
@@ -241,6 +244,7 @@ class ProgrammableCodeGen {
 		staticRefRebuildFields = [];
 		dynamicRefSentFields = [];
 		indexedDynamicRefFields = new Map();
+		indexedDynamicRefSites = new Map();
 		hasBuilderParameterPlaceholders = false;
 		untrackedParamRefs = new Map();
 		paramDefs = new Map();
@@ -2710,9 +2714,26 @@ class ProgrammableCodeGen {
 					// dropping the earlier iterations' refs. Reject loudly — symmetric with the
 					// runtime builder's "duplicate dynamicRef name" BuilderError and the indexed
 					// name (seenIndices) / slot (seenSlotFields) guards in the finalize pass.
-					if (indexedDynamicRefFields.exists(indexedKey))
+					// One key in mutually exclusive arms (`@(state=>a) repeatable { #r[$i] … }` and
+					// `@(state=>b) …`) is one #name of exclusive arms: each site keeps its own field,
+					// and getDynamicRef answers with the shown one (registerDynamicRefKey).
+					final siteField = "_dynref_lit_" + fieldName;
+					final prevField = indexedDynamicRefFields.get(indexedKey);
+					final prevSite = indexedDynamicRefSites.get(indexedKey);
+					if (prevField != null && (prevSite == null || !bh.multianim.ConditionalArms.exclusive(prevSite, node)))
 						Context.error('indexed dynamicRef "$indexedKey" is generated more than once with the same index — an indexed dynamicRef whose index recurs (nested loops, or a duplicate-value iterator) collides. ' + indexCollisionHint(node.updatableName), pos);
-					indexedDynamicRefFields.set(indexedKey, "_dynref_lit_" + fieldName);
+					if (prevField != null) {
+						indexedDynamicRefFields.remove(indexedKey);
+						indexedDynamicRefSites.remove(indexedKey);
+						registerDynamicRefKey(indexedKey, prevField, true, pos, prevSite);
+						registerDynamicRefKey(indexedKey, siteField, true, pos, node);
+					} else if (dynamicRefFields.exists(indexedKey)) {
+						// a third site: exclusive with every one so far, or a duplicate
+						registerDynamicRefKey(indexedKey, siteField, true, pos, node);
+					} else {
+						indexedDynamicRefFields.set(indexedKey, siteField);
+						indexedDynamicRefSites.set(indexedKey, node);
+					}
 				}
 				switch programmableRef {
 					case RVString(compName):
