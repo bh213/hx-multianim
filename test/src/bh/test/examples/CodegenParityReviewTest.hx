@@ -1641,4 +1641,68 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		final inst:Dynamic = mp.cpTweenHost.create();
 		checkTweenManagerReachesChildren(inst.getDynamicRef("c"), inst.getSlot("s", null, null), tm, "codegen factory");
 	}
+
+	/** Shows the @switch arm, grows the repeat and swaps a template, then checks every dynamicRef child
+	 *  and parameterized slot built by that has `tm`: four refs (the arm's, two iterations', the swapped
+	 *  template's) and a slot. */
+	static function checkLateChildrenHaveTheTweenManager(live:bh.multianim.LiveProgrammable, tm:bh.base.TweenManager, label:String):Void {
+		live.setParameter("k", "a");
+		live.setParameter("n", 2);
+		live.setParameter("tpl", "cpArmRefChild");
+		final refs = live.getDynamicRefResults();
+		final slots = live.getSlotEntries();
+		Assert.equals(4, refs.length, label + ": precondition: the arm's ref, two iterations' and the swapped template's");
+		Assert.equals(1, slots.length, label + ": precondition: the arm's slot");
+		var refsWith = 0;
+		for (r in refs)
+			if (r.incrementalContext != null && r.incrementalContext.tweenManager == tm) refsWith++;
+		var slotsWith = 0;
+		for (e in slots)
+			if (e.handle.incrementalContext != null && e.handle.incrementalContext.tweenManager == tm) slotsWith++;
+		Assert.equals(4, refsWith, label + ": every dynamicRef child built after the manager was set has it");
+		Assert.equals(1, slotsWith, label + ": the parameterized slot built after it was set has it");
+	}
+
+	@Test
+	public function testTweenManagerSetOnTheHost_Builder_ReachesRefsAndSlotsBuiltLater():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpTweenLate", null, Incremental);
+		final tm = new bh.base.TweenManager();
+		r.setTweenManager(tm);
+		checkLateChildrenHaveTheTweenManager(r, tm, "builder");
+	}
+
+	@Test
+	public function testTweenManagerSetOnTheInstance_Codegen_ReachesRefsAndSlotsBuiltLater():Void {
+		final inst:Dynamic = createMp().cpTweenLate.create();
+		final tm = new bh.base.TweenManager();
+		inst.setTweenManager(tm);
+		checkLateChildrenHaveTheTweenManager(cast inst, tm, "codegen");
+	}
+
+	@Test
+	public function testTweenManagerOnTheFactory_Codegen_ReachesRefsAndSlotsBuiltLater():Void {
+		final mp = createMp();
+		final tm = new bh.base.TweenManager();
+		mp.cpTweenLate.tweenManager = tm;
+		final inst:Dynamic = mp.cpTweenLate.create();
+		checkLateChildrenHaveTheTweenManager(cast inst, tm, "codegen factory");
+	}
+
+	// ==================== A bool param against true / false / yes / no ====================
+
+	@Test
+	public function testBoolParamAgainstABoolWord_Builder_ComparesTheValue():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpBoolEq", null, Incremental);
+		Assert.equals("7,9,11,17", widths(r.object), "builder: flag = true is true, yes, not false and not no");
+		r.setParameter("flag", false);
+		Assert.equals("3,5,13,15", widths(r.object), "builder: flag = false is not true, is false, not yes, is no");
+	}
+
+	@Test
+	public function testBoolParamAgainstABoolWord_Codegen_ComparesTheValue():Void {
+		final inst:Dynamic = createMp().cpBoolEq.create();
+		Assert.equals("7,9,11,17", widths(cast inst), "codegen: flag = true is true, yes, not false and not no");
+		inst.setParameter("flag", false);
+		Assert.equals("3,5,13,15", widths(cast inst), "codegen: flag = false is not true, is false, not yes, is no");
+	}
 }

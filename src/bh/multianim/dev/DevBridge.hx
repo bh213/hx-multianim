@@ -791,22 +791,28 @@ class DevBridge implements IDevBridgeHost {
 		final hooks = screenshotHooks.copy();
 		var told = 0;
 		var pixels:hxd.Pixels;
+		// Made before the try and asked of the engine in the catch, not marked by a local set in the try
+		// (HashLink's catch can read such a local as it was before the try): a draw that throws must not
+		// leave the window drawing into it
+		final renderTexture = new h3d.mat.Texture(width, height, [Target]);
 		try {
 			for (hook in hooks) {
 				hook(true);
 				told++;
 			}
-			var renderTexture = new h3d.mat.Texture(width, height, [Target]);
 			engine.pushTarget(renderTexture);
 			engine.clear(0x1f1f1fff, 1);
 			s2d.render(engine);
 			pixels = renderTexture.capturePixels(0, 0, h2d.col.IBounds.fromValues(0, 0, width, height));
 			engine.popTarget();
-			renderTexture.dispose();
 		} catch (e:haxe.Exception) {
+			if (engine.getCurrentTarget() == renderTexture)
+				engine.popTarget();
+			renderTexture.dispose();
 			screenshotTaken(hooks, told);
 			throw e;
 		}
+		renderTexture.dispose();
 		screenshotTaken(hooks, told);
 
 		#if (js && !hxnodejs)

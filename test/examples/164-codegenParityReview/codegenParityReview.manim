@@ -590,3 +590,27 @@ layouts {
     @(on=>true) bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
   }
 }
+// The same for refs and a slot built later: by a @switch arm shown after the manager was set,
+// by a repeat whose count grows, and by a template swap
+#cpTweenLate programmable(k:[a, b]=b, n:uint=0, tpl:[cpTweenChild, cpArmRefChild]=cpTweenChild) {
+  #t dynamicRef($tpl): 0, 40
+  @switch(k) {
+    a {
+      #d dynamicRef(cpTweenChild): 0, 0
+      #s slot(on:bool=true) {
+        @(on=>true) bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+      }
+    }
+    b: bitmap(generated(color(2, 2, #FFFFFF))): 0, 0;
+  }
+  repeatable($i, step($n, dx: 10)) {
+    #r[$i] dynamicRef(cpTweenChild): 0, 20
+  }
+}
+// A bool param against true / false / yes / no, on either side: flag = true gives 7, 9, 11, 17
+#cpBoolEq programmable(flag:bool=true) {
+  bitmap(generated(color(?($flag == true) 7 : 3, 4, #FFFFFF))): 0, 0
+  bitmap(generated(color(?($flag != false) 9 : 5, 4, #FFFFFF))): 0, 10
+  bitmap(generated(color(?($flag == yes) 11 : 13, 4, #FFFFFF))): 0, 20
+  bitmap(generated(color(?(no == $flag) 15 : 17, 4, #FFFFFF))): 0, 30
+}

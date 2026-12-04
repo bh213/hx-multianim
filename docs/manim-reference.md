@@ -495,7 +495,7 @@ A float alone there (`line(c, 1, 0, 0, 2.5, 0)`) is still an error. A position k
 
 All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - c`). Comparisons sit below additive, so `$a + $b < $c` parses as `($a + $b) < $c`. Unary `-` binds at the atom level, before any infix operator.
 
-`==` and `!=` compare text when a side is a string (a literal, a word, a `string` parameter) or an enum parameter (by its value's name: `?($status == hover)`), and numbers otherwise: `?($i + 1 == $n)` adds, `?($f * 2 == 3)` holds for `f = 1.5`. The same in the builder and codegen.
+`==` and `!=` compare text when a side is a string (a literal, a word, a `string` parameter) or an enum parameter (by its value's name: `?($status == hover)`), and numbers otherwise: `?($i + 1 == $n)` adds, `?($f * 2 == 3)` holds for `f = 1.5`. The words `true`/`yes` and `false`/`no` against a number (a `bool` parameter, which holds 1 or 0) count as 1 and 0, on either side: `?($flag == true)`, `?(no == $flag)`. The same in the builder and codegen.
 
 **Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen.
 

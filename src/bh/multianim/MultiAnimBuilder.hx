@@ -981,28 +981,6 @@ class IncrementalUpdateContext {
 	}
 	#end
 
-	/** Drop all per-element bookkeeping for entries whose underlying h2d.Object is `container` itself
-	 *  or a descendant of it. Called by SWITCH/REPEAT rebuild closures BEFORE container.removeChildren()
-	 *  so parent links are still intact for the descendant walk.
-	 *
-	 *  Cleans:
-	 *  - InternalBuilderResults (interactives/slots/dynamicRefs/names/htmlTextsWithLinks) via removeRegistrationsUnder
-	 *  - dynamicRefBindings whose child context belongs to a removed dynamicRef (avoids forwarding to dead context)
-	 *  - dynamicNameBindings whose container is under the destroyed subtree
-	 *  - trackedExpressions whose object is a STRICT descendant of container (does not remove the rebuild
-	 *    closure's own entry, which has object == container)
-	 *  - conditionalEntries / conditionalApplyEntries / deferredEntries whose objects are under container
-	 *  - activeTransitionTweens on objects under container (cancelled to avoid completion callbacks on dead objs)
-	 */
-	/** Reap the bookkeeping for dynamicRef children under `container` that are about to be
-	 *  discarded: cancel their in-flight transition tweens (they'd keep ticking against
-	 *  orphaned objects), release their DEV reload handles (the reload sentinel's onRemove
-	 *  only fires for scene-ALLOCATED objects, so a discard while detached would leak the
-	 *  handle permanently), and prune this context's forwarding bindings into them.
-	 *  Factored out of cleanupDestroyedSubtree so discard paths that must keep the
-	 *  conditional/deferred bookkeeping intact (deferred-arm re-materialization) can reap
-	 *  just the child-ref state. Must run BEFORE removeRegistrationsUnder — it walks
-	 *  ir.dynamicRefs, which that helper splices. */
 	/** A parameterized slot under `container` keeps what its own `@()`/`@else` hides out of the scene
 	 *  graph (detached: no parent), yet registered in `ir` with the rest of the slot. Those roots, and
 	 *  the ones slots under them keep: a cleanup of `container` reaches what is in them too, which no
@@ -1049,6 +1027,15 @@ class IncrementalUpdateContext {
 		return hiddenRoots != null && hiddenRoots.indexOf(top) >= 0;
 	}
 
+	/** Reap the bookkeeping for dynamicRef children under `container` that are about to be
+	 *  discarded: cancel their in-flight transition tweens (they'd keep ticking against
+	 *  orphaned objects), release their DEV reload handles (the reload sentinel's onRemove
+	 *  only fires for scene-ALLOCATED objects, so a discard while detached would leak the
+	 *  handle permanently), and prune this context's forwarding bindings into them.
+	 *  Factored out of cleanupDestroyedSubtree so discard paths that must keep the
+	 *  conditional/deferred bookkeeping intact (deferred-arm re-materialization) can reap
+	 *  just the child-ref state. Must run BEFORE removeRegistrationsUnder — it walks
+	 *  ir.dynamicRefs, which that helper splices. */
 	public function pruneDiscardedDynamicRefChildren(ir:InternalBuilderResults, container:h2d.Object):Void {
 		// Each per-key array may hold multiple writers (unnamed sites colliding on the same key);
 		// walk every writer so a multi-writer arm cleanup drops all dependent dynamicRefBindings.
@@ -1091,7 +1078,20 @@ class IncrementalUpdateContext {
 		}
 	}
 
-	/** `keepContainer`: `container` stays (a @switch or repeat rebuilding its children into it), so
+	/** Drop all per-element bookkeeping for entries whose underlying h2d.Object is `container` itself
+	 *  or a descendant of it. Called by SWITCH/REPEAT rebuild closures BEFORE container.removeChildren()
+	 *  so parent links are still intact for the descendant walk.
+	 *
+	 *  Cleans:
+	 *  - InternalBuilderResults (interactives/slots/dynamicRefs/names/htmlTextsWithLinks) via removeRegistrationsUnder
+	 *  - dynamicRefBindings whose child context belongs to a removed dynamicRef (avoids forwarding to dead context)
+	 *  - dynamicNameBindings whose container is under the destroyed subtree
+	 *  - trackedExpressions whose object is a STRICT descendant of container (does not remove the rebuild
+	 *    closure's own entry, which has object == container)
+	 *  - conditionalEntries / conditionalApplyEntries / deferredEntries whose objects are under container
+	 *  - activeTransitionTweens on objects under container (cancelled to avoid completion callbacks on dead objs)
+	 *
+	 *  `keepContainer`: `container` stays (a @switch or repeat rebuilding its children into it), so
 	 *  what is registered on it itself — its own conditional, apply, name, transition — is kept and
 	 *  only its descendants' bookkeeping goes. */
 	public function cleanupDestroyedSubtree(ir:InternalBuilderResults, container:h2d.Object, keepContainer:Bool = false):Void {
@@ -3443,6 +3443,10 @@ class SwitchArmResults {
 	 *  arm or body runs when it rebuilds on its own (it has no enclosing context to tell). */
 	public final onChildRebuilt:Null<Void -> Void>;
 
+	/** The codegen instance's tween manager (its `setTweenManager`): what a dynamicRef or parameterized
+	 *  slot built in the arm or body animates its transitions with, over the builder's own. */
+	public var tweenManager:Null<TweenManager> = null;
+
 	public function new(?onChildRebuilt:Void -> Void) {
 		ir = {names: new Map(), interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
 		this.onChildRebuilt = onChildRebuilt;
@@ -3617,12 +3621,15 @@ class MultiAnimBuilder {
 	 *  tween manager it animates with, as when the arm was built first. Null otherwise. */
 	var hostContext:Null<IncrementalUpdateContext> = null;
 
-	/** The context a dynamicRef child or a parameterized slot built here belongs to: the one being
-	 *  built for (tracked or not), else the one an arm or repeat is built again for. */
 	/** While a codegen `@switch` arm or repeat body is built (no context to link to): what a dynamicRef
 	 *  or parameterized slot in it runs when it rebuilds on its own (`SwitchArmResults.onChildRebuilt`). */
 	var unlinkedRebuilt:Null<Void -> Void> = null;
+	/** The same build's instance tween manager (`SwitchArmResults.tweenManager`): the one a dynamicRef or
+	 *  parameterized slot in it animates with, as a context's is when there is one to link to. */
+	var unlinkedTweens:Null<TweenManager> = null;
 
+	/** The context a dynamicRef child or a parameterized slot built here belongs to: the one being
+	 *  built for (tracked or not), else the one an arm or repeat is built again for. */
 	inline function linkContext():Null<IncrementalUpdateContext> {
 		return incrementalContext != null ? incrementalContext : hostContext;
 	}
@@ -4258,6 +4265,21 @@ class MultiAnimBuilder {
 		}
 	}
 
+	/** `word` a bool word (`true`/`yes` 1, `false`/`no` 0) compared with `other`, a number (a bool
+	 *  param's 1/0, an int): its value. -1 otherwise, text against text then. Codegen:
+	 *  ProgrammableCodeGen.boolWordValue. */
+	function boolWordValue(word:ReferenceableValue, other:ReferenceableValue):Int {
+		return switch word {
+			case RVString(s) if (!isTextOperand(other)):
+				switch s.toLowerCase() {
+					case "true" | "yes": 1;
+					case "false" | "no": 0;
+					default: -1;
+				}
+			default: -1;
+		};
+	}
+
 	function resolveAsBool(v:ReferenceableValue):Bool {
 		// Narrow the comparison fallback to "operands aren't numeric" — real
 		// errors (missing refs, division by zero) re-throw instead of being
@@ -4277,6 +4299,15 @@ class MultiAnimBuilder {
 					// Text against text (a string or an enum on either side) as text, enum values by
 					// name; numbers as numbers, so `$i + 1 == $n` adds rather than joins "2" and "1"
 					// (codegen's rvToExpr decides the same way, isStringOrEnumRV)
+					// A bool word against a number (`$flag == true`, a bool param being 1/0) as 1 or 0
+					case OpEq if (boolWordValue(e1, e2) >= 0):
+						resolveAsNumber(e2) == boolWordValue(e1, e2);
+					case OpEq if (boolWordValue(e2, e1) >= 0):
+						resolveAsNumber(e1) == boolWordValue(e2, e1);
+					case OpNotEq if (boolWordValue(e1, e2) >= 0):
+						resolveAsNumber(e2) != boolWordValue(e1, e2);
+					case OpNotEq if (boolWordValue(e2, e1) >= 0):
+						resolveAsNumber(e1) != boolWordValue(e2, e1);
 					case OpEq:
 						if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) == resolveAsString(e2);
 						else compareNumericOrString(e1, e2, (a, b) -> a == b, (a, b) -> a == b);
@@ -7685,9 +7716,12 @@ class MultiAnimBuilder {
 				// repeat: built again with no tracking, the child is still part of the result)
 				final linkCtx = forwardingCtx != null ? forwardingCtx : linkContext();
 				// The child animates its transitions with the enclosing build's manager: an imported
-				// file's builder has none of its own
-				final enclosingTweens = linkCtx != null && linkCtx.tweenManager != null ? linkCtx.tweenManager : tweenManager;
-				if (enclosingTweens != null && result.incrementalContext != null && result.incrementalContext.tweenManager == null)
+				// file's builder has none of its own. A codegen arm or repeat body has no context: the
+				// instance's manager, over the one the child took from its builder.
+				final unlinked:Null<TweenManager> = linkCtx == null ? unlinkedTweens : null;
+				final enclosingTweens:Null<TweenManager> = linkCtx != null && linkCtx.tweenManager != null ? linkCtx.tweenManager : (unlinked != null ? unlinked : tweenManager);
+				if (enclosingTweens != null && result.incrementalContext != null
+					&& (unlinked != null || result.incrementalContext.tweenManager == null))
 					result.setTweenManager(enclosingTweens);
 				// Its own rebuilds reach the result's rebuild listeners (a screen resyncs on them)
 				if (linkCtx != null && result.incrementalContext != null)
@@ -8846,8 +8880,10 @@ class MultiAnimBuilder {
 				if (slotHostCtx == null && relay != null)
 					slotIncrementalCtx.addRebuildListener(relay);
 				// The enclosing context's manager when this builder has none (an imported file's, or
-				// one set on the result after its build)
-				final slotTweens = tweenManager != null ? tweenManager : (slotHostCtx != null ? slotHostCtx.tweenManager : null);
+				// one set on the result after its build); a codegen arm or repeat body's instance
+				// manager over this builder's
+				final unlinked:Null<TweenManager> = slotHostCtx == null ? unlinkedTweens : null;
+				final slotTweens:Null<TweenManager> = unlinked != null ? unlinked : (tweenManager != null ? tweenManager : (slotHostCtx != null ? slotHostCtx.tweenManager : null));
 				if (slotTweens != null)
 					slotIncrementalCtx.setTweenManager(slotTweens);
 				this.incrementalMode = true;
@@ -11382,8 +11418,8 @@ class MultiAnimBuilder {
 	}
 
 	/** Build a parameterized slot's children into its container with incremental mode.
-	 *  Used by codegen (via ProgrammableBuilder) for parameterized slots. */
-	/** `onRebuilt` runs when the slot rebuilds on its own (`SlotHandle.setParameter`, or a dynamicRef in
+	 *  Used by codegen (via ProgrammableBuilder) for parameterized slots.
+	 *  `onRebuilt` runs when the slot rebuilds on its own (`SlotHandle.setParameter`, or a dynamicRef in
 	 *  it): the codegen instance's rebuild listeners, as a builder result's slot reaches its own.
 	 *  `tweens` animates the slot's transitions (the instance's manager), else this builder's. */
 	public function buildSlotContent(programmableName:String, slotName:String,
@@ -11590,6 +11626,7 @@ class MultiAnimBuilder {
 			// Captured before pushBuilderState resets builderParams
 			final parentBP = this.builderParams;
 			final savedUnlinked = unlinkedRebuilt;
+			final savedUnlinkedTweens = unlinkedTweens;
 			pushBuilderState();
 			try {
 				final bp = enterSwitchArmState(progNode, switchNode, parentParams, parentBP);
@@ -11598,9 +11635,11 @@ class MultiAnimBuilder {
 					: {names: new Map(), interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
 				armShaderSink = recorded;
 				unlinkedRebuilt = sink != null ? sink.onChildRebuilt : null;
+				unlinkedTweens = sink != null ? sink.tweenManager : null;
 				for (child in resolveConditionalChildren(arm.children))
 					build(child, ObjectMode(container), cast gridCS, cast hexCS, ir, bp);
 				unlinkedRebuilt = savedUnlinked;
+				unlinkedTweens = savedUnlinkedTweens;
 				armShaderSink = savedSink;
 				// The arm's shaders a later change sets in place (setSwitchArmInPlace), worked out with
 				// the arm's parameters and @finals still in place
@@ -11611,6 +11650,7 @@ class MultiAnimBuilder {
 				// Keep the state stack balanced and the live indexedParams restored on any
 				// throw — same unwind contract as buildWithParameters
 				unlinkedRebuilt = savedUnlinked;
+				unlinkedTweens = savedUnlinkedTweens;
 				armShaderSink = savedSink;
 				popBuilderState();
 				throw e;
@@ -11842,6 +11882,7 @@ class MultiAnimBuilder {
 		final gridCS = MultiAnimParser.getGridCoordinateSystem(node);
 		final hexCS = MultiAnimParser.getHexCoordinateSystem(node);
 		final savedUnlinked = unlinkedRebuilt;
+		final savedUnlinkedTweens = unlinkedTweens;
 		pushBuilderState();
 		try {
 			final resolvedParams:Map<String, ResolvedIndexParameters> = new Map();
@@ -11871,14 +11912,17 @@ class MultiAnimBuilder {
 				? sink.ir
 				: {names: [], interactives: [], slots: [], dynamicRefs: new Map(), htmlTextsWithLinks: []};
 			unlinkedRebuilt = sink != null ? sink.onChildRebuilt : null;
+			unlinkedTweens = sink != null ? sink.tweenManager : null;
 			build(node, ObjectMode(parent), cast gridCS, cast hexCS, ir, bp);
 			unlinkedRebuilt = savedUnlinked;
+			unlinkedTweens = savedUnlinkedTweens;
 			popBuilderState();
 			return if (into != null) null else if (parent.numChildren > 0) parent.getChildAt(0) else null;
 		} catch (e:Dynamic) {
 			// Keep the state stack balanced and the live indexedParams restored on any
 			// throw — same unwind contract as buildWithParameters
 			unlinkedRebuilt = savedUnlinked;
+			unlinkedTweens = savedUnlinkedTweens;
 			popBuilderState();
 			throw e;
 		}

@@ -1517,10 +1517,19 @@ class ProgrammableCodeGen {
 
 		// 8b. Transition control methods (on instance)
 		// setTweenManager on every instance: its own transitions, and those of its dynamicRef children
-		// and parameterized slots (builder: BuilderResult.setTweenManager)
+		// and parameterized slots (builder: BuilderResult.setTweenManager), those built now and those
+		// built later: a @switch arm or repeat body (its sink's), a template swap (`__instTweens`).
+		// Two underscores, as `__applying`.
+		instanceFields.push(makeField("__instTweens", FVar(macro :Null<bh.base.TweenManager>, macro null), [APrivate], pos));
+		final tweenSinkExprs:Array<Expr> = [
+			for (sf in switchSinkFields.concat(repeatSinkFields))
+				macro if ($p{["this", sf]} != null) $p{["this", sf]}.tweenManager = tm
+		];
 		instanceFields.push(makeMethod("setTweenManager", [
 			hasTransitions ? macro { if (this._transHelper != null) this._transHelper.tweenManager = tm; } : macro {},
 			macro if (tm != null) {
+				this.__instTweens = tm;
+				$b{tweenSinkExprs};
 				for (_r in this.getDynamicRefResults())
 					if (_r.incrementalContext != null) _r.setTweenManager(tm);
 				for (_e in this.getSlotEntries())
@@ -2895,6 +2904,8 @@ class ProgrammableCodeGen {
 		final sinkField = "_swSink" + (switchCounter++);
 		fields.push(makeField(sinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
 		ctorExprs.push(macro $p{["this", sinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
+		// the factory's tween manager until the instance is given its own (setTweenManager)
+		ctorExprs.push(macro $p{["this", sinkField]}.tweenManager = this._pb.tweenManager);
 		switchSinkFields.push(sinkField);
 
 		// Check if all non-default arms are pure enum (CoEnums)
@@ -3504,6 +3515,8 @@ class ProgrammableCodeGen {
 		final repeatSinkField = containerField + "_sink";
 		fields.push(makeField(repeatSinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
 		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
+		// the factory's tween manager until the instance is given its own (setTweenManager)
+		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
 		repeatSinkFields.push(repeatSinkField);
 
 		// Build loop body expressions from child nodes. currentRepeatSinkField routes each child's
@@ -5178,6 +5191,8 @@ class ProgrammableCodeGen {
 		final repeatSinkField = containerField + "_sink";
 		fields.push(makeField(repeatSinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
 		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
+		// the factory's tween manager until the instance is given its own (setTweenManager)
+		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
 		repeatSinkFields.push(repeatSinkField);
 
 		// Build loop body expressions from child nodes, routed through this repeat's sink.
@@ -5681,13 +5696,15 @@ class ProgrammableCodeGen {
 
 	// ==================== DynamicRef ====================
 
-	/** A forwarded-param update of a dynamicRef: into `_refParams`, the arguments that use a param and
-	 *  whose value is not the one last sent (`this.<sentField>`); a literal argument is the child's from
-	 *  its build on. Builder parity: trackDynamicRef sends an argument only when a param it uses
-	 *  changes, so a value set on the child itself stays. */
+	/** A forwarded-param update of a dynamicRef: into `_refParams` (made at the first one, null when
+	 *  none), the arguments that use a param and whose value is not the one last sent
+	 *  (`this.<sentField>`); a literal argument is the child's from its build on. A value set on the
+	 *  child itself stays until the argument's value changes. Not quite the builder's trackDynamicRef,
+	 *  which sends an argument whenever a param it uses changes, its value the same or not
+	 *  (`$a + $b` with both changed and the sum kept: the builder sends it again, this does not). */
 	static function forwardChangedArgumentsExprs(parameters:Map<String, ReferenceableValue>, valueOf:(String, ReferenceableValue) -> Expr,
 			sentField:String):Array<Expr> {
-		final out:Array<Expr> = [macro final _refParams = new Map<String, Dynamic>()];
+		final out:Array<Expr> = [macro var _refParams:Null<Map<String, Dynamic>> = null];
 		out.push(macro final _sent:Null<Map<String, Dynamic>> = $p{["this", sentField]});
 		for (key => val in parameters) {
 			final refs:Array<String> = [];
@@ -5696,8 +5713,11 @@ class ProgrammableCodeGen {
 			final valExpr = valueOf(key, val);
 			out.push(macro {
 				final _v:Dynamic = $valExpr;
-				if (_sent == null || !_sent.exists($v{key}) || _sent.get($v{key}) != _v)
+				if (_sent == null || !_sent.exists($v{key}) || _sent.get($v{key}) != _v) {
+					if (_refParams == null)
+						_refParams = new Map<String, Dynamic>();
 					_refParams.set($v{key}, _v);
+				}
 			});
 		}
 		return out;
@@ -5708,10 +5728,11 @@ class ProgrammableCodeGen {
 	static function sendForwardedArgumentsExpr(resultExpr:Expr):Expr {
 		return macro {
 			final _result = $resultExpr;
-			if (_refParams.iterator().hasNext() && _result != null && _result.incrementalContext != null) {
+			final _toSend = _refParams;
+			if (_toSend != null && _result != null && _result.incrementalContext != null) {
 				_result.incrementalContext.beginUpdate();
 				try {
-					for (_k => _v in _refParams) {
+					for (_k => _v in _toSend) {
 						_result.incrementalContext.setParameter(_k, _v);
 					}
 					_result.incrementalContext.endUpdate();
@@ -5720,7 +5741,7 @@ class ProgrammableCodeGen {
 					throw _e;
 				}
 				if (_sent != null)
-					for (_k => _v in _refParams)
+					for (_k => _v in _toSend)
 						_sent.set(_k, _v);
 			}
 		};
@@ -5778,20 +5799,20 @@ class ProgrammableCodeGen {
 			// _comp_<prog> field may not even be declared when no unnamed site registers it.
 			// Writing only siteResultField keeps each site distinct and addressable.
 			mapBuildExprs.push(macro {
-				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				$fieldRef = _result != null ? _result.object : new h2d.Object();
 				$p{["this", siteResultField]} = _result;
 			});
 		} else if (siteResultField != null) {
 			mapBuildExprs.push(macro {
-				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				$fieldRef = _result != null ? _result.object : new h2d.Object();
 				$p{["this", resultField]} = _result;
 				$p{["this", siteResultField]} = _result;
 			});
 		} else {
 			mapBuildExprs.push(macro {
-				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef($refNameExpr, _refParams, $dynExtRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				$fieldRef = _result != null ? _result.object : new h2d.Object();
 				$p{["this", resultField]} = _result;
 			});
@@ -5907,7 +5928,7 @@ class ProgrammableCodeGen {
 			mapBuildExprs.push(macro {
 				final _templateName:String = $resolveNameExpr;
 				$p{["this", nameField]} = _templateName;
-				final _result = this._pb.buildDynamicRef(_templateName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef(_templateName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				final _container = new h2d.Object();
 				if (_result != null && _result.object != null) _container.addChild(_result.object);
 				$fieldRef = _container;
@@ -5918,7 +5939,7 @@ class ProgrammableCodeGen {
 			mapBuildExprs.push(macro {
 				final _templateName:String = $resolveNameExpr;
 				$p{["this", nameField]} = _templateName;
-				final _result = this._pb.buildDynamicRef(_templateName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef(_templateName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				$fieldRef = _result != null && _result.object != null ? _result.object : new h2d.Object();
 				$p{["this", resultField]} = _result;
 			});
@@ -5945,7 +5966,7 @@ class ProgrammableCodeGen {
 			if (_newName != $p{["this", nameField]}) {
 				// Build first: a template that throws (a forwarded param it does not declare)
 				// leaves the old one in place, and the name field on it, so going back is a no-op.
-				final _result = this._pb.buildDynamicRef(_newName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildDynamicRef(_newName, _refParams, $extRefExpr, this._fireRebuildListeners, $v{currentProgrammableName}, $hiddenArg, $whereArg, this.__instTweens);
 				$p{["this", containerField]}.removeChildren();
 				if (_result != null && _result.object != null) $p{["this", containerField]}.addChild(_result.object);
 				$p{["this", resultField]} = _result;
@@ -9250,6 +9271,16 @@ class ProgrammableCodeGen {
 						// rvToExpr routes enum refs through their names[] lookup (enumToStringExpr)
 						// and wraps the rest in Std.string, matching the builder. Pure-numeric
 						// operands keep the numeric comparison (same boolean result either way).
+						// A bool word against a number (a bool param is 1/0) is 1 or 0: the
+						// builder's boolWordValue
+						case OpEq if (boolWordValue(e1, e2) >= 0):
+							macro(${rvToExpr(e2, false)} == $v{boolWordValue(e1, e2)} ? 1 : 0);
+						case OpEq if (boolWordValue(e2, e1) >= 0):
+							macro($left == $v{boolWordValue(e2, e1)} ? 1 : 0);
+						case OpNotEq if (boolWordValue(e1, e2) >= 0):
+							macro(${rvToExpr(e2, false)} != $v{boolWordValue(e1, e2)} ? 1 : 0);
+						case OpNotEq if (boolWordValue(e2, e1) >= 0):
+							macro($left != $v{boolWordValue(e2, e1)} ? 1 : 0);
 						case OpEq:
 							if (isStringOrEnumRV(e1) || isStringOrEnumRV(e2))
 								macro(${rvToExpr(e1, true)} == ${rvToExpr(e2, true)} ? 1 : 0);
@@ -11235,6 +11266,21 @@ class ProgrammableCodeGen {
 				final def = paramDefs.get(ref);
 				def != null && (switch (def.type) { case PPTEnum(_): true; default: false; });
 			default: false;
+		};
+	}
+
+	/** `word` a bool word (`true`/`yes` 1, `false`/`no` 0) compared with `other`, a number (a bool
+	 *  param's 1/0, an int): its value. -1 otherwise, text against text then. The builder's
+	 *  MultiAnimBuilder.boolWordValue. */
+	static function boolWordValue(word:ReferenceableValue, other:ReferenceableValue):Int {
+		return switch word {
+			case RVString(s) if (!isStringOrEnumRV(other)):
+				switch s.toLowerCase() {
+					case "true" | "yes": 1;
+					case "false" | "no": 0;
+					default: -1;
+				}
+			default: -1;
 		};
 	}
 

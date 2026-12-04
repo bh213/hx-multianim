@@ -242,6 +242,43 @@ class DevBridgeTest extends BuilderTestBase {
 		Assert.same(["a true", "b true", "c true", "b false", "a false"], log);
 	}
 
+	@Test
+	public function testScreenshot_aDrawThatThrowsLeavesTheWindowTheTarget():Void {
+		final bridge = createTestBridge();
+		final engine = bh.test.VisualTestBase.appInstance.engine;
+		final before = engine.getCurrentTarget();
+		final log:Array<Bool> = [];
+		bridge.addScreenshotHook(capturing -> log.push(capturing));
+		final thrower = new ThrowsWhenDrawn();
+		bh.test.VisualTestBase.appInstance.s2d.add(thrower, 1000);
+		var error:Null<String> = null;
+		try {
+			bridge.dispatch("screenshot", {});
+		} catch (e:haxe.Exception) {
+			error = e.message;
+		}
+		thrower.remove();
+		final after = engine.getCurrentTarget();
+		// Heaps' own state: a draw that throws leaves the scene's camera (and any target it pushed)
+		// on its context's stacks, as it would in a game's frame, and every later render fails at its
+		// end; put them back so the tests after this one draw
+		@:privateAccess {
+			final ctx = bh.test.VisualTestBase.appInstance.s2d.ctx;
+			while (ctx.targetsStackIndex > 0)
+				ctx.popTarget();
+			while (ctx.cameraStackIndex > 0)
+				ctx.popCamera();
+		}
+		// a red run must not leave every later test drawing into the capture's texture
+		while (engine.getCurrentTarget() != before)
+			engine.popTarget();
+		Assert.equals("cannot draw", error, "the draw's error reaches the caller");
+		Assert.isTrue(after == before, "the capture's render target is popped when drawing it throws");
+		Assert.same([true, false], log, "the hook is told the capture is over");
+		// and the next capture draws as usual
+		Assert.notNull(bridge.dispatch("screenshot", {}).base64);
+	}
+
 	// ==================== Static Helpers ====================
 
 	@Test
@@ -2043,5 +2080,12 @@ private class DevTestScreen extends UIScreenBase {
 	public function load():Void {}
 
 	public function onScreenEvent(event:bh.ui.UIElement.UIScreenEvent, source:Null<bh.ui.UIElement>):Void {}
+}
+
+/** An object whose drawing fails, as a game's broken draw would in the middle of a capture. */
+private class ThrowsWhenDrawn extends h2d.Object {
+	override function draw(ctx:h2d.RenderContext):Void {
+		throw new haxe.Exception("cannot draw");
+	}
 }
 #end

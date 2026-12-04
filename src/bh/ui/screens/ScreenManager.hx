@@ -1091,8 +1091,8 @@ class ScreenManager {
 		final overlay = modalOverlay;
 		if (overlay != null) {
 			tweens.cancelAll(overlay);
-			// If cleanup will remove the overlay (closing), leave alpha as-is — cleanup handles it.
-			// If opening, jump to target alpha.
+			// Its fade ends at once: at the opened dialog's alpha. A closing dialog's overlay jumps to its
+			// own and the cleanup below then removes it (or shows the revived dialog's in its place).
 			overlay.alpha = modalOverlayTargetAlpha;
 		}
 		// Jump the transition's own tweens to their end. Left running, an entering root went on

@@ -262,14 +262,14 @@ class ProgrammableBuilder {
 	 *  `onChildRebuilt` runs when the child rebuilds on its own (its setParameter): the instance's
 	 *  rebuild listeners, so a screen resyncs the interactives the child shows or hides. */
 	public function buildDynamicRef(name:String, parameters:Map<String, Dynamic>, ?externalRef:String, ?onChildRebuilt:Void -> Void,
-			?fromProgrammable:String, ?hidden:MultiAnimParser.HiddenLayers, ?where:String):BuilderResult {
+			?fromProgrammable:String, ?hidden:MultiAnimParser.HiddenLayers, ?where:String, ?tweens:bh.base.TweenManager):BuilderResult {
 		final target = getBuilder().importedBuilder(externalRef);
 		target.checkRefArguments(name, parameters);
 		final result = target.buildingFrom(externalRef == null ? fromProgrammable : null,
 			() -> target.buildWithParameters(name, parameters, refBuilderParams(), null, true));
-		// The factory's tween manager animates the child's transitions (the builder's own, when the
-		// loader's builder has one, is already on it)
-		final tm = tweenManager;
+		// The instance's tween manager (its setTweenManager), else the factory's, animates the child's
+		// transitions (the builder's own, when the loader's builder has one, is already on it)
+		final tm:Null<bh.base.TweenManager> = tweens != null ? tweens : tweenManager;
 		if (tm != null && result != null && result.isIncremental)
 			result.setTweenManager(tm);
 		// `hide => [...]`: as the builder's DYNAMIC_REF, on what it draws now and after each rebuild of

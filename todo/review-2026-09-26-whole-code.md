@@ -504,12 +504,13 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   **FIXED 2026-11-02**: all three paths keep a pivot's offset (`hasPivot`, as the first build) and the
   SolidColor fast path aligns its fresh tile. `BuilderUnitTest.testPivotKeptWhenTheTileChangesBySetParameter`,
   `testPivotInTileGroup`, `testAlignKeptWhenASolidColorTileChangesBySetParameter`.
-- [ ] `BLD-16` **P1** 🤖 **`==`/`!=` compare arithmetic operands as strings; builder and codegen disagree** —
+- [x] `BLD-16` **P1** 🤖 **`==`/`!=` compare arithmetic operands as strings; builder and codegen disagree** —
   `resolveAsBool` compares `resolveAsString` of both sides (:3240-3243), which concatenates `+` and
   truncates `*`/`/` (:3535-3538); the ternary condition has no parentheses and `==` binds below `+`.
   `?($a == $b + 1)` with a=3, b=2 compares "3" with "21" → false; codegen compares numerically → true.
   The codegen comment claiming "same boolean result either way" (ProgrammableCodeGen.hx:7547-7553) is
   wrong for compound operands.
+  **FIXED** (`4073056`): the builder compares as text only when a side is a string or an enum, as codegen does. `CodegenParityReviewTest.testEqualityWithArithmetic_Builder`.
 - [ ] `BLD-20` **P1** 🤖 **String parameters crash `${a + " " + b}` interpolation and `<`/`>` comparisons** —
   `resolveAsNumber` throws an un-coded error for a string/enum reference (:3363-3370) while string
   literals throw code `not_a_number` (:3355), and both fallbacks filter on that code (:3229-3235,
@@ -536,9 +537,10 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   :6336, :6482; codegen :2338, :2529, :4009). Verified: `range(from: 5, to: 1, step: -1)` yields 5,4,3
   (docs: inclusive); step 0 is an infinite loop on JS and zero iterations on HL.
   **FIXED 2026-09-28** (`a128c22`): a literal step 0 is a parse error; a `$param` step 0 throws a BuilderError on both backends (`MultiAnimBuilder.rangeIterationCount`, shared with generated rebuilds); `to:` adds ±1 (one unit in the step's direction). Tests in `BuilderUnitTest` and `CodegenRepeatParamParityTest`.
-- [ ] `BLD-17` **P2** **`?($flag == true)` is always false on both backends** — bool params are stored as
+- [x] `BLD-17` **P2** **`?($flag == true)` is always false on both backends** — bool params are stored as
   1/0 and a bare `true` lowers to the string "true" (:1093-1094, MacroManimParser.hx:988-990). Only
   `?($flag)` works.
+  **FIXED 2026-12-04**: `true`/`yes`/`false`/`no` against a number count as 1/0 on either side of `==`/`!=` (`boolWordValue`, builder and codegen). `CodegenParityReviewTest.testBoolParamAgainstABoolWord_Builder` / `_Codegen`.
 - [ ] `BLD-18` **P2** **A `$param` autotile index is never tracked** — `collectTileSourceParamRefs` skips
   `AutotileRef`/`AutotileRegionSheet` (:4330-4343), so `setParameter` is a silent no-op (not even an
   `untracked_param` error).
