@@ -10344,84 +10344,99 @@ bh_multianim_MacroManimParser.prototype = {
 													}
 												} else {
 													var s9 = _g1;
-													if(bh_multianim_MacroManimParser.isKeyword(s9,"blendmode")) {
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"smooth")) {
 														if(this.isPropertyColon()) {
 															this.advance();
 															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 															if(node == null) {
-																this.error("blendMode not supported on root");
+																this.error("smooth not supported on root");
 															}
-															var bm = this.tryParseBlendMode();
-															if(bm == null) {
-																this.error("unknown blend mode");
-															}
-															node.blendMode = bm;
+															node.smooth = this.parseBool();
 															this.eatSemicolon();
 														} else {
 															this.parseChildNode(node,defs);
 														}
 													} else {
 														var s10 = _g1;
-														if(bh_multianim_MacroManimParser.isKeyword(s10,"import")) {
-															if(node != null) {
-																this.error("import goes at the top level of a file, not in a body");
-															}
-															this.advance();
-															var file = this.expectIdentifierOrString();
-															this.expectKeyword("as");
-															var aliasAt = this.tokens[this.tpos];
-															var importName = this.expectIdentifierOrString();
-															this.eatSemicolon();
-															if(Object.prototype.hasOwnProperty.call(this.importPaths.h,importName)) {
-																this.errorAtLine(aliasAt.line,aliasAt.col,"import alias \"" + importName + "\" is already taken by import \"" + this.importPaths.h[importName] + "\": give each import its own alias");
-															}
-															this.importPaths.h[importName] = file;
-															if(this.resourceLoader != null) {
-																var loadedFile = this.resourceLoader.loadMultiAnim(file);
-																if(loadedFile == null) {
-																	this.error("could not load multiAnim file " + file);
+														if(bh_multianim_MacroManimParser.isKeyword(s10,"blendmode")) {
+															if(this.isPropertyColon()) {
+																this.advance();
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																if(node == null) {
+																	this.error("blendMode not supported on root");
 																}
-																this.imports.h[importName] = loadedFile;
+																var bm = this.tryParseBlendMode();
+																if(bm == null) {
+																	this.error("unknown blend mode");
+																}
+																node.blendMode = bm;
+																this.eatSemicolon();
+															} else {
+																this.parseChildNode(node,defs);
 															}
 														} else {
-															var firstIndex = this.tpos;
-															var newNode = this.parseNode(bh_multianim_UpdatableNameType.UNTObject(null),node,defs);
-															if(node == null) {
-																this.currentName = null;
-															}
-															if(newNode != null) {
+															var s11 = _g1;
+															if(bh_multianim_MacroManimParser.isKeyword(s11,"import")) {
+																if(node != null) {
+																	this.error("import goes at the top level of a file, not in a body");
+																}
+																this.advance();
+																var file = this.expectIdentifierOrString();
+																this.expectKeyword("as");
+																var aliasAt = this.tokens[this.tpos];
+																var importName = this.expectIdentifierOrString();
+																this.eatSemicolon();
+																if(Object.prototype.hasOwnProperty.call(this.importPaths.h,importName)) {
+																	this.errorAtLine(aliasAt.line,aliasAt.col,"import alias \"" + importName + "\" is already taken by import \"" + this.importPaths.h[importName] + "\": give each import its own alias");
+																}
+																this.importPaths.h[importName] = file;
+																if(this.resourceLoader != null) {
+																	var loadedFile = this.resourceLoader.loadMultiAnim(file);
+																	if(loadedFile == null) {
+																		this.error("could not load multiAnim file " + file);
+																	}
+																	this.imports.h[importName] = loadedFile;
+																}
+															} else {
+																var firstIndex = this.tpos;
+																var newNode = this.parseNode(bh_multianim_UpdatableNameType.UNTObject(null),node,defs);
 																if(node == null) {
-																	var n2;
-																	var _g4 = newNode.updatableName;
-																	switch(_g4._hx_index) {
-																	case 0:
-																		var n3 = _g4.name;
-																		n2 = n3;
-																		break;
-																	case 1:
-																		var n4 = _g4.name;
-																		n2 = n4;
-																		break;
-																	case 2:
-																		var _g5 = _g4.index;
-																		var n5 = _g4.name;
-																		n2 = n5;
-																		break;
-																	case 3:
-																		var _g6 = _g4.indexX;
-																		var _g7 = _g4.indexY;
-																		var n6 = _g4.name;
-																		n2 = n6;
-																		break;
+																	this.currentName = null;
+																}
+																if(newNode != null) {
+																	if(node == null) {
+																		var n2;
+																		var _g4 = newNode.updatableName;
+																		switch(_g4._hx_index) {
+																		case 0:
+																			var n3 = _g4.name;
+																			n2 = n3;
+																			break;
+																		case 1:
+																			var n4 = _g4.name;
+																			n2 = n4;
+																			break;
+																		case 2:
+																			var _g5 = _g4.index;
+																			var n5 = _g4.name;
+																			n2 = n5;
+																			break;
+																		case 3:
+																			var _g6 = _g4.indexX;
+																			var _g7 = _g4.indexY;
+																			var n6 = _g4.name;
+																			n2 = n6;
+																			break;
+																		}
+																		if(n2 == null) {
+																			var at = this.tokens[firstIndex];
+																			this.errorAtLine(at.line,at.col,"a root element needs a #name (#name " + this.elementWord(firstIndex) + "…), or goes inside a programmable");
+																		}
+																		this.addNode(n2,newNode);
+																		this.markRootBlock(newNode,n2,firstIndex,false);
+																	} else {
+																		node.children.push(newNode);
 																	}
-																	if(n2 == null) {
-																		var at = this.tokens[firstIndex];
-																		this.errorAtLine(at.line,at.col,"a root element needs a #name (#name " + this.elementWord(firstIndex) + "…), or goes inside a programmable");
-																	}
-																	this.addNode(n2,newNode);
-																	this.markRootBlock(newNode,n2,firstIndex,false);
-																} else {
-																	node.children.push(newNode);
 																}
 															}
 														}
@@ -10445,8 +10460,8 @@ bh_multianim_MacroManimParser.prototype = {
 				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen)) {
 					var _g8 = this.tokens[this.tpos].type;
 					if(_g8._hx_index == 32) {
-						var s11 = _g8.s;
-						if(bh_multianim_MacroManimParser.isKeyword(s11,"updatable")) {
+						var s12 = _g8.s;
+						if(bh_multianim_MacroManimParser.isKeyword(s12,"updatable")) {
 							this.advance();
 							nameType = bh_multianim_UpdatableNameType.UNTUpdatable(name);
 						}
@@ -10507,8 +10522,8 @@ bh_multianim_MacroManimParser.prototype = {
 				var exported = false;
 				var _g19 = this.tokens[this.tpos].type;
 				if(_g19._hx_index == 32) {
-					var s12 = _g19.s;
-					if(bh_multianim_MacroManimParser.isKeyword(s12,"export")) {
+					var s13 = _g19.s;
+					if(bh_multianim_MacroManimParser.isKeyword(s13,"export")) {
 						if(node != null) {
 							this.error("#" + name + ": only a root block can be exported — export goes between a root block's #name and its kind: #name export programmable(...)");
 						}

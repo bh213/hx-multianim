@@ -1177,4 +1177,10 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/182-atlasOriginFrame/atlasOriginFrame.manim", "originFlow")
 	public var atlasOriginFlow;
+
+	@:manim("test/examples/183-smoothSampling/smoothSampling.manim", "smoothElements")
+	public var smoothElements;
+
+	@:manim("test/examples/183-smoothSampling/smoothSampling.manim", "smoothAtlas")
+	public var smoothAtlas;
 }

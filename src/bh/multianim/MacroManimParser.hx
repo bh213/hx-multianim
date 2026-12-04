@@ -6128,6 +6128,17 @@ class MacroManimParser {
 					} else {
 						parseChildNode(node, defs);
 					}
+				case TIdentifier(s) if (isKeyword(s, "smooth")):
+				if (isPropertyColon()) {
+					// how its pictures are sampled: yes Linear, no Nearest (pixel art), its children too
+					advance();
+					expect(TColon);
+					if (node == null) error("smooth not supported on root");
+					node.smooth = parseBool();
+					eatSemicolon();
+				} else {
+					parseChildNode(node, defs);
+				}
 				case TIdentifier(s) if (isKeyword(s, "blendmode")):
 				if (isPropertyColon()) {
 					advance();

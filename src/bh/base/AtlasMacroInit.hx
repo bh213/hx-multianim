@@ -8,6 +8,8 @@ class AtlasMacroInit {
 		HighPrecisionShaders.init();
 		// a mask inside a filter clips where it is drawn (Heaps maps its zone through the screen)
 		FilterRenderZone.init();
+		// an atlas page that says `smooth: yes` draws its pictures smoothed (Heaps reads the drawable alone)
+		SmoothTextureFilter.init();
 		#end
 	}
 }

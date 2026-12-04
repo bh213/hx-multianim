@@ -2275,6 +2275,40 @@ class TilemapTest extends BuilderTestBase {
 		Assert.notNull(offsetDifference(plain, moved, 0, 0), "and not where it was");
 	}
 
+	/** `smooth: yes` on a tilemap reaches every chunk it draws, those drawn later as they come into view too. */
+	@Test
+	public function testASmoothMapDrawsEveryChunkSmoothed() {
+		final cells = 'terrain bricks { autotile: b47 } cell tree { size: 2, 2 }';
+		final built = BuilderTestBase.buildFromSource(source(OFFSET_MAP, cells) + '
+			#p programmable() {
+				tilemap(m) {
+					smooth: yes
+					pos: 0, 0
+				}
+			}', "p");
+		var map:Null<TileMap> = null;
+		function find(o:h2d.Object)
+			for (c in o)
+				if (Std.isOfType(c, TileMap)) map = cast c else find(c);
+		find(built.object);
+		Assert.notNull(map, "a tile map");
+		if (map == null)
+			return;
+		map.cullNone();
+		map.redraw();
+		@:privateAccess map.drawDirty(true);
+		final seen:Array<String> = [];
+		function walk(o:h2d.Object) {
+			if (Std.isOfType(o, h2d.Drawable))
+				seen.push(Std.string((cast o : h2d.Drawable).smooth));
+			for (c in o)
+				walk(c);
+		}
+		walk(map);
+		Assert.isTrue(seen.length > 0, "the map draws something");
+		Assert.equals(0, seen.filter(s -> s != "true").length, "every drawable of the map smoothed: " + seen.join(","));
+	}
+
 	@Test
 	public function testATileOffsetMovesThePictureNotWhereItSorts() {
 		final rows = '["....", "wwww", "....", "...."] layer props { legend { "t": tree } rows: ["    ", "    ", "    ", " t  "] }';

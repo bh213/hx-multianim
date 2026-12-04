@@ -1789,6 +1789,9 @@ typedef Node = {
 	layer:Null<Int>,
 	filter: Null<FilterType>,
 	blendMode: Null<MacroBlendMode>,
+	/** `smooth: yes | no`: its pictures sampled Linear or Nearest, the elements inside it too unless
+	 *  they say otherwise; null: as its parent says, else as its atlas page or the scene says. */
+	?smooth: Null<Bool>,
 	updatableName:UpdatableNameType,
 	type:NodeType,
 	children:Array<Node>,

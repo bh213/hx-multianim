@@ -8899,6 +8899,9 @@ class MultiAnimBuilder {
 		var pos = calculatePosition(node.pos, MultiAnimParser.getGridCoordinateSystem(node), MultiAnimParser.getHexCoordinateSystem(node));
 		addPosition(object, pos.x, pos.y);
 		applyExtendedFormProperties(object, node);
+		final smooth = effectiveSmooth(node);
+		if (smooth != null)
+			bh.base.Smooth.SmoothTools.apply(object, smooth);
 		final shaderSink = armShaderSink;
 		if (shaderSink != null && (node.filter != null || isShaderGround(node)))
 			shaderSink.push({node: node, object: object, refs: null});
@@ -9079,6 +9082,20 @@ class MultiAnimBuilder {
 			hexCoordinateSystem: MultiAnimParser.getHexCoordinateSystem(node),
 			gridCoordinateSystem: MultiAnimParser.getGridCoordinateSystem(node)
 		}
+	}
+
+	/** How a node's pictures are sampled: its own `smooth:`, else the nearest enclosing element's;
+	 *  null when none says (its atlas page's or the scene's default then). Codegen works out the same
+	 *  (`ProgrammableCodeGen.effectiveSmooth`). */
+	public static function effectiveSmooth(node:Node):Null<Bool> {
+		var n:Null<Node> = node;
+		while (n != null) {
+			final s = n.smooth;
+			if (s != null)
+				return s;
+			n = n.parent;
+		}
+		return null;
 	}
 
 	/** A node's scale, rotation, alpha, blend, filter and tint on its object. `inPlace`: a `$param`'s change, where a shader already on the object is set, not made again (never for an apply, whose parent's filter is saved to be put back). */

@@ -3,6 +3,7 @@ package bh.base;
 // https://www.codeandweb.com/texturepacker/documentation/custom-exporter#preparations-before-creating-your-own-exporter
 import h2d.ScaleGrid;
 import bh.stateanim.AnimationFrame;
+import bh.base.Smooth.SmoothTextures;
 
 /** `framed`: drawn alone in its untrimmed frame (`origin: frame`), see `AnimationFrame.framed`. **/
 typedef AtlasEntry = { t : h2d.Tile, width : Int, height : Int, offsetX: Int, offsetY:Int, split:Array<Int>, ?framed:Bool };
@@ -176,6 +177,15 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 					if (parsedWidth != tileFile.width || parsedHeight != tileFile.height) throw 'file $tileFilename does not match';
 				case "origin":
 					pageFramed = originIsFrame(line[1], entry.path + " (" + tileFilename + ")");
+				case "smooth":
+					// `smooth: yes`: the page's pictures drawn smoothed (Linear) by an element that says
+					// nothing of its own; `filter:` (TexturePacker's) is not read
+					final smooth = switch StringTools.trim(line[1]).toLowerCase() {
+						case "yes" | "true": true;
+						case "no" | "false": false;
+						case other: throw entry.path + " (" + tileFilename + '): smooth is yes or no, got "' + other + '"';
+					};
+					SmoothTextures.set(tileFile.getTexture(), smooth);
 				default:
 				}
 			}

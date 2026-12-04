@@ -145,6 +145,8 @@ Every root element has a `#name` (an unnamed `curves`/`paths` block names itself
 | `center(source)` | Set tile pivot to center (0.5, 0.5) — shorthand for `pivot(0.5, 0.5, source)`. Nested pivot/center rejected at parse time |
 | `pivot(x, y, source)` | Set tile pivot point (0–1 ratio, validated at parse time). Overrides bitmap's hAlign/vAlign. Nested pivot/center rejected at parse time |
 
+**An atlas page drawn smoothed (`smooth: yes`).** A line `smooth: yes` in a page's header makes every picture of the page draw sampled Linear (smooth art drawn scaled down or spun: soft particles), whatever draws it (bitmap, ninepatch, stateanim, particles, tile map), unless its element says `smooth: no`; `smooth: no` or no line draws as the scene's default (Nearest). TexturePacker's own `filter:` line is not read: pixel-art atlases exported `filter: Linear,Linear` stay crisp. Heaps sets a texture's filter on every draw from the drawable alone, so `SmoothTextureFilter`, a build macro on `RenderContext.beforeDraw` from `AtlasMacroInit.init()`, puts the page's choice between the drawable's and the scene's (`-D multianim_heaps_smooth` keeps Heaps' own). One image file is one texture: two atlases of one image share its setting.
+
 **A trimmed atlas picture in its frame (`origin: frame`).** An atlas entry trimmed when packed (`size` smaller than `orig`, `offset` where it sat: x from the left, y from the bottom) is drawn by `bitmap(sheet(…))` as trimmed, its visible pixels at 0, 0, unless the atlas says `origin: frame`: in a page's header (every entry of the page) or on an entry (`origin: trimmed` on an entry takes a page's back). Then the picture is drawn where it sat in its untrimmed frame: 0, 0 is the frame's top left, so a 16×16 picture of a 24×24 frame at `offset: 4, 3` is drawn at 4, 5. Alignment, `center()` and `pivot()` are over the frame, and a flow gives it the frame's size (24×24, not 16×16); its bounds for a hit test are still its visible pixels (`bh.base.FramedBitmap`, made for every `bitmap` of a sheet). A `tilegroup` bitmap is placed so too. An inline atlas entry takes it as `origin: frame` / `origin: trimmed` after its other properties. Any other value is an error. Tile maps and `.anim` frames place trimmed frames in their frames whatever it says.
 
 ```
@@ -643,6 +645,7 @@ Applied to any element via long-form body or inline syntax.
 | `layer: index` | Z-order index within layers/programmable |
 | `filter: filterType(...)` | Visual filter |
 | `blendMode: mode` | Blend mode |
+| `smooth: yes \| no` | How its pictures are sampled: `yes` Linear (smooth art drawn scaled), `no` Nearest (pixel art); the elements inside it too unless they say otherwise (a stateanim's clips, a tile map's every chunk, particles), in the builder and codegen. Unset: as its atlas page says (`smooth: yes` in an `.atlas2` header), else the scene's `defaultSmooth` (Nearest) |
 
 ### Inline Property Prefixes (before element at `@`)
 `@layer(index)`, `@alpha(value)`, `@scale(value)`, `@rotate(angle)`, `@tint(color)`, `@flow.halign(align)`, `@flow.valign(align)`, `@flow.offset(x, y)`, `@flow.absolute`

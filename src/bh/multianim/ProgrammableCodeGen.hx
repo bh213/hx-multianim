@@ -2402,6 +2402,13 @@ class ProgrammableCodeGen {
 		if (posExpr != null)
 			ctorExprs.push(posExpr);
 
+		// Smooth: its own `smooth:` or the nearest enclosing element's, on its drawables (as the builder)
+		final smoothValue = effectiveSmooth(node);
+		if (smoothValue != null) {
+			final smoothRef = macro $p{["this", fieldName]};
+			ctorExprs.push(macro bh.base.Smooth.SmoothTools.apply($smoothRef, $v{smoothValue}));
+		}
+
 		// Scale
 		if (node.scale != null) {
 			final scaleExpr = rvToExpr(node.scale);
@@ -8121,6 +8128,19 @@ class ProgrammableCodeGen {
 			argExprs.push({expr: EObjectDecl(fields), pos: pos});
 		}
 		return {expr: EArrayDecl(argExprs), pos: pos};
+	}
+
+	/** How a node's pictures are sampled: its own `smooth:`, else the nearest enclosing element's;
+	 *  null when none says. The builder's `MultiAnimBuilder.effectiveSmooth`, at compile time. */
+	static function effectiveSmooth(node:Node):Null<Bool> {
+		var n:Null<Node> = node;
+		while (n != null) {
+			final s = n.smooth;
+			if (s != null)
+				return s;
+			n = n.parent;
+		}
+		return null;
 	}
 
 	/** The frame lookup of a sheet source (through a `center()`/`pivot()`), as the builder's

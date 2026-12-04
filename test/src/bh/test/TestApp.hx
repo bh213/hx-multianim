@@ -89,6 +89,7 @@ class TestApp extends hxd.App {
 		testRunner.addCase(new bh.test.examples.ShaderTest());
 		testRunner.addCase(new bh.test.examples.FilterContentTest());
 		testRunner.addCase(new bh.test.examples.AtlasOriginFrameTest());
+		testRunner.addCase(new bh.test.examples.SmoothSamplingTest());
 		testRunner.addCase(new bh.test.examples.DataTablesTest());
 		testRunner.addCase(new bh.test.examples.DataReadsTest());
 		testRunner.addCase(new bh.test.examples.AutotileTest());

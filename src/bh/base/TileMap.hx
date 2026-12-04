@@ -238,6 +238,33 @@ class TileMap extends h2d.Object {
 	/** Cells a side of a chunk, for maps made from now on; `chunkSize` is a map's own. **/
 	public static var defaultChunkSize = 32;
 
+	/** How its tiles are sampled: true Linear, false Nearest, null as each atlas page or the scene
+	 *  says (`smooth:` on its element). Every chunk drawn, now and as each is drawn later. **/
+	public var smooth(default, set):Null<Bool> = null;
+
+	function set_smooth(v:Null<Bool>):Null<Bool> {
+		smooth = v;
+		if (v != null)
+			for (c in chunks)
+				smoothChunk(c, v);
+		return v;
+	}
+
+	static function smoothChunk(c:Chunk, v:Bool):Void {
+		for (p in c.parts)
+			if (p != null)
+				smoothTree(p, v);
+		for (o in c.objects)
+			smoothTree(o, v);
+	}
+
+	static function smoothTree(o:h2d.Object, v:Bool):Void {
+		if (Std.isOfType(o, h2d.Drawable))
+			(cast o : h2d.Drawable).smooth = v;
+		for (child in o)
+			smoothTree(child, v);
+	}
+
 	/** The map's name in its file. **/
 	public final mapName:String;
 
@@ -1449,6 +1476,10 @@ class TileMap extends h2d.Object {
 		for (c in todo)
 			drawChunk(c);
 		endPass();
+		final s = smooth;
+		if (s != null)
+			for (c in todo)
+				smoothChunk(c, s);
 		changed = false;
 		for (c in chunks)
 			if (c.dirty) {
