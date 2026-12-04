@@ -711,6 +711,22 @@ class AudioScreenTest extends utest.Test {
 			bridge.unregisterListeners();
 		}
 	}
+
+	@Test
+	public function testTheDevBridgeShowsEachPlaysPan():Void {
+		final m = manager();
+		final bridge = new bh.multianim.dev.DevBridge(m.sm, 0);
+		final click = m.sm.audio.play("ui.click");
+		click.setPan(-0.25);
+		@:privateAccess {
+			final state:Dynamic = bridge.dispatch("audio_state", {});
+			final listed:Array<Dynamic> = state.instances;
+			final shown:Dynamic = Lambda.find(listed, (i:Dynamic) -> i.name == "ui.click");
+			Assert.notNull(shown, "the play is listed");
+			if (shown != null)
+				Assert.floatEquals(-0.25, shown.pan, "with its pan");
+		}
+	}
 	#end
 }
 

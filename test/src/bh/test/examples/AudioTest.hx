@@ -857,5 +857,122 @@ class AudioTest extends utest.Test {
 			Assert.pass('no audio device here: $e');
 		}
 	}
+
+	/** A pannable play (its start has a pan) is mono and placed on the unit circle round the
+	 *  listener: pan -1 wholly left, 1 wholly right (Heaps' frame: ahead +x, right +y). */
+	@Test
+	public function testTheHeapsBackendPlacesAPannablePlay():Void {
+		final loader = new CachingResourceLoader();
+		loader.loadHXDResourceImpl = name -> hxd.res.Any.fromBytes(name, silentWav(0.5));
+		final backend = new bh.audio.HeapsBackend(loader);
+		try {
+			final start:Dynamic = {
+				sound: "t.engine", layer: "", path: "sound/engine.wav", volume: 1, pitch: 1, bus: "sfx", priority: 1, fadeIn: 0, loop: true,
+				pan: 1.0
+			};
+			final voice:Dynamic = backend.play(start);
+			final channel:hxd.snd.Channel = voice.channel;
+			Assert.isTrue(channel.soundGroup.mono, "a pannable play is mono, so OpenAL can place it");
+			final placed = channel.getEffect(hxd.snd.effect.Spatialization);
+			Assert.notNull(placed, "placed by a Spatialization");
+			if (placed != null) {
+				Assert.floatEquals(0, placed.position.x, "pan 1: wholly right");
+				Assert.floatEquals(1, placed.position.y);
+			}
+			voice.setPan(-0.5);
+			if (placed != null) {
+				Assert.floatEquals(Math.cos(Math.PI / 4), placed.position.x, "pan -0.5: halfway to the left");
+				Assert.floatEquals(-Math.sin(Math.PI / 4), placed.position.y);
+				Assert.floatEquals(1, placed.referenceDistance, "on the unit circle at the reference distance: not quieter");
+			}
+			final plain:Dynamic = backend.play({
+				sound: "t.beep", layer: "", path: "sound/beep.wav", volume: 1, pitch: 1, bus: "sfx", priority: 1, fadeIn: 0, loop: true
+			});
+			Assert.isFalse((plain.channel : hxd.snd.Channel).soundGroup.mono, "a play with no pan keeps its channels");
+			voice.stop(0);
+			plain.stop(0);
+		} catch (e:Dynamic) {
+			Assert.pass('no audio device here: $e');
+		}
+	}
 	#end
+
+	// ==================== Pan ====================
+
+	static final PANNED = '
+		#eng sounds {
+			bus: sfx
+			hum { file: "sound/hum.wav", loop: yes }
+			left { file: "sound/left.wav", loop: yes, pan: -0.5 }
+			wide { file: "sound/wide.wav", pan: -0.5..0.5 }
+			engine {
+				pan: 0
+				layer start { file: "sound/engine_start.wav" }
+				layer hum   { file: "sound/engine_hum.wav", loop: yes, delay: 300ms }
+			}
+		}
+	';
+
+	function panned():{audio:Audio, log:LogBackend} {
+		final l = new LogBackend();
+		final a = new Audio(l);
+		a.randomFunc = () -> 0.0;
+		a.addBank("eng", BuilderTestBase.builderFromSource(PANNED).buildSounds("eng"), "eng.manim");
+		return {audio: a, log: l};
+	}
+
+	static function lastPan(log:LogBackend, layer:String = ""):Null<Float> {
+		var pan:Null<Float> = null;
+		for (e in log.entries)
+			if (e.layer == layer && (e.kind == "pan" || e.kind == "play"))
+				pan = Reflect.field(e, "pan");
+		return pan;
+	}
+
+	@Test
+	public function testAPanIsSetOnEveryVoiceAndFadedOverTime():Void {
+		final a = panned();
+		final hum = a.audio.play("eng.hum");
+		hum.setPan(-0.5);
+		Assert.floatEquals(-0.5, hum.pan);
+		Assert.floatEquals(-0.5, lastPan(a.log), "the voice is panned");
+		hum.setPan(1, 0.5);
+		a.audio.update(0.25);
+		Assert.floatEquals(0.25, lastPan(a.log), "halfway through the fade, halfway from -0.5 to 1");
+		a.audio.update(0.5);
+		Assert.floatEquals(1, lastPan(a.log), "there at the end of the fade");
+		Assert.floatEquals(1, hum.pan);
+		hum.setPan(3);
+		Assert.floatEquals(1, hum.pan, "held to -1..1");
+
+		final engine = a.audio.play("eng.engine");
+		engine.setPan(0.3);
+		a.audio.update(0.4);
+		Assert.floatEquals(0.3, lastPan(a.log, "hum"), "a layer started after its delay starts at the pan set");
+	}
+
+	@Test
+	public function testAPanInASoundsBlockIsItsDefaultAndMakesItPannable():Void {
+		final def = BuilderTestBase.builderFromSource(PANNED).buildSounds("eng");
+		final left:Dynamic = Lambda.find(def.sounds, s -> s.name == "left");
+		Assert.notNull(left.pan, "pan: on a sound");
+		final a = panned();
+		a.audio.randomFunc = rolls([0.5]);
+		a.audio.play("eng.left");
+		a.audio.play("eng.wide");
+		a.audio.play("eng.hum");
+		Assert.floatEquals(-0.5, Reflect.field(a.log.plays("eng.left")[0], "pan"), "played at its pan");
+		Assert.floatEquals(0, Reflect.field(a.log.plays("eng.wide")[0], "pan"), "a range rolled once a play (0.5 of -0.5..0.5)");
+		Assert.isNull(Reflect.field(a.log.plays("eng.hum")[0], "pan"), "no pan: not pannable");
+
+		var message:Null<String> = null;
+		try {
+			BuilderTestBase.builderFromSource('#b sounds { far { file: "x.wav", pan: 2 } }').buildSounds("b");
+		} catch (e:Dynamic) {
+			message = Std.string(e);
+		}
+		Assert.notNull(message, "pan: 2 is refused");
+		if (message != null)
+			Assert.isTrue(message.indexOf("pan") >= 0, "the error names pan: " + message);
+	}
 }

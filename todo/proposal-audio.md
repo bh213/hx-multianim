@@ -103,7 +103,7 @@ and records every sound with its time, bus, volume and pitch, for the tests and 
 | Pause | `pause` per channel freezes it | a bus paused channel by channel |
 | Low-pass | `effect.LowPass.gainHF` 0..1 | the keyword |
 | Reverb | OpenAL only | left out |
-| Panning | `effect.Spatialization` | stage D |
+| Panning | `effect.Spatialization`; OpenAL places only a mono source | `setPan(pan, ?fade)` on the unit circle round the listener; a sound's `pan:` makes it pannable (played mono) |
 | Gapless intro then loop | `queueSound`, `onEnd` at the join | stage C |
 | Streaming | a sound over 5 s streams | nothing |
 | On the beat | no sample-accurate start | a short crossfade hides a frame, stage C |

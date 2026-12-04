@@ -1748,7 +1748,8 @@ class DevBridge implements IDevBridgeHost {
 			ambience: audio.ambiencePlaying,
 			instances: [
 				for (i in audio.instances)
-					{name: i.name, startedAt: i.startedAt, voices: i.voices.length, pending: i.pending, releasing: i.isReleasing(), gain: i.gain, rate: i.rate}
+					{name: i.name, startedAt: i.startedAt, voices: i.voices.length, pending: i.pending, releasing: i.isReleasing(), gain: i.gain, rate: i.rate,
+						pan: i.pan, pannable: i.pannable}
 			],
 			time: audio.time,
 			backend: Type.getClassName(Type.getClass(audio.backend)),

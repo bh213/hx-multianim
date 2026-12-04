@@ -12753,6 +12753,15 @@ bh_multianim_MacroManimParser.prototype = {
 					}
 					sound.layers.push(layer);
 					break;
+				case "pan":
+					_gthis.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					var r2 = _gthis.parseUnitRange("" + where + ": pan",[""],"");
+					if(r2.min < -1 || r2.max > 1) {
+						_gthis.error("" + where + ": pan is -1 (left) to 1 (right), got " + r2.min + (r2.min == r2.max ? "" : ".." + r2.max));
+					}
+					sound.pan = { min : r2.min, max : r2.max};
+					_gthis.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+					break;
 				case "priority":
 					_gthis.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 					var p = _gthis.expectIdentifierOrString().toLowerCase();
@@ -12803,7 +12812,7 @@ bh_multianim_MacroManimParser.prototype = {
 					break;
 				default:
 					if(!parseLayerKey(key,own,where,false)) {
-						_gthis.error("" + where + ": unknown key \"" + key + "\" (file, files, pick, volume, pitch, loop, bus, voices, steal, cooldown, priority, fade, layer)");
+						_gthis.error("" + where + ": unknown key \"" + key + "\" (file, files, pick, volume, pitch, loop, bus, voices, steal, cooldown, priority, fade, pan, layer)");
 					}
 					ownKeys = true;
 				}

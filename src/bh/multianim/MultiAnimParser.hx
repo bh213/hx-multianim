@@ -894,6 +894,9 @@ typedef SoundDef = {
 	var line:Int;
 	/** Its `///` doc comment: the lines right above it in its bank, or one trailing it on the line it ends. **/
 	var ?doc:Null<String>;
+	/** `pan: -0.5` / `pan: -0.3..0.3`: where it is heard, -1 wholly left to 1 wholly right, rolled once a play;
+	 *  a sound with one is pannable (played mono, so every backend can place it). Null: not pannable. **/
+	var ?pan:Null<{min:Float, max:Float}>;
 }
 
 /** `param surface: [stone, grass]`: a labelled parameter a sound's variant is chosen by. */

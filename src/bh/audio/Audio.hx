@@ -53,6 +53,16 @@ class SoundInstance {
 	public var gain(default, null):Float = 1;
 	/** The rate set with `setPitch`, over the rolled pitches; 1 as played. */
 	public var rate(default, null):Float = 1;
+	/** Where it is heard now, -1 wholly left to 1 wholly right: its sound's `pan:` rolled for this
+	 *  play, then what `setPan` set (part way through a fade, where the fade is). 0 when never set. */
+	public var pan(default, null):Float = 0;
+	/** Its sound has a `pan:`: its voices start placed (mono on OpenAL), so `setPan` is heard on every
+	 *  backend. Any other is panned where the backend can (WebAudio pans any file). */
+	public var pannable(default, null):Bool = false;
+	var panFrom = 0.0;
+	var panTo = 0.0;
+	var panTime = 0.0;
+	var panDuration = 0.0;
 	final loudest:Float;
 	/** Starts the stop layers; the service sets it when the sound has any. */
 	@:allow(bh.audio.Audio) var onStop:Null<SoundInstance->Void> = null;
@@ -143,12 +153,58 @@ class SoundInstance {
 			v.setGain(gain, fade);
 	}
 
-	/** A voice the service started, given the rate and gain set so far. */
+	/** Places every voice, those still to start too, from -1 (wholly left) to 1 (wholly right), held
+	 *  to that, over `fade` seconds when more than 0 (stepped by the service's `update`). */
+	public function setPan(pan:Float, ?fade:Float):Void {
+		final to = pan < -1 ? -1.0 : pan > 1 ? 1.0 : pan;
+		final over:Float = fade ?? 0.0;
+		if (over > 0) {
+			panFrom = this.pan;
+			panTo = to;
+			panTime = 0;
+			panDuration = over;
+		} else {
+			panDuration = 0;
+			applyPan(to);
+		}
+	}
+
+	/** Its sound has a `pan:`: pannable, starting at `pan` (rolled for this play). */
+	@:allow(bh.audio.Audio) function startPannable(pan:Float):Void {
+		pannable = true;
+		this.pan = pan;
+	}
+
+	/** A pan fade moved on by `dt` seconds; nothing when none runs. */
+	@:allow(bh.audio.Audio) function stepPan(dt:Float):Void {
+		if (panDuration <= 0)
+			return;
+		panTime += dt;
+		if (panTime >= panDuration) {
+			panDuration = 0;
+			applyPan(panTo);
+		} else {
+			applyPan(panFrom + (panTo - panFrom) * (panTime / panDuration));
+		}
+	}
+
+	function applyPan(value:Float):Void {
+		pan = value;
+		for (v in voices)
+			v.setPan(value);
+		for (v in release)
+			v.setPan(value);
+	}
+
+	/** A voice the service started, given the rate, gain and pan set so far (a pannable one was
+	 *  started at its pan). */
 	@:allow(bh.audio.Audio) function addVoice(voice:AudioVoice, isRelease:Bool):Void {
 		if (rate != 1)
 			voice.setPitch(rate);
 		if (gain != 1)
 			voice.setGain(gain, 0);
+		if (!pannable && pan != 0)
+			voice.setPan(pan);
 		(isRelease ? release : voices).push(voice);
 	}
 }
@@ -864,6 +920,10 @@ class Audio {
 			starts.push(s);
 		}
 		final instance = new SoundInstance(name, time, loudest, def.fadeOut);
+		// pannable: its pan rolled once for the play, after the layers' rolls
+		final panDef = def.pan;
+		if (panDef != null)
+			instance.startPannable(roll(panDef.min, panDef.max));
 		if (stopLayers)
 			instance.onStop = i -> startStopLayers(i, entry, bus);
 		instances.push(instance);
@@ -893,10 +953,17 @@ class Audio {
 		};
 	}
 
+	/** Starts one voice of a play: a pannable play's at where the play is heard now. */
+	function startNow(instance:SoundInstance, start:VoiceStart, isRelease:Bool):Void {
+		if (instance.pannable)
+			start.pan = instance.pan;
+		instance.addVoice(backend.play(start), isRelease);
+	}
+
 	/** Starts a rolled layer now, or keeps it in `pending` for its delay. */
 	function startVoice(instance:SoundInstance, s:RolledStart, isRelease:Bool):Void {
 		if (s.delay <= 0) {
-			instance.addVoice(backend.play(s.start), isRelease);
+			startNow(instance, s.start, isRelease);
 			return;
 		}
 		@:privateAccess if (isRelease)
@@ -967,18 +1034,20 @@ class Audio {
 				// a cut sound (its bank taken again) has forgotten its stop layers
 				if (p.instance.releasePending > 0) {
 					@:privateAccess p.instance.releasePending--;
-					p.instance.addVoice(backend.play(p.start), true);
+					startNow(p.instance, p.start, true);
 				}
 			} else if (!p.instance.stopped) {
 				@:privateAccess p.instance.pending--;
-				p.instance.addVoice(backend.play(p.start), false);
+				startNow(p.instance, p.start, false);
 			}
 		}
 		pending.resize(kept);
 		kept = 0;
-		for (instance in instances)
+		for (instance in instances) {
+			instance.stepPan(dt);
 			if (!instance.isDone())
 				instances[kept++] = instance;
+		}
 		instances.resize(kept);
 	}
 

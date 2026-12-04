@@ -59,6 +59,26 @@ private class HeapsVoice implements AudioVoice {
 		return channel.volume;
 	}
 
+	var placer:Null<hxd.snd.effect.Spatialization> = null;
+
+	/**
+		Placed on the unit circle round the listener, at the reference distance (no quieter), the
+		angle a quarter turn either way: pan 0 straight ahead (+x), 1 wholly right (+y), -1 wholly
+		left. Both drivers mirror x for the listener and the sources alike, which leaves +y the
+		listener's right. OpenAL places only a mono voice: a pannable play is started mono.
+	**/
+	public function setPan(pan:Float):Void {
+		if (channel.isReleased())
+			return;
+		var p = placer;
+		if (p == null) {
+			p = channel.addEffect(new hxd.snd.effect.Spatialization());
+			placer = p;
+		}
+		final angle = pan * Math.PI / 2;
+		p.position.set(Math.cos(angle), Math.sin(angle), 0);
+	}
+
 	public function stop(fadeOut:Float):Void {
 		if (channel.isReleased())
 			return;
@@ -144,6 +164,20 @@ class HeapsBackend implements AudioBackend {
 		return g;
 	}
 
+	/** The mono twin of a bus's sound group, made on first use: what a pannable play (its start has a
+	 *  `pan`) plays through, its channels mixed down so OpenAL can place it; the same `voices`. */
+	public function monoSoundGroup(bus:Null<String>):hxd.snd.SoundGroup {
+		final name = busName(bus) + "#mono";
+		var g = soundGroups.get(name);
+		if (g == null) {
+			g = new hxd.snd.SoundGroup(name);
+			g.mono = true;
+			g.maxAudible = soundGroup(bus).maxAudible;
+			soundGroups.set(name, g);
+		}
+		return g;
+	}
+
 	/** The low-pass on a bus, or null. */
 	public function lowPass(bus:Null<String>):Null<hxd.snd.effect.LowPass> {
 		return lowPasses.get(busName(bus));
@@ -172,7 +206,9 @@ class HeapsBackend implements AudioBackend {
 		final sound = loader.loadSound(start.path);
 		gapless(sound);
 		final name = busName(start.bus);
-		final channel = sound.play(start.loop, start.fadeIn > 0 ? 0 : start.volume, group(start.bus), soundGroup(start.bus));
+		final startPan = start.pan;
+		final channel = sound.play(start.loop, start.fadeIn > 0 ? 0 : start.volume, group(start.bus),
+			startPan != null ? monoSoundGroup(start.bus) : soundGroup(start.bus));
 		// A repeat from past the intro: the first play is the whole file, then the channel goes on, with
 		// no gap, to the sound from that point, which it loops (Heaps plays a queued sound next and
 		// loops the last it played)
@@ -187,6 +223,8 @@ class HeapsBackend implements AudioBackend {
 		voice.setBusPitch(state != null ? state.pitch : 1);
 		if (state != null && state.paused)
 			channel.pause = true;
+		if (startPan != null)
+			voice.setPan(startPan);
 		voices.push(voice);
 		return voice;
 	}
@@ -203,6 +241,9 @@ class HeapsBackend implements AudioBackend {
 				g.volume = state.volume;
 		}
 		soundGroup(bus).maxAudible = state.voices > 0 ? state.voices : -1;
+		final mono = soundGroups.get(name + "#mono");
+		if (mono != null)
+			mono.maxAudible = state.voices > 0 ? state.voices : -1;
 		if (state.lowpass != null) {
 			var lp = lowPasses.get(name);
 			if (lp == null) {

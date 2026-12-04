@@ -19,6 +19,10 @@ typedef VoiceStart = {
 	/** With `loop`: seconds into the file every repeat starts at, the first play being from its start
 	 *  (a track's intro); null or absent for the whole file each time. */
 	var ?loopFrom:Null<Float>;
+	/** Where it is heard at the start, -1 wholly left to 1 wholly right; set only for a pannable sound
+	 *  (`pan:` in its block), which a backend plays so it can be placed (mono on OpenAL). Null or
+	 *  absent: not pannable, played as the file is. */
+	var ?pan:Null<Float>;
 }
 
 /** What a bus is set to, whole, every time any of it changes (the service works it out from the
@@ -49,6 +53,9 @@ interface AudioVoice {
 	function setPitch(rate:Float):Void;
 	/** Sets its volume to `gain` times the volume it was started at (1 as started), over `fade` seconds when more than 0. */
 	function setGain(gain:Float, fade:Float):Void;
+	/** Places it from -1 (wholly left) to 1 (wholly right), at once (the service steps a fade). A
+	 *  voice not started pannable (no `pan` in its start) may not be placed on every backend. */
+	function setPan(pan:Float):Void;
 }
 
 /**

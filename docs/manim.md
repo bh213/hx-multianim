@@ -1662,7 +1662,11 @@ keeps the `SoundInstance` that `play` returns and calls `stop(?fade)` on it (or 
 for every play of the name): the voice is free at once, the stop layers play on
 (`isReleasing()`); `stopAll` leaves them to end, being the sound's ending. Meanwhile
 `setPitch(rate)` and `setVolume(gain, ?fade)` drive every voice, those still to start too, as a
-factor over the rolled values: an engine by its revs, a thruster by its throttle. A bank taken
+factor over the rolled values: an engine by its revs, a thruster by its throttle. `setPan(pan, ?fade)`
+places it, -1 wholly left to 1 wholly right (an enemy's engine heard from its side): a sound whose
+entry says `pan:` (its default, `pan: 0` for none) is pannable, played mono so HashLink's OpenAL can
+place it as a page's WebAudio does; any other is panned in a page, and on HashLink only when its
+files are mono. A bank taken
 again (a hot reload) cuts its plays, stop layers and all, so a hum never outlives the block that
 made it. Without code: an `.anim`'s `sounds { hold thrust: "fx.engine" }` holds a sound while an
 animation plays in the scene, and a screen's `settings { ambience => "amb.hum" }` holds one while the screen is

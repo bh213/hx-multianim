@@ -6,7 +6,7 @@ import bh.audio.AudioBackend;
 typedef AudioLogEntry = {
 	/** The backend's time, seconds since it was made. */
 	var time:Float;
-	/** "play", "stop", "pitch", "volume" or "bus". */
+	/** "play", "stop", "pitch", "volume", "pan" or "bus". */
 	var kind:String;
 	/** The sound's full name; "" on a bus line. */
 	var sound:String;
@@ -29,6 +29,9 @@ typedef AudioLogEntry = {
 	var lowpass:Null<Float>;
 	/** A bus line: how many of its plays are heard at once, 0 for no limit. */
 	var voices:Int;
+	/** A voice's line: where it is heard, -1 left to 1 right (a play line's as it starts, a pan line's
+	 *  new one); null for a play not pannable and never placed, and on a bus line. */
+	var ?pan:Null<Float>;
 }
 
 private class LogVoice implements AudioVoice {
@@ -40,6 +43,8 @@ private class LogVoice implements AudioVoice {
 	/** Its rate and volume now, as started times what was set on it. */
 	public var pitch:Float;
 	public var volume:Float;
+	/** Where it is heard now: its start's pan, then what was set; null for a play not pannable and never placed. */
+	public var pan:Null<Float>;
 	var stopped = false;
 
 	public function new(log:LogBackend, start:VoiceStart, duration:Float) {
@@ -48,6 +53,7 @@ private class LogVoice implements AudioVoice {
 		this.duration = duration;
 		pitch = start.pitch;
 		volume = start.volume;
+		pan = start.pan;
 	}
 
 	public function isPlaying():Bool {
@@ -75,11 +81,16 @@ private class LogVoice implements AudioVoice {
 		log.entries.push(entry("volume", fade));
 	}
 
+	public function setPan(pan:Float):Void {
+		this.pan = pan;
+		log.entries.push(entry("pan", 0));
+	}
+
 	/** A line of this voice as it is now: `kind` with the fade asked for. */
 	public function entry(kind:String, fade:Float):AudioLogEntry {
 		return {
 			time: log.time, kind: kind, sound: start.sound, layer: start.layer, path: start.path, bus: start.bus, volume: volume, pitch: pitch,
-			fade: fade, loop: start.loop, loopFrom: start.loop ? start.loopFrom : null, paused: false, lowpass: null, voices: 0
+			fade: fade, loop: start.loop, loopFrom: start.loop ? start.loopFrom : null, paused: false, lowpass: null, voices: 0, pan: pan
 		};
 	}
 }

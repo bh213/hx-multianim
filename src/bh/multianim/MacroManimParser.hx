@@ -7790,6 +7790,14 @@ class MacroManimParser {
 						if (r.min != r.max) error('$where: cooldown is one time');
 						sound.cooldown = r.min;
 						match(TComma);
+					case "pan":
+						// where it is heard, -1 wholly left to 1 wholly right (a range rolled once a play);
+						// any pan, `pan: 0` too, makes the sound pannable (setPan on its plays)
+						expect(TColon);
+						final r = parseUnitRange('$where: pan', [""], "");
+						if (r.min < -1 || r.max > 1) error('$where: pan is -1 (left) to 1 (right), got ' + r.min + (r.min == r.max ? "" : '..' + r.max));
+						sound.pan = {min: r.min, max: r.max};
+						match(TComma);
 					case "priority":
 						expect(TColon);
 						final p = expectIdentifierOrString().toLowerCase();
@@ -7819,7 +7827,7 @@ class MacroManimParser {
 						match(TComma);
 					default:
 						if (!parseLayerKey(key, own, where, false))
-							error('$where: unknown key "$key" (file, files, pick, volume, pitch, loop, bus, voices, steal, cooldown, priority, fade, layer)');
+							error('$where: unknown key "$key" (file, files, pick, volume, pitch, loop, bus, voices, steal, cooldown, priority, fade, pan, layer)');
 						ownKeys = true;
 				}
 			}
