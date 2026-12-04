@@ -41,7 +41,7 @@
 | `spacer(w, h)` | Empty space inside `flow` containers |
 | `interactive(w, h, id [, debug] [, key=>val ...])` | Hit-test region with optional metadata |
 | `layers()` | Z-ordering container |
-| `mask(w, h)` | Clipping mask rectangle; clips where drawn inside a filtered object too (`FilterRenderZone`, a build macro on Heaps' `RenderContext.setRZ` from `AtlasMacroInit.init()`; `-D multianim_heaps_render_zone` opts out) |
+| `mask(w, h)` | Clipping mask rectangle; clips where drawn inside a filtered object too, in a captured scene and at a fractional scale (`FilterRenderZone`, a build macro on Heaps' `RenderContext.setRZ` from `AtlasMacroInit.init()`; `-D multianim_heaps_render_zone` opts out) |
 | `flow(...)` | Layout flow container |
 | `repeatable($var, iterator)` | Loop elements |
 | `tilegroup` | Optimized tile grouping (supports `bitmap`, `ninepatch`, `repeatable`, `repeatable2d`, `pixels`, `point`). Children are baked once at build time, so conditionals on programmable parameters are **rejected at build time** (`BuilderError code="tilegroup_conditional"`), in both the nested `tilegroup {}` element and the root `programmable tileGroup(...)` form — use conditionals outside the tileGroup, or key them on a `repeatable` loop variable inside it |

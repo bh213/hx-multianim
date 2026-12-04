@@ -58,7 +58,7 @@ Every root element has a `#name` (an unnamed `curves`/`paths` block names itself
 |---------|-------------|
 | `flow(params)` | Layout container (horizontal, vertical, stack) with padding, spacing, overflow |
 | `layers()` | Z-ordering container for explicit depth stacking |
-| `mask(w, h)` | Clipping rectangle that hides overflow; inside a filtered object too, at any page zoom (`FilterRenderZone`, a build macro on Heaps' `RenderContext.setRZ`, which put the zone through the screen's viewport inside a filter; `-D multianim_heaps_render_zone` keeps Heaps' own) |
+| `mask(w, h)` | Clipping rectangle that hides overflow; inside a filtered object too, in a captured scene (`captureBitmap`), at any page zoom or scale, its edges on the pixels its content's edges fall on (`FilterRenderZone`, a build macro on Heaps' `RenderContext.setRZ`, which put the zone through the screen's viewport inside a filter, sized it by the window in a capture, and cut its edges short at a fractional scale; `-D multianim_heaps_render_zone` keeps Heaps' own) |
 | `tilegroup` | Optimized tile grouping (GPU batching for bitmaps, ninepatch, pixels, point). Children are baked once at build time, so conditionals on programmable parameters are **rejected up front** — both at runtime (`BuilderError code="tilegroup_conditional"`) and at `@:manim` macro compile time (same message, raised at the `@:manim` field position). The root form `#name programmable tileGroup(...)` runs the same validation as the nested `tilegroup {}` element. Use conditionals outside the tileGroup, or key them on a `repeatable` loop variable inside it |
 | `spacer(w, h)` | Empty spacing element inside flow containers |
 | `point` | Positioning anchor/marker point |

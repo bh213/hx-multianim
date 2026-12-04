@@ -204,4 +204,112 @@ class FilterContentTest extends BuilderTestBase {
 		Assert.equals(0, alphaOf(pixels.getPixel(80, 33)), "right of the mask: clipped");
 		Assert.equals(0, alphaOf(pixels.getPixel(48, 50)), "below the mask: clipped");
 	}
+
+	static function isRed(c:Int):Bool
+		return alphaOf(c) >= 0x80 && ((c >> 16) & 0xFF) >= 0x80;
+
+	/** The box round every red pixel, as "x first..last, y first..last". **/
+	static function redBox(p:hxd.Pixels):String {
+		var x0 = p.width, y0 = p.height, x1 = -1, y1 = -1;
+		for (y in 0...p.height)
+			for (x in 0...p.width)
+				if (isRed(p.getPixel(x, y))) {
+					if (x < x0) x0 = x;
+					if (x > x1) x1 = x;
+					if (y < y0) y0 = y;
+					if (y > y1) y1 = y;
+				}
+		return "x " + x0 + ".." + x1 + ", y " + y0 + ".." + y1;
+	}
+
+	/** A scene drawn as the screen is, zoomed, into a picture the window's size; `stageFilter` puts a filter on the whole scene drawn at a whole resolution and scaled smoothly, as a page zoom does. **/
+	static function drawnOnScreen(o:h2d.Object, zoom:Float, stageFilter = false):hxd.Pixels {
+		final engine = h3d.Engine.getCurrent();
+		final scene = new h2d.Scene();
+		scene.scaleMode = Zoom(zoom);
+		if (stageFilter) {
+			final f = new StageTexture();
+			f.resolutionScale = Math.ceil(zoom);
+			f.smooth = true;
+			scene.filter = f;
+		}
+		scene.addChild(o);
+		scene.syncOnly(0);
+		final texture = new h3d.mat.Texture(engine.width, engine.height, [Target]);
+		engine.pushTarget(texture);
+		engine.clear(0, 1);
+		scene.render(engine);
+		engine.popTarget();
+		final pixels = texture.capturePixels();
+		texture.dispose();
+		o.remove();
+		scene.dispose();
+		pixels.convert(BGRA);
+		return pixels;
+	}
+
+	// A mask's edges at a scale that is not whole (a zoomed scene, a scaled object) fall where the
+	// same area drawn unmasked has its edges, on the screen and into a texture, in a filter or not:
+	// none of its last row or column of pixels is cut off
+	@Test
+	public function testAMaskAtAFractionalScaleClipsWhereTheAreaIsDrawn():Void {
+		final masked = "mask(40, 20) { bitmap(generated(color(80, 80, #FF0000))): 0, 0 }";
+		final plain = "bitmap(generated(color(40, 20, #FF0000))): 0, 0";
+		final ways:Array<{name:String, filtered:Bool, draw:h2d.Object->hxd.Pixels}> = [
+			{name: "on a screen zoomed 1.5", filtered: false, draw: o -> drawnOnScreen(o, 1.5)},
+			{name: "on a screen zoomed 1.5, in a filtered layer", filtered: true, draw: o -> drawnOnScreen(o, 1.5)},
+			{name: "on a screen zoomed 1.5, the stage drawn through a filter", filtered: false, draw: o -> drawnOnScreen(o, 1.5, true)},
+			{name: "on the screen, scaled 1.37", filtered: false, draw: o -> {
+				o.setScale(1.37);
+				drawnOnScreen(o, 1);
+			}},
+			{name: "into a texture, scaled 1.37", filtered: false, draw: o -> {
+				o.setScale(1.37);
+				drawn(o, 100, 60);
+			}},
+		];
+		for (way in ways) {
+			final boxes = [for (body in [plain, masked]) {
+				final built = buildFromSource("#m programmable() { " + (way.filtered ? "layers() { filter: brightness(1) " + body + " }" : body) + " }", "m");
+				built.object.setPosition(11.3, 10.6);
+				redBox(way.draw(built.object));
+			}];
+			Assert.equals(boxes[0], boxes[1], way.name + ": the masked area ends where the area drawn unmasked does (unmasked " + boxes[0] + ", masked " + boxes[1] + ")");
+		}
+	}
+
+	// A scene captured into a picture of its own size (captureBitmap) with a window of another size:
+	// a mask clips at its size in the picture, not scaled by the window's size over the scene's
+	@Test
+	public function testAMaskInACapturedSceneClipsAtItsSizeWhateverTheWindowSize():Void {
+		final engine = h3d.Engine.getCurrent();
+		final boxes = [for (body in [
+			"bitmap(generated(color(40, 20, #FF0000))): 0, 0",
+			"mask(40, 20) { bitmap(generated(color(80, 80, #FF0000))): 0, 0 }"
+		]) {
+			final built = buildFromSource("#m programmable() { " + body + " }", "m");
+			built.object.setPosition(10, 10);
+			final scene = new h2d.Scene();
+			// a quarter of the window across and down, as a stage drawn in a page smaller or larger than it
+			scene.scaleMode = Stretch(Std.int(engine.width / 4), Std.int(engine.height / 4));
+			scene.addChild(built.object);
+			scene.syncOnly(0);
+			final captured = scene.captureBitmap();
+			final texture = captured.tile.getTexture();
+			final pixels = texture.capturePixels();
+			texture.dispose();
+			scene.dispose();
+			pixels.convert(BGRA);
+			redBox(pixels);
+		}];
+		Assert.equals("x 10..49, y 10..29", boxes[0], "precondition: the unmasked area as drawn");
+		Assert.equals(boxes[0], boxes[1], "the masked area as the unmasked one (unmasked " + boxes[0] + ", masked " + boxes[1] + ")");
+	}
+}
+
+/** Draws the stage into its own texture at a whole resolution, scaled smoothly: a stage filter as a page zoom uses. **/
+private class StageTexture extends h2d.filter.Filter {
+	public function new() {
+		super();
+	}
 }
