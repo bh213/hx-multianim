@@ -282,6 +282,13 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   `Dialog` fields before finalizing and re-check afterwards. Related nit: the result is now taken before
   `updateScreenMode`, so a throw there (a `UILeaving` handler, a failed hot reload) loses it.
   *Found 2026-09-29.*
+- [ ] `UI-75` **P3** **Closing a dialog over a dialog swaps the overlay at the end of the fade, not across it** —
+  the animated close fades the top dialog's overlay down to the covered dialog's alpha, but in the top
+  one's colour and blur; when the fade ends `showOverlayOf(underneath)` (ScreenManager.hx:1305-1314) puts
+  the covered dialog's own overlay in its place at once, so a different colour or blur jumps. A top
+  dialog with no overlay of its own fades nothing, and the covered one's appears only when the fade
+  ends. Cosmetic, left as a known gap when the overlay revival landed. Tween the colour (and blur) toward
+  the covered dialog's too, or crossfade the two overlays. *Found 2026-12-04.*
 
 ## UI — panels and tooltips
 
@@ -596,6 +603,12 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   throws `cyclic dependency in multiAnim X` instead of the real error, until `rebuildAll` or a restart.
   This is the agent edit-fix-retry loop. *Fix: pop in a catch and rethrow.*
   **FIXED 2026-09-27** (`7d43afd`) as proposed. `BuilderUnitTest.testFailedMultiAnimLoadDoesNotPoisonRetry`.
+- [ ] `BLD-34` **P3** **A dynamicRef and a parameterized slot pick their tween manager in different orders** —
+  inside a linked context a dynamicRef takes the host context's manager first, then the codegen
+  instance's, then the builder's (MultiAnimBuilder.hx:7796); a parameterized slot takes the instance's,
+  then the builder's, then the host context's (:8962). With a builder manager and a different one set on
+  the host result, a ref and a slot side by side animate on different managers (cancel, pause and
+  `finish` reach only one). Pick one order for both. *Found 2026-12-04.*
 
 ## Codegen (`@:manim`)
 
@@ -683,6 +696,12 @@ small HashLink programs that build the same programmable through both backends.
   param-dependent count repeat (ProgrammableCodeGen.hx:2398, :2604-2608), so iterations stack at 0,0
   (verified: 3 / 1 / 1 visible children). Per-iteration children is the documented flow intent. The
   visual harness builds non-incrementally, so `test.bat` cannot see it.
+- [ ] `CG-41` **P3** **Codegen's integer path does not take bool words in `==`/`!=`** — `rvToExpr` and the
+  builder count `true`/`yes`/`false`/`no` against a number as 1/0 (`boolWordValue`, BLD-17), but
+  `rvToExprInt` lowers `OpEq`/`OpNotEq` straight to `$l == $r ? 1 : 0` (ProgrammableCodeGen.hx:9243+),
+  so `$flag == true` used as an integer (a width, a count) is lowered without the word's value. Mirror the
+  `boolWordValue` cases there and add an int-context case to `testBoolParamAgainstABoolWord_*`.
+  *Found 2026-12-04.*
 
 ## Parser and LSP
 
@@ -995,6 +1014,20 @@ small HashLink programs that build the same programmable through both backends.
   and the hover path uses it.
 - [ ] `PERF-18` ⚡ **`PositionLinkObject` allocates a Point per position update** (PositionLinkObject.hx:22);
   only on frames the dropdown or an ancestor moves.
+- [ ] `PERF-19` ⚡ **`resolveAsBool` makes two closures per ordering comparison and throws to fall back to text** —
+  `<`/`>`/`<=`/`>=` and numeric `==`/`!=` pass lambdas to `compareNumericOrString`, and a text operand
+  reaches the string compare through a caught `not_a_number` BuilderError (MultiAnimBuilder.hx:4287-4324).
+  Every conditional re-evaluated on `setParameter` pays it. Decide text vs number up front (as
+  `isTextOperand` does for `==`) and switch on the operator inline. *Found 2026-12-04.*
+- [ ] `PERF-20` ⚡ **`slotHiddenRootsUnder` rescans every slot once per new root** — it loops over `ir.slots`
+  until no pass finds a new root, with `indexOf` on two growing arrays (MultiAnimBuilder.hx:988+):
+  quadratic in the slots under an arm that is torn down. Only on arm/repeat rebuilds; matters with many
+  parameterized slots in one repeat. Walk slot to slot (a slot's hidden roots, then the slots under
+  them) instead of rescanning. *Found 2026-12-04.*
+- [ ] `PERF-21` ⚡ **An animated ninepatch whose sheet or tile is a parameter loads every frame again on each change** —
+  the tracked expression calls `load9PatchAnimated` and copies its frames in (MultiAnimBuilder.hx:5833-5845)
+  even when the resolved sheet and tile names did not change (another tracked parameter fired it).
+  Keep the last names and skip the reload when they match. *Found 2026-12-04.*
 - [ ] `TST-9` **`AllocationSmokeTest` exercises none of the hot paths above** — no controller dispatch, no
   `setParameter`, no scroll screen, no panel helper, no drag, no arrow/rearrange path; it calls
   `cellAtPoint` per tick without asserting `CellCoord`. Extend it once PERF-15..18 are fixed.
