@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-04 11:39:20</div>
+    <div class="timestamp">Generated: 2026-12-04 12:49:46</div>
     <div class="summary">
         <strong>Summary:</strong> 116 tests,         <span style="color: #4CAF50;">116 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.3s, visual 33.2s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.2s, visual 28.3s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>23675 assertions:</strong>             <span style="color: #4CAF50;">23675 passed</span>
+            <strong>23717 assertions:</strong>             <span style="color: #4CAF50;">23717 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -1660,6 +1660,8 @@
                 <div class="unit-method pass">testAPaletteOfAnImportRecoloursAndHolds: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testARefColourArgumentTakesAPaletteColour: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testARefColourArgumentTakesAPaletteColourInCodegen: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testARepeatWithAParamCountIsBuiltAgainForAParamItsBodyUses: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testARepeatWithAParamCountIsBuiltAgainForAParamItsBodyUsesInCodegen: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testCodegenBuildExternalPalette: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testRuntimeBuildExternalPalette: OK <span class="dots">...</span></div>
             </div>
@@ -1778,10 +1780,10 @@
                 <div class="unit-method pass">testBitTestOnIntParam_Codegen_TestsTheBit: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testBitTestOnLoopVariable_Builder_TestsTheBit: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testBitTestOnLoopVariable_Codegen_TestsTheBit: OK <span class="dots">.</span></div>
-                <div class="unit-method pass">testBodyOnlyTextParamInAParamCountRepeat_Builder_IsRefused: OK <span class="dots">.</span></div>
-                <div class="unit-method pass">testBodyOnlyTextParamInAParamCountRepeat_Codegen_IsRefused: OK <span class="dots">.</span></div>
-                <div class="unit-method pass">testBodyOnlyTileParamInAParamCountRepeat_Builder_IsRefused: OK <span class="dots">.</span></div>
-                <div class="unit-method pass">testBodyOnlyTileParamInAParamCountRepeat_Codegen_IsRefused: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testBodyOnlyTextParamInAParamCountRepeat_Builder_IsBuiltAgain: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testBodyOnlyTextParamInAParamCountRepeat_Codegen_IsBuiltAgain: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testBodyOnlyTileParamInAParamCountRepeat_Builder_IsBuiltAgain: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testBodyOnlyTileParamInAParamCountRepeat_Codegen_IsBuiltAgain: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testBoolParamAgainstABoolWord_Builder_ComparesTheValue: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testBoolParamAgainstABoolWord_Codegen_ComparesTheValue: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testComparisonOnFlagsParam_Builder_ComparesItsValue: OK <span class="dots">...</span></div>
@@ -1899,14 +1901,14 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">CodegenRepeatFallbackUntrackedTest</div>
-                <div class="unit-method pass">testParamDepRepeat_ChildPos_Builder_Throws: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testParamDepRepeat_ChildPos_Codegen_Throws: OK <span class="dots">......</span></div>
-                <div class="unit-method pass">testParamDepRepeat_ConditionalRef_Builder_TriggersRebuild: OK <span class="dots">.</span></div>
-                <div class="unit-method pass">testParamDepRepeat_ConditionalRef_Codegen_TriggersRebuild: OK <span class="dots">..</span></div>
-                <div class="unit-method pass">testParamDepRepeat_DynRefTarget_Builder_Throws: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testParamDepRepeat_DynRefTarget_Codegen_Throws: OK <span class="dots">......</span></div>
-                <div class="unit-method pass">testParamDepRepeat_InteractiveId_Builder_Throws: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testParamDepRepeat_InteractiveId_Codegen_Throws: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testParamDepRepeat_ChildPos_Builder_Rebuilds: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testParamDepRepeat_ChildPos_Codegen_Rebuilds: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testParamDepRepeat_ConditionalRef_Builder_TriggersRebuild: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testParamDepRepeat_ConditionalRef_Codegen_TriggersRebuild: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testParamDepRepeat_DynRefTarget_Builder_Rebuilds: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testParamDepRepeat_DynRefTarget_Codegen_Rebuilds: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testParamDepRepeat_InteractiveId_Builder_Rebuilds: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testParamDepRepeat_InteractiveId_Codegen_Rebuilds: OK <span class="dots">....</span></div>
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">CodegenRepeatGateTest</div>
@@ -3323,7 +3325,7 @@
                 <div class="unit-method pass">testInteractiveShownInsideADynamicRefIsRegisteredOnTheScreen: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testInteractiveShownInsideAParameterizedSlotIsRegisteredOnTheScreen: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testInteractivesReachADynamicRefInsideAStaticRefTarget: OK <span class="dots">....</span></div>
-                <div class="unit-method pass">testParamCountRepeatStillRejectsAParamUsedOnlyInABodyInteractiveId: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testParamCountRepeatIsBuiltAgainForAParamUsedOnlyInABodyInteractiveId: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testParameterizedSlotParamsDoNotMakeTheEnclosingRepeatRebuildWholesale: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testResyncAfterATemplateSwapDrivesTheNewDynamicRef: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testResyncAfterATemplateSwapGivesTheNewDynamicRefTheBindingsState: OK <span class="dots">..</span></div>
