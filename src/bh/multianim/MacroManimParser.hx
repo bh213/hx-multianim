@@ -3431,13 +3431,13 @@ class MacroManimParser {
 			type: type,
 			children: [],
 			conditionals: conditional,
-			// Use the short enum-constructor name for SWITCH (its arms carry full
-			// subtrees with parent back-pointers — Std.string recurses unbounded → AV).
-			// Other types keep full Std.string() form for backwards compatibility with
-			// consumers that rely on the detailed name (ProgrammableBuilder.buildNodeByUniqueName,
-			// findNodeByUniqueName for REPEAT-child runtime forwarding).
-			uniqueNodeName: generateUniqueName(uniqueCounter, nameStr,
-				switch type { case SWITCH(_, _) | TILESET(_) | TILEMAP(_): Type.enumConstructor(type); default: Std.string(type); }),
+			// The kind's constructor name and the counter: the counter makes it unique, and a
+			// printed payload (Std.string(type)) is not the same in the codegen macro's parse as
+			// at run time (a struct's fields print in another order), so a node codegen looks up
+			// by name at run time (findNodeByUniqueName: a named element in a param-dependent
+			// repeat, a tilegroup) was not found and nothing was drawn; a SWITCH's arms, with their
+			// parent back-pointers, would also recurse unbounded.
+			uniqueNodeName: generateUniqueName(uniqueCounter, nameStr, Type.enumConstructor(type)),
 			settings: null,
 			transitions: null,
 			flowProperties: null,

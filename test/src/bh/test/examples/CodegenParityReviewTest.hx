@@ -1221,36 +1221,38 @@ class CodegenParityReviewTest extends BuilderTestBase {
 
 	// ==================== A parameter only the body of a param-count repeat uses ====================
 
+	// The body is built as a whole, so a param only it uses builds the repeat again (it was refused)
+
 	@Test
-	public function testBodyOnlyTextParamInAParamCountRepeat_Builder_IsRefused():Void {
+	public function testBodyOnlyTextParamInAParamCountRepeat_Builder_IsBuiltAgain():Void {
 		final built = BuilderTestBase.buildFromFile(FIXTURE, "cpRepeatBodyText", null, Incremental);
 		final err = errorOf(() -> built.setParameter("label", "b"));
-		Assert.isTrue(isUntrackedParamError(err),
-			'builder: the body is built again only when $$n changes, so setting $$label is refused (untracked_param), not left stale; got $err, the texts read "' + texts(built.object) + '"');
+		Assert.isNull(err, 'builder: setting $$label builds the repeat again: $err');
+		Assert.equals("b,b", texts(built.object), "builder: every iteration's text follows $label");
 	}
 
 	@Test
-	public function testBodyOnlyTextParamInAParamCountRepeat_Codegen_IsRefused():Void {
+	public function testBodyOnlyTextParamInAParamCountRepeat_Codegen_IsBuiltAgain():Void {
 		final inst:Dynamic = createMp().cpRepeatBodyText.create();
 		final err = errorOf(() -> inst.setParameter("label", "b"));
-		Assert.isTrue(isUntrackedParamError(err),
-			'codegen: setting $$label is refused as in the builder, not left stale; got $err, the texts read "' + texts(cast inst) + '"');
+		Assert.isNull(err, 'codegen: setting $$label builds the repeat again, as in the builder: $err');
+		Assert.equals("b,b", texts(cast inst), "codegen: every iteration's text follows $label");
 	}
 
 	@Test
-	public function testBodyOnlyTileParamInAParamCountRepeat_Builder_IsRefused():Void {
+	public function testBodyOnlyTileParamInAParamCountRepeat_Builder_IsBuiltAgain():Void {
 		final built = BuilderTestBase.buildFromFile(FIXTURE, "cpRepeatBodyTile", null, Incremental);
 		final err = errorOf(() -> built.setParameter("w", 7));
-		Assert.isTrue(isUntrackedParamError(err),
-			'builder: setting $$w, a tile\'s size in the body, is refused (untracked_param), not left stale; got $err, the widths are ' + widths(built.object));
+		Assert.isNull(err, 'builder: setting $$w, a tile\'s size in the body, builds the repeat again: $err');
+		Assert.equals("7,7", widths(built.object), "builder: every tile follows $w");
 	}
 
 	@Test
-	public function testBodyOnlyTileParamInAParamCountRepeat_Codegen_IsRefused():Void {
+	public function testBodyOnlyTileParamInAParamCountRepeat_Codegen_IsBuiltAgain():Void {
 		final inst:Dynamic = createMp().cpRepeatBodyTile.create();
 		final err = errorOf(() -> inst.setParameter("w", 7));
-		Assert.isTrue(isUntrackedParamError(err),
-			'codegen: setting $$w is refused as in the builder, not left stale; got $err, the widths are ' + widths(cast inst));
+		Assert.isNull(err, 'codegen: setting $$w builds the repeat again, as in the builder: $err');
+		Assert.equals("7,7", widths(cast inst), "codegen: every tile follows $w");
 	}
 
 	// ==================== A constant repeat with a conditional on a parameter in its body ====================

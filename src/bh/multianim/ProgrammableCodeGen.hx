@@ -3326,7 +3326,7 @@ class ProgrammableCodeGen {
 			if (node.children != null)
 				for (child in node.children)
 					collectSubtreeConditionalRefs(child, condRefs);
-			final forcedRefs = [for (r in condRefs) if (!triggerRefs.contains(r)) r];
+			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 			rebuildRepeatChildren(node, varName, containerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
 		}
 	}
@@ -3411,7 +3411,7 @@ class ProgrammableCodeGen {
 			if (node.children != null)
 				for (child in node.children)
 					collectSubtreeConditionalRefs(child, condRefs);
-			final forcedRefs = [for (r in condRefs) if (!triggerRefs.contains(r)) r];
+			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 			rebuildRepeatChildren(node, varName, markerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos, true);
 		}
 	}
@@ -3467,6 +3467,20 @@ class ProgrammableCodeGen {
 
 			loopVarSubstitutions.remove(varName);
 		}
+	}
+
+	/** The params a repeat rebuilt at runtime is built again on beside its own triggers (`exclude`):
+	 *  its body's conditional gates and every other param its body uses, so the body follows them as
+	 *  a static one would (builder parity: MultiAnimBuilder folds the body's params into the repeat's
+	 *  rebuild refs). */
+	static function repeatBodyForcedRefs(children:Null<Array<Node>>, exclude:Array<String>):Array<String> {
+		final refs:Array<String> = [];
+		if (children != null) {
+			for (child in children)
+				collectSubtreeConditionalRefs(child, refs);
+			collectArmParamRefs(children, refs);
+		}
+		return [for (r in refs) if (!exclude.contains(r)) r];
 	}
 
 	/** Runtime rebuild repeat: generates a method that creates/recreates children based on count param */
@@ -4142,7 +4156,7 @@ class ProgrammableCodeGen {
 				if (node.children != null)
 					for (child in node.children)
 						collectSubtreeConditionalRefs(child, condRefs);
-				final forcedRefs = [for (r in condRefs) if (r != arrayName) r];
+				final forcedRefs = repeatBodyForcedRefs(node.children, [arrayName]);
 				if (node.children != null) {
 					final rebuildTriggeredRefs = [arrayName].concat(forcedRefs);
 					for (child in node.children)
@@ -5044,7 +5058,7 @@ class ProgrammableCodeGen {
 						if (node.children != null)
 							for (child in node.children)
 								collectSubtreeConditionalRefs(child, condRefs);
-						final forcedRefs = [for (r in condRefs) if (!triggerRefs.contains(r)) r];
+						final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 						rebuildRepeatChildren(node, varName, containerField, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
 					}
 				} else {
@@ -5208,7 +5222,7 @@ class ProgrammableCodeGen {
 		final condRefs2D:Array<String> = [];
 		for (child in node.children)
 			collectSubtreeConditionalRefs(child, condRefs2D);
-		final forcedRefs2D = [for (r in condRefs2D) if (!triggerRefs2D.contains(r)) r];
+		final forcedRefs2D = repeatBodyForcedRefs(node.children, triggerRefs2D);
 		for (av in [arrayValueX, arrayValueY])
 			if (av != null && !forcedRefs2D.contains(av.arrayName)) forcedRefs2D.push(av.arrayName);
 

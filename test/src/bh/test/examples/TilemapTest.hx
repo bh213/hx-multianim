@@ -1892,13 +1892,17 @@ class TilemapTest extends BuilderTestBase {
 		Assert.same(["water", "water"], [for (m in maps) m.terrainAt(1, 1)]);
 		Assert.same([3, 4], [for (m in maps) m.width]);
 		// in a repeat whose count is a parameter the body is built as a whole, so a change of what only
-		// the fill uses is refused, as for a staticRef there
+		// the fill uses builds the repeat again, its maps made with the new terrain
 		final counted = builderFromSource(source("#p programmable(terrain:string=dirt, n:uint=2) {
 				repeatable($i, step($n, dx: 40)) { tilemap(fill(plains, terrain: $terrain, cols: 1, rows: 1)): 0, 0 }
 			}")).buildWithParameters("p", new Map(), null, null, true);
-		final refused = builderErrorOf(() -> counted.setParameter("terrain", "water"));
-		Assert.equals("untracked_param", refused?.code);
-		Assert.stringContains("tilemap fill terrain", refused?.message ?? "");
+		Assert.isNull(builderErrorOf(() -> counted.setParameter("terrain", "water")), "setParameter(terrain) builds the repeat again");
+		final countedMaps:Array<TileMap> = [];
+		function walkCounted(o:h2d.Object)
+			for (c in o)
+				if (Std.isOfType(c, TileMap)) countedMaps.push(cast c) else walkCounted(c);
+		walkCounted(counted.object);
+		Assert.same(["water", "water"], [for (m in countedMaps) m.terrainAt(1, 1)]);
 	}
 
 	@Test

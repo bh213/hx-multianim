@@ -8140,10 +8140,10 @@ class MultiAnimBuilder {
 					final condRefs:Array<String> = [];
 					collectChildConditionalParamRefs(node.children, condRefs);
 					final condParamCount = addOwnParams(condRefs);
-					// A constant count rebuilt whole for such a conditional: every param its body uses
-					// triggers the rebuild too, so the body follows them as an incremental one would
-					// (codegen tracks each). A param-dependent count keeps rejecting body-only params.
-					if (countParamCount == 0 && condParamCount > 0) {
+					// A repeat rebuilt whole (a param count, or a constant one for such a conditional):
+					// every param its body uses triggers the rebuild too, so the body follows them as an
+					// incremental one would (a health bar's fill, a colour), as codegen does
+					if (countParamCount > 0 || condParamCount > 0) {
 						final bodyRefs:Array<String> = [];
 						collectSubtreeParamRefs(node.children, bodyRefs);
 						addOwnParams(bodyRefs);
@@ -8646,10 +8646,9 @@ class MultiAnimBuilder {
 					}
 					final countParamCount = ownParamCount();
 					collectChildConditionalParamRefs(node.children, repeatParamRefs);
-					// Constant counts rebuilt whole for such a conditional: every param the body uses
-					// triggers the rebuild too, as in REPEAT (codegen tracks each). Param-dependent
-					// counts keep rejecting body-only params.
-					if (countParamCount == 0 && ownParamCount() > 0) {
+					// Rebuilt whole (a param count, or constant counts for such a conditional): every
+					// param the body uses triggers the rebuild too, as in REPEAT
+					if (countParamCount > 0 || ownParamCount() > 0) {
 						final bodyRefs:Array<String> = [];
 						collectSubtreeParamRefs(node.children, bodyRefs);
 						for (r in expandFinalAliases(bodyRefs))

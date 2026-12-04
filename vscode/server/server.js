@@ -6590,25 +6590,7 @@ bh_multianim_MacroManimParser.prototype = {
 			nameStr = n;
 			break;
 		}
-		var tmp;
-		switch(type._hx_index) {
-		case 32:
-			var _g = type.tilesetDef;
-			tmp = $hxEnums[type.__enum__].__constructs__[type._hx_index]._hx_name;
-			break;
-		case 33:
-			var _g = type.tilemapDef;
-			tmp = $hxEnums[type.__enum__].__constructs__[type._hx_index]._hx_name;
-			break;
-		case 42:
-			var _g = type.paramName;
-			var _g = type.arms;
-			tmp = $hxEnums[type.__enum__].__constructs__[type._hx_index]._hx_name;
-			break;
-		default:
-			tmp = Std.string(type);
-		}
-		return { pos : bh_multianim_Coordinates.ZERO, scale : scale, rotation : rotation, alpha : alpha, tint : tint, layer : layerIndex, gridCoordinateSystem : null, hexCoordinateSystem : null, namedCoordinateSystems : null, blendMode : null, filter : null, parent : parent, updatableName : updatableName, type : type, children : [], conditionals : conditional, uniqueNodeName : this.generateUniqueName(this.uniqueCounter,nameStr,tmp), settings : null, transitions : null, flowProperties : null, cachedRelevantParamRefs : null};
+		return { pos : bh_multianim_Coordinates.ZERO, scale : scale, rotation : rotation, alpha : alpha, tint : tint, layer : layerIndex, gridCoordinateSystem : null, hexCoordinateSystem : null, namedCoordinateSystems : null, blendMode : null, filter : null, parent : parent, updatableName : updatableName, type : type, children : [], conditionals : conditional, uniqueNodeName : this.generateUniqueName(this.uniqueCounter,nameStr,$hxEnums[type.__enum__].__constructs__[type._hx_index]._hx_name), settings : null, transitions : null, flowProperties : null, cachedRelevantParamRefs : null};
 	}
 	,parseNode: function(updatableName,parent,currentDefs) {
 		if(parent == null) {

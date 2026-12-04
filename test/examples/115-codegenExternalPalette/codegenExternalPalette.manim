@@ -28,3 +28,21 @@ import "test/examples/115-codegenExternalPalette/extPalette.manim" as "ext"
     pos: 10, 0
   }
 }
+
+// a repeatable whose count is a parameter: another parameter its body uses changes in place
+// (the repeatable is built again), a palette colour from one, a box filled by a value against $i
+#gfxColourRows programmable(rows:uint=2, c0:uint=0) {
+  repeatable($i, step($rows, dx: 10)) {
+    #box[$i] graphics(rect(palette(external(ext), tones, $c0), filled, 8, 8)): 0, 0
+  }
+}
+#hpBoxes programmable(boxes:uint=3, hp:int=0) {
+  repeatable($i, range(0, $boxes)) {
+    graphics(rect(?($hp >= $i * 10 + 10) #00FF00 : #404040, filled, 8, 8)): $i * 10, 0
+  }
+}
+#hpGrid programmable(cols:uint=3, hp:int=0) {
+  repeatable2d($x, $y, step($cols, dx: 10), step(1, dy: 10)) {
+    graphics(rect(?($hp >= $x * 10 + 10) #00FF00 : #404040, filled, 8, 8)): 0, 0
+  }
+}

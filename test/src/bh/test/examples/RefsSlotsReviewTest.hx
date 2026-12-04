@@ -559,10 +559,10 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		Assert.equals("5,17,29", xsOfWidth(root, 4), "level=3 shows three bitmaps at the current ox");
 	}
 
-	/** Existing contract: a repeatable whose count is a param rebuilds on its count and gates only;
-	 *  a param used only in a body interactive id is rejected rather than left stale. */
+	/** A repeatable whose count is a param is built again whole on every param its body uses: a
+	 *  param used only in a body interactive id builds it again with the new id (it was refused). */
 	@Test
-	public function testParamCountRepeatStillRejectsAParamUsedOnlyInABodyInteractiveId():Void {
+	public function testParamCountRepeatIsBuiltAgainForAParamUsedOnlyInABodyInteractiveId():Void {
 		final result = BuilderTestBase.buildFromSource("
 			#countedIds programmable(n:uint=1, tag:string=\"a\") {
 				repeatable($i, step($n, dx: 10)) {
@@ -570,7 +570,8 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 				}
 			}
 		", "countedIds", null, Incremental);
-		Assert.equals("untracked_param", errorCodeOf(() -> result.setParameter("tag", "b")));
+		Assert.isNull(errorCodeOf(() -> result.setParameter("tag", "b")), "setParameter(tag) builds the repeat again");
+		Assert.same(["b"], interactiveIds(result.getInteractives()), "the interactive has the new id");
 	}
 
 	// ==================== interactives that appear inside a dynamicRef or a slot ====================

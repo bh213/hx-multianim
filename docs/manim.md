@@ -2295,7 +2295,7 @@ parameters and `@final`s, given once each in any order.
 When a parameter they use changes, through a `@final` too, the map is made again in place (the same
 `bh.base.TileMap`), in an incremental build and in a codegen instance alike, as a `staticRef` is built
 again: a loop variable is fixed when built, and in a `repeatable` whose count is a parameter such a
-change is refused (`untracked_param`), the body being built as a whole there. A literal `cols` or `rows` below 1
+change builds the repeatable again, the body being built as a whole there. A literal `cols` or `rows` below 1
 and a missing or repeated argument are parse errors; a terrain the tileset has not (`tilemap_terrain`,
 naming its terrains), a size below 1 cell (`tilemap_size`) and a tileset that is not there
 (`missing_ref`) are `BuilderError`s that begin `tilemap(fill(…))`. From code:
@@ -3672,8 +3672,8 @@ argument fails at `create`/`addProgressBar`, and `getResult()` is there at once)
 parameters and pass them as settings if a design is to be sized from the screen). `setIntValue`
 changes `value` in place on the built result (`getResult()` stays the same object, `incremental`
 true), so a HUD can set it every frame; a design whose `value` the incremental context cannot
-follow (an `untracked_param` on the first change, such as an interactive id made from `value`
-inside a param-dependent repeat) is rebuilt whole on every change from then on.
+follow (an `untracked_param` on the first change, such as an interactive id made from `value`)
+is rebuilt whole on every change from then on.
 
 **Required `.manim` parameters:**
 

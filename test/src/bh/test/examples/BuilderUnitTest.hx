@@ -8635,18 +8635,18 @@ class BuilderUnitTest extends BuilderTestBase {
 		Assert.equals(initialCount, finalCount,
 			'dynamic ref bindings leaked: $initialCount initial vs $finalCount after 10 flips');
 
-		// DynamicRef parameters threaded through a param-dep repeat body are NOT wired via
-		// trackDynamicRef (the outer build runs with incrementalMode=false). setParameter on
-		// such a ref must reject with untracked_param rather than silently no-op.
+		// A dynamicRef parameter threaded through a param-dep repeat body rebuilds the repeat (it
+		// was refused as untracked): every iteration's ref is made again with the new value, and
+		// the bindings of the ones it replaces are reclaimed as on a count change.
 		var caught:String = null;
 		try { result.setParameter("value", 25); }
 		catch (e:Dynamic) caught = Std.string(e);
-		Assert.notNull(caught, "setParameter(value) must throw — dynamicRef params inside param-dep repeat aren't wired");
-		if (caught != null)
-			Assert.isTrue(caught.indexOf("dynamicRef parameter") >= 0,
-				'rejection must name the slot: $caught');
-		// Structure still intact after the rejected update.
-		Assert.equals(2, findVisibleBitmapDescendants(result.object).length);
+		Assert.isNull(caught, 'setParameter(value) rebuilds the repeat: $caught');
+		final bitmaps = findVisibleBitmapDescendants(result.object);
+		Assert.equals(2, bitmaps.length);
+		for (b in bitmaps)
+			Assert.equals(26, Std.int(b.tile.width), "each ref drawn with val 25");
+		Assert.equals(initialCount, ctx.getDynamicRefBindingsCount(), "no binding leaked by the rebuild");
 	}
 
 	@Test
