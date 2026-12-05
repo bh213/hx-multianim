@@ -22876,6 +22876,8 @@ manim_lsp_CompletionProvider.elementCompletions = function() {
 	items.push(manim_lsp_CompletionProvider.kw(prop,"Set " + HxOverrides.substr(prop,0,prop.length - 1)));
 	var prop = "layer:";
 	items.push(manim_lsp_CompletionProvider.kw(prop,"Set " + HxOverrides.substr(prop,0,prop.length - 1)));
+	var prop = "smooth:";
+	items.push(manim_lsp_CompletionProvider.kw(prop,"Set " + HxOverrides.substr(prop,0,prop.length - 1)));
 	return items;
 };
 manim_lsp_CompletionProvider.flowCompletions = function() {

@@ -4342,6 +4342,7 @@ class ProgrammableCodeGen {
 					final alphaExpr = rvToExpr(child.alpha);
 					stmts.push(macro _rt_bmp.alpha = $alphaExpr);
 				}
+				pushRuntimeSmooth(child, macro _rt_bmp, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case POINT:
@@ -4372,6 +4373,7 @@ class ProgrammableCodeGen {
 				}
 				// Recurse into point's children with _rt_obj as parent
 				generateRuntimeChildrenExprs(child.children, repeatType, macro _rt_obj, ptStmts, pos);
+				pushRuntimeSmooth(child, macro _rt_obj, ptStmts);
 				bodyExprs.push({expr: EBlock(ptStmts), pos: pos});
 
 			case TEXT(textDef) | RICHTEXT(textDef):
@@ -4478,6 +4480,7 @@ class ProgrammableCodeGen {
 					final alphaExpr = rvToExpr(child.alpha);
 					stmts.push(macro _rt_txt.alpha = $alphaExpr);
 				}
+				pushRuntimeSmooth(child, macro _rt_txt, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case NINEPATCH(sheet, tilename, width, height, mode, index, fps):
@@ -4520,6 +4523,7 @@ class ProgrammableCodeGen {
 					final alphaExpr = rvToExpr(child.alpha);
 					stmts.push(macro _rt_sg.alpha = $alphaExpr);
 				}
+				pushRuntimeSmooth(child, macro _rt_sg, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case GRAPHICS(elements):
@@ -4553,6 +4557,7 @@ class ProgrammableCodeGen {
 					final alphaExpr = rvToExpr(child.alpha);
 					stmts.push(macro _rt_g.alpha = $alphaExpr);
 				}
+				pushRuntimeSmooth(child, macro _rt_g, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case PIXELS(shapes):
@@ -4639,6 +4644,7 @@ class ProgrammableCodeGen {
 						}
 					}
 					stmts.push(macro _rt_pl.updateBitmap());
+					pushRuntimeSmooth(child, macro _rt_pl, stmts);
 				}
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
@@ -4671,6 +4677,7 @@ class ProgrammableCodeGen {
 					stmts.push(macro _rt_mask.alpha = $alphaExpr);
 				}
 				generateRuntimeChildrenExprs(child.children, repeatType, macro _rt_mask, stmts, pos);
+				pushRuntimeSmooth(child, macro _rt_mask, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case LAYERS:
@@ -4700,6 +4707,7 @@ class ProgrammableCodeGen {
 					stmts.push(macro _rt_layers.alpha = $alphaExpr);
 				}
 				generateRuntimeChildrenExprs(child.children, repeatType, macro _rt_layers, stmts, pos);
+				pushRuntimeSmooth(child, macro _rt_layers, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			case FLOW(maxWidth, maxHeight, minWidth, minHeight, lineHeight, colWidth, layout, paddingTop, paddingBottom, paddingLeft, paddingRight, horizontalSpacing, verticalSpacing, debug, multiline, bgSheet, bgTile, overflow, fillWidth, fillHeight, reverse, hAlign, vAlign, bgMode):
@@ -4779,6 +4787,7 @@ class ProgrammableCodeGen {
 					stmts.push(macro _rt_flow.alpha = $alphaExpr);
 				}
 				generateRuntimeChildrenExprs(child.children, repeatType, macro _rt_flow, stmts, pos);
+				pushRuntimeSmooth(child, macro _rt_flow, stmts);
 				bodyExprs.push({expr: EBlock(stmts), pos: pos});
 
 			default:
@@ -8141,6 +8150,15 @@ class ProgrammableCodeGen {
 			n = n.parent;
 		}
 		return null;
+	}
+
+	/** An element built inline in a runtime repeat's body (made again on every rebuild): its
+	 *  `smooth:`, or the nearest enclosing element's, set on what it drew, as the builder does per
+	 *  node. Nothing when none says. */
+	static function pushRuntimeSmooth(child:Node, objRef:Expr, stmts:Array<Expr>):Void {
+		final smoothValue = effectiveSmooth(child);
+		if (smoothValue != null)
+			stmts.push(macro bh.base.Smooth.SmoothTools.apply($objRef, $v{smoothValue}));
 	}
 
 	/** The frame lookup of a sheet source (through a `center()`/`pivot()`), as the builder's

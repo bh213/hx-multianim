@@ -127,12 +127,7 @@ class ProgrammableBuilder {
 	 *  frame`), or null: for a trimmed one, a missing one (`loadTile` says so), a frame the name has
 	 *  not. The builder's `framedSheetFrame`, for generated code. */
 	public function framedSheetFrame(sheet:String, name:String, ?index:Int):Null<bh.stateanim.AnimationFrame> {
-		final atlas = getSheet(sheet);
-		if (index == null)
-			return bh.base.FramedBitmap.framedOf(atlas.get(name));
-		final anim = atlas.getAnim(name);
-		final i:Int = index;
-		return anim == null || i < 0 || i >= anim.length ? null : bh.base.FramedBitmap.framedOf(anim[i]);
+		return bh.base.FramedBitmap.framedOfEntry(getSheet(sheet).getEntry(name, index ?? 0));
 	}
 
 	/** Load a tile from a file path.

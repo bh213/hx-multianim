@@ -30,3 +30,20 @@ version: 1.0
 		pos: 40, 0
 	}
 }
+
+// A repeat whose count is a parameter, built again on every change of it: its pictures sampled as
+// the builder samples them, a container's yes on each and a picture's own no over it, after a
+// rebuild too.
+#smoothRepeat programmable(count:uint=2) {
+	layers() {
+		smooth: yes
+		pos: 0, 0
+		repeatable($i, step($count, dx: 10)) {
+			bitmap(generated(color(4, 4, #f00))): 0, 0
+			bitmap(generated(color(4, 4, #0f0))) {
+				smooth: no
+				pos: 0, 6
+			}
+		}
+	}
+}

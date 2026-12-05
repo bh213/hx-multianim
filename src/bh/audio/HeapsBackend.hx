@@ -165,7 +165,9 @@ class HeapsBackend implements AudioBackend {
 	}
 
 	/** The mono twin of a bus's sound group, made on first use: what a pannable play (its start has a
-	 *  `pan`) plays through, its channels mixed down so OpenAL can place it; the same `voices`. */
+	 *  `pan`) plays through, its channels mixed down so OpenAL can place it; the same `voices`, counted
+	 *  apart (Heaps limits a group's own plays: a bus hears `voices` stereo and `voices` pannable ones,
+	 *  as the docs say). */
 	public function monoSoundGroup(bus:Null<String>):hxd.snd.SoundGroup {
 		final name = busName(bus) + "#mono";
 		var g = soundGroups.get(name);

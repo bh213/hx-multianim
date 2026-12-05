@@ -1719,10 +1719,11 @@ Buses, VCAs and snapshots, one block per game:
 ```
 
 A root node with a `#name`. `bus name`, with `{ voices: n }` for how many of its plays are heard at
-once (the rest silent until one ends; none by default), is what a sound's `bus:` names; a sound that
-names none plays on a bus of its own. `vca Name: bus, bus` is one volume over several buses, what a
-settings slider moves: `audio.setVca("Music", 0.6)` (0 to 1), `getVca`. `snapshot name { … }` is a
-state of the mix, `audio.snapshot("dialog", true)` on and `false` off: for each bus it names,
+once (the rest silent until one ends; none by default; on HashLink pannable plays, those of a sound
+with `pan:`, are counted apart from the others, so `voices: 4` hears up to 4 of each), is what a
+sound's `bus:` names; a sound that names none plays on a bus of its own. `vca Name: bus, bus` is one
+volume over several buses, what a settings slider moves: `audio.setVca("Music", 0.6)` (0 to 1),
+`getVca`. `snapshot name { … }` is a state of the mix, `audio.snapshot("dialog", true)` on and `false` off: for each bus it names,
 `pause` (its plays freeze, and resume), a level in dB (`-6db`), `lowpass 0.3` (a low-pass filter
 keeping that share of the highs, 0 to 1), `pitch clock` (pitched by the clock's scale), any of them
 together; `fade:` is how long its levels take, on and off. The snapshots on are summed: dB added,

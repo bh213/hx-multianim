@@ -20,6 +20,9 @@ function originIsFrame(value:String, where:String):Bool {
 interface IAtlas2 {
 	function get(name:String):AnimationFrame;
 	function getAnim(?name:String):Array<AnimationFrame>;
+	/** Frame `index` (0: a name's first) of `name` as the atlas holds it, nothing made: null when the
+	 *  name or the frame is not in the atlas. */
+	function getEntry(name:String, index:Int):Null<AtlasEntry>;
 	/** A `ScaleGrid` of frame `index` (0 by default) of the nine-patch `name`; null when the name
 	 *  or the frame is not in the atlas; throws when the entry has no (or a bad) `split`. */
 	function getNinePatch(name:String, ?index:Int):ScaleGrid;
@@ -59,6 +62,11 @@ class InlineAtlas2 implements IAtlas2 {
 
 	public function pagePathOf(tile:h2d.Tile):Null<String> {
 		return pagePath;
+	}
+
+	public function getEntry(name:String, index:Int):Null<AtlasEntry> {
+		final c = contents.get(name);
+		return c == null || index < 0 || index >= c.length ? null : c[index];
 	}
 
 	static function toAnimationFrame(content:AtlasEntry):AnimationFrame {
@@ -128,6 +136,11 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 		return sourceTiles != null && sourceTiles.length > 0 ? sourceTiles[0] : null;
 	}
 
+	public function getEntry(name:String, index:Int):Null<AtlasEntry> {
+		final c = getContents().get(name);
+		return c == null || index < 0 || index >= c.length ? null : c[index];
+	}
+
 	public function get( name : String) : AnimationFrame {
 		var c = getContents().get(name);
 		if( c == null )
@@ -189,6 +202,8 @@ class Atlas2 extends hxd.res.Resource.Resource implements IAtlas2 {
 			// `origin: frame` in a page's header: its pictures drawn alone in their untrimmed frames,
 			// unless an entry says `origin: trimmed`
 			var pageFramed = false;
+			// read again (a hot reload): its `smooth:` is as this header says, none if it says none
+			SmoothTextures.forget(tileFile.getTexture());
 			while( i < count ) {
 				if( lines[i].indexOf(":") < 0 ) break;
 				var line = StringTools.trim(lines[i++]).split(": ");

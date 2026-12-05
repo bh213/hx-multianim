@@ -16,6 +16,12 @@ class SmoothTextures {
 		any = true;
 	}
 
+	/** A page read again (a hot reload of its `.atlas2`): what its header asked before is dropped,
+	 *  so a header that no longer says `smooth:` draws as the scene says. */
+	public static function forget(texture:h3d.mat.Texture):Void {
+		pages.remove(texture);
+	}
+
 	/** How a texture is drawn by a drawable that says nothing: as its page asks, else `fallback`. */
 	public static inline function smoothFor(texture:h3d.mat.Texture, fallback:Bool):Bool {
 		if (!any)

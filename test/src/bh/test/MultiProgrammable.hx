@@ -1186,4 +1186,7 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/183-smoothSampling/smoothSampling.manim", "smoothAtlas")
 	public var smoothAtlas;
+
+	@:manim("test/examples/183-smoothSampling/smoothSampling.manim", "smoothRepeat")
+	public var smoothRepeat;
 }

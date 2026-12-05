@@ -4300,20 +4300,15 @@ class MultiAnimBuilder {
 					// name; numbers as numbers, so `$i + 1 == $n` adds rather than joins "2" and "1"
 					// (codegen's rvToExpr decides the same way, isStringOrEnumRV)
 					// A bool word against a number (`$flag == true`, a bool param being 1/0) as 1 or 0
-					case OpEq if (boolWordValue(e1, e2) >= 0):
-						resolveAsNumber(e2) == boolWordValue(e1, e2);
-					case OpEq if (boolWordValue(e2, e1) >= 0):
-						resolveAsNumber(e1) == boolWordValue(e2, e1);
-					case OpNotEq if (boolWordValue(e1, e2) >= 0):
-						resolveAsNumber(e2) != boolWordValue(e1, e2);
-					case OpNotEq if (boolWordValue(e2, e1) >= 0):
-						resolveAsNumber(e1) != boolWordValue(e2, e1);
-					case OpEq:
-						if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) == resolveAsString(e2);
+					// (each side's bool word worked out once: this runs on every setParameter re-evaluation)
+					case OpEq | OpNotEq:
+						final word1 = boolWordValue(e1, e2);
+						final word2 = word1 >= 0 ? -1 : boolWordValue(e2, e1);
+						final equal = if (word1 >= 0) resolveAsNumber(e2) == word1
+						else if (word2 >= 0) resolveAsNumber(e1) == word2
+						else if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) == resolveAsString(e2)
 						else compareNumericOrString(e1, e2, (a, b) -> a == b, (a, b) -> a == b);
-					case OpNotEq:
-						if (isTextOperand(e1) || isTextOperand(e2)) resolveAsString(e1) != resolveAsString(e2);
-						else compareNumericOrString(e1, e2, (a, b) -> a != b, (a, b) -> a != b);
+						op == OpEq ? equal : !equal;
 					case OpLess:
 						compareNumericOrString(e1, e2, (a, b) -> a < b, (a, b) -> a < b);
 					case OpGreater:
@@ -4994,12 +4989,18 @@ class MultiAnimBuilder {
 	 */
 	function framedSheetFrame(tileSource:TileSource):Null<bh.stateanim.AnimationFrame> {
 		return switch tileSource {
-			case TSSheet(sheet, name): bh.base.FramedBitmap.framedOf(loadTileImpl(resolveAsString(sheet), resolveAsString(name)));
-			case TSSheetWithIndex(sheet, name, index):
-				bh.base.FramedBitmap.framedOf(loadTileImpl(resolveAsString(sheet), resolveAsString(name), resolveAsInteger(index)));
+			// the entry read in place (its tile was loaded, and any error said, by loadTileSource): a
+			// frame made only for a framed picture
+			case TSSheet(sheet, name): framedEntryFrame(resolveAsString(sheet), resolveAsString(name), 0);
+			case TSSheetWithIndex(sheet, name, index): framedEntryFrame(resolveAsString(sheet), resolveAsString(name), resolveAsInteger(index));
 			case TSPivot(_, _, inner): framedSheetFrame(inner);
 			default: null;
 		};
+	}
+
+	function framedEntryFrame(sheetName:String, name:String, index:Int):Null<bh.stateanim.AnimationFrame> {
+		final sheet = getOrLoadSheet(sheetName);
+		return sheet == null ? null : bh.base.FramedBitmap.framedOfEntry(sheet.getEntry(name, index));
 	}
 
 	/** Whether a bitmap of the source is a `FramedBitmap`: a sheet's picture, which may be drawn in its frame (now or once a parameter changes). */

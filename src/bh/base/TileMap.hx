@@ -244,13 +244,13 @@ class TileMap extends h2d.Object {
 
 	function set_smooth(v:Null<Bool>):Null<Bool> {
 		smooth = v;
-		if (v != null)
-			for (c in chunks)
-				smoothChunk(c, v);
+		// null too: the drawn chunks say nothing again, drawn as their page or the scene says
+		for (c in chunks)
+			smoothChunk(c, v);
 		return v;
 	}
 
-	static function smoothChunk(c:Chunk, v:Bool):Void {
+	static function smoothChunk(c:Chunk, v:Null<Bool>):Void {
 		for (p in c.parts)
 			if (p != null)
 				smoothTree(p, v);
@@ -258,7 +258,7 @@ class TileMap extends h2d.Object {
 			smoothTree(o, v);
 	}
 
-	static function smoothTree(o:h2d.Object, v:Bool):Void {
+	static function smoothTree(o:h2d.Object, v:Null<Bool>):Void {
 		if (Std.isOfType(o, h2d.Drawable))
 			(cast o : h2d.Drawable).smooth = v;
 		for (child in o)

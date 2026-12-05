@@ -65,4 +65,35 @@ class SmoothSamplingTest extends BuilderTestBase {
 		Assert.equals("true,null,true,false", smoothOf(cast mp.smoothElements.create()), "codegen: each element's smooth, as the builder");
 		Assert.equals("Linear,Nearest,Nearest", filtersDrawn(cast mp.smoothAtlas.create()), "codegen: the page's smooth, as the builder");
 	}
+
+	/** A repeat whose count is a parameter builds its pictures again on every change: each sampled as
+	 *  its container's `smooth: yes` and its own `smooth: no` say, in both backends, after a rebuild too. */
+	@Test
+	public function testAParamCountRepeatsPicturesAreSampledAsTheirElementsSay():Void {
+		final built = BuilderTestBase.buildFromFile(FIXTURE, "smoothRepeat", null, Incremental);
+		Assert.equals("true,false,true,false", smoothOf(built.object), "builder");
+		built.setParameter("count", 3);
+		Assert.equals("true,false,true,false,true,false", smoothOf(built.object), "builder, rebuilt");
+
+		final mp = new bh.test.MultiProgrammable(TestResourceLoader.createLoader(false));
+		final inst = mp.smoothRepeat.create();
+		Assert.equals("true,false,true,false", smoothOf(inst), "codegen");
+		inst.setCount(3);
+		Assert.equals("true,false,true,false,true,false", smoothOf(inst), "codegen, rebuilt");
+	}
+
+	/** A page read again without its `smooth:` (a hot reload of the `.atlas2`) is drawn as the scene
+	 *  says once more, not as the header it no longer has. */
+	@Test
+	public function testAPageReadAgainWithoutSmoothNoLongerAsksForIt():Void {
+		function read(header:String):h3d.mat.Texture {
+			final text = "rpgm-floor.png\nsize: 32, 24\nformat: RGBA8888\n" + header + "dot\n  rotate: false\n  xy: 0, 0\n  size: 16, 16\n  orig: 16, 16\n  offset: 0, 0\n";
+			final atlas = new bh.base.Atlas2(new hxd.fs.BytesFileSystem.BytesFileEntry("smoothReread.atlas2", haxe.io.Bytes.ofString(text)));
+			return atlas.getContents().get("dot")[0].t.getTexture();
+		}
+		final texture = read("smooth: yes\n");
+		Assert.isTrue(bh.base.Smooth.SmoothTextures.smoothFor(texture, false), "the page asks for smooth");
+		Assert.equals(texture, read(""), "read again: the same page texture (the loader's cached image)");
+		Assert.isFalse(bh.base.Smooth.SmoothTextures.smoothFor(texture, false), "read again without smooth: as the scene says");
+	}
 }

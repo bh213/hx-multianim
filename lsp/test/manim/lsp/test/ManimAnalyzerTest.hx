@@ -24,6 +24,7 @@ class ManimAnalyzerTest {
 		testDocCommentHover();
 		testSoundDocHover();
 		testTilesetTransitionIgnore();
+		testElementPropertyCompletionsIncludeSmooth();
 	}
 
 	/** A tileset's `transition a, b { autotile: … ignore: … }`: completed, hovered, and its errors said at the name ignored. */
@@ -188,6 +189,17 @@ class ManimAnalyzerTest {
 		LspTestRunner.assert(foundProg, "Symbol: programmable 'myWidget' found as Class");
 		LspTestRunner.assert(foundData, "Symbol: data 'myData' found as Struct");
 		LspTestRunner.assert(foundFinal, "Symbol: @final 'MAX_SIZE' found as Constant");
+	}
+
+	/** Inside a programmable, the element properties offered include `smooth:` beside `filter:` and `blendMode:`. */
+	static function testElementPropertyCompletionsIncludeSmooth():Void {
+		final text = "version: 1.0
+#p programmable() {
+	
+}";
+		final labels = [for (item in ManimAnalyzer.getCompletions(text, 2, 1)) item.label];
+		LspTestRunner.assert(labels.contains("filter:"), 'Element completions include filter: (got ' + labels.join(", ") + ')');
+		LspTestRunner.assert(labels.contains("smooth:"), 'Element completions include smooth: (got ' + labels.join(", ") + ')');
 	}
 
 	static function testCompletions():Void {

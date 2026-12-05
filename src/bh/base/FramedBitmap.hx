@@ -22,6 +22,13 @@ class FramedBitmap extends h2d.Bitmap {
 		return frame != null && frame.framed && frame.width > 0 && frame.height > 0 ? frame : null;
 	}
 
+	/** `framedOf` read from an atlas entry (`IAtlas2.getEntry`): a frame made only for a picture
+	 *  drawn in its frame, nothing for any other. **/
+	public static function framedOfEntry(entry:Null<bh.base.Atlas2.AtlasEntry>):Null<AnimationFrame> {
+		return entry != null && entry.framed == true && entry.width > 0 && entry.height > 0 ? new AnimationFrame(entry.t, 0, entry.offsetX,
+			entry.offsetY, entry.width, entry.height, true) : null;
+	}
+
 	/**
 		A copy of `tile` (`frame`'s trimmed picture) drawn where it sat in `frame`, with the point (`ax`,
 		`ay`) of the frame at the origin: 0 to 1 of the frame's width and height, so 0, 0 its top left,

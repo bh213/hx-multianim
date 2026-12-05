@@ -398,6 +398,11 @@ files are in the session scratchpad, not the repo.
   `toString`), JS a nested object dump. A browser build loses the same children. The same names are
   the only node identity a tool has; the fix (a parse-stable ordinal or source position) is AF-5's
   node id too.
+  *(2026-12-05: the name is now `#name_Kind_counter`, no payload (59fa79f), so the three targets
+  agree. Open risk: after a hot reload that adds or removes a node above it, a codegen instance's
+  baked name (`findNodeByUniqueName`, ProgrammableBuilder.hx:715/731) can land on another node of
+  the same kind, silently, where the payload name usually missed. A reload-time check that the
+  counters still line up, or the AF-5 node id, would close it.)*
 - [x] `PRS-26` **P1** **Integer literals parse differently per target** — CONFIRMED (eval, HL, JS).
   `Std.parseInt` (MacroManimParser.hx:630-633, ParseUtils.hx:5-7; the `0x` colour path :1222-1226)
   returns 4294901760 for `0xFFFF0000` on JS and -65536 on HL/eval, so in a browser build (the
