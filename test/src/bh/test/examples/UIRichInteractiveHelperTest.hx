@@ -443,6 +443,33 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testUnnamedDynamicRefsInARepeatDriveTheirOwnStatus():Void {
+		// Each iteration's dynamicRef places its own button: its bind drives that child's status,
+		// not the host's (unnamed sites in a repeat share one key, which getDynamicRef refuses)
+		var ctx = createHelper("
+			#btn programmable(status:[normal,hover,pressed]=normal, n:int=0) {
+				interactive(10, 10, $n, bind => \"status\"): 0, 0
+			}
+			#host programmable() {
+				repeatable($i, step(2, dx: 20)) {
+					dynamicRef(btn, n => $i): 0, 0
+				}
+			}
+		", "host");
+		for (id in ["0", "1"]) {
+			final owner = ctx.helper.getSource(id);
+			Assert.notNull(owner, "button " + id + " is bound");
+			Assert.notEquals((ctx.result : bh.ui.UIInteractiveSource), owner, "button " + id + " is driven through its own child");
+		}
+		var thrown:Null<Dynamic> = null;
+		try ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "1", null)) catch (e:Dynamic) thrown = e;
+		Assert.isNull(thrown, "hovering a button sets its child's status");
+		final owner = ctx.helper.getSource("1");
+		if (owner != null && thrown == null && Std.isOfType(owner, BuilderResult))
+			Assert.equals("hover", (cast owner : BuilderResult).getParameterValues().get("status"), "the hovered child shows hover");
+	}
+
+	@Test
 	public function testGetResultReturnsNullForUnknown():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		Assert.isNull(ctx.helper.getSource("nonexistent"));
@@ -1106,6 +1133,29 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.isTrue(helper.hasBinding("armB"));
 	}
 
+	@Test
+	public function testABindingWhoseArmWasHiddenComesBackAtNormal():Void {
+		// DEC-5: a hidden arm's interactive is not listed, so resync drops its binding; shown again it
+		// is bound afresh, at normal, whatever state it had before.
+		var screen = new UITestScreen();
+		var result = BuilderTestBase.buildFromSource(SWITCH_BIND_MANIM, "switchBound", null, Incremental);
+		screen.addInteractives(result);
+		var helper = new UIRichInteractiveHelper(screen);
+		helper.register(result);
+
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "hitA", null));
+		assertState(helper, "hitA", Hover);
+
+		result.setParameter("mode", "b");
+		helper.resync(result);
+		Assert.isFalse(helper.hasBinding("hitA"), "hidden: hitA unbound");
+
+		result.setParameter("mode", "a");
+		helper.resync(result);
+		Assert.isTrue(helper.hasBinding("hitA"), "shown again: hitA bound");
+		assertState(helper, "hitA", Normal, "shown again: hitA starts at normal");
+	}
+
 	// ============== Auto-resync via screen rebuild listener ==============
 	// Verifies that screen.addInteractives auto-installs a rebuild listener that resyncs the
 	// interactive map and autoStatus bindings on switch arm flip.
@@ -1470,22 +1520,17 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	}
 
 	@Test
-	public function testCodegenSetParameterStringRejectsNonString():Void {
-		// PPTString previously did `cast _value` — a Dynamic Int/Float would silently pass.
-		// Now it type-checks.
+	public function testCodegenSetParameterStringStringifiesNonString():Void {
+		// PPTString once did `cast _value` — a Dynamic Int left an Int in a String field. Now any
+		// value is made text, as the builder does (DEC-4).
 		final mp = createMp();
 		final inst = mp.codegenTypedParams.create();
 
 		inst.setParameter("label", "world"); // happy path
 		Assert.equals("world", @:privateAccess inst._label);
 
-		var threw = false;
-		try {
-			inst.setParameter("label", 42);
-		} catch (e:Dynamic) {
-			threw = true;
-		}
-		Assert.isTrue(threw, "Int into String param should throw");
+		inst.setParameter("label", 42);
+		Assert.equals("42", @:privateAccess inst._label, "an Int into a String param is made text");
 	}
 
 	@Test
@@ -1554,8 +1599,12 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 
 		inst.setParameter("enabled", 0);
 		Assert.equals(0, @:privateAccess inst._enabled);
-		inst.setParameter("enabled", 5); // non-zero Int → true
+		inst.setParameter("enabled", 1);
 		Assert.equals(1, @:privateAccess inst._enabled);
+		var code:Null<String> = null;
+		try inst.setParameter("enabled", 5) catch (e:bh.multianim.BuilderError) code = e.code;
+		Assert.equals("invalid_param_value", code, "a bool takes 0 or 1, not 5, as in the builder (DEC-4)");
+		Assert.equals(1, @:privateAccess inst._enabled, "the refused value changed nothing");
 	}
 
 	// ==================== No-op rebuild-listener guard (Issue 2) ====================

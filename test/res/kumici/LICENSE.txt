@@ -1,0 +1,7 @@
+dungeon-a4.png is "VX_Ace_A4_tile__Dungeon_by_Kumici.png" from "Dungeon Tileset 32x32" by Kumici,
+https://opengameart.org/node/108578, released under CC0 1.0 (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+It is one column of an RPG Maker VX Ace A4 sheet: a wall-top block (2x3 tiles of 32 px, the floor
+layout) above a wall-face block (2x2 tiles, the wall layout). Used by the visual test
+test/examples/184-rpgmakerAutotile.

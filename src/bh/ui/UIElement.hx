@@ -50,12 +50,20 @@ class TileHelper {
 		return TileSourceValue(TSSheetWithIndex(RVString(sheetName), RVString(name), RVInteger(index)));
 	}
 
+	/** An opaque black rectangle. **/
 	public static function generatedRect(width:Int, height:Int):ResolvedIndexParameters {
-		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(0x00000000))));
+		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(0xFF000000))));
 	}
 
+	/** A rectangle of `color`, game code's `0xRRGGBB` (a zero top byte is opaque, as `HeapsUtils.solidTile`
+		reads it); `0xAARRGGBB` with a top byte for another alpha. A `.manim` colour keeps its alpha as written. **/
 	public static function generatedRectColor(width:Int, height:Int, color:Int):ResolvedIndexParameters {
-		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(color))));
+		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(gameColor(color)))));
+	}
+
+	/** Game code's colour as a `.manim` one: `0xRRGGBB` (zero top byte) made opaque, any other kept. **/
+	public static function gameColor(color:Int):Int {
+		return color >>> 24 == 0 ? color | 0xFF000000 : color;
 	}
 }
 
@@ -210,6 +218,12 @@ enum ControllerEvents {
 enum UIScreenEvent {
 	UIClick;
 	UIPush;
+	/** The pointer came over the element (true) or left it (false). A button sends it; a disabled one does not. */
+	UIHover(over:Bool);
+	/** A dropdown's panel started to open. */
+	UIOpen;
+	/** A dropdown's panel started to close: by a click, a choice, the pointer leaving, or a click outside. */
+	UIClose;
 	UICustomEvent(eventName:String, data:Dynamic);
 	UIToggle(pressed:Bool);
 	UIChangeValue(value:Int);
@@ -226,6 +240,15 @@ enum UIScreenEvent {
 	UITextChange(text:String);
 	UITextSubmit(text:String);
 	UIFocusChange(focused:Bool);
+}
+
+/**
+ * A widget built from a programmable says what its root `settings { }` are, so the screen reads
+ * what the design wrote there for it: `sound.click => "ui.confirm"` for the sound its click plays.
+ */
+interface UIElementRootSettings {
+	/** Null before the widget has been built. */
+	function getRootSettings():Null<bh.multianim.MultiAnimBuilder.BuilderResolvedSettings>;
 }
 
 /**
