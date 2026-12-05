@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-05 08:12:16</div>
+    <div class="timestamp">Generated: 2026-12-05 08:58:51</div>
     <div class="summary">
         <strong>Summary:</strong> 117 tests,         <span style="color: #4CAF50;">117 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.6s, visual 34.5s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.8s, visual 34.2s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>23780 assertions:</strong>             <span style="color: #4CAF50;">23780 passed</span>
+            <strong>23806 assertions:</strong>             <span style="color: #4CAF50;">23806 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -1870,16 +1870,22 @@
                 <div class="unit-method pass">testSwitchArmPatternParam_Codegen_ReselectsWhenItChanges: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testTemplateSwapWhileHidden_Builder_IsDoneAtOnce: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testTemplateSwapWhileHidden_Codegen_IsDoneAtOnce: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testTextLoopVariableAndFinalAgainstABoolWord_Builder_ComparesAsText: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testTextLoopVariableAndFinalAgainstABoolWord_Codegen_ComparesAsText: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testTileGroupInStaticRepeat_Builder_SeesTheLoopVariable: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testTileGroupInStaticRepeat_Codegen_SeesTheLoopVariable: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testTilesRepeatBody_Builder_FollowsItsParams: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testTilesRepeatBody_Codegen_FollowsItsParams: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testTweenManagerOnTheFactory_Codegen_ReachesRefsAndSlots: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testTweenManagerOnTheFactory_Codegen_ReachesRefsAndSlotsBuiltLater: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testTweenManagerSetLate_Builder_ReachesARefInsideAParameterizedSlot: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testTweenManagerSetLate_Codegen_ReachesARefInsideAParameterizedSlot: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testTweenManagerSetOnTheHost_Builder_ReachesRefsAndSlots: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testTweenManagerSetOnTheHost_Builder_ReachesRefsAndSlotsBuiltLater: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testTweenManagerSetOnTheInstance_Codegen_ReachesRefsAndSlots: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testTweenManagerSetOnTheInstance_Codegen_ReachesRefsAndSlotsBuiltLater: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testTweenManagerSetToNull_Builder_ClearsEveryChild: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testTweenManagerSetToNull_Codegen_ClearsEveryChild: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testUnnamedRefsInARepeat_Builder_EachButtonDrivesItsOwnChild: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testUnnamedRefsInARepeat_Codegen_EachButtonDrivesItsOwnChild: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testValueDependentApply_Builder_UnrelatedParamLeavesTheParent: OK <span class="dots">....</span></div>
@@ -3312,6 +3318,7 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">RefsSlotsReviewTest</div>
+                <div class="unit-method pass">testArmsOnALoopVariableAreNotExclusive: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testAutoStatusInteractivePlacedByDynamicRefDrivesThatDynamicRef: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testBindInteractivePlacedByDynamicRefDrivesThatDynamicRef: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testBuilderPassesPlaceholderObjectsIntoRefTargets: OK <span class="dots">..</span></div>
@@ -3330,6 +3337,7 @@
                 <div class="unit-method pass">testGatedConstantRepeatFollowsAPositionParam: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testGatedConstantRepeatFollowsATextParam: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testGatedConstantRepeatKeepsThePositionParamWhenTheGateChanges: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testIndexedNameUnderArmsOnALoopVariableCollides: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testInnerLoopVariableDoesNotMakeTheOuterRepeatUntracked: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testInteractiveShownInsideADynamicRefIsRegisteredOnTheScreen: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testInteractiveShownInsideAParameterizedSlotIsRegisteredOnTheScreen: OK <span class="dots">..</span></div>
