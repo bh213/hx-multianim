@@ -11043,6 +11043,37 @@ bh_multianim_MacroManimParser.prototype = {
 		}
 		return bh_multianim_Coordinates.ZERO;
 	}
+	,matchShapeArgsOpen: function() {
+		if(this.tokens[this.tpos].type._hx_index != 1) {
+			return false;
+		}
+		var depth = 0;
+		var i = this.tpos;
+		while(i < this.tokens.length) {
+			switch(this.tokens[i].type._hx_index) {
+			case 0:
+				return false;
+			case 1:
+				++depth;
+				break;
+			case 2:
+				--depth;
+				if(depth == 0) {
+					return false;
+				}
+				break;
+			case 7:
+				if(depth == 1) {
+					this.advance();
+					return true;
+				}
+				break;
+			default:
+			}
+			++i;
+		}
+		return false;
+	}
 	,parsePixelShapes: function() {
 		var shapes = [];
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
@@ -11057,7 +11088,7 @@ bh_multianim_MacroManimParser.prototype = {
 				var s = _g1;
 				if(bh_multianim_MacroManimParser.isKeyword(s,"line")) {
 					this.advance();
-					var paren = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+					var paren = this.matchShapeArgsOpen();
 					var start = this.parseXY();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					var end = this.parseXY();
@@ -11071,7 +11102,7 @@ bh_multianim_MacroManimParser.prototype = {
 					var s1 = _g1;
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"rect")) {
 						this.advance();
-						var paren1 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+						var paren1 = this.matchShapeArgsOpen();
 						var start1 = this.parseXY();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 						var width = this.parseIntegerOrReference();
@@ -11087,7 +11118,7 @@ bh_multianim_MacroManimParser.prototype = {
 						var s2 = _g1;
 						if(bh_multianim_MacroManimParser.isKeyword(s2,"filledrect")) {
 							this.advance();
-							var paren2 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+							var paren2 = this.matchShapeArgsOpen();
 							var start2 = this.parseXY();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 							var width1 = this.parseIntegerOrReference();
@@ -11103,7 +11134,7 @@ bh_multianim_MacroManimParser.prototype = {
 							var s3 = _g1;
 							if(bh_multianim_MacroManimParser.isKeyword(s3,"pixel")) {
 								this.advance();
-								var paren3 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+								var paren3 = this.matchShapeArgsOpen();
 								var pos = this.parseXY();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 								var color3 = this.parseColorOrReference();

@@ -296,7 +296,7 @@ Graphics shapes can also be used as standalone elements (shorthand for `graphics
 | `rect(x, y, w, h, color)` | Pixel rectangle outline |
 | `filledrect(x, y, w, h, color)` | Filled pixel rectangle |
 
-Shapes are separated by `;` or `,`, and the parentheses are optional: `pixels(pixel(40, 30, #fff); line 0, 9, 3, 9, #fff): 0, 0`.
+Shapes are separated by `;` or `,`, and the parentheses are optional: `pixels(pixel(40, 30, #fff); line 0, 9, 3, 9, #fff): 0, 0`. A bare shape may start with a bracketed expression (`line ($n + 1) * 2, 0, 9, 0, #fff`): brackets are the shape's own only when its commas are inside them.
 
 ---
 

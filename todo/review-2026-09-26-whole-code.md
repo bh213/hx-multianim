@@ -459,10 +459,11 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   release cannot end. The runtime-systems.md card-hand API list omits `onMouseClick`, and the cookbook
   hex-grid snippet (:910-916) forwards only `onMouseMove`. Carrying the button in the event removes the
   latch.
-- [ ] `UI-50` **P3** **Card hand: a stale target id reaches `canPlayCard` after card-to-card hover** — the
+- [x] `UI-50` **P3** **Card hand: a stale target id reaches `canPlayCard` after card-to-card hover** — the
   card-to-card branch exits targeting without clearing `currentTargetId` (UICardHandHelper.hx:
   1193-1200), so leaving the card for a spot outside every zone calls `canPlayCard(id,
-  TargetZone(staleId))` each frame with no arrow drawn.
+  TargetZone(staleId))` each frame with no arrow drawn. *Fixed 2026-12-05: cleared with the line;
+  `CardHandIntegrationTest.testCardToCardHoverForgetsTheTargetTheArrowLeft`.*
 - [ ] `UI-62` **P2** **Checkbox, tab, slider and dropdown lose their hover state after a click** — each widget
   hand-rolls the normal/hover/pressed machine and sets "normal" on release (UIMultiAnimCheckbox.hx:81-82,
   UIMultiAnimTabs.hx:101-103, UIMultiAnimSlider.hx:170-171, UIMultiAnimDropdown.hx:187-188) while the

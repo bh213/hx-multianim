@@ -3714,6 +3714,42 @@ class BuilderUnitTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testABareShapeMayStartWithABracketedExpression():Void {
+		// `line ($n + 1) * 2, …` is the bare form: the brackets hold no comma of the shape's own.
+		// `pixel(($n + 1) * 2, 3, c)` is the bracketed form with a bracketed expression inside it.
+		final result = buildFromSource("
+			#test programmable(n:int=1) {
+				pixels(line ($n + 1) * 2, 0, 9, 0, #ff0000; pixel(($n + 1) * 2, 3, #00ff00)): 0, 0
+			}
+		", "test");
+		Assert.notNull(result);
+		final pl = findPixelLinesChild(result.object);
+		Assert.notNull(pl, "Should have a PixelLines child");
+		final ox = Std.int(pl.shapesX);
+		final oy = Std.int(pl.shapesY);
+		function expected(x:Int, y:Int):Int {
+			if (x >= 4 && x <= 9 && y == 0) return RED;
+			if (x == 4 && y == 3) return 0xFF00FF00;
+			return 0;
+		}
+		var drawn = 0;
+		for (py in 0...pl.data.height) {
+			for (px in 0...pl.data.width) {
+				final x = px + ox;
+				final y = py + oy;
+				final actual = pl.data.getPixel(px, py);
+				final want = expected(x, y);
+				if (actual != want) {
+					Assert.fail('pixel($x,$y) expected 0x' + StringTools.hex(want, 8) + ' but got 0x' + StringTools.hex(actual, 8));
+					return;
+				}
+				if (actual != 0) drawn++;
+			}
+		}
+		Assert.equals(6 + 1, drawn, "the line from 4 to 9 and the pixel at 4, 3");
+	}
+
+	@Test
 	public function testAPositionBeforeABlockSaysToMoveItIntoTheBlock():Void {
 		// `elem(...): x, y { ... }` was "expected valid node type, got TCurlyOpen".
 		var message = "";

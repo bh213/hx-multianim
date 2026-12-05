@@ -1800,6 +1800,43 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		}
 	}
 
+	// ==================== A card-to-card hover forgets the target ====================
+
+	// Targeting a foe, then hovering another card, then leaving for a spot outside every zone:
+	// canPlayCard must not keep hearing about the foe the arrow left (no arrow is drawn there).
+	@Test
+	public function testCardToCardHoverForgetsTheTargetTheArrowLeft():Void {
+		var h = createHelper({allowCardToCard: true});
+		h.helper.setHand([desc("a"), desc("b"), desc("c")]);
+		var foe = new MAObject(MAInteractive(50, 50, "foe", null), false);
+		foe.setPosition(620, 80);
+		h.helper.registerTargetInteractive(new UIInteractiveWrapper(foe, null));
+		final asked:Array<TargetingResult> = [];
+		h.helper.canPlayCard = (cardId, target) -> {
+			asked.push(target);
+			return true;
+		};
+
+		Assert.isTrue(h.helper.startDragFromInteractive(h.helper.cards[0]));
+		h.helper.onMouseMove(640, 100); // up into the play zone, over the foe
+		Assert.isTrue(h.helper.isTargeting, "precondition: the arrow targets");
+		Assert.equals("foe", h.helper.currentTargetId, "precondition: over the foe");
+
+		final card = h.helper.cards[2];
+		final at = h.helper.handContainer.localToGlobal(new h2d.col.Point(card.layoutPos.x, card.layoutPos.y));
+		h.helper.onMouseMove(at.x, at.y);
+		Assert.isTrue(h.helper.cardToCardTarget == card, "precondition: card a is dragged over card c");
+		Assert.isNull(h.helper.currentTargetId, "over a card no target is the arrow's");
+
+		asked.resize(0);
+		h.helper.onMouseMove(40, 600); // below the play zone, over no card
+		Assert.isNull(h.helper.cardToCardTarget, "precondition: over no card");
+		Assert.isFalse(h.helper.isTargeting, "precondition: outside every zone");
+		Assert.isNull(h.helper.currentTargetId);
+		for (target in asked)
+			Assert.isFalse(target.match(TargetZone(_)), "canPlayCard heard of a target the arrow left: " + target);
+	}
+
 	// ==================== A new hand during a drag ====================
 
 	@Test

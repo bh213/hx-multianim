@@ -6645,6 +6645,34 @@ class MacroManimParser {
 
 	// ===================== Pixel Shapes =====================
 
+	/** A pixel shape's arguments in parentheses, `pixel(x, y, c)`, or bare, `pixel x, y, c`. The
+	 *  parentheses are the arguments' only when a comma stands inside them at their own depth: a bare
+	 *  shape may start with a bracketed expression, `line ($a + 1) * 2, 0, …`. Takes the `(` when so. **/
+	function matchShapeArgsOpen():Bool {
+		if (!peek().match(TOpen))
+			return false;
+		var depth = 0;
+		var i = tpos;
+		while (i < tokens.length) {
+			switch (tokens[i].type) {
+				case TOpen:
+					depth++;
+				case TClosed:
+					depth--;
+					if (depth == 0)
+						return false;
+				case TComma if (depth == 1):
+					advance();
+					return true;
+				case TEof:
+					return false;
+				default:
+			}
+			i++;
+		}
+		return false;
+	}
+
 	function parsePixelShapes():Array<PixelShapes> {
 		var shapes:Array<PixelShapes> = [];
 		while (!match(TClosed)) {
@@ -6654,7 +6682,7 @@ class MacroManimParser {
 			switch (peek()) {
 				case TIdentifier(s) if (isKeyword(s, "line")):
 					advance();
-					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
+					final paren = matchShapeArgsOpen();
 					final start = parseXY();
 					expect(TComma);
 					final end = parseXY();
@@ -6664,7 +6692,7 @@ class MacroManimParser {
 					shapes.push(LINE({start: start, end: end, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "rect")):
 					advance();
-					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
+					final paren = matchShapeArgsOpen();
 					final start = parseXY();
 					expect(TComma);
 					final width = parseIntegerOrReference();
@@ -6676,7 +6704,7 @@ class MacroManimParser {
 					shapes.push(RECT({start: start, width: width, height: height, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "filledrect")):
 					advance();
-					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
+					final paren = matchShapeArgsOpen();
 					final start = parseXY();
 					expect(TComma);
 					final width = parseIntegerOrReference();
@@ -6688,7 +6716,7 @@ class MacroManimParser {
 					shapes.push(FILLED_RECT({start: start, width: width, height: height, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "pixel")):
 					advance();
-					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
+					final paren = matchShapeArgsOpen();
 					final pos = parseXY();
 					expect(TComma);
 					final color = parseColorOrReference();
