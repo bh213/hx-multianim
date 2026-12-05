@@ -492,11 +492,12 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
 
 ## Builder (runtime `MultiAnimBuilder`)
 
-- [ ] `BLD-13` **P1** 🤖 **`apply {}` inside a constant-count `repeatable` breaks incremental builds** —
+- [x] `BLD-13` **P1** 🤖 **`apply {}` inside a constant-count `repeatable` breaks incremental builds** —
   APPLY tracking ignores `suppressConditionalTracking` (MultiAnimBuilder.hx:6645-6663 vs :6726), so the
   post-build and every later conditional pass re-evaluate it with the loop variable unbound:
   `apply { alpha: 1 - $i * 0.3 }` throws `reference i does not exist` at build (the loop variable is
   reported as a missing parameter), and `@($i => 1) apply { scale: 2 }` is silently reverted.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): an `apply` inside a constant-count repeat (tracking suppressed) is applied where it is built, not tracked with its loop variable unbound (`ReviewP1BatchTest`).
 - [x] `BLD-14` **P1** 🤖 **Re-showing a conditional that contains a constant-count `repeatable` throws** —
   `addToGraph` replays every tracked expression under the re-shown subtree (:972-996), including
   per-iteration position closures that reference `$i` (:4664-4688); `setParameter("show", true)`
@@ -519,11 +520,12 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   The codegen comment claiming "same boolean result either way" (ProgrammableCodeGen.hx:7547-7553) is
   wrong for compound operands.
   **FIXED** (`4073056`): the builder compares as text only when a side is a string or an enum, as codegen does. `CodegenParityReviewTest.testEqualityWithArithmetic_Builder`.
-- [ ] `BLD-20` **P1** 🤖 **String parameters crash `${a + " " + b}` interpolation and `<`/`>` comparisons** —
+- [x] `BLD-20` **P1** 🤖 **String parameters crash `${a + " " + b}` interpolation and `<`/`>` comparisons** —
   `resolveAsNumber` throws an un-coded error for a string/enum reference (:3363-3370) while string
   literals throw code `not_a_number` (:3355), and both fallbacks filter on that code (:3229-3235,
   :3518-3524). The message ("reference first is not a value but StringValue") sends an agent to fix a
   valid `.manim`.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): `resolveAsNumber` throws `not_a_number` for a text, enum or other non-number parameter, so `+` joins text and `<`/`>` compare it, as for a literal (`ReviewP1BatchTest`).
 - [x] `BLD-22` **P1** **Incremental `pixels` jumps on the first `setParameter`** — the initial build adds
   the node position on top of the canvas offset (:6670-6675, :6808-6811); the redraw closure resets to
   the canvas offset only (:4532) and the position closure overwrites without it (:4681-4683).
@@ -534,11 +536,12 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   `getPaletteColor2D` all throw `palette is not 2d` (a plain string, no position) for a palette declared
   2D. Only a parse test covers the feature.
   **FIXED 2026-09-28** (`a128c22`): the width is passed; colours that do not fill whole rows are a positioned BuilderError. `BuilderUnitTest.testInline2dPalette*`.
-- [ ] `BLD-26` **P1** **Tilegroups bake losing `@else`/`@default` arms in incremental builds** — inside
+- [x] `BLD-26` **P1** **Tilegroups bake losing `@else`/`@default` arms in incremental builds** — inside
   `buildTileGroup` all children are returned unfiltered (:4047-4048) and every else/default arm counts
   as visible (:3985), so loop-variable chains that `validateTileGroupSubtree` explicitly allows bake the
   winning arm AND the losers. Every widget is built incrementally (UIElementBuilder.hx:83), and codegen
   delegates tilegroups to the builder, so both backends are affected.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): a tilegroup's children go through `resolveConditionalChildren(…, bakedOnce = true)` in incremental builds too, so only the winning arm of a loop-variable chain is baked (`ReviewP1BatchTest`).
 - [x] `BLD-28` **P1** 🤖 **`range` with step 0 hangs the web playground; descending `to:` drops values** —
   the parser adds 1 to `to:` regardless of step sign and never rejects step 0 (MacroManimParser.hx:4175,
   :4178-4200); all count sites use `Math.ceil((end - start) / step)` unguarded (builder :5188, :6160,
@@ -549,9 +552,10 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   1/0 and a bare `true` lowers to the string "true" (:1093-1094, MacroManimParser.hx:988-990). Only
   `?($flag)` works.
   **FIXED 2026-12-04**: `true`/`yes`/`false`/`no` against a number count as 1/0 on either side of `==`/`!=` (`boolWordValue`, builder and codegen). `CodegenParityReviewTest.testBoolParamAgainstABoolWord_Builder` / `_Codegen`.
-- [ ] `BLD-18` **P2** **A `$param` autotile index is never tracked** — `collectTileSourceParamRefs` skips
+- [x] `BLD-18` **P2** **A `$param` autotile index is never tracked** — `collectTileSourceParamRefs` skips
   `AutotileRef`/`AutotileRegionSheet` (:4330-4343), so `setParameter` is a silent no-op (not even an
   `untracked_param` error).
+  **FIXED** (found fixed, ticked 2026-12-05): `collectTileSourceParamRefs` collects `AutotileRef`/`AutotileRegionSheet`.
 - [ ] `BLD-19` **P2** **Hide/show moves an unlayered element to the top layer** — `addToGraph` re-inserts
   with `Layers.addChildAt` (:962-970), which Heaps defines as "add to the topmost layer", so after one
   toggle the element renders above its `@layer(N)` siblings. Related: an element without `@layer` goes
@@ -574,6 +578,7 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
 - [ ] `BLD-30` **P2** **`$hex.edge(d)` on flat layouts returns the edge toward d+1** — `polygonEdge` and
   `outline()` pair corners d and d+1, correct only for pointy (Hex.hx:596-618). Decide with `DEC-1`: the
   fix changes the reference images of tests 1, 47 and 87.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): fix `polygonEdge`/`outline()` for flat; regenerate visual tests 1, 47 and 87 after checking them by eye.
 - [ ] `BLD-29` **P3** **`rotate:` and `tint:` on tilegroup children are silently ignored** while `filter:`
   and `blendMode:` throw (:5405-5414).
 - [ ] `BLD-31` **P3** **Builder and codegen transition code have drifted** — `CodegenTransitionHelper`
@@ -597,6 +602,7 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   draws opaque and codegen's ~20 `c |= 0xFF000000` bakes are dead code. (c) `text()`/`richText()` colour
   alpha is dropped because `h2d.Text.set_textColor` keeps the previous alpha (:5706, :5784). Decide the
   contract, then fix the leaves and the docs together.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, honour the alpha byte in `generated(color(…))`, `graphics()` and `text`/`richText`, builder and codegen; `#RRGGBB` stays opaque; `HeapsUtils.solidTile` keeps its rule for game code, the builder and codegen stop using it.
 - [x] `ERR-10` **P1** 🤖 **One failed load poisons the loader: every retry reports a bogus cyclic
   dependency** — `CachingResourceLoader.loadMultiAnim` pops its cycle-detection key only on success
   (ResourceLoader.hx:154-164). After a parse or build error, every later load of that file — codegen
@@ -617,23 +623,27 @@ Items CG-25, CG-27, CG-30, CG-31 were compiled; the scratch harness (six red hos
 `test/examples/152-codegenCompileErrors/hosts/`. One sweep of `rvToExpr(` calls that feed Int or String
 sinks (use `rvToExprInt`, or `rvToExpr(x, true)` for strings) closes CG-25, CG-26, CG-30, CG-31 and CG-34.
 
-- [ ] `CG-25` **P1** **Enum/number tile names and fractional tile indices do not compile** —
+- [x] `CG-25` **P1** **Enum/number tile names and fractional tile indices do not compile** —
   `tileSourceToExpr` lowers sheet, name, file and index with plain `rvToExpr` (ProgrammableCodeGen.hx:
   7965-7978): `bitmap(icons, $kind)` with an enum → "Int should be String"; `bitmap(icons, frame, $i / 2)`
   → "Float should be Int". The builder resolves both.
-- [ ] `CG-26` **P1** 🤖 **Enum parameters play animation "0"** — every stateanim string sink stringifies
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): sheet, name and file lowered as text (`rvToExpr(…, true)`: an enum by its name), an index with `rvToExprInt` (`ReviewP1CodegenTest.testEnumTileNameAndFractionalIndex`).
+- [x] `CG-26` **P1** 🤖 **Enum parameters play animation "0"** — every stateanim string sink stringifies
   the enum's Int index (`Std.string(this._anim)`, :6124-6191, :5773, :8364) instead of its name; create()
   throws `unknown animation 0`, naming the index, so the agent searches the `.anim` file.
+  **FIXED** (found fixed, ticked 2026-12-05): stateanim initial state and selectors go through `rvToExpr(…, true)`: an enum is its value's name (CHANGELOG, hx-multianim request 50).
 - [x] `CG-27` **P1** **Untyped `key => true` in settings or interactive metadata does not compile** —
   parsed as the string "true" with bool type, lowered as `RSVBool("true" != 0)` (:4284, :7951). The
   documented auto-inferred form breaks; typed `key:bool => true` compiles.
   **FIXED 2026-09-28** (`a128c22`): `ProgrammableCodeGen.settingBoolExpr` bakes the literal at both sites. Compile-check host `Cg27Host`; `CodegenIncrementalInteractiveStateanimTest.testUntypedBoolMetadataAndSettings_CodegenMatchesBuilder`.
-- [ ] `CG-30` **P1** **`pixels` rect sizes from expressions do not compile; literal fractions round** —
+- [x] `CG-30` **P1** **`pixels` rect sizes from expressions do not compile; literal fractions round** —
   `var w:Int = <Float expr>` (:5972-5983); the static path uses `Math.round` where the builder truncates
   (:5889-5890 vs MultiAnimBuilder.hx:5011-5012).
-- [ ] `CG-31` **P1** **Fractional palette and array indices do not compile** — `palette(pal, $n / 2)` and
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): rect sizes with `rvToExprInt`, the static path truncates (`staticWholeNumber`) as the builder (`ReviewP1CodegenTest.testPixelsRectSizeFromAnExpression`).
+- [x] `CG-31` **P1** **Fractional palette and array indices do not compile** — `palette(pal, $n / 2)` and
   `$items[$n / 2]` lower with `rvToExpr` into Int sinks (:7614-7633); an out-of-range array index
   renders "null" where the builder throws.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): palette and array indices with `rvToExprInt`; an array index past its end throws (`ProgrammableBuilder.arrayElementAt`) (`ReviewP1CodegenTest.testPaletteAndArrayIndicesFromADivision`).
 - [x] `CG-32` **P1** **`getPath_x()` / `createAnimatedPath_x()` crash before the first `create()`** — the
   builder-fallback bodies call `getBuilder()` (ProgrammableBuilder.hx:538-552) but `_builder` is only
   set inside `create()`/`createFrom()` (CG :9170, :9218). Fallback is emitted for `close`, unresolvable
@@ -645,6 +655,7 @@ sinks (use `rvToExprInt`, or `rvToExpr(x, true)` for strings) closes CG-25, CG-2
   passes `fitWidth = null` so the first fallback font always wins (:6844-6860; ProgrammableBuilder.hx:
   619-646); `scale: $param` is baked as 1.0. Residue of CG-23.
   **PARTLY FIXED 2026-11-28**: a text update now resets the font and fits again (`CodegenParityReviewTest.testAutoFitWhenTheTextChanges_Codegen`); the `maxWidth: grid` and `scale: $param` halves stay open.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): build both leftovers in codegen: `autoFit` with `maxWidth: grid`, and `scale: $param`.
 - [ ] `CG-29` **P2** **Wave segments with fractional counts end in the wrong place** — codegen omits the
   residual lateral offset the builder fix added (:10088-10095 vs MultiAnimPaths.hx:228-245), so the next
   segment's start and the Stretch endpoint differ.
@@ -665,17 +676,19 @@ small HashLink programs that build the same programmable through both backends.
   children in points.
   **FIXED 2026-09-27** (`7d43afd`): the forwarded local is `_rt_fwd`. Fixture 137 gains
   `pointForwardedChild`; `CodegenRepeatParamParityTest.testPointForwardedChild_*`.
-- [ ] `CG-38` **P1** 🤖 **Forwarded children of runtime-built repeats are silently not built** — they are looked
+- [x] `CG-38` **P1** 🤖 **Forwarded children of runtime-built repeats are silently not built** — they are looked
   up by the macro parse's `uniqueNodeName` (:3668), which embeds `Std.string(node.type)`, and the eval
   and HashLink parses format structs and maps differently (verified side by side), so the lookup misses
   and `if (_rt_obj != null)` skips (:3679). Affected: interactives with metadata, particles, named
   text, stateanim with 2+ selectors, static/dynamicRef with 2+ params, parameterized slots. Fixture
   `67-interactiveMetadata` already loses its interactives in codegen; the visual test cannot see
   invisible interactives. *Fix: key by a parse-stable DFS ordinal, as `particlesNodeOrdinal` does.*
-- [ ] `CG-37` **P1** **`tiles()`/`stateanim()` loop variables are not bound in runtime-built repeats** — only
+  **FIXED** (found fixed, ticked 2026-12-05): `uniqueNodeName` no longer embeds `Std.string(type)` (`Type.enumConstructor` + counter, 59fa79f).
+- [x] `CG-37` **P1** **`tiles()`/`stateanim()` loop variables are not bound in runtime-built repeats** — only
   the index is mapped (:3038-3046); the documented `$tilename` variable fails to compile ("has no field
   _nm"), `bitmap(center($t))` silently loads `placeholder.png` (:8026-8033), and a named
   `#c[$i] bitmap($t)` throws "TileSource reference t not found" at runtime (MultiAnimBuilder.hx:3779).
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): a runtime repeat binds the frame (`_rt_tv`) and the frame name (`_rt_tn`, `getSheetTileNames`); `tileSourceToExpr` takes the bound tile; a `#name[$i]` the builder builds goes to a sink of the repeat's own, so the instance finds it (`ReviewP1CodegenTest.testTilesRepeatVariablesBuiltAtRunTime`).
 - [ ] `CG-35` **P2** **Runtime-built repeat children lose non-offset positions and extended properties**
   *(extends CG-13)* — the inline arms honour only `x, y` offsets plus scale/rotation/alpha (:3148-3664):
   `$grid.pos`, hex, layout and `.offset()` positions land at 0,0, and `filter`, `tint`, `blendMode` and
@@ -691,12 +704,13 @@ small HashLink programs that build the same programmable through both backends.
   `#cell-x[$i]` and a dashed `dynamicRef` target become `get_health-bar` etc. (:663, :1219, :1315, :2035);
   `sanitizeIdentifier` is used only for path/curve names. No shipped file uses a dashed element name
   (dashed programmable names are fine).
-- [ ] `BLD-32` **P2** **`repeatable` inside a `flow` lays out differently in the three build modes** — the full
+- [x] `BLD-32` **P2** **`repeatable` inside a `flow` lays out differently in the three build modes** — the full
   builder gives the flow one child per iteration; the incremental builder wraps the whole repeat when a
   child conditional references a param (MultiAnimBuilder.hx:6209-6215) and codegen wraps a
   param-dependent count repeat (ProgrammableCodeGen.hx:2398, :2604-2608), so iterations stack at 0,0
   (verified: 3 / 1 / 1 visible children). Per-iteration children is the documented flow intent. The
   visual harness builds non-incrementally, so `test.bat` cannot see it.
+  **FIXED** (found fixed, ticked 2026-12-05): a repeat in a flow puts its items in the flow in every backend (cdb83e5, CHANGELOG).
 - [ ] `CG-41` **P3** **Codegen's integer path does not take bool words in `==`/`!=`** — `rvToExpr` and the
   builder count `true`/`yes`/`false`/`no` against a number as 1/0 (`boolWordValue`, BLD-17), but
   `rvToExprInt` lowers `OpEq`/`OpNotEq` straight to `$l == $r ? 1 : 0` (ProgrammableCodeGen.hx:9243+),
@@ -706,21 +720,23 @@ small HashLink programs that build the same programmable through both backends.
 
 ## Parser and LSP
 
-- [ ] `PRS-9` **P1** 🤖 **Mistyped colour literals silently become another colour** — `tryStringToColor`
+- [x] `PRS-9` **P1** 🤖 **Mistyped colour literals silently become another colour** — `tryStringToColor`
   uses `Std.parseInt`, which stops at the first non-hex character, and only the length is checked
   (MacroManimParser.hx:1140-1147, :1198-1222). Verified: `#FFFFOO` → opaque cyan, `#FF00G0` → green,
   `0xFF_00FF00` → `0x000000FF`, `#FF0000ZZ` → transparent green.
   *Partly fixed 2026-09-27 (`7d43afd`, with PRS-18): hex colour literals strip `_`, so `0xFF_00FF00` is
   `0xFF00FF00`. The typo cases (`#FFFFOO`, `#FF00G0`, `#FF0000ZZ`) are still open.*
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): a colour whose digits are not all hex is a parse error naming the digit (`#FFFFOO`: 'O' is not a hex digit); `tryStringToColor` returns null for one (`ParserErrorTest.testMistypedHexColourRejected`).
 - [x] `PRS-10` **P1** 🤖 **`@(cond) @else` silently drops the condition** — `@else`/`@default` in the
   modifier chain lack the "stacked conditionals" guard the others have (:2997-3007 vs :2951-2963);
   `@(a=>2) @else bitmap(...)` becomes an unconditional else arm.
   **FIXED 2026-09-27** (`7d43afd`): both get the guard.
   `ParserErrorTest.testConditionalFollowedByElseOrDefaultRejected`.
-- [ ] `PRS-14` **P1** 🤖 **A `$param` where a literal name is required is taken as that literal** —
+- [x] `PRS-14` **P1** 🤖 **A `$param` where a literal name is required is taken as that literal** —
   `expectIdentifierOrString` accepts a reference token (an interpolation concession) at every call site
   (:1559-1572): `layout($n)` looks up a layout named "n"; also `ninepatch($sheet, $tile, …)`,
   `palette($pal, 0)`, `@final $X = 1`. No error.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): a `$name` where a name is wanted is a parse error saying to write the name itself; a bare name inside `${…}` interpolation still reads (`Token.bareName`). The ninepatch example is stale: a ninepatch's sheet and tile are string expressions, so `ninepatch($sheet, …)` is right (`ParserErrorTest.testReferenceWhereANameIsWantedRejected`).
 - [x] `PRS-16` **P1** 🤖 **`@any()` hides its element forever; `@()` is always true** — an empty condition
   list is accepted (parseConditionalParameters returns on `)`); builder and codegen evaluate empty
   any-mode as false (MultiAnimBuilder.hx:3941-3948, ProgrammableCodeGen.hx:7248).
@@ -741,19 +757,22 @@ small HashLink programs that build the same programmable through both backends.
   parsing continues.
   **FIXED 2026-09-27** (`7d43afd`): `expect(TComma)` in place of the silent branch.
   `ParserErrorTest.testMalformedBezierRejected`.
-- [ ] `PRS-24` **P1** 🤖 **`richText` with `[word]` and no `[/]` crashes the build** — the converter opens a
+- [x] `PRS-24` **P1** 🤖 **`richText` with `[word]` and no `[/]` crashes the build** — the converter opens a
   tag for any `[identifier]` and never closes leftovers (TextMarkupConverter.hx:89-108); `hasMarkup()`
   has no consumer and style validation runs only when `styles:` exists. `"Press [A] to jump"` fails
   with Heaps' `Could not parse Press <A> to jump`, naming HTML the author never wrote. Codegen bakes the
   broken tag at macro time.
-- [ ] `PRS-13` **P1** 🤖 **Method calls are rejected in the X coordinate but accepted in Y** *(extends
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): the converter pairs each tag with its `[/]`; a `[word]` nothing closes stays text (`Press [A] to jump`), an `[align:]`/`[link:]` left open is closed at the end, a stray `[/]` dropped (`RichTextTest.testConvertStyleTagNothingClosesIsText`, `testConvertAlignAndLinkLeftOpenAreClosedAtTheEnd`, `testRichTextWithUnclosedWordBuilds`).
+- [x] `PRS-13` **P1** 🤖 **Method calls are rejected in the X coordinate but accepted in Y** *(extends
   VFX-17)* — `$ctx.random(0, 10), 0` → "$ctx.random is not a coordinate system"; `$grid.pos(1, 2).x, 0`
   → "Unknown coordinate suffix: .x"; the same expressions parse as Y (:1244-1314). Documented in
   manim-language.md:127-129.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): X takes a method call as Y does: `$ctx.random(…)`, `$grid.pos(…).x`, a chain ending in `.x`/`.y` is a scalar, one ending without is a point (`chainEndsInAxis`) (`ReviewP1BatchTest.testMethodCallsInTheXCoordinate`).
 - [ ] `PRS-21` **P2** 🤖 **`#name paths/curves/layouts {}` (documented) is invisible** — named blocks are
   registered under the user's name instead of the default node name (:5409-5413), so `animatedPath`
   fails with "requires a paths block to be defined before it" and `getPaths()` throws. Either support
   the name or reject it and fix manim-reference.md:15-18.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): reject the name on `paths`/`curves`/`layouts` with a parse error saying to drop it; fix manim-reference.md.
 - [ ] `PRS-22` **P2** **`@flow.*` is silently dropped on shorthand shapes, `particles` and conditional
   blocks** — those cases `return` before the single `flowProperties` assignment (:3646-3651,
   :3942-3964, :4043-4048 vs :4055-4056). *(Conditional-block case: plausible.)*
@@ -868,6 +887,7 @@ small HashLink programs that build the same programmable through both backends.
 - [ ] `VFX-29` **P3** **pingPong fires an endpoint event twice per turnaround** *(needs a semantics
   decision)* — an event at rate 1.0 (or 0.0) fires at the end of one leg and again at the start of the
   reversed leg (:304-333). The CHANGELOG says "once per pass", the existing test says "once per cycle".
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): once per pass: each leg reaching the endpoint fires it once, the turnaround not again; fix the test.
 - [ ] `VFX-30` **P3** **`.anim` colours read as strings come back as `#AARRGGBB`** — regression from the
   rc.6 alpha baking: `'#' + StringTools.hex(c, 6)` no longer strips alpha (AnimParser.hx:585, :597,
   :2136), so `#FF0000` metadata or event meta reads `#FFFF0000`, which re-parses as transparent yellow.
@@ -880,13 +900,14 @@ small HashLink programs that build the same programmable through both backends.
   path runs a full cycle and all its events every update, checkpoint events all fire on the first update,
   a NaN `totalLength` takes the zero-length branch silently, and nothing tests the targeting arrow with
   the cursor on its origin.
-- [ ] `VFX-37` **P2** 🤖 **Normalized paths lose their checkpoints** — `Path.applyTransform` builds the new
+- [x] `VFX-37` **P2** 🤖 **Normalized paths lose their checkpoints** — `Path.applyTransform` builds the new
   path from `singlePaths`, which the constructor already stripped of checkpoints, and the new path gets an
   empty `checkpoints` map (MultiAnimPaths.hx:597). Any checkpoint-keyed curve or event on an
   `animatedPath` created with a normalization — `Stretch`, `createProjectilePath`, which the draggable,
   grid and card hand always use — throws `checkpoint not found` on both backends (MultiAnimBuilder.hx:
   7760, ProgrammableCodeGen ~10295). Pre-existing; untested. Copy `checkpoints` into the transformed path
   (uniform transforms keep rates). *Found 2026-09-29.*
+  **FIXED** (found fixed, ticked 2026-12-05): `applyTransform` keeps the checkpoints (`withCheckpointsOf`, MultiAnimPaths).
 - [ ] `VFX-34` **P3** **Unsorted curve `points:` are used as written** — `Curve.getValue` assumes time
   order (Curve.hx:36-37) and nothing sorts or validates; points can be `$refs`, so sort at build time.
 - [ ] `VFX-35` **P3** **`AnimatedPath.update(0)` before the first real step returns the constructor

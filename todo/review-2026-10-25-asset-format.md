@@ -182,6 +182,7 @@ CG-46 — errors that point at the wrong cause or files the tools accept and the
 - [ ] `IMP-10` **P3** **`version:` takes only `1.0`, `.anim` has no version** — CONFIRMED.
   MacroManimParser.hx:5892-5910. A file written for newer syntax fails at its first unknown word,
   reading like a broken file, and nothing says which engine it needs. *Fix:* AF-9.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): the `.manim` version check goes ahead as DEC-6 (accept up to the newest known minor, a clear error for a newer one); the rest of AF-9 (per-keyword `since`, an `.anim` header) is not planned.
 - [ ] `IMP-11` **P3** **`ManimNeeds` does not list host inputs** — CONFIRMED. `callback(…)`,
   `builderParameter(…)` placeholder sources and `$ctx.width`/`height`/`random` are values the host
   supplies, but `needsOf` lists only `$ctx.font` (ManimNeeds.hx:536-545); a tool cannot tell that an
@@ -200,7 +201,7 @@ CG-46 — errors that point at the wrong cause or files the tools accept and the
 - [ ] `IMP-14` **P3** **`needsOf` lists a file's own sound banks as needs** — CONFIRMED. Own sheets
   and own cursors are subtracted, own banks are not (ManimNeeds.hx:641-651, :158). It happens to match
   IMP-1 for imports, not for top-level files. *Fix:* one model, documented.
-- [ ] `IMP-15` **P3** **`needsOf` treats enum and range parameters as closed; the runtime does not** —
+- [x] `IMP-15` **P3** **`needsOf` treats enum and range parameters as closed; the runtime does not** —
   CONFIRMED. `setParameter` stores any Int for a range (MultiAnimBuilder.hx:1492-1496), keeps an
   unknown enum string as `StringValue` (:1503-1516), and `dynamicValueToIndex` never checks range
   bounds (MultiAnimParser.hx:1568-1571); codegen alike. So `"lvl_" + $lvl` can become `lvl_99` while
@@ -209,6 +210,7 @@ CG-46 — errors that point at the wrong cause or files the tools accept and the
   *(2026-11-15: enums done, builder and codegen — `setParameter` refuses a name or index the enum
   lacks, `invalid_param_value`; widgets send declared values through `UIStatusTools.setStatus`.
   Ranges and the `dynamicValueToIndex` bound check still open.)*
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): ranges done too: `setParameter`, build parameters (`dynamicValueToIndex`) and defaults check a range's bounds and a uint's 0 (DEC-4), so `needsOf` treating them as closed holds.
 
 ## Builder and codegen across files
 
@@ -264,20 +266,22 @@ CG-46 — errors that point at the wrong cause or files the tools accept and the
   `staticRef(external(p), knight)` surfaces as `reference n does not exist` inside the pack, or not at
   all when `$n` sits in a hidden arm; a wrong key reads `Setting "x" does not match … "#<uniqueNodeName>"`.
   *Fix:* check required parameters at the ref and name the ref and its target.
-- [ ] `CG-44` **P3** **Codegen dynamicRef children and parameterized slots get no TweenManager** —
+- [x] `CG-44` **P3** **Codegen dynamicRef children and parameterized slots get no TweenManager** —
   CONFIRMED. ProgrammableBuilder.hx:221-235 and ProgrammableCodeGen.hx:1401-1402 set only
   `_transHelper`; the builder hands the enclosing manager down (MultiAnimBuilder.hx:7129-7133). A
   child's `transition {}` animates only if its file came through `buildFromResource`: an import's
   children never animate. *Fix:* pass the instance's manager to child results.
+  **FIXED** (found fixed, ticked 2026-12-05): codegen dynamicRef children and parameterized slots get the instance's TweenManager (`ProgrammableBuilder.tweenManager`, CHANGELOG).
 - [ ] `CG-45` **P3** **`setPlaceholderObjects` writes into the loader-shared builder** — CONFIRMED.
   ProgrammableBuilder.hx:461-465, :237-242: a staticRef target's placeholders come from whatever the
   last `create()` of that file set; a nested `create()` overwrites the outer one's. *Fix:* placeholders
   per instance, passed explicitly.
-- [ ] `CG-46` **P3** 🤖 **Codegen `setParameter` errors are plain strings** — CONFIRMED, CG-21 family.
+- [x] `CG-46` **P3** 🤖 **Codegen `setParameter` errors are plain strings** — CONFIRMED, CG-21 family.
   ProgrammableCodeGen.hx:1034, :1282-1360 throw strings where the builder throws `BuilderError` with
   `unknown_param`, `invalid_param_value`, `untracked_param`, so code-filtering catches (e.g.
   UIMultiAnimProgressBar.hx:53) cannot tell the cases apart for a codegen instance. *Fix:*
   `BuilderError.of(…, code)` in the generated setters.
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): the generated `setParameter` and typed setters throw `BuilderError` coded `unknown_param`, `invalid_param_value`, `untracked_param` (`ParamValues.refused`).
 - [x] `CG-47` **P3** **`staticRef($x)` with `x` a `@final`: the builder places what it names, codegen
   a programmable called `x`** — traced, not run. The builder's `resolveRefName` takes anything in
   `indexedParams`, `@final`s included (MultiAnimBuilder.hx:4227-4237, :3724-3733); codegen checks only
@@ -391,7 +395,7 @@ session scratchpad, not the repo).
 Probes ran the parser on eval (as macros do), HashLink and JS/node (as the LSP does); the probe
 files are in the session scratchpad, not the repo.
 
-- [ ] `CG-38` (still open, wider) — the forwarded-children lookup by `uniqueNodeName`
+- [x] `CG-38` (still open, wider) — the forwarded-children lookup by `uniqueNodeName`
   (MacroManimParser.hx:2988-2989, `Std.string(type)`; ProgrammableBuilder.hx:637-646) differs on all
   three targets, not two: eval prints `[c => …, b => …]` and `{type: …, key: …}`, HashLink
   `[b => …, c => …, a => …]` and `{key : …, type : …}` (just `haxe.ds.StringMap` when DCE drops
@@ -403,6 +407,7 @@ files are in the session scratchpad, not the repo.
   baked name (`findNodeByUniqueName`, ProgrammableBuilder.hx:715/731) can land on another node of
   the same kind, silently, where the payload name usually missed. A reload-time check that the
   counters still line up, or the AF-5 node id, would close it.)*
+  **FIXED** (found fixed, ticked 2026-12-05): `uniqueNodeName` is `Type.enumConstructor` + a counter, the same on every target (59fa79f).
 - [x] `PRS-26` **P1** **Integer literals parse differently per target** — CONFIRMED (eval, HL, JS).
   `Std.parseInt` (MacroManimParser.hx:630-633, ParseUtils.hx:5-7; the `0x` colour path :1222-1226)
   returns 4294901760 for `0xFFFF0000` on JS and -65536 on HL/eval, so in a browser build (the
@@ -638,7 +643,7 @@ The contract table these were found with is Appendix A of the proposal.
   with no press on the button first and for any mouse button (UIMultiAnimButton.hx:98-102); checkbox
   and tab act on a push of any button (UIMultiAnimCheckbox.hx:76, UIMultiAnimTabs.hx:96). Same family
   as UI-44. *Fix:* a left-press flag set on `OnPush(0)`.
-- [ ] `UI-85` **P2** **`disabled` and `status` differ per widget** — CONFIRMED. Button, checkbox, tab
+- [x] `UI-85` **P2** **`disabled` and `status` differ per widget** — CONFIRMED. Button, checkbox, tab
   and slider pass `disabled` at build (so a design without it throws: UIMultiAnimButton.hx:28,
   Checkbox:56, Tabs:69, Slider:107) yet guard it with `hasParameter` at run time (:70, :36, :46,
   :122); scrollbar and text input treat it as optional. Button, checkbox, tab, dropdown, text input
@@ -648,6 +653,7 @@ The contract table these were found with is Appendix A of the proposal.
   (MultiAnimBuilder.hx:1503-1516): a design without `hover` builds and draws nothing on hover.
   Related to DEC-4. *Fix:* pass `disabled` only when declared; fix one runtime value set per widget
   in the contract (AF-13).
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): button, checkbox, tab button, slider and list items pass `disabled` at build only when the design declares it (`ReviewP1BatchTest.testWidgetsPassDisabledOnlyWhenDeclared`); status writes go through `UIStatusTools.setStatus` (2026-11-15).
 - [x] `UI-86` **P2** 🤖 **Required parts are checked late, or never** — CONFIRMED. The list panel's
   `builderParameter("mask")` is never checked, an unknown placeholder key is ignored
   (MultiAnimBuilder.hx:7010-7014, :7042-7047), so the list is invisible; the `#scrollbar` point is

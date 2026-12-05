@@ -51,11 +51,12 @@ These are cheap and each one silently breaks an agent workflow.
 > buffers and never touches SSE. Fix both as part of `MCP-3`, when SSE becomes the path into the
 > model.
 
-- [ ] `BUG-1` **MCP drops pushed game events.** `index.ts` has no `case "game_event"`, so events from
+- [x] `BUG-1` **MCP drops pushed game events.** `index.ts` has no `case "game_event"`, so events from
   `DevBridge.emitEvent` (DevBridge.hx:354) fall through to `default` and are logged as
   `"Unknown SSE event: game_event"` at debug level. Polling with `get_game_events` is unaffected.
   **S** (with `MCP-3`)
-- [ ] `BUG-2` **The SSE client truncates events that span read chunks.** `sse.ts:66-80` splits each
+  **FIXED** (found fixed, ticked 2026-12-05): mcp `server.ts` handles `game_event`.
+- [x] `BUG-2` **The SSE client truncates events that span read chunks.** `sse.ts:66-80` splits each
   chunk on `\n` without carrying a partial last line over to the next chunk (despite the comment
   saying it does).
   - **Reproduced** with the compiled client against a fake server: a 5 KB event split at byte 2000
@@ -66,9 +67,11 @@ These are cheap and each one silently breaks an agent workflow.
     reload-error lists), and those are exactly what a channel should carry.
   - CRLF line endings happen to work, because a trailing `\r` is JSON whitespace.
   - **S** (with `MCP-3`)
-- [ ] `BUG-3` **Stale MCP metadata.** `index.ts:24` reports server version `1.10.0` (package is
+  **FIXED** (found fixed, ticked 2026-12-05): mcp `SseParser` (sse.ts) keeps partial lines across chunks.
+- [x] `BUG-3` **Stale MCP metadata.** `index.ts:24` reports server version `1.10.0` (package is
   `1.15.0`), and `dist/channel.js` is an uncommitted build artifact with no `src/` counterpart (see
   `MCP-3`). **S**
+  **FIXED** (found fixed, ticked 2026-12-05): the version is read from package.json (mcp server.ts). A stale `dist/channel.js` remains.
 - [ ] `BUG-4` **The screenshot background isn't grey.** `engine.clear(0x1f1f1fff, 1)`
   (DevBridge.hx:651) is ARGB, so it clears to blue at 12 % alpha. Screenshots differ from the window
   wherever the screen doesn't paint. Use `engine.backgroundColor` or `0xFF1F1F1F` (screenwright
@@ -79,17 +82,19 @@ These are cheap and each one silently breaks an agent workflow.
   `coordinate_transform` report s2d scene coordinates, and the MCP tool descriptions say "scene
   coordinates". The two agree only at viewport scale 1. With AutoZoom, clicking at a coordinate
   from `list_interactives` misses. See `MCP-12`. **S**
-- [ ] `BUG-6` *(likely)* **`eval_manim` leaks reload handles.** Each eval build registers a
+- [x] `BUG-6` *(likely)* **`eval_manim` leaks reload handles.** Each eval build registers a
   `ReloadableHandle` (MultiAnimBuilder.hx:8374, `reloadable=true` by default). The object is never
   attached, so `result.object.remove()` (DevBridge.hx:855) never fires the sentinel's `onRemove`
   (HotReload.hx:141-144). `<eval>` entries pile up in `list_active_programmables` and can shadow
   `set_parameter`, because `findBuilderResult` (DevBridge.hx:2062) returns the first name match.
   Build eval results with `reloadable=false`, or unregister explicitly. **S**
-- [ ] `BUG-7` **The reload registry forgets a screen once it leaves the scene.** The sentinel's
+  **FIXED** (found fixed, ticked 2026-12-05): eval builds are not tracked for reload (DevBridge `handleEvalManim`).
+- [x] `BUG-7` **The reload registry forgets a screen once it leaves the scene.** The sentinel's
   `onRemove` unregisters the handle, and `ScreenManager` detaches screen roots on switch
   (ScreenManager.hx:569, 859). Nothing registers them again. After navigating away and back,
   `set_parameter`, `get_parameters`, `inspect_programmable` and in-place hot reload can't find that
   screen's programmables (screenwright PLAN #10; not in the 1.0 audit). **M**
+  **FIXED** (found fixed, ticked 2026-12-05): the sentinel's `onAdd` registers the result again (HotReload).
 - [ ] `BUG-8` **`reload` reports success when nothing happened.** It returns `success:true,
   rebuiltCount:0` for an unchanged file, an untracked file and an `.anim` file alike
   (DevBridge.hx:771-783). Because the hash is updated before screens rebuild (ScreenManager.hx:1391),
@@ -146,7 +151,7 @@ values, `isError`, cursor-based debugger hits. The gaps are in **feedback delive
 
 ### A. Getting feedback to the model
 
-- [ ] `MCP-1` **Unified event inbox with a cursor.**
+- [x] `MCP-1` **Unified event inbox with a cursor.**
   - **Today:** events live in separate buffers with inconsistent semantics.
     - `get_traces`: no ids, `clear` defaults to false.
     - `get_errors`: no ids, `clear` defaults to **true**.
@@ -156,6 +161,7 @@ values, `isError`, cursor-based debugger hits. The gaps are in **feedback delive
     `get_events({since_id, types?, limit?})`. Keep the old tools as filtered views. This also gives a
     **reload history**, so an agent that saved a file can ask "what happened to my reload?"
     (auto-reload on save, ScreenManager.hx:318, is otherwise invisible). **M**
+  **FIXED** (found fixed, ticked 2026-12-05): the MCP server's `events` tool, a cursor over everything pushed (mcp 1.16.0); DevBridge's own buffers stay separate.
 - [ ] `MCP-2` **Piggyback notices on every tool result.** Append a compact block to every response,
   e.g. `_notices: {lastEventId, newErrors: 2, reloadFailed: "ui/menu.manim:12:4 unknown variable
   $hq", paused: true, debuggerHit: 7}`. An agent busy with `screenshot` or `click_button` then
@@ -301,7 +307,7 @@ values, `isError`, cursor-based debugger hits. The gaps are in **feedback delive
 
 ### E. Protocol hygiene
 
-- [ ] `MCP-20` **Tool annotations.**
+- [x] `MCP-20` **Tool annotations.**
   - Mark the ~25 read-only tools `readOnlyHint: true`, mark `quit` / `reload` / `set_*` / `send_*` /
     `game_op` with `destructiveHint`, and add `title`s. It's cheap and MCP-spec correct.
   - Claude Code doesn't document using annotations for permissions, so keep the `settings.json`
@@ -309,6 +315,7 @@ values, `isError`, cursor-based debugger hits. The gaps are in **feedback delive
   - **Don't** add `outputSchema` / `structuredContent` for now. A reported Claude Code bug
     (anthropics/claude-code#25081) drops a server's tools when `outputSchema` is present. Re-check
     before adopting. **S**
+  **FIXED** (found fixed, ticked 2026-12-05): tool annotations (mcp 1.18.0).
 - [ ] `MCP-21` **MCP resources and prompts.**
   - **Resources:** the condensed grammar (`KB-1`), `anim-reference.md`, the cookbook and
     `devbridge.md`. Also live views: `manim://builders`, `manim://screens`,
@@ -329,8 +336,9 @@ values, `isError`, cursor-based debugger hits. The gaps are in **feedback delive
     at `MAX_MCP_OUTPUT_TOKENS` (default 25k), images included. A depth-10 `scene_graph` of a busy
     screen, or a full-resolution hi-DPI screenshot, can hit that. Consider defaulting `screenshot`
     to a capped width. **S**
-- [ ] `MCP-23` **Tests for the MCP server.** There are none (no `test` script in `package.json`). A
+- [x] `MCP-23` **Tests for the MCP server.** There are none (no `test` script in `package.json`). A
   fake DevBridge HTTP+SSE server test would have caught `BUG-1` and `BUG-2`. **S**
+  **FIXED** (found fixed, ticked 2026-12-05): mcp `test/*.test.mjs`.
 
 ---
 

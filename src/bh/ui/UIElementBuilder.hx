@@ -44,8 +44,10 @@ class UIElementBuilder {
 			"title" => item.name,
 			"status" => item.baseStatus != null ? item.baseStatus : "normal",
 			"selected" => "false",
-			"disabled" => item.disabled == true ? "true" : "false",
 		];
+		// `disabled` only to a design that declares it (DEC-4): it is optional, as at run time
+		if (builder.getParameterDefinitions(name).exists("disabled"))
+			params.set("disabled", item.disabled == true ? "true" : "false");
 
 		if (item.params != null) {
 			for (key => value in item.params)

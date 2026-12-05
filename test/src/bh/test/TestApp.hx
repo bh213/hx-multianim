@@ -179,6 +179,8 @@ class TestApp extends hxd.App {
 		testRunner.addCase(new bh.test.examples.CodegenSwitchFinalRefsTest());
 		testRunner.addCase(new bh.test.examples.FontCapMetricsTest());
 		testRunner.addCase(new bh.test.examples.IncrementalReviewTest());
+		testRunner.addCase(new bh.test.examples.ReviewP1BatchTest());
+		testRunner.addCase(new bh.test.examples.ReviewP1CodegenTest());
 		testRunner.addCase(new bh.test.examples.RefsSlotsReviewTest());
 		testRunner.addCase(new bh.test.examples.CodegenParityReviewTest());
 		testRunner.addCase(new bh.test.examples.IndexExpressionTest());

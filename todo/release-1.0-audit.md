@@ -39,13 +39,14 @@ before assigning a new ID.
 
 ### Hot reload / LSP
 
-- [ ] `LSP-5` **Path-command completions never fire inside `#name path { … }` bodies** — `path` is
+- [x] `LSP-5` **Path-command completions never fire inside `#name path { … }` bodies** — `path` is
   missing from `ContextAnalyzer.isContextKeyword` (ContextAnalyzer.hx:332), so the inner block pushes
   an empty context → Unknown → element completions. Path commands are only offered one level up,
   directly inside `paths {}`, where `#name path {}` declarations (not commands) belong. Add `path`
   as a context keyword + a PathBody context mapping to `pathCompletions()`, and give `PathsBody` a
   `#name path {}` snippet instead (mirroring `curves`/`curve`). *(Found 2026-07-15 during the
   PRS-8 + hot-reload/LSP bug review.)*
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): `path` is a context keyword (`PathBody` → path commands); `paths {}` offers a `#name path {}` snippet (`ContextAnalyzerTest.testAPathBodyCompletesPathCommands`; extension 2.0.64).
 
 ---
 
@@ -56,7 +57,7 @@ before assigning a new ID.
   (fast path CG:3049-3134; named elements are forwarded and fine). *(2026-07-13 verify: VALID, fix
   deferred — route styled/imaged inline text through emitRuntimeChildViaBuilder or port the feature
   layers; also drops grid/hex positions of inline text in runtime repeats.)*
-- [ ] `CG-21` `setParameter` value-contract divergences — enum Int (codegen: unvalidated index; builder:
+- [x] `CG-21` `setParameter` value-contract divergences — enum Int (codegen: unvalidated index; builder:
   throws), tile String (builder accepts filename; codegen throws), string non-String (builder
   stringifies; codegen throws). **Pick one contract** (decision tracked as `DEC-4`).
   *(2026-07-13 verify: all three confirmed on HEAD + a fourth: bool-from-Int (codegen `!=0` accepts,
@@ -67,6 +68,7 @@ before assigning a new ID.
   by the builder's `getParameterValues`, while codegen stores its Int sentinel and leaves the key out.)*
   *(2026-11-15: the enum part done — both backends take an enum's value by name or checked index and
   refuse another (`invalid_param_value`); the tile, string, bool and float inputs still differ.)*
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): closed with DEC-4: one contract (`ParamValues`). Enum by name or checked index (2026-11-15); a bool a Bool or 0/1 (codegen took any Int); a string any value made text (codegen threw); numbers from text in both. Tile-by-filename (builder takes a file name, codegen an `h2d.Tile` only) was not covered by DEC-4; decided 2026-12-05: codegen loads a file name too, through the builder (todo/decisions-pending.md, item 0).
 - [ ] `CG-23` Misc: ~~maxWidth-with-param-scale bake~~, ~~`TAWGrid` skipped~~, ~~`$ctx.random` no truncation~~,
   hyperlink exception propagation asymmetry, SWITCH-node tint/filter/blendMode never applied,
   ~~LayoutIterator `$param` points → 0,0~~, ~~generated tile w/h single-truncation~~, ~~dynamicRef forwarded
@@ -90,6 +92,7 @@ before assigning a new ID.
   rejection would be wrong. *(Found 2026-07-13 during the BLD-6 bug review.)* *(2026-07-13 verify:
   flag still unused at CG:275; codegen output is strictly more capable (conditionals work reactively)
   but unbatched — the root form's entire point is draw-call reduction. Decision still open.)*
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): codegen builds a root `programmable tilegroup` as a TileGroup (delegated to the builder like the nested form) and rejects param conditionals at macro time.
 
 ### UI layer
 - [x] `UI-3` Interrupted screen transitions: `finalizeTransition()` doesn't finish the **entering** screen's
@@ -106,18 +109,21 @@ before assigning a new ID.
   (UIScreen.hx:171-173 + :1329).
 - [ ] `UI-8` Outside-click subscribers survive `clear()` → ghost `OnReleaseOutside`/`UIClickOutside` to
   disposed wrappers after clear/load (UIDefaultController.hx:44, :288-292).
-- [ ] `UI-9` **Interactives in hidden conditional arms are still clickable** — `containsPoint` never checks
+- [x] `UI-9` **Interactives in hidden conditional arms are still clickable** — `containsPoint` never checks
   the `visible` chain (UIInteractiveWrapper.hx:96-107); the 569bba4 ghost fix filters only *detached*
   arms; incremental hides via `visible=false`. (Related: `getInteractives()` semantics differ
   between paths — see `DEC-5`.)
+  **FIXED** (found fixed, ticked 2026-12-05): hit-tests skip elements not shown (`UIDefaultController.isShown`).
 - [ ] `UI-10` `UIScrollHelper.measureContentHeight` uses absolute-space `getBounds()` — `h2d.Mask` subtracts
   scrollY in absPos so the range shrinks as you scroll + is inflated by scene position
   (UIScrollHelper.hx:113-120). Fix: `content.getBounds(content)`. (UIScrollableScreen is correct.)
-- [ ] `UI-11` Grid card-target refresh re-chains highlight/accepts closures without unchaining on every
+- [x] `UI-11` Grid card-target refresh re-chains highlight/accepts closures without unchaining on every
   addCell/removeCell → N-deep chain, duplicate feedback, leak (UIMultiAnimGrid.hx:2010-2029 vs :2055-2076).
+  **FIXED** (found fixed, ticked 2026-12-05): one `TargetHook` per hand beside the game's callbacks, never chained (`UIMultiAnimGrid.createCardTargetHook`).
 - [ ] `UI-12` Removing a dropdown leaks its floating panel (different layer; `clear()` never removes
   `panelObject`, UIMultiAnimDropdown.hx:322-336, :81-85).
-- [ ] `UI-13` `UISelectFromHandController.onDeactivate` re-enables **all** cards, incl. game-disabled ones (:97-102).
+- [x] `UI-13` `UISelectFromHandController.onDeactivate` re-enables **all** cards, incl. game-disabled ones (:97-102).
+  **FIXED** (found fixed, ticked 2026-12-05): `onDeactivate` re-enables only the cards the filter dimmed (`dimmedCards`).
 - [ ] `UI-14` Stuck `hovered` flag when an interactive is disabled while hovered → wrong "hover" visual on
   re-enable (UIInteractiveWrapper.hx:120; UIRichInteractiveHelper.hx:197-199).
 - [ ] `UI-15` Lows: dropdown panel updated 2×/frame (2× wheel speed); disabled checkbox/slider/textinput
@@ -149,20 +155,25 @@ before assigning a new ID.
 
 ## Decisions needed before 1.0 (breaking-change window closes at release)
 
-- [ ] `DEC-1` **Hex `offset`/`doubled` orientation mapping is inverted vs redblobgames convention**
+- [x] `DEC-1` **Hex `offset`/`doubled` orientation mapping is inverted vs redblobgames convention**
   (CoordinateSystems.hx:97-108 + builder + 6 codegen sites: POINTY→qoffsetToCube; standard is
   q-offset=flat, r-offset=pointy). Consistent across builder/codegen so tests can't catch it, and
   existing content encodes the inverted behavior. Fix + migrate, or document as library convention.
-- [ ] `DEC-4` **`setParameter` value contract** (enum-by-int, tile-by-filename, stringify non-strings):
+  **FIXED** (found fixed, ticked 2026-12-05): resolved as "fix code": pointy shoves rows (odd-r/even-r, double-width), flat shoves columns (CHANGELOG "`$hex.offset` and `$hex.doubled` had the orientations swapped").
+- [x] `DEC-4` **`setParameter` value contract** (enum-by-int, tile-by-filename, stringify non-strings):
   builder and codegen disagree in both directions. Define once, generate/validate both paths
   (see `CG-21`).
+  **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): done (decided strict 2026-10-27): enums 2026-11-15; ranges within bounds and uints not below 0 at parse (defaults), build and `setParameter`, both backends; bool and string inputs as the builder; codegen refusals `BuilderError` with the builder's codes; widgets pass `disabled` only when declared (`ReviewP1CodegenTest.testSetParameterValueContract`, `testBuildValuesCheckedAsSetParameter`). Tile-by-filename stays as it is.
 - [ ] `DEC-5` **`getInteractives()` after conditional flips**: builder returns build-time registry
   (hidden-but-built listed); codegen walks the live scene (detached excluded). Affects
   `UIRichInteractiveHelper.resync`. Pick one semantic. (Related: `UI-9`.)
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, drawn interactives only, in both backends (like `getNamedDrawn`); a hidden arm's bindings are dropped and come back at `normal` when shown.
 - [ ] `DEC-6` **Version-header forward-compat**: parser accepts exactly `1.0`/`1` (MacroManimParser.hx:5522-5539).
   Decide the 1.x policy (accept `1.x`? warn?) before files with `version: 1.1` exist.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, accept `1.0` up to the newest minor the library knows; a newer minor is a clear error ("needs format 1.2, this library reads up to 1.0"); 2.x refused.
 - [ ] `DEC-7` **`.manim` vs `.anim` conditional syntax divergence** (comma-form vs stacking; different `@else`
   semantics): align or document explicitly.
+  **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, `.anim` also accepts the `.manim` comma form (additive); the remaining differences documented side by side in both references.
 - [x] `DEC-8` **Autotile edge-flag selectors**: `ByEdges` enum + builder/codegen support exist but no parser
   path produces it; docs show `autotile("x", N|E|S|W)` (two doc sites disagree `|` vs `+`). Wire the
   parser or cut the docs. **RESOLVED 2026-09-23 as "cut"**: `ByEdges`/`AutotileTileSelector` removed
@@ -275,8 +286,9 @@ before assigning a new ID.
 
 - [ ] `TST-3` **VisualTestBase swallow-path**: an exception in a `waitForUpdate` callback makes the test
   silently vanish from stats — run reports OK with a test missing (VisualTestBase.hx:52-64). Fail loudly.
-- [ ] `TST-4` **Add an LSP CI job** (`haxe lsp/test-lsp.hxml && node lsp/bin/test.js` + `haxe lsp/lsp-server.hxml`)
+- [x] `TST-4` **Add an LSP CI job** (`haxe lsp/test-lsp.hxml && node lsp/bin/test.js` + `haxe lsp/lsp-server.hxml`)
   — also the only JS-target *execution* gate (JS is compile-only today) and the server.js drift gate.
+  **FIXED** (found fixed, ticked 2026-12-05): the LSP job and the server.js drift gate run in `tests.yml`.
 - [ ] `TST-5` Tests for `sceneToHex` (advertised rc.5 feature, zero tests) and the grid cell-animation/detach
   family (`tweenCell`/`addCellAnimated`/`removeCellAnimated`/`detachCellVisual`/`reattachCellVisual`).
   *(2026-09-25: PARTIAL — `removeCellAnimated` (dispose completes it) and `addCellAnimated` (`rebuildCell`
@@ -338,8 +350,9 @@ before assigning a new ID.
 **Parser (compile-time cost for every `@:manim`):**
 - [ ] `PERF-1` `isKeyword` allocates 2 lowercase strings/call × ~45-57 sequential guards per token — resolve
   keywords once at lex time (AnimParser already has the pattern).
-- [ ] `PERF-2` `createNode` serializes the entire NodeType via `Std.string(type)` into `uniqueNodeName` —
+- [x] `PERF-2` `createNode` serializes the entire NodeType via `Std.string(type)` into `uniqueNodeName` —
   kilobytes per TEXT/FLOW/PARTICLES node, retained as string lookup keys.
+  **FIXED** (found fixed, ticked 2026-12-05): `uniqueNodeName` uses `Type.enumConstructor(type)` plus a counter (MacroManimParser `createNode`).
 - [ ] `PERF-3` ⚡ `Type.enumEq` per `match`/`expect` → constructor-index check.
 
 **Builder:**

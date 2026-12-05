@@ -240,9 +240,9 @@ class ManimAnalyzerTest {
 		// Every suggested path command must be accepted by the parser.
 		// "quadratic" is not a parser keyword — quadratic curves are the
 		// 2-point form of bezier(...).
-		final text = "version: 1.0\npaths {\n\t\n}";
-		final items = ManimAnalyzer.getCompletions(text, 2, 1);
-		LspTestRunner.assertGreater(items.length, 0, "Path completions returned inside paths block");
+		final text = "version: 1.0\npaths {\n\t#arc path {\n\t\t\n\t}\n}";
+		final items = ManimAnalyzer.getCompletions(text, 3, 2);
+		LspTestRunner.assertGreater(items.length, 0, "Path completions returned inside a path body");
 
 		var hasQuadratic = false;
 		var hasBezier = false;

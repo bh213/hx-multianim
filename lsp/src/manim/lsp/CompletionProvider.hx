@@ -20,7 +20,8 @@ class CompletionProvider {
 			case ParticlesBody: particleCompletions();
 			case CurvesBody: curvesBodyCompletions();
 			case CurveBody: curveCompletions();
-			case PathsBody: pathCompletions();
+			case PathsBody: pathsBodyCompletions();
+			case PathBody: pathCompletions();
 			case AnimatedPathBody: animatedPathCompletions();
 			case SettingsBody: settingsCompletions();
 			case TransitionBody: transitionCompletions();
@@ -111,6 +112,13 @@ class CompletionProvider {
 		for (op in ManimKeywordInfo.allCurveOps)
 			items.push(kw(ManimKeywordInfo.curveName(op), ManimKeywordInfo.curveDescription(op)));
 		return items;
+	}
+
+	/** Directly inside `paths { }`: the `#name path { }` declarations go there, their commands inside them. */
+	static function pathsBodyCompletions():Array<LspCompletionItem> {
+		return [snippet("path", "#" + "$" + "{1:name} path {
+	$0
+}", "Define a named path")];
 	}
 
 	static function pathCompletions():Array<LspCompletionItem> {

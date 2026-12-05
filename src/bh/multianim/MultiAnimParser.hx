@@ -1990,10 +1990,13 @@ class MultiAnimParser {
 			case PPTRange(from, to):
 				final n = Std.parseInt(s);
 				if (n == null) throw err('expected integer for range default');
+				// within its bounds, at a build and in setParameter (DEC-4)
+				if (n < from || n > to) throw err('"$name" is $n, outside its range $from..$to');
 				Value(n);
 			case PPTInt | PPTUnsignedInt:
 				final n = Std.parseInt(s);
 				if (n == null) throw err('expected integer for default');
+				if (type == PPTUnsignedInt && n < 0) throw err('"$name" is $n: a uint is not below 0');
 				Value(n);
 			case PPTFloat:
 				final f = Std.parseFloat(s);

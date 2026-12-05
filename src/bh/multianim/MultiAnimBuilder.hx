@@ -1555,7 +1555,12 @@ class IncrementalUpdateContext {
 			// regressing hot paths like `setParameter("hp", 80)`.
 			// Int-before-Float is load-bearing: Std.isOfType(42, Float) is true in Haxe.
 			converted = switch (paramType) {
-				case PPTInt | PPTUnsignedInt | PPTRange(_, _) | PPTHexDirection | PPTGridDirection | PPTColor
+				// A range within its bounds, a uint not below 0 (DEC-4, ParamValues), as the build
+				case PPTRange(from, to) if (Std.isOfType(value, Int)):
+					Value(ParamValues.checkRange(name, (value : Int), from, to));
+				case PPTUnsignedInt if (Std.isOfType(value, Int)):
+					Value(ParamValues.checkUnsigned(name, (value : Int)));
+				case PPTInt | PPTHexDirection | PPTGridDirection | PPTColor
 					if (Std.isOfType(value, Int)):
 					// PPTColor Int inputs stored verbatim (strict-D: top byte = alpha).
 					// Use `0xFFRRGGBB` for opaque, `0x00RRGGBB`/`0` for transparent.
@@ -4449,9 +4454,17 @@ class MultiAnimBuilder {
 				switch val {
 					case Value(val): return val;
 					case ValueF(val): return val;
+					case Flag(val): return val;
 					case ExpressionAlias(expr): resolveAsNumber(expr);
+					// Text and enum values are no numbers, coded `not_a_number` as a text literal is, so
+					// `${$a + " " + $b}` joins and `$a < $b` compares as text (the fallbacks filter on it)
+					case StringValue(s):
+						final f = Std.parseFloat(s);
+						if (Math.isNaN(f)) throw builderError("$" + ref + ' is the text "' + s + '", not a number', "not_a_number");
+						f;
+					case Index(_, name): throw builderError("$" + ref + ' is the enum value ' + name + ', not a number', "not_a_number");
 					case null: throw builderError('reference $ref is null');
-					default: throw builderError('reference $ref is not a value but $val');
+					default: throw builderError("$" + ref + ' is ' + val + ', not a number', "not_a_number");
 				}
 			case RVParenthesis(e): resolveAsNumber(e);
 			case RVPropertyAccess(ref, property): resolveRVPropertyAccess(ref, property);
@@ -5392,12 +5405,14 @@ class MultiAnimBuilder {
 	// given the current indexedParams state. Regular Conditional and NoConditional nodes
 	// are always included (their shouldBuildInFullMode check happens later in build/buildTileGroup).
 	// ConditionalElse and ConditionalDefault are filtered here based on chain logic.
-	function resolveConditionalChildren(children:Array<Node>):Array<Node> {
+	function resolveConditionalChildren(children:Array<Node>, bakedOnce:Bool = false):Array<Node> {
 		// In incremental mode, return ALL children so they're all built (visibility handled later).
 		// Exception: inside a constant-count repeatable body (suppressConditionalTracking), the
 		// loop-var conditionals are static once the loop var is bound, so fall through to build-time
-		// chain filtering instead of deferring to applyConditionalChains.
-		if (incrementalMode && !suppressConditionalTracking)
+		// chain filtering instead of deferring to applyConditionalChains. Likewise inside a
+		// tileGroup (`bakedOnce`): baked once and never updated, so a losing @else/@default arm is
+		// left out rather than baked beside the winner (BLD-26)
+		if (incrementalMode && !suppressConditionalTracking && !bakedOnce)
 			return children;
 
 		var result:Array<Node> = [];
@@ -7058,7 +7073,7 @@ class MultiAnimBuilder {
 					final gridCoordinateSystem = MultiAnimParser.getGridCoordinateSystem(node);
 					final hexCoordinateSystem = MultiAnimParser.getHexCoordinateSystem(node);
 					setTileGroupRepeatIterationParams(varName, repeatType, info, count);
-					final resolvedChildren = resolveConditionalChildren(node.children);
+					final resolvedChildren = resolveConditionalChildren(node.children, true);
 					// Resolve layout point once per iteration (not per child)
 					var layoutPt:Null<FPoint> = iterator != null ? iterator.next() : null;
 					for (childNode in resolvedChildren) {
@@ -7114,7 +7129,7 @@ class MultiAnimBuilder {
 						}
 						setTileGroupRepeatIterationParams(varNameX, repeatTypeX, xInfo, xCount);
 						setTileGroupRepeatIterationParams(varNameY, repeatTypeY, yInfo, yCount);
-						final resolvedChildren = resolveConditionalChildren(node.children);
+						final resolvedChildren = resolveConditionalChildren(node.children, true);
 						for (childNode in resolvedChildren) {
 							var iterPos = currentPos.clone();
 							iterPos.add(xOffsetX + yOffsetX, xOffsetY + yOffsetY);
@@ -7141,7 +7156,7 @@ class MultiAnimBuilder {
 		addToTileGroup(node, currentPos, tileGroupTile, tileGroup);
 
 		if (!skipChildren) { // for repeatable, as children were already processed
-			final resolvedChildren = resolveConditionalChildren(node.children);
+			final resolvedChildren = resolveConditionalChildren(node.children, true);
 			for (childNode in resolvedChildren) {
 				buildTileGroup(childNode, tileGroup, currentPos.clone(), MultiAnimParser.getGridCoordinateSystem(childNode),
 					MultiAnimParser.getHexCoordinateSystem(childNode), builderParams);
@@ -8745,7 +8760,11 @@ class MultiAnimBuilder {
 			case APPLY:
 				if (current == null)
 					throw builderErrorAt(node, 'apply not allowed as root node');
-				if (incrementalMode && incrementalContext != null) {
+				// Inside a constant-count repeatable (suppressConditionalTracking) the body uses no
+				// settable param and its loop variable is gone after the build: applied once, as in a
+				// full build, never tracked (tracked, every later pass re-evaluated it with the loop
+				// variable unbound — BLD-13)
+				if (incrementalMode && incrementalContext != null && !suppressConditionalTracking) {
 					// Capture the parent's pre-apply baseline the first time an apply
 					// entry is registered for it. Must happen before any inline apply
 					// so later reconciles can reset to the true pre-apply state.
@@ -8982,7 +9001,11 @@ class MultiAnimBuilder {
 		}
 
 		if (!skipChildren) { // for repeatable, as children were already processed
-			final resolvedChildren = resolveConditionalChildren(node.children);
+			final bakedOnce = switch selectedBuildMode {
+				case TileGroupMode(_): true;
+				default: false;
+			};
+			final resolvedChildren = resolveConditionalChildren(node.children, bakedOnce);
 			final losingChainArms = (incrementalMode && !suppressConditionalTracking) ? computeLosingChainArms(resolvedChildren) : null;
 			for (i in 0...resolvedChildren.length) {
 				final childNode = resolvedChildren[i];
@@ -9325,7 +9348,7 @@ class MultiAnimBuilder {
 			for (child in rootNode.children)
 				validateTileGroupSubtree(child, []);
 
-			for (child in resolveConditionalChildren(rootNode.children)) {
+			for (child in resolveConditionalChildren(rootNode.children, true)) {
 				buildTileGroup(child, root, new Point(0, 0), gridCoordinateSystem, hexCoordinateSystem, builderParams);
 			}
 		} else if (isProgrammable) {
@@ -11334,7 +11357,7 @@ class MultiAnimBuilder {
 				final def = definitions.get(key);
 				if (def != null && Std.isOfType(value, ReferenceableValue)) {
 					final ref:ReferenceableValue = value;
-					resolved.set(key, MultiAnimParser.dynamicValueToIndex(key, def.type, resolveAsParameterType(ref, def.type, targetNode), s -> throw s));
+					resolved.set(key, MultiAnimParser.dynamicValueToIndex(key, def.type, resolveAsParameterType(ref, def.type, targetNode), s -> throw builderError(s, "invalid_param_value")));
 				} else
 					resolved.set(key, value);
 			}
@@ -11383,11 +11406,11 @@ class MultiAnimBuilder {
 					final ref:ReferenceableValue = cast value;
 					final type = getDefsType(key, value);
 					final resolved = resolveReferenceableValue(ref, type);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw s));
+					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw builderError(s, "invalid_param_value")));
 				} else {
 					final type = getDefsType(key, value);
 
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw s));
+					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw builderError(s, "invalid_param_value")));
 				}
 			}
 		}
@@ -11401,10 +11424,10 @@ class MultiAnimBuilder {
 					final ref:ReferenceableValue = value;
 					final type = getDefsType(key, value);
 					final resolved = resolveReferenceableValue(ref, type);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw s));
+					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw builderError(s, "invalid_param_value")));
 				} else {
 					final type = getDefsType(key, value);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw s));
+					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw builderError(s, "invalid_param_value")));
 				}
 			}
 		for (key => value in definitions) {
@@ -11794,6 +11817,8 @@ class MultiAnimBuilder {
 		if (Std.isOfType(value, Int)) return Value(cast value);
 		if (Std.isOfType(value, Float)) return ValueF(cast value);
 		if (Std.isOfType(value, String)) return StringValue(cast value);
+		// a codegen runtime repeat's frame picture (`tiles($t, …)`), for a named element built here
+		if (Std.isOfType(value, h2d.Tile)) return TileSourceValue(TSTile(cast value));
 		return Value(cast value);
 	}
 

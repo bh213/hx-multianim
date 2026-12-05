@@ -5610,6 +5610,63 @@ class ParserErrorTest extends utest.Test {
 			'c:color=0xFF_00FF00 must default to 0xFF00FF00, got ' + defs.get("c").defaultValue);
 	}
 
+	// ===== PRS-9: a mistyped colour is an error, not another colour =====
+
+	@Test
+	public function testMistypedHexColourRejected() {
+		for (bad in ["FFFFOO", "FF00G0", "FF0000ZZ", "FGF"]) {
+			final err = parseExpectingError('
+				#test programmable() {
+					bitmap(generated(color(10, 10, #' + bad + '))): 0, 0
+				}
+			');
+			Assert.notNull(err, '#' + bad + ' must not parse as a colour');
+			if (err != null)
+				Assert.isTrue(err.indexOf("not a hex digit") >= 0, '#' + bad + ': ' + err);
+		}
+		final err = parseExpectingError('
+			#test programmable(c:color=#FFFFOO) {
+				bitmap(generated(color(10, 10, $$c))): 0, 0
+			}
+		');
+		Assert.notNull(err, "a parameter default #FFFFOO must not parse");
+		Assert.isNull(bh.multianim.MacroManimParser.tryStringToColor("#FFFFOO"));
+		Assert.isNull(bh.multianim.MacroManimParser.tryStringToColor("#FF0000ZZ"));
+		Assert.isNull(bh.multianim.MacroManimParser.tryStringToColor("0xFF00GG00"));
+		Assert.equals(0xFFFF0000, bh.multianim.MacroManimParser.tryStringToColor("#FF0000"));
+		Assert.equals(0x80FF0000, bh.multianim.MacroManimParser.tryStringToColor("#FF000080"));
+	}
+
+	// ===== PRS-14: a $param where a literal name is wanted is an error, not that name =====
+
+	@Test
+	public function testReferenceWhereANameIsWantedRejected() {
+		final cases = [
+			'#test programmable(n:string="a") {
+				bitmap(generated(color(1, 1, #f00))): layout($$n)
+			}',
+			'#test programmable(pal:string="main") {
+				bitmap(generated(color(4, 4, palette($$pal, 0)))): 0, 0
+			}',
+			'#test programmable() {
+				@final $$X = 1
+				bitmap(generated(color(10, 10, #f00))): 0, 0
+			}',
+		];
+		for (src in cases) {
+			final err = parseExpectingError(src);
+			Assert.notNull(err, 'must not parse: ' + src);
+			if (err != null)
+				Assert.isTrue(err.indexOf("a name is wanted here") >= 0, err);
+		}
+		// Inside ${…} a bare name is still a name where one is wanted
+		Assert.isTrue(parseExpectingSuccess("
+			#test programmable() {
+				text(dd, '${ctx.font(\"dd\").lineHeight}', #fff): 0, 0
+			}
+		"));
+	}
+
 	// ===== The documented comma-separated subEmitters form parses =====
 
 	@Test

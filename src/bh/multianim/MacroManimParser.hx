@@ -66,6 +66,9 @@ private class Token {
 	public var type:MacroTokenType;
 	public var line:Int;
 	public var col:Int;
+	/** A `TReference` the lexer made of a bare name inside `${…}` (`${test}` for `${$test}`): it
+	 *  stands for a name where one is wanted (`$ctx.font("x").lineHeight`), unlike a `$x` as written. */
+	public var bareName:Bool = false;
 	public function new(type:MacroTokenType, line:Int, col:Int) {
 		this.type = type;
 		this.line = line;
@@ -418,7 +421,9 @@ private class MacroLexer {
 						for (i in 0...codeTokens.length) {
 							switch (codeTokens[i].type) {
 								case TIdentifier(s) if (!isInterpolationKeyword(s)):
-									codeTokens[i] = new Token(TReference(s), codeTokens[i].line, codeTokens[i].col);
+									final converted = new Token(TReference(s), codeTokens[i].line, codeTokens[i].col);
+									converted.bareName = true;
+									codeTokens[i] = converted;
 								default:
 							}
 						}
@@ -1522,6 +1527,15 @@ class MacroManimParser {
 				if (s.length != 3 && s.length != 6 && s.length != 8) {
 					error('Invalid color \'#$s\' — expected #RGB (3), #RRGGBB (6), or #RRGGBBAA (8) hex digits');
 				}
+				if (!isHexDigits(s)) {
+					var bad = "";
+					for (i in 0...s.length)
+						if (!isHexDigits(s.charAt(i))) {
+							bad = s.charAt(i);
+							break;
+						}
+					error('Invalid color \'#$s\' — \'$bad\' is not a hex digit (0-9, A-F)');
+				}
 				return null;
 			case TIdentifier(s):
 				final c = tryStringToColor(s);
@@ -1578,10 +1592,14 @@ class MacroManimParser {
 			// `0x` literals are Heaps AARRGGBB — preserved exactly. `0xFF0000` is
 			// transparent red (top byte = 0); use `#FF0000` or `0xFFFF0000` for opaque.
 			// As its 32 bits on every target (JS would read 0xFFFF0000 as 4294901760).
+			// Every digit must be hex: Std.parseInt stops at the first that is not
+			if (!isHexDigits(s.substring(2))) return null;
 			return ParseUtils.int32OrNull(s);
 		}
 		if (s.startsWith("#")) {
 			final colorStr = s.substring(1);
+			// `#FFFFOO` is no colour (Std.parseInt would read `FFFF` and stop)
+			if (!isHexDigits(colorStr)) return null;
 			final colorVal = Std.parseInt("0x" + colorStr);
 			if (colorStr.length == 3 && colorVal != null) {
 				// #RGB → 0xFFRRGGBB (expand and bake alpha)
@@ -1606,6 +1624,17 @@ class MacroManimParser {
 		return ParseUtils.int32OrNull(s);
 	}
 
+	/** Not empty, and every character a hex digit. */
+	public static function isHexDigits(s:String):Bool {
+		if (s.length == 0) return false;
+		for (i in 0...s.length) {
+			final c = StringTools.fastCodeAt(s, i);
+			if (!((c >= "0".code && c <= "9".code) || (c >= "a".code && c <= "f".code) || (c >= "A".code && c <= "F".code)))
+				return false;
+		}
+		return true;
+	}
+
 	// ===================== Coordinate Parsing =====================
 
 	function parseXY():Coordinates {
@@ -1622,13 +1651,15 @@ class MacroManimParser {
 					// scalar — parse it as the X value so the X position accepts the
 					// same expressions the Y position already does. $ctx.font("name").lineHeight
 					// (or .baseLine, .capTop, .capHeight) is a scalar too, despite its argument list.
+					// A chain whose point is followed by `.x` / `.y` ($grid.pos(1, 2).x) is a scalar
+					// too, and so is any other $ctx method ($ctx.random(0, 10)), as in the Y position
 					final isCoordChain = switch peek() {
 						case TIdentifier(m):
 							if (isKeyword(m, "extrapoint")) true;
-							else if (s == "ctx" && (m == "hex" || m == "grid")) true;
-							else if (s == "ctx" && m == "font") false;
+							else if (s == "ctx" && (m == "hex" || m == "grid")) !chainEndsInAxis(tpos);
+							else if (s == "ctx") false;
 							else if (tpos + 1 < tokens.length) switch tokens[tpos + 1].type {
-								case TOpen: true;
+								case TOpen: !chainEndsInAxis(tpos);
 								default: false;
 							} else false;
 						default: false;
@@ -1684,6 +1715,37 @@ class MacroManimParser {
 			coord = WITH_OFFSET(coord, ox, oy);
 		}
 		return coord;
+	}
+
+	/** Looking ahead from `from` (the name after `$ref.`): names and dots up to the first argument
+	 *  list, past its closing parenthesis, then `.x` or `.y` — a point's coordinate, a scalar. */
+	function chainEndsInAxis(from:Int):Bool {
+		var i = from;
+		while (i < tokens.length) {
+			switch tokens[i].type {
+				case TIdentifier(_) | TDot: i++;
+				case TOpen: break;
+				default: return false;
+			}
+		}
+		var depth = 0;
+		while (i < tokens.length) {
+			switch tokens[i].type {
+				case TOpen: depth++;
+				case TClosed:
+					depth--;
+					if (depth == 0) break;
+				case TEof: return false;
+				default:
+			}
+			i++;
+		}
+		if (i + 2 >= tokens.length) return false;
+		if (!Type.enumEq(tokens[i + 1].type, TDot)) return false;
+		return switch tokens[i + 2].type {
+			case TIdentifier(axis): axis == "x" || axis == "y";
+			default: false;
+		};
 	}
 
 	function parseCoordinateMethodChain(ref:String):Coordinates {
@@ -1954,11 +2016,16 @@ class MacroManimParser {
 			case TQuotedString(s):
 				advance();
 				return s;
-			case TReference(s):
+			case TReference(s) if (peekToken().bareName):
 				// Inside ${} interpolation, bare identifiers are converted to TReference
 				// by the lexer. Accept them here so method/property names work in interpolated expressions.
 				advance();
 				return s;
+			case TReference(s):
+				// A `$x` as written where a name is wanted (`layout($n)`, `palette($pal, 0)`,
+				// `@final $X = 1`) was taken as the name "x": no parameter reaches it here (PRS-14)
+				return error("$" + s + ' is a reference, but a name is wanted here: write the name itself ('
+					+ s + ' or "' + s + '"); a parameter cannot choose it');
 			default:
 				return error('expected identifier or string, got ' + peek());
 		}
@@ -2367,9 +2434,16 @@ class MacroManimParser {
 				if (!values.contains(value)) error('enum "$name" does not contain value "$value"');
 				Index(values.indexOf(value), value);
 			case PPTRange(from, to):
+				// A default within the range, as every value given later (DEC-4)
+				final n = int32(value);
+				if (n < from || n > to) error('default $n of "$name" is outside its range $from..$to');
+				Value(n);
+			case PPTInt:
 				Value(int32(value));
-			case PPTInt | PPTUnsignedInt:
-				Value(int32(value));
+			case PPTUnsignedInt:
+				final n = int32(value);
+				if (n < 0) error('default $n of "$name" is below 0, and a uint is not');
+				Value(n);
 			case PPTFloat:
 				final f = Std.parseFloat(value);
 				if (Math.isNaN(f)) error('expected float for default');

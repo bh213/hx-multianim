@@ -245,6 +245,8 @@ Text strings support `[tag]...[/]` BBCode-style markup. Unlike `${expr}` interpo
 | `[/]` | Close most recently opened tag |
 | `[[` | Literal `[` (escape sequence) |
 
+Each tag is paired with the `[/]` that closes it. A `[word]` nothing closes is text as written (`"Press [A] to jump"` shows `[A]`); an `[align:…]` or `[link:…]` left open is closed at the end of the text; a `[/]` with nothing open is dropped.
+
 **Style definitions:** Each style needs at least `color()` or `font()`. Both accept `$param` references for incremental updates.
 ```manim
 styles: {damage: color(#FF0000), gold: color(#FFD700) font("boldFont"), emphasis: font("italicFont"), highlight: color($hlColor)}
@@ -480,20 +482,33 @@ Works with `@()`, `@if()`, `@any()`, `@all()`, `@else`, `@else(cond)`, `@default
 | Type | Description |
 |------|-------------|
 | `int` | Signed integer |
-| `uint` | Unsigned integer (0+) |
+| `uint` | Unsigned integer (0+): a value below 0 is refused |
 | `float` | Floating point number |
 | `bool` | Boolean (`true`/`false`/`yes`/`no`/`1`/`0`) |
 | `string` | Text string (quoted) |
 | `color` | Color value — `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `0xAARRGGBB`, or named color |
 | `tile` | Tile reference (no default allowed) |
 | `[val1,val2,val3]` | Enum — one of listed values |
-| `start..end` | Integer range |
+| `start..end` | Integer range, both ends included: a value outside is refused |
 | `flags` | Bit flags |
 | `hexdirection` | Hex direction flags (0-5) |
 | `griddirection` | Grid direction flags (0-7) |
 | `array` | Array type |
 
 An integer type's default is an integer (`n:int=1.5` is a parse error); a `float`'s may be written in hex (`0x10` is 16). A ref must give every parameter without a default (see Dynamic Content, Arguments).
+
+**The values a parameter takes from code** — one contract (`bh.multianim.ParamValues`) for the builder (`setParameter`, the parameters a build is given) and codegen (an `@:manim` instance's `setParameter`, typed setters and `create(…)`); anything else is refused with `BuilderError` `invalid_param_value`, nothing changed:
+
+| Type | Takes |
+|------|-------|
+| enum | one of its values by name, or its index (checked) |
+| `int`, `uint`, range, `flags`, a direction | an Int, a Float (truncated) or the text of a number; a range within its bounds (`lvl:1..5` refuses 6, and a default of 9 is a parse error), a `uint` not below 0 |
+| `float` | a number or its text |
+| `bool` | a Bool, 0 or 1, or `true`/`yes`/`1`/`false`/`no`/`0` |
+| `string` | any value, made text (`42` is `"42"`) |
+| `color` | an Int (`0xAARRGGBB`, kept as given) or a colour as `.manim` writes it |
+| `tile` | an `h2d.Tile` (the builder also takes a file name) |
+| `array` | an Array |
 
 A parameter, and each choice of an enum parameter, may carry a `///` doc comment: the lines above it, and one trailing it on its line (`hp:uint = 3, /// hit points`, `walk /// 4 frames at 8 fps`). See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools).
 
@@ -520,7 +535,7 @@ All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - 
 
 `==` and `!=` compare text when a side is a string (a literal, a word, a `string` parameter) or an enum parameter (by its value's name: `?($status == hover)`), and numbers otherwise: `?($i + 1 == $n)` adds, `?($f * 2 == 3)` holds for `f = 1.5`. The words `true`/`yes` and `false`/`no` against a number (a `bool` parameter, which holds 1 or 0) count as 1 and 0, on either side: `?($flag == true)`, `?(no == $flag)`. The same in the builder and codegen.
 
-**Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen.
+**Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen. A text or enum parameter where a number is tried (`'${first + " " + last}'`, `?($mode < $other)`) is taken as text, as a string literal is: `+` joins, the comparison is on text; a text that holds a number (`"40"`) still adds as one.
 
 ### Ternary
 `?(condition) trueValue : falseValue`
@@ -536,6 +551,8 @@ All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - 
 | `callback("name", $index)` | Callback with index argument |
 | `[val1, val2, ...]` | Array literal |
 | `$ref[index]` | Array element access |
+
+A `$name` stands for a value. Where the syntax wants a name itself (`layout(name)`, `palette(name, i)`, the name an `@final` declares), a reference is a parse error, since a parameter cannot choose it there: write the name (`layout(top)`). Inside a `${…}` interpolation a bare name is a reference, as before.
 
 **Callback result typing** — the context the callback appears in determines the accepted `CallbackResult`: string contexts (text content) stringify `CBRInteger`/`CBRFloat`/`CBRString`; float contexts (positions, alpha, scale) accept `CBRInteger`/`CBRFloat` and throw on `CBRString`/`CBRObject`; integer contexts (grid/hex coordinates, repeat counts) accept only `CBRInteger` and throw on `CBRFloat` — identical in builder and codegen. The optional `= default` after the callback is applied on `CBRNoResult` (and when no callback is installed); a numeric-literal default in a numeric context resolves numerically.
 
@@ -580,7 +597,7 @@ All hex coordinate types support param-dependent values in both builder and code
 Works with all coordinate types: `layout(name).offset(5, 10)`, `$grid.pos(1, 2).offset(3, 4)`, `$hex.cube(q, r, s).offset(5, 5)`.
 
 ### Value Extraction
-`.x` or `.y` suffix on any coordinate method extracts a single component for use in expressions.
+`.x` or `.y` suffix on any coordinate method extracts a single component for use in expressions. In either coordinate: `$grid.pos(3, 2).x, $grid.pos(3, 2).y` or `$ctx.random(0, 10), 0` place by numbers; a call that ends without `.x`/`.y` (`$grid.pos(1, 1).offset(2, 3)`) is a point, the whole position.
 
 ### Extra Point Coordinates
 Query extra points from `.anim` state animations as positioning coordinates (resolved at build time).
@@ -878,6 +895,8 @@ Every integer literal is a 32-bit number, the same on every target: `0x` and up 
 | `0xAARRGGBB` | `0xFFFF0000` | `0xFFFF0000` | Heaps literal, preserved exactly — alpha first |
 | `0xRRGGBB` | `0xFF0000` | `0x00FF0000` | Heaps literal with top byte 0 — **transparent** red |
 | Named | `red` | `0xFFFF0000` | Baked opaque at parser (except `transparent`) |
+
+Every digit of a `#` or `0x` colour is a hex digit: `#FFFFOO` (letter O) is a parse error naming the digit, not another colour.
 
 **Rule of thumb:** use `#RRGGBB` for opaque colors, `#RRGGBBAA` for CSS-style with alpha, and reserve `0x...` for cases where you're thinking in Heaps AARRGGBB and want byte-exact control (including fully transparent values).
 
@@ -1729,13 +1748,13 @@ rendered state inconsistent. Either rebuild the programmable or avoid
 runtime mutation of this param.
 ```
 
-Builder throws `BuilderError` with `code == "untracked_param"`; codegen throws a plain `String` from the generated setter. Params that appear in both tracked and frozen slots are also rejected (the tracked effect would apply while the frozen one would silently drift). Reasons surface the slot kind so the message is greppable: `interactive id`, `interactive metadata key`, `interactive metadata value`, `stateanim file`, `stateanim selector "<name>"`, `stateanim_construct animName "<key>"`, `stateanim_construct fps "<key>"`. **A `repeatable` / `repeatable2d` built again whole follows every parameter its body uses.** The body of a repeat whose count is a parameter (`step($n)`, `range(0, $boxes)`, an array parameter `array($v, $items)`) is built as a whole, nothing in it tracked on its own: so every parameter the body uses is a rebuild trigger of the repeat beside its count, on both backends — a health bar's fill (`graphics(rect(?($hp >= $i * 10 + 10) #0f0 : #444, …))` with `setParameter("hp", …)`), a palette colour, a text, a tile, a position, an interactive id, a `dynamicRef` target or argument, a `@()` gate: changing one makes the repeat's items again with the new value (the builder folds them into `repeatParamRefs`; codegen forces the `_rebuildRepeat_*` method past its scalar early-out). The same holds for a constant-count repeat whose body holds a `@()` gate on a parameter (the builder rebuilds it whole; codegen unrolls it and tracks each element). A rebuild makes the body's dynamicRefs, slots and interactives again, as a count change does (a screen's interactives resync). A parameterized slot's own parameters and an inner repeat's loop variables are not parameters of the enclosing repeat.
+Builder and codegen both throw `BuilderError` with `code == "untracked_param"` (codegen from the generated setter). Params that appear in both tracked and frozen slots are also rejected (the tracked effect would apply while the frozen one would silently drift). Reasons surface the slot kind so the message is greppable: `interactive id`, `interactive metadata key`, `interactive metadata value`, `stateanim file`, `stateanim selector "<name>"`, `stateanim_construct animName "<key>"`, `stateanim_construct fps "<key>"`. **A `repeatable` / `repeatable2d` built again whole follows every parameter its body uses.** The body of a repeat whose count is a parameter (`step($n)`, `range(0, $boxes)`, an array parameter `array($v, $items)`) is built as a whole, nothing in it tracked on its own: so every parameter the body uses is a rebuild trigger of the repeat beside its count, on both backends — a health bar's fill (`graphics(rect(?($hp >= $i * 10 + 10) #0f0 : #444, …))` with `setParameter("hp", …)`), a palette colour, a text, a tile, a position, an interactive id, a `dynamicRef` target or argument, a `@()` gate: changing one makes the repeat's items again with the new value (the builder folds them into `repeatParamRefs`; codegen forces the `_rebuildRepeat_*` method past its scalar early-out). The same holds for a constant-count repeat whose body holds a `@()` gate on a parameter (the builder rebuilds it whole; codegen unrolls it and tracks each element). A rebuild makes the body's dynamicRefs, slots and interactives again, as a count change does (a screen's interactives resync). A parameterized slot's own parameters and an inner repeat's loop variables are not parameters of the enclosing repeat.
 
 ### Other `BuilderError` codes from `setParameter` / `beginUpdate` / `endUpdate`
 
 | Code | When thrown |
 |------|-------------|
-| `"invalid_param_value"` | `setParameter(name, value)` on a declared param whose value is not `Int`/`Float`/`String`/`Bool`/`ResolvedIndexParameters`/`h2d.Tile` (covers `null`, arrays, arbitrary objects), and on an enum a name it does not declare or an index past its values (builder and codegen: an enum takes one of its values, by name or by checked index; nothing changes). Message names the param and rejected value. `acceptsParameterValue(name, value)` (BuilderResult and every `@:manim` instance) says beforehand whether a value is taken; widgets give a design only the status values it declares through `UIStatusTools.setStatus` (`pressed` → `hover` → `normal`, else `normal`) |
+| `"invalid_param_value"` | `setParameter(name, value)` on a declared param whose value is not one it takes (see Parameter Types, The values a parameter takes from code): a shape that converts to none (`null`, arbitrary objects), an enum name it does not declare or an index past its values, a number outside a range or a `uint` below 0, a bool other than 0/1, a number that is not one; builder and codegen alike, nothing changes. A build given such a value throws the same. Message names the param and rejected value. `acceptsParameterValue(name, value)` (BuilderResult and every `@:manim` instance) says beforehand whether a value is taken; widgets give a design only the status values it declares through `UIStatusTools.setStatus` (`pressed` → `hover` → `normal`, else `normal`) |
 | `"unknown_param"` | `setParameter(name, value)` on a name the programmable does not declare; the message lists the ones it does. Code that drives an optional parameter asks `hasParameter(name)` first; the parameters each widget passes are listed with it in `docs/manim.md` (UI Components) |
 | `"nested_begin_update"` | `beginUpdate()` called while already in batch — nested batching is not supported |
 | `"unbalanced_end_update"` | `endUpdate()` called without a matching `beginUpdate()` |

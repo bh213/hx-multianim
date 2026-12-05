@@ -18,6 +18,7 @@ enum CursorContext {
 	CurvesBody;
 	CurveBody;
 	PathsBody;
+	PathBody; // Inside `#name path { … }`: path commands
 	AnimatedPathBody;
 	FlowBody;
 	SettingsBody;
@@ -279,6 +280,7 @@ class ContextAnalyzer {
 			case "curves": CurvesBody;
 			case "curve": CurveBody;
 			case "paths": PathsBody;
+			case "path": PathBody;
 			case "animatedPath": AnimatedPathBody;
 			case "flow": FlowBody;
 			case "settings": SettingsBody;
@@ -291,6 +293,7 @@ class ContextAnalyzer {
 				if (stack.length >= 2) {
 					final parent = stack[stack.length - 2];
 					if (parent == "curves") return CurveBody;
+					if (parent == "paths") return PathBody;
 					if (parent == "programmable" || parent == "flow" || parent == "layers" || parent == "mask" || parent == "repeatable" || parent == "repeatable2d") return ProgrammableBody;
 				}
 				if (stack.length >= 1 && (stack[0] == "programmable" || stack[0] == "")) {
@@ -416,7 +419,7 @@ class ContextAnalyzer {
 		return switch (lower) {
 			case "animatedpath": "animatedPath";
 			case "programmable" | "particles" | "curves" | "paths" | "flow" | "layers" | "mask" | "settings" | "transition" | "data" | "repeatable"
-				| "repeatable2d" | "curve" | "tilegroup" | "slot":
+				| "repeatable2d" | "curve" | "path" | "tilegroup" | "slot":
 				lower;
 			default:
 				null;

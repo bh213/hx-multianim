@@ -72,6 +72,14 @@ class ProgrammableBuilder {
 		return out;
 	}
 
+	/** `$items[$i]` in a codegen instance: the element, or the builder's error past either end
+	 *  (`resolveAsArrayElement`), not "null" drawn (CG-31). */
+	public static function arrayElementAt(array:Array<String>, index:Int):String {
+		if (index < 0 || index >= array.length)
+			throw BuilderError.of('index out of bounds $index for array ' + array.toString());
+		return array[index];
+	}
+
 	/** Resolve $ctx.width for a codegen instance: prefer the live scene when the
 	 *  instance is attached, else the scene injected on the factory, else fail
 	 *  structurally like the builder does when BuilderParameters.scene is missing. */
@@ -469,6 +477,17 @@ class ProgrammableBuilder {
 				}
 			}
 		}
+		return result;
+	}
+
+	/** The frame names `getSheetTiles` goes through, one per tile, for a `tiles($t, sheet, $name)`
+	 *  repeat's name variable: none with a filter (the builder binds no name then). */
+	public function getSheetTileNames(sheetName:String, tileFilter:Null<String>):Array<String> {
+		final result:Array<String> = [];
+		if (tileFilter != null) return result;
+		for (tileName => entries in getSheet(sheetName).getContents())
+			for (entry in entries)
+				if (entry != null) result.push(tileName);
 		return result;
 	}
 

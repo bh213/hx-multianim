@@ -161,6 +161,10 @@ class ProgrammableCodeGen {
 	// a String at run time where every other loop variable is a number
 	static var textLoopVars:Map<String, Bool> = new Map();
 
+	// The runtime loop variables that hold a tile: a `tiles()`/`stateanim()` iterator's picture
+	// (`$t` in `bitmap($t)`, `center($t)`, or handed to the builder for a named element)
+	static var runtimeTileVars:Map<String, Bool> = new Map();
+
 	// A repeat unrolled with step offsets puts its items straight into its container, each moved by
 	// its iteration's offset (builder parity: no container per iteration): the container, and the
 	// offset of the iteration being made, which every element made into it adds to its position
@@ -257,6 +261,7 @@ class ProgrammableCodeGen {
 		loopVarSubstitutions = new Map();
 		runtimeLoopVars = new Map();
 		textLoopVars = new Map();
+		runtimeTileVars = new Map();
 		iterationOffsetParent = null;
 		iterationOffsetX = 0;
 		iterationOffsetY = 0;
@@ -1126,7 +1131,8 @@ class ProgrammableCodeGen {
 			if (untrackedParamRefs.exists(name)) {
 				final reasons = untrackedParamRefs.get(name).join(", ");
 				final nameLit = name;
-				setterExprs.push(macro throw 'setParameter("' + $v{nameLit} + '", ...) rejected: this param is referenced in incremental-unsupported slot(s) [' + $v{reasons} + ']. Changing it would leave the rendered state inconsistent. Either rebuild the programmable or avoid runtime mutation of this param.');
+				setterExprs.push(macro throw bh.multianim.BuilderError.of('setParameter("' + $v{nameLit} + '", ...) rejected: this param is referenced in incremental-unsupported slot(s) [' + $v{reasons} + ']. Changing it would leave the rendered state inconsistent. Either rebuild the programmable or avoid runtime mutation of this param.',
+					"untracked_param"));
 			}
 
 			// PPTTile typed setter accepts Dynamic (publicParamType pins it to :Dynamic so
@@ -1139,8 +1145,16 @@ class ProgrammableCodeGen {
 				final setterNameLit = "set" + toPascalCase(name);
 				setterExprs.push(macro {
 					if ($i{"v"} != null && !Std.isOfType($i{"v"}, h2d.Tile))
-						throw $v{setterNameLit} + '(...) requires h2d.Tile, got ' + Std.string($i{"v"});
+						throw bh.multianim.ParamValues.refused($v{name}, $i{"v"}, $v{setterNameLit} + " takes an h2d.Tile");
 				});
+			}
+			// A range within its bounds, a uint not below 0 (DEC-4), as the builder checks them
+			switch (def.type) {
+				case PPTRange(from, to):
+					setterExprs.push(macro bh.multianim.ParamValues.checkRange($v{name}, $i{"v"}, $v{from}, $v{to}));
+				case PPTUnsignedInt:
+					setterExprs.push(macro bh.multianim.ParamValues.checkUnsigned($v{name}, $i{"v"}));
+				default:
 			}
 			// No-op guard: skip rebuild work when the value is unchanged. Symmetric with the runtime
 			// path where IncrementalUpdateContext.applyUpdates() only fires listeners on actual
@@ -1389,39 +1403,16 @@ class ProgrammableCodeGen {
 							} else if (Std.isOfType(_value, String))
 								$strSwitch;
 							else
-								throw 'setParameter("' + $v{name} + '", ...) requires Int or String, got $_value';
+								throw bh.multianim.ParamValues.refused($v{name}, _value, "an enum takes one of its values, by name or index");
 							$p{["this", setterName]}(_idx);
 						};
+					// The builder's inputs (DEC-4, ParamValues): a bool as a Bool, 0/1 or its words; a
+					// number as a number or its text (a range's bounds and a uint's 0 checked by the
+					// typed setter); a string as any value, made text
 					case PPTBool:
-						macro {
-							final _b:Bool = if (Std.isOfType(_value, Bool))
-								(cast _value : Bool);
-							else if (Std.isOfType(_value, Int))
-								((cast _value : Int) != 0);
-							else if (Std.isOfType(_value, String)) {
-								switch ((cast _value : String).toLowerCase()) {
-									case "true" | "yes" | "1": true;
-									case "false" | "no" | "0": false;
-									default: throw 'setParameter("' + $v{name} + '", ...) got unknown string for Bool (expected true|yes|1|false|no|0): ' + _value;
-								};
-							} else
-								throw 'setParameter("' + $v{name} + '", ...) requires Bool, got $_value';
-							$p{["this", setterName]}(_b);
-						};
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.toBool($v{name}, _value));
 					case PPTInt | PPTUnsignedInt | PPTHexDirection | PPTGridDirection | PPTRange(_, _) | PPTFlags(_):
-						macro {
-							final _i:Int = if (Std.isOfType(_value, Int))
-								(cast _value : Int);
-							else if (Std.isOfType(_value, Float))
-								Std.int((cast _value : Float));
-							else if (Std.isOfType(_value, String)) {
-								final _p = Std.parseInt((cast _value : String));
-								if (_p == null) throw 'setParameter("' + $v{name} + '", ...) could not parse String as Int: ' + _value;
-								_p;
-							} else
-								throw 'setParameter("' + $v{name} + '", ...) requires Int, got $_value';
-							$p{["this", setterName]}(_i);
-						};
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.toInt($v{name}, _value));
 					case PPTColor:
 						// Color params accept the same String formats as the runtime path
 						// (MultiAnimParser.dynamicValueToIndex → tryStringToColor): named
@@ -1439,39 +1430,27 @@ class ProgrammableCodeGen {
 								if (_c != null) _c
 								else {
 									final _p = Std.parseInt(_s);
-									if (_p == null) throw 'setParameter("' + $v{name} + '", ...) could not parse String as color: ' + _value;
+									if (_p == null) throw bh.multianim.ParamValues.refused($v{name}, _value, "not a colour");
 									_p;
 								}
 							} else
-								throw 'setParameter("' + $v{name} + '", ...) requires Int or color String, got $_value';
+								throw bh.multianim.ParamValues.refused($v{name}, _value, "not a colour");
 							$p{["this", setterName]}(_i);
 						};
 					case PPTFloat:
-						macro {
-							final _f:Float = if (Std.isOfType(_value, Float))
-								(cast _value : Float);
-							else if (Std.isOfType(_value, Int))
-								(cast _value : Int);
-							else
-								throw 'setParameter("' + $v{name} + '", ...) requires Float, got $_value';
-							$p{["this", setterName]}(_f);
-						};
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.toFloat($v{name}, _value));
 					case PPTString:
-						macro {
-							if (!Std.isOfType(_value, String))
-								throw 'setParameter("' + $v{name} + '", ...) requires String, got $_value';
-							$p{["this", setterName]}(cast _value);
-						};
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.toText(_value));
 					case PPTTile:
 						macro {
 							if (_value != null && !Std.isOfType(_value, h2d.Tile))
-								throw 'setParameter("' + $v{name} + '", ...) requires h2d.Tile, got ' + Std.string(_value);
+								throw bh.multianim.ParamValues.refused($v{name}, _value, "a tile parameter takes an h2d.Tile");
 							$p{["this", setterName]}(cast _value);
 						};
 					case PPTArray:
 						macro {
 							if (_value != null && !Std.isOfType(_value, Array))
-								throw 'setParameter("' + $v{name} + '", ...) requires Array, got ' + Std.string(_value);
+								throw bh.multianim.ParamValues.refused($v{name}, _value, "an array parameter takes an Array");
 							$p{["this", setterName]}(cast _value);
 						};
 				};
@@ -1481,7 +1460,9 @@ class ProgrammableCodeGen {
 				});
 			}
 			final dispatchSwitch:Expr = {
-				expr: ESwitch(macro _name, dispatchCases, macro throw 'unknown parameter "' + _name + '" on ' + $v{instanceClassName}),
+				expr: ESwitch(macro _name, dispatchCases,
+					macro throw bh.multianim.BuilderError.of('setParameter("' + _name + '", ...) rejected: unknown parameter. Available: '
+						+ $v{getOrderedParams().join(", ")}, "unknown_param")),
 				pos: pos,
 			};
 			instanceFields.push(makeMethod("setParameter", [dispatchSwitch],
@@ -3127,6 +3108,19 @@ class ProgrammableCodeGen {
 	// ==================== Repeat Processing ====================
 
 	/** Try to resolve a ReferenceableValue as a compile-time integer constant */
+	/** A whole number known at macro time, as the builder's resolveAsInteger works it out
+	 *  (operands truncated; an expression with a float literal worked out as a float and
+	 *  truncated once): a `pixels` rect's size. Null when it is not a constant here. */
+	static function staticWholeNumber(rv:ReferenceableValue):Null<Int> {
+		final whole = tryResolveStaticInt(rv);
+		if (whole != null) return whole;
+		if (ReferenceableValueTools.hasFloatLiteral(rv)) {
+			final f = resolveRVStatic(rv);
+			return f == null ? null : Std.int(f);
+		}
+		return null;
+	}
+
 	static function tryResolveStaticInt(rv:ReferenceableValue):Null<Int> {
 		if (rv == null) return null;
 		return switch (rv) {
@@ -4063,17 +4057,47 @@ class ProgrammableCodeGen {
 		// Set up runtime loop var mapping so rvToExpr generates runtime references
 		runtimeLoopVars.set(varName, "_rt_i");
 
-		// For array iterators, map the value variable to a runtime var
+		// For array iterators, map the value variable to a runtime var; a frame iterator's picture
+		// and a sheet's frame name are bound per iteration too, as the builder binds them (CG-37)
 		switch (repeatType) {
 			case ArrayIterator(valueVariableName, _):
 				runtimeLoopVars.set(valueVariableName, "_rt_val");
 				textLoopVars.set(valueVariableName, true);
+			case TilesIterator(bitmapVarName, tilenameVarName, _, _):
+				runtimeLoopVars.set(bitmapVarName, "_rt_tv");
+				runtimeTileVars.set(bitmapVarName, true);
+				if (tilenameVarName != null) {
+					runtimeLoopVars.set(tilenameVarName, "_rt_tn");
+					textLoopVars.set(tilenameVarName, true);
+				}
+			case StateAnimIterator(bitmapVarName, _, _, _):
+				runtimeLoopVars.set(bitmapVarName, "_rt_tv");
+				runtimeTileVars.set(bitmapVarName, true);
 			default:
 		}
 
+		// The indexed names, slots and dynamicRefs the builder makes for the body (`#name[$i]`) go to a
+		// sink of the repeat's own, as in a param-dependent repeat: the instance's getNamedDrawn /
+		// getSlot / getDynamicRef reach them, and a rebuild evicts the previous items' entries
+		final repeatSinkField = containerName + "_sink";
+		fields.push(makeField(repeatSinkField, FVar(macro :bh.multianim.MultiAnimBuilder.SwitchArmResults, null), [APrivate], pos));
+		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
+		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
+		repeatSinkFields.push(repeatSinkField);
+		final sinkRef = macro $p{["this", repeatSinkField]};
+		final clearItems:Expr = inFlow
+			? macro for (_rt_item in $containerRef.removeItems()) this._pb.resetRepeatSink($sinkRef, _rt_item)
+			: macro {
+				this._pb.resetRepeatSink($sinkRef, $containerRef);
+				$containerRef.removeChildren();
+			};
+
 		// Build loop body expressions from child nodes
 		final loopBodyExprs:Array<Expr> = [];
+		final prevRepeatSinkField = currentRepeatSinkField;
+		currentRepeatSinkField = repeatSinkField;
 		generateRuntimeChildrenExprs(node.children, repeatType, containerRef, loopBodyExprs, pos);
+		currentRepeatSinkField = prevRepeatSinkField;
 
 		runtimeLoopVars.remove(varName);
 
@@ -4081,9 +4105,14 @@ class ProgrammableCodeGen {
 		switch (repeatType) {
 			case TilesIterator(bitmapVarName, tilenameVarName, _, _):
 				runtimeLoopVars.remove(bitmapVarName);
-				if (tilenameVarName != null) runtimeLoopVars.remove(tilenameVarName);
+				runtimeTileVars.remove(bitmapVarName);
+				if (tilenameVarName != null) {
+					runtimeLoopVars.remove(tilenameVarName);
+					textLoopVars.remove(tilenameVarName);
+				}
 			case StateAnimIterator(bitmapVarName, _, _, _):
 				runtimeLoopVars.remove(bitmapVarName);
+				runtimeTileVars.remove(bitmapVarName);
 			case ArrayIterator(valueVariableName, _):
 				runtimeLoopVars.remove(valueVariableName);
 				textLoopVars.remove(valueVariableName);
@@ -4099,7 +4128,7 @@ class ProgrammableCodeGen {
 		// A repeat over a sheet's or an animation's frames: built by a method, and built again when a
 		// param its body (or its frames' selector) uses changes, so the body follows its params as in
 		// the builder (which tracks them); built only once when nothing it uses is a param
-		function emitFrameRepeat(fetchTiles:Expr, iteratorRefs:Array<String>):Void {
+		function emitFrameRepeat(fetchTiles:Expr, iteratorRefs:Array<String>, ?fetchNames:Expr):Void {
 			final refs:Array<String> = [];
 			collectArmParamRefs(node.children, refs);
 			for (r in iteratorRefs)
@@ -4114,13 +4143,25 @@ class ProgrammableCodeGen {
 				rebuildBody.push(macro if ($containerRef.parent == null && $containerRef.held.length == 0) return);
 			}
 			rebuildBody.push(macro $p{["this", builtField]} = true);
-			rebuildBody.push(inFlow ? macro $containerRef.removeItems() : macro $containerRef.removeChildren());
-			rebuildBody.push(macro {
-				final _rt_tiles = $fetchTiles;
-				for (_rt_i in 0..._rt_tiles.length) {
-					$loopBody;
-				}
-			});
+			rebuildBody.push(clearItems);
+			if (fetchNames != null)
+				rebuildBody.push(macro {
+					final _rt_tiles = $fetchTiles;
+					final _rt_names:Array<String> = $fetchNames;
+					for (_rt_i in 0..._rt_tiles.length) {
+						final _rt_tv:h2d.Tile = _rt_tiles[_rt_i];
+						final _rt_tn:String = _rt_i < _rt_names.length ? _rt_names[_rt_i] : "";
+						$loopBody;
+					}
+				});
+			else
+				rebuildBody.push(macro {
+					final _rt_tiles = $fetchTiles;
+					for (_rt_i in 0..._rt_tiles.length) {
+						final _rt_tv:h2d.Tile = _rt_tiles[_rt_i];
+						$loopBody;
+					}
+				});
 			if (inFlow)
 				rebuildBody.push(macro $containerRef.spliceChildren());
 			fields.push(makeMethod(rebuildMethodName, rebuildBody, [{name: "_rt_force", type: macro :Bool}], macro :Void, [APrivate], pos));
@@ -4139,7 +4180,8 @@ class ProgrammableCodeGen {
 			case TilesIterator(bitmapVarName, tilenameVarName, sheetName, tileFilter):
 				final sheetStr = sheetName;
 				final filterExpr:Expr = tileFilter != null ? macro $v{tileFilter} : macro null;
-				emitFrameRepeat(macro this._pb.getSheetTiles($v{sheetStr}, $filterExpr), []);
+				emitFrameRepeat(macro this._pb.getSheetTiles($v{sheetStr}, $filterExpr), [],
+					tilenameVarName != null ? macro this._pb.getSheetTileNames($v{sheetStr}, $filterExpr) : null);
 				return; // spliced into a flow by its method
 
 			case StateAnimIterator(bitmapVarName, animFilename, animationName, selectorRefs):
@@ -4194,7 +4236,7 @@ class ProgrammableCodeGen {
 				}
 				rebuildBody.push(macro $p{["this", builtField]} = true);
 				rebuildBody.push(macro $p{["this", builtArrayField]} = arr);
-				rebuildBody.push(inFlow ? macro $containerRef.removeItems() : macro $containerRef.removeChildren());
+				rebuildBody.push(clearItems);
 				rebuildBody.push(macro if (arr != null) for (_rt_i in 0...arr.length) $arrayLoopBody);
 				if (inFlow)
 					rebuildBody.push(macro $containerRef.spliceChildren());
@@ -4585,8 +4627,8 @@ class ProgrammableCodeGen {
 							else allStatic = false;
 						case RECT(rect) | FILLED_RECT(rect):
 							final startXY = coordsToStaticXY(rect.start, pos, child);
-							final w = resolveRVStatic(rect.width);
-							final h = resolveRVStatic(rect.height);
+							final w = staticWholeNumber(rect.width);
+							final h = staticWholeNumber(rect.height);
 							final c = resolveRVStatic(rect.color);
 							final filled = switch (s) { case FILLED_RECT(_): true; default: false; };
 							if (startXY != null && w != null && h != null && c != null)
@@ -7239,8 +7281,8 @@ class ProgrammableCodeGen {
 					} else allStatic = false;
 				case RECT(rect) | FILLED_RECT(rect):
 					final startXY = coordsToStaticXY(rect.start, pos, node);
-					final w = resolveRVStatic(rect.width);
-					final h = resolveRVStatic(rect.height);
+					final w = staticWholeNumber(rect.width);
+					final h = staticWholeNumber(rect.height);
 					final c = resolveRVStatic(rect.color);
 					final filled = switch (s) { case FILLED_RECT(_): true; default: false; };
 					if (startXY != null && w != null && h != null && c != null) {
@@ -7396,8 +7438,9 @@ class ProgrammableCodeGen {
 						shapeVarExprs.push(macro _pl.line($i{x1Var} - _minX, $i{y1Var} - _minY, $i{x2Var} - _minX, $i{y2Var} - _minY, $i{cVar}));
 					case RECT(rect) | FILLED_RECT(rect):
 						final start = coordsToXYExprs(rect.start, pos, node);
-						final wExpr = rvToExpr(rect.width);
-						final hExpr = rvToExpr(rect.height);
+						// A rect's size is a whole number, truncated as the builder's resolveAsInteger (CG-30)
+						final wExpr = rvToExprInt(rect.width);
+						final hExpr = rvToExprInt(rect.height);
 						final cExpr = rvToExpr(rect.color);
 						final filled = switch (s) { case FILLED_RECT(_): true; default: false; };
 						final xVar = "_rx" + idx;
@@ -8187,13 +8230,13 @@ class ProgrammableCodeGen {
 	static function framedFrameExpr(ts:TileSource):Null<Expr> {
 		return switch ts {
 			case TSSheet(sheet, name):
-				final sheetExpr = rvToExpr(sheet);
-				final nameExpr = rvToExpr(name);
+				final sheetExpr = rvToExpr(sheet, true);
+				final nameExpr = rvToExpr(name, true);
 				macro this._pb.framedSheetFrame($sheetExpr, $nameExpr);
 			case TSSheetWithIndex(sheet, name, index):
-				final sheetExpr = rvToExpr(sheet);
-				final nameExpr = rvToExpr(name);
-				final indexExpr = rvToExpr(index);
+				final sheetExpr = rvToExpr(sheet, true);
+				final nameExpr = rvToExpr(name, true);
+				final indexExpr = rvToExprInt(index);
 				macro this._pb.framedSheetFrame($sheetExpr, $nameExpr, $indexExpr);
 			case TSPivot(_, _, inner): framedFrameExpr(inner);
 			default: null;
@@ -9505,25 +9548,26 @@ class ProgrammableCodeGen {
 				} else {
 					macro this._pb.resolveCallbackWithIndexFloat(Std.string($nameExpr), $indexExpr, $numDef);
 				}
+			// Palette and array indices are whole numbers, truncated as the builder's resolveAsInteger (CG-31)
 			case RVColorXY(externalReference, name, x, y):
 				final nameExpr = macro $v{name};
-				final xExpr = rvToExpr(x);
-				final yExpr = rvToExpr(y);
+				final xExpr = rvToExprInt(x);
+				final yExpr = rvToExprInt(y);
 				final extExpr:Expr = externalReference != null ? macro $v{externalReference} : macro null;
 				macro this._pb.getPaletteColor2D($nameExpr, $xExpr, $yExpr, $extExpr);
 			case RVColor(externalReference, name, index):
 				final nameExpr = macro $v{name};
-				final indexExpr = rvToExpr(index);
+				final indexExpr = rvToExprInt(index);
 				final extExpr:Expr = externalReference != null ? macro $v{externalReference} : macro null;
 				macro this._pb.getPaletteColorByIndex($nameExpr, $indexExpr, $extExpr);
 			case RVElementOfArray(arrayRef, index):
-				final indexExpr = rvToExpr(index);
+				final indexExpr = rvToExprInt(index);
 				if (runtimeLoopVars.exists(arrayRef)) {
 					final rtName = runtimeLoopVars.get(arrayRef);
 					macro $i{rtName};
 				} else {
 					final arrayFieldRef = macro $p{["this", "_" + arrayRef]};
-					macro $arrayFieldRef[$indexExpr];
+					macro bh.multianim.ProgrammableBuilder.arrayElementAt($arrayFieldRef, $indexExpr);
 				}
 			case RVPropertyAccess(ref, property):
 				// Try static resolution first
@@ -9890,17 +9934,19 @@ class ProgrammableCodeGen {
 
 	static function tileSourceToExpr(ts:TileSource):Expr {
 		return switch (ts) {
+			// Names are strings (an enum by its value's name, a number written out) and an index a
+			// whole number truncated as the builder's resolveAsInteger does (CG-25)
 			case TSFile(filename):
-				final fnExpr = rvToExpr(filename);
+				final fnExpr = rvToExpr(filename, true);
 				macro this._pb.loadTileFile($fnExpr);
 			case TSSheet(sheet, name):
-				final sheetExpr = rvToExpr(sheet);
-				final nameExpr = rvToExpr(name);
+				final sheetExpr = rvToExpr(sheet, true);
+				final nameExpr = rvToExpr(name, true);
 				macro this._pb.loadTile($sheetExpr, $nameExpr);
 			case TSSheetWithIndex(sheet, name, index):
-				final sheetExpr = rvToExpr(sheet);
-				final nameExpr = rvToExpr(name);
-				final indexExpr = rvToExpr(index);
+				final sheetExpr = rvToExpr(sheet, true);
+				final nameExpr = rvToExpr(name, true);
+				final indexExpr = rvToExprInt(index);
 				macro this._pb.loadTileWithIndex($sheetExpr, $nameExpr, $indexExpr);
 			case TSGenerated(genType):
 				switch (genType) {
@@ -9932,14 +9978,14 @@ class ProgrammableCodeGen {
 							this._pb.generateColorWithTextTile($wExpr, $hExpr, c, "" + $textExpr, tc, $fontExpr);
 						};
 					case AutotileRef(autotileName, index):
-						final nameExpr = rvToExpr(autotileName);
+						final nameExpr = rvToExpr(autotileName, true);
 						// Integer context: mirror the builder's resolveAsInteger truncation.
 						final indexExpr = rvToExprInt(index);
 						macro this._pb.getAutotileTileByIndex($nameExpr, $indexExpr);
 					case AutotileRegionSheet(autotileName, scale, font, fontColor):
-						final nameExpr = rvToExpr(autotileName);
+						final nameExpr = rvToExpr(autotileName, true);
 						final scaleExpr = rvToExpr(scale);
-						final fontExpr = rvToExpr(font);
+						final fontExpr = rvToExpr(font, true);
 						final fcExpr = rvToExpr(fontColor);
 						macro {
 							var fc:Int = $fcExpr;
@@ -9954,6 +10000,9 @@ class ProgrammableCodeGen {
 					default:
 						macro this._pb.loadTileFile("placeholder.png");
 				};
+			case TSReference(ref) if (runtimeTileVars.exists(ref) && runtimeLoopVars.exists(ref)):
+				// A frame iterator's picture in this iteration (CG-37)
+				macro $i{runtimeLoopVars.get(ref)};
 			case TSReference(ref):
 				// Check if the reference is a tile parameter — use the field directly as h2d.Tile
 				final def = paramDefs != null ? paramDefs.get(ref) : null;
@@ -11154,6 +11203,14 @@ class ProgrammableCodeGen {
 			final enumInfo = paramEnumTypes.get(pName);
 			final convExpr:Expr = if (enumInfo != null && enumInfo.typePath == "Bool") {
 				macro($i{pName} ? 1 : 0);
+			} else if (def.type.match(PPTRange(_, _))) {
+				// Built with a value within its range, as the builder (DEC-4)
+				switch (def.type) {
+					case PPTRange(from, to): macro bh.multianim.ParamValues.checkRange($v{pName}, $i{pName}, $v{from}, $v{to});
+					default: macro $i{pName};
+				}
+			} else if (def.type == PPTUnsignedInt) {
+				macro bh.multianim.ParamValues.checkUnsigned($v{pName}, $i{pName});
 			} else if (def.type == PPTArray && def.defaultValue != null) {
 				// Array params default to null in signature; apply parsed default here
 				final defaultArr = resolvedParamToExpr(def.defaultValue, def.type);

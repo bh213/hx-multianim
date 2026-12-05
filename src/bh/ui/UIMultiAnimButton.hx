@@ -27,7 +27,10 @@ class UIStandardMultiAnimButton implements UIElement implements UIElementDisabla
 
 	function new(builder:MultiAnimBuilder, name:String, buttonText:String, ?extraParams:Map<String, Dynamic>) {
 		this.buttonText = buttonText;
-		var params:Map<String, Dynamic> = ["buttonText" => buttonText, "status" => "normal", "disabled" => "false"];
+		var params:Map<String, Dynamic> = ["buttonText" => buttonText, "status" => "normal"];
+		// `disabled` only to a design that declares it (DEC-4): it is optional, as at run time
+		if (builder.getParameterDefinitions(name).exists("disabled"))
+			params.set("disabled", "false");
 		if (extraParams != null) {
 			for (key => value in extraParams)
 				params.set(key, value);

@@ -112,8 +112,10 @@ class UIStandardMultiAnimSlider implements UIElement implements UIElementDisabla
 				"status" => standardUIElementStatusToString(status),
 				"size" => size,
 				"value" => externalToInternal(currentValue),
-				"disabled" => '$disabled'
 			];
+			// `disabled` only to a design that declares it (DEC-4): it is optional, as at run time
+			if (builder.getParameterDefinitions(buildName).exists("disabled"))
+				params.set("disabled", '$disabled');
 			if (extraParams != null)
 				for (key => value in extraParams)
 					params.set(key, value);

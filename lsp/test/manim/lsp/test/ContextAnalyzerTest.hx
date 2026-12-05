@@ -1,6 +1,7 @@
 package manim.lsp.test;
 
 import manim.lsp.ContextAnalyzer;
+import manim.lsp.CompletionProvider;
 
 class ContextAnalyzerTest {
 	public static function run():Void {
@@ -16,6 +17,23 @@ class ContextAnalyzerTest {
 		testASlotBodySeesOnlyItsOwnParams();
 		testKeywordsMatchInAnyCase();
 		testATilesetTransitionIsNotAProgrammablesTransition();
+		testAPathBodyCompletesPathCommands();
+	}
+
+	static function testAPathBodyCompletesPathCommands():Void {
+		final paths = analyzeAtEnd("version: 1.0
+paths {
+	");
+		LspTestRunner.assertEqual(paths.context, PathsBody, "inside paths {");
+		final pathsLabels = [for (item in CompletionProvider.getCompletions(paths)) item.label];
+		LspTestRunner.assertEqual(pathsLabels.join(","), "path", "paths { offers a named path, not path commands");
+		final path = analyzeAtEnd("version: 1.0
+paths {
+	#arc path {
+		");
+		LspTestRunner.assertEqual(path.context, PathBody, "inside #name path { in paths {");
+		final pathLabels = [for (item in CompletionProvider.getCompletions(path)) item.label];
+		LspTestRunner.assert(pathLabels.contains("lineTo"), "path commands in a path body (got " + pathLabels.join(", ") + ")");
 	}
 
 	static function testATilesetTransitionIsNotAProgrammablesTransition():Void {

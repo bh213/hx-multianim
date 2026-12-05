@@ -31,11 +31,11 @@ planned `start:` `loop:` `end:` keys, since the three parts are layers already: 
 delayed, by chance), `SoundInstance.setPitch`/`setVolume` to drive it, a bank taken again cutting
 its plays; the `.anim` `hold anim: "…"` line (the planned `hold`), and of stage D a screen's
 `ambience =>` with `playAmbience`/`stopAmbience` beside the music (`AudioTest`, `AudioScreenTest`).
-What is left, by what each waits on: C (music switches on the beat, intros, stems, markers,
+Done too: the playground demo (`demos/gamelike/sound.manim`, its file loader reading bytes since
+2026-10-14) and the MCP server's `audio_state`, `audio_log` and `audio_set` tools
+(`hx-multianim-mcp` 1.20.0). What is left, by what each waits on: C (music switches on the beat, intros, stems, markers,
 ducking, global parameters with a seek rate) for a game with music made for it; D
-(placing by x, voice) for a game that asks; a playground demo (its file loader reads
-bytes now, done 2026-10-14, as were the MCP server's `audio_state`, `audio_log` and `audio_set`
-tools in `hx-multianim-mcp` 1.20.0); hover sounds from widgets other than the button; `voices` on a bus counted by the service rather than
+(placing by x, voice, of which `pan:` / `setPan` is built) for a game that asks; hover sounds from widgets other than the button; `voices` on a bus counted by the service rather than
 left to Heaps' `maxAudible` (which silences by priority, time running). The rest is below as planned.
 
 ## The idea

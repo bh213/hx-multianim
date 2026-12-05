@@ -1806,6 +1806,7 @@ var bh_multianim__$MacroManimParser_MacroTokenType = $hxEnums["bh.multianim._Mac
 };
 bh_multianim__$MacroManimParser_MacroTokenType.__constructs__ = [bh_multianim__$MacroManimParser_MacroTokenType.TEof,bh_multianim__$MacroManimParser_MacroTokenType.TOpen,bh_multianim__$MacroManimParser_MacroTokenType.TClosed,bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen,bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed,bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen,bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed,bh_multianim__$MacroManimParser_MacroTokenType.TComma,bh_multianim__$MacroManimParser_MacroTokenType.TAt,bh_multianim__$MacroManimParser_MacroTokenType.TExclamation,bh_multianim__$MacroManimParser_MacroTokenType.TQuestion,bh_multianim__$MacroManimParser_MacroTokenType.TColon,bh_multianim__$MacroManimParser_MacroTokenType.TDot,bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot,bh_multianim__$MacroManimParser_MacroTokenType.TSemiColon,bh_multianim__$MacroManimParser_MacroTokenType.TArrow,bh_multianim__$MacroManimParser_MacroTokenType.TStar,bh_multianim__$MacroManimParser_MacroTokenType.TPercent,bh_multianim__$MacroManimParser_MacroTokenType.TPlus,bh_multianim__$MacroManimParser_MacroTokenType.TSlash,bh_multianim__$MacroManimParser_MacroTokenType.TMinus,bh_multianim__$MacroManimParser_MacroTokenType.TEquals,bh_multianim__$MacroManimParser_MacroTokenType.TLessThan,bh_multianim__$MacroManimParser_MacroTokenType.TGreaterThan,bh_multianim__$MacroManimParser_MacroTokenType.TLessEquals,bh_multianim__$MacroManimParser_MacroTokenType.TGreaterEquals,bh_multianim__$MacroManimParser_MacroTokenType.TNotEquals,bh_multianim__$MacroManimParser_MacroTokenType.TDoubleEquals,bh_multianim__$MacroManimParser_MacroTokenType.TPipe,bh_multianim__$MacroManimParser_MacroTokenType.TInteger,bh_multianim__$MacroManimParser_MacroTokenType.TFloat,bh_multianim__$MacroManimParser_MacroTokenType.THexInteger,bh_multianim__$MacroManimParser_MacroTokenType.TIdentifier,bh_multianim__$MacroManimParser_MacroTokenType.TName,bh_multianim__$MacroManimParser_MacroTokenType.TReference,bh_multianim__$MacroManimParser_MacroTokenType.TQuotedString];
 var bh_multianim__$MacroManimParser_Token = function(type,line,col) {
+	this.bareName = false;
 	this.type = type;
 	this.line = line;
 	this.col = col;
@@ -2222,7 +2223,9 @@ bh_multianim__$MacroManimParser_MacroLexer.prototype = {
 							if(_g4._hx_index == 32) {
 								var s = _g4.s;
 								if(!bh_multianim__$MacroManimParser_MacroLexer.isInterpolationKeyword(s)) {
-									codeTokens[i] = new bh_multianim__$MacroManimParser_Token(bh_multianim__$MacroManimParser_MacroTokenType.TReference(s),codeTokens[i].line,codeTokens[i].col);
+									var converted = new bh_multianim__$MacroManimParser_Token(bh_multianim__$MacroManimParser_MacroTokenType.TReference(s),codeTokens[i].line,codeTokens[i].col);
+									converted.bareName = true;
+									codeTokens[i] = converted;
 								}
 							}
 						}
@@ -2577,10 +2580,16 @@ bh_multianim_MacroManimParser.tryStringToColor = function(s) {
 		return color;
 	}
 	if(StringTools.startsWith(s,"0x")) {
+		if(!bh_multianim_MacroManimParser.isHexDigits(s.substring(2))) {
+			return null;
+		}
 		return bh_multianim_ParseUtils.int32OrNull(s);
 	}
 	if(StringTools.startsWith(s,"#")) {
 		var colorStr = s.substring(1);
+		if(!bh_multianim_MacroManimParser.isHexDigits(colorStr)) {
+			return null;
+		}
 		var colorVal = Std.parseInt("0x" + colorStr);
 		if(colorStr.length == 3 && colorVal != null) {
 			var r = colorVal >> 8;
@@ -2602,6 +2611,21 @@ bh_multianim_MacroManimParser.tryStringToColor = function(s) {
 		return -16777216 | colorVal;
 	}
 	return bh_multianim_ParseUtils.int32OrNull(s);
+};
+bh_multianim_MacroManimParser.isHexDigits = function(s) {
+	if(s.length == 0) {
+		return false;
+	}
+	var _g = 0;
+	var _g1 = s.length;
+	while(_g < _g1) {
+		var i = _g++;
+		var c = s.charCodeAt(i);
+		if(!(c >= 48 && c <= 57 || c >= 97 && c <= 102 || c >= 65 && c <= 70)) {
+			return false;
+		}
+	}
+	return true;
 };
 bh_multianim_MacroManimParser.isShaderGround = function(ts) {
 	if(ts._hx_index == 3) {
@@ -4054,6 +4078,19 @@ bh_multianim_MacroManimParser.prototype = {
 			if(s.length != 3 && s.length != 6 && s.length != 8) {
 				this.error("Invalid color '#" + s + "' — expected #RGB (3), #RRGGBB (6), or #RRGGBBAA (8) hex digits");
 			}
+			if(!bh_multianim_MacroManimParser.isHexDigits(s)) {
+				var bad = "";
+				var _g = 0;
+				var _g1 = s.length;
+				while(_g < _g1) {
+					var i = _g++;
+					if(!bh_multianim_MacroManimParser.isHexDigits(s.charAt(i))) {
+						bad = s.charAt(i);
+						break;
+					}
+				}
+				this.error("Invalid color '#" + s + "' — '" + bad + "' is not a hex digit (0-9, A-F)");
+			}
 			return null;
 		default:
 			return null;
@@ -4100,7 +4137,7 @@ bh_multianim_MacroManimParser.prototype = {
 				var _g = this.tokens[this.tpos].type;
 				if(_g._hx_index == 32) {
 					var m = _g.s;
-					isCoordChain = bh_multianim_MacroManimParser.isKeyword(m,"extrapoint") ? true : s == "ctx" && (m == "hex" || m == "grid") ? true : s == "ctx" && m == "font" ? false : this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 1;
+					isCoordChain = bh_multianim_MacroManimParser.isKeyword(m,"extrapoint") ? true : s == "ctx" && (m == "hex" || m == "grid") ? !this.chainEndsInAxis(this.tpos) : s == "ctx" ? false : this.tpos + 1 < this.tokens.length && (this.tokens[this.tpos + 1].type._hx_index == 1 && !this.chainEndsInAxis(this.tpos));
 				} else {
 					isCoordChain = false;
 				}
@@ -4139,6 +4176,60 @@ bh_multianim_MacroManimParser.prototype = {
 			coord = bh_multianim_Coordinates.WITH_OFFSET(coord,ox,oy);
 		}
 		return coord;
+	}
+	,chainEndsInAxis: function(from) {
+		var i = from;
+		_hx_loop1: while(i < this.tokens.length) {
+			var _g = this.tokens[i].type;
+			switch(_g._hx_index) {
+			case 1:
+				break _hx_loop1;
+			case 12:
+				++i;
+				break;
+			case 32:
+				var _g1 = _g.s;
+				++i;
+				break;
+			default:
+				return false;
+			}
+		}
+		var depth = 0;
+		_hx_loop2: while(i < this.tokens.length) {
+			switch(this.tokens[i].type._hx_index) {
+			case 0:
+				return false;
+			case 1:
+				++depth;
+				break;
+			case 2:
+				--depth;
+				if(depth == 0) {
+					break _hx_loop2;
+				}
+				break;
+			default:
+			}
+			++i;
+		}
+		if(i + 2 >= this.tokens.length) {
+			return false;
+		}
+		if(!Type.enumEq(this.tokens[i + 1].type,bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
+			return false;
+		}
+		var _g = this.tokens[i + 2].type;
+		if(_g._hx_index == 32) {
+			var axis = _g.s;
+			if(axis != "x") {
+				return axis == "y";
+			} else {
+				return true;
+			}
+		} else {
+			return false;
+		}
 	}
 	,parseCoordinateMethodChain: function(ref) {
 		var effectiveRef = ref;
@@ -4478,9 +4569,16 @@ bh_multianim_MacroManimParser.prototype = {
 			this.advance();
 			return s;
 		case 34:
-			var s = _g.s;
-			this.advance();
-			return s;
+			var _g1 = _g.s;
+			var s = _g1;
+			if(this.tokens[this.tpos].bareName) {
+				this.advance();
+				return s;
+			} else {
+				var s = _g1;
+				return this.error("$" + s + " is a reference, but a name is wanted here: write the name itself (" + s + " or \"" + s + "\"); a parameter cannot choose it");
+			}
+			break;
 		case 35:
 			var s = _g.s;
 			this.advance();
@@ -5102,6 +5200,12 @@ bh_multianim_MacroManimParser.prototype = {
 		case 4:
 			var from = type.from;
 			var to = type.to;
+			var n = this.int32(value);
+			if(n < from || n > to) {
+				this.error("default " + n + " of \"" + name + "\" is outside its range " + from + ".." + to);
+			}
+			return bh_multianim_ResolvedIndexParameters.Value(n);
+		case 5:
 			return bh_multianim_ResolvedIndexParameters.Value(this.int32(value));
 		case 6:
 			var f = parseFloat(value);
@@ -5120,8 +5224,12 @@ bh_multianim_MacroManimParser.prototype = {
 				return bh_multianim_ResolvedIndexParameters.Value(0);
 			}
 			break;
-		case 5:case 8:
-			return bh_multianim_ResolvedIndexParameters.Value(this.int32(value));
+		case 8:
+			var n = this.int32(value);
+			if(n < 0) {
+				this.error("default " + n + " of \"" + name + "\" is below 0, and a uint is not");
+			}
+			return bh_multianim_ResolvedIndexParameters.Value(n);
 		case 9:
 			return bh_multianim_ResolvedIndexParameters.StringValue(value);
 		case 10:
@@ -17898,6 +18006,13 @@ bh_multianim_ShaderCatalog.typeName = function(type) {
 		return "palette";
 	}
 };
+var bh_multianim__$TextMarkupConverter_MarkupPieceKind = $hxEnums["bh.multianim._TextMarkupConverter.MarkupPieceKind"] = { __ename__:true,__constructs__:null
+	,MPText: {_hx_name:"MPText",_hx_index:0,__enum__:"bh.multianim._TextMarkupConverter.MarkupPieceKind",toString:$estr}
+	,MPRaw: {_hx_name:"MPRaw",_hx_index:1,__enum__:"bh.multianim._TextMarkupConverter.MarkupPieceKind",toString:$estr}
+	,MPOpen: {_hx_name:"MPOpen",_hx_index:2,__enum__:"bh.multianim._TextMarkupConverter.MarkupPieceKind",toString:$estr}
+	,MPClose: {_hx_name:"MPClose",_hx_index:3,__enum__:"bh.multianim._TextMarkupConverter.MarkupPieceKind",toString:$estr}
+};
+bh_multianim__$TextMarkupConverter_MarkupPieceKind.__constructs__ = [bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPText,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPRaw,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPClose];
 var bh_multianim_TextMarkupConverter = function() { };
 bh_multianim_TextMarkupConverter.__name__ = true;
 bh_multianim_TextMarkupConverter.convert = function(text) {
@@ -17908,69 +18023,118 @@ bh_multianim_TextMarkupConverter.convert = function(text) {
 	if(text.indexOf("[") < 0) {
 		return text;
 	}
-	var buf_b = "";
-	var tagStack = [];
+	var pieces = [];
+	var open = [];
+	var plain = new StringBuf();
+	var flushPlain = function() {
+		var s = plain.b;
+		if(s.length > 0) {
+			pieces.push({ kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPText, text : s, tag : null, matched : false});
+		}
+		plain = new StringBuf();
+	};
 	var i = 0;
 	var len = text.length;
 	while(i < len) {
 		var ch = HxOverrides.cca(text,i);
 		if(ch == 91 && i + 1 < len && HxOverrides.cca(text,i + 1) == 91) {
-			buf_b += "[";
+			plain.b += "[";
 			i += 2;
-		} else if(ch == 91) {
-			var closeIdx = text.indexOf("]",i + 1);
-			if(closeIdx < 0) {
-				buf_b += String.fromCodePoint(ch);
-				++i;
-				continue;
-			}
-			var tag = text.substring(i + 1,closeIdx);
-			if(tag == "br") {
-				buf_b += "<br/>";
-				i = closeIdx + 1;
-			} else if(tag == "/") {
-				if(tagStack.length > 0) {
-					var openTag = tagStack.pop();
-					buf_b += "</";
-					buf_b += openTag == null ? "null" : "" + openTag;
-					buf_b += ">";
-				}
-				i = closeIdx + 1;
-			} else if(StringTools.startsWith(tag,"img:")) {
-				var imgName = tag.substring(4);
-				buf_b += "<img src=\"";
-				buf_b += imgName == null ? "null" : "" + imgName;
-				buf_b += "\"/>";
-				i = closeIdx + 1;
-			} else if(StringTools.startsWith(tag,"align:")) {
-				var align = tag.substring(6);
-				buf_b += "<p align=\"";
-				buf_b += align == null ? "null" : "" + align;
-				buf_b += "\">";
-				tagStack.push("p");
-				i = closeIdx + 1;
-			} else if(StringTools.startsWith(tag,"link:")) {
-				var linkId = tag.substring(5);
-				buf_b += "<a href=\"";
-				buf_b += linkId == null ? "null" : "" + linkId;
-				buf_b += "\">";
-				tagStack.push("a");
-				i = closeIdx + 1;
-			} else if(bh_multianim_TextMarkupConverter.isValidStyleName(tag)) {
-				var safeTag = bh_multianim_TextMarkupConverter.escapeStyleName(tag);
-				buf_b += "<";
-				buf_b += safeTag == null ? "null" : "" + safeTag;
-				buf_b += ">";
-				tagStack.push(safeTag);
-				i = closeIdx + 1;
-			} else {
-				buf_b += String.fromCodePoint(ch);
-				++i;
-			}
-		} else {
-			buf_b += String.fromCodePoint(ch);
-			++i;
+			continue;
 		}
+		if(ch != 91) {
+			plain.b += String.fromCodePoint(ch);
+			++i;
+			continue;
+		}
+		var closeIdx = text.indexOf("]",i + 1);
+		if(closeIdx < 0) {
+			plain.b += String.fromCodePoint(ch);
+			++i;
+			continue;
+		}
+		var tag = text.substring(i + 1,closeIdx);
+		var source = text.substring(i,closeIdx + 1);
+		var piece;
+		if(tag == "br") {
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPRaw, text : "<br/>", tag : null, matched : true};
+		} else if(tag == "/") {
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPClose, text : source, tag : null, matched : false};
+		} else if(StringTools.startsWith(tag,"img:")) {
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPRaw, text : "<img src=\"" + tag.substring(4) + "\"/>", tag : null, matched : true};
+		} else if(StringTools.startsWith(tag,"align:")) {
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<p align=\"" + tag.substring(6) + "\">", tag : "p", matched : false, source : source, autoClose : true};
+		} else if(StringTools.startsWith(tag,"link:")) {
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<a href=\"" + tag.substring(5) + "\">", tag : "a", matched : false, source : source, autoClose : true};
+		} else if(bh_multianim_TextMarkupConverter.isValidStyleName(tag)) {
+			var safeTag = bh_multianim_TextMarkupConverter.escapeStyleName(tag);
+			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<" + safeTag + ">", tag : safeTag, matched : false, source : source, autoClose : false};
+		} else {
+			piece = null;
+		}
+		if(piece == null) {
+			plain.b += String.fromCodePoint(ch);
+			++i;
+			continue;
+		}
+		flushPlain();
+		pieces.push(piece);
+		switch(piece.kind._hx_index) {
+		case 2:
+			open.push(piece);
+			break;
+		case 3:
+			var opener = open.pop();
+			if(opener != null) {
+				opener.matched = true;
+				piece.matched = true;
+				piece.tag = opener.tag;
+			}
+			break;
+		default:
+		}
+		i = closeIdx + 1;
+	}
+	flushPlain();
+	var buf_b = "";
+	var autoClosed = [];
+	var _g = 0;
+	while(_g < pieces.length) {
+		var piece = pieces[_g];
+		++_g;
+		switch(piece.kind._hx_index) {
+		case 0:
+			buf_b += Std.string(piece.text);
+			break;
+		case 1:
+			buf_b += Std.string(piece.text);
+			break;
+		case 2:
+			if(piece.matched) {
+				buf_b += Std.string(piece.text);
+			} else if(piece.autoClose == true) {
+				buf_b += Std.string(piece.text);
+				var tmp = piece.tag;
+				autoClosed.push(tmp != null ? tmp : "");
+			} else {
+				buf_b += Std.string(piece.source);
+			}
+			break;
+		case 3:
+			if(piece.matched) {
+				buf_b += "</";
+				buf_b += Std.string(piece.tag);
+				buf_b += ">";
+			}
+			break;
+		}
+	}
+	var k = autoClosed.length;
+	while(k > 0) {
+		--k;
+		buf_b += "</";
+		buf_b += Std.string(autoClosed[k]);
+		buf_b += ">";
 	}
 	return buf_b;
 };
@@ -22851,35 +23015,37 @@ manim_lsp_CompletionProvider.getCompletions = function(ctx) {
 	case 5:
 		return manim_lsp_CompletionProvider.curveCompletions();
 	case 6:
-		return manim_lsp_CompletionProvider.pathCompletions();
+		return manim_lsp_CompletionProvider.pathsBodyCompletions();
 	case 7:
-		return manim_lsp_CompletionProvider.animatedPathCompletions();
+		return manim_lsp_CompletionProvider.pathCompletions();
 	case 8:
-		return manim_lsp_CompletionProvider.flowCompletions();
+		return manim_lsp_CompletionProvider.animatedPathCompletions();
 	case 9:
-		return manim_lsp_CompletionProvider.settingsCompletions();
+		return manim_lsp_CompletionProvider.flowCompletions();
 	case 10:
-		return manim_lsp_CompletionProvider.transitionCompletions();
+		return manim_lsp_CompletionProvider.settingsCompletions();
 	case 11:
-		return manim_lsp_CompletionProvider.tilesetTransitionCompletions();
+		return manim_lsp_CompletionProvider.transitionCompletions();
 	case 12:
-		return manim_lsp_CompletionProvider.filterCompletions();
+		return manim_lsp_CompletionProvider.tilesetTransitionCompletions();
 	case 13:
+		return manim_lsp_CompletionProvider.filterCompletions();
+	case 14:
 		return manim_lsp_CompletionProvider.dataCompletions();
-	case 1:case 14:
+	case 1:case 15:
 		return manim_lsp_CompletionProvider.elementCompletions();
-	case 15:
-		return [];
 	case 16:
+		return [];
+	case 17:
 		var prefix = _g.prefix;
 		return manim_lsp_CompletionProvider.referenceCompletions(ctx.paramNames,prefix);
-	case 17:
-		return manim_lsp_CompletionProvider.conditionalCompletions();
 	case 18:
-		return manim_lsp_CompletionProvider.paramNameCompletions(ctx.paramNames);
+		return manim_lsp_CompletionProvider.conditionalCompletions();
 	case 19:
-		return manim_lsp_CompletionProvider.easingCompletions();
+		return manim_lsp_CompletionProvider.paramNameCompletions(ctx.paramNames);
 	case 20:
+		return manim_lsp_CompletionProvider.easingCompletions();
+	case 21:
 		return manim_lsp_CompletionProvider.elementCompletions();
 	}
 };
@@ -22999,6 +23165,9 @@ manim_lsp_CompletionProvider.curveCompletions = function() {
 		items.push(manim_lsp_CompletionProvider.kw(bh_multianim_ManimKeywordInfo.curveName(op),bh_multianim_ManimKeywordInfo.curveDescription(op)));
 	}
 	return items;
+};
+manim_lsp_CompletionProvider.pathsBodyCompletions = function() {
+	return [manim_lsp_CompletionProvider.snippet("path","#" + "$" + "{1:name} path {\r\n\t$0\r\n}","Define a named path")];
 };
 manim_lsp_CompletionProvider.pathCompletions = function() {
 	var _g = [];
@@ -23185,22 +23354,23 @@ var manim_lsp_CursorContext = $hxEnums["manim.lsp.CursorContext"] = { __ename__:
 	,CurvesBody: {_hx_name:"CurvesBody",_hx_index:4,__enum__:"manim.lsp.CursorContext",toString:$estr}
 	,CurveBody: {_hx_name:"CurveBody",_hx_index:5,__enum__:"manim.lsp.CursorContext",toString:$estr}
 	,PathsBody: {_hx_name:"PathsBody",_hx_index:6,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,AnimatedPathBody: {_hx_name:"AnimatedPathBody",_hx_index:7,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,FlowBody: {_hx_name:"FlowBody",_hx_index:8,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,SettingsBody: {_hx_name:"SettingsBody",_hx_index:9,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,TransitionBody: {_hx_name:"TransitionBody",_hx_index:10,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,TilesetTransitionBody: {_hx_name:"TilesetTransitionBody",_hx_index:11,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,FilterPosition: {_hx_name:"FilterPosition",_hx_index:12,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,DataBody: {_hx_name:"DataBody",_hx_index:13,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,RepeatableBody: {_hx_name:"RepeatableBody",_hx_index:14,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,InteractiveParams: {_hx_name:"InteractiveParams",_hx_index:15,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,AfterDollar: ($_=function(prefix) { return {_hx_index:16,prefix:prefix,__enum__:"manim.lsp.CursorContext",toString:$estr}; },$_._hx_name="AfterDollar",$_.__params__ = ["prefix"],$_)
-	,AfterAt: {_hx_name:"AfterAt",_hx_index:17,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,AfterConditionalOpen: {_hx_name:"AfterConditionalOpen",_hx_index:18,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,EasingPosition: {_hx_name:"EasingPosition",_hx_index:19,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,Unknown: {_hx_name:"Unknown",_hx_index:20,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,PathBody: {_hx_name:"PathBody",_hx_index:7,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,AnimatedPathBody: {_hx_name:"AnimatedPathBody",_hx_index:8,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,FlowBody: {_hx_name:"FlowBody",_hx_index:9,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,SettingsBody: {_hx_name:"SettingsBody",_hx_index:10,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,TransitionBody: {_hx_name:"TransitionBody",_hx_index:11,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,TilesetTransitionBody: {_hx_name:"TilesetTransitionBody",_hx_index:12,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,FilterPosition: {_hx_name:"FilterPosition",_hx_index:13,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,DataBody: {_hx_name:"DataBody",_hx_index:14,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,RepeatableBody: {_hx_name:"RepeatableBody",_hx_index:15,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,InteractiveParams: {_hx_name:"InteractiveParams",_hx_index:16,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,AfterDollar: ($_=function(prefix) { return {_hx_index:17,prefix:prefix,__enum__:"manim.lsp.CursorContext",toString:$estr}; },$_._hx_name="AfterDollar",$_.__params__ = ["prefix"],$_)
+	,AfterAt: {_hx_name:"AfterAt",_hx_index:18,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,AfterConditionalOpen: {_hx_name:"AfterConditionalOpen",_hx_index:19,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,EasingPosition: {_hx_name:"EasingPosition",_hx_index:20,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Unknown: {_hx_name:"Unknown",_hx_index:21,__enum__:"manim.lsp.CursorContext",toString:$estr}
 };
-manim_lsp_CursorContext.__constructs__ = [manim_lsp_CursorContext.TopLevel,manim_lsp_CursorContext.ProgrammableBody,manim_lsp_CursorContext.ProgrammableParams,manim_lsp_CursorContext.ParticlesBody,manim_lsp_CursorContext.CurvesBody,manim_lsp_CursorContext.CurveBody,manim_lsp_CursorContext.PathsBody,manim_lsp_CursorContext.AnimatedPathBody,manim_lsp_CursorContext.FlowBody,manim_lsp_CursorContext.SettingsBody,manim_lsp_CursorContext.TransitionBody,manim_lsp_CursorContext.TilesetTransitionBody,manim_lsp_CursorContext.FilterPosition,manim_lsp_CursorContext.DataBody,manim_lsp_CursorContext.RepeatableBody,manim_lsp_CursorContext.InteractiveParams,manim_lsp_CursorContext.AfterDollar,manim_lsp_CursorContext.AfterAt,manim_lsp_CursorContext.AfterConditionalOpen,manim_lsp_CursorContext.EasingPosition,manim_lsp_CursorContext.Unknown];
+manim_lsp_CursorContext.__constructs__ = [manim_lsp_CursorContext.TopLevel,manim_lsp_CursorContext.ProgrammableBody,manim_lsp_CursorContext.ProgrammableParams,manim_lsp_CursorContext.ParticlesBody,manim_lsp_CursorContext.CurvesBody,manim_lsp_CursorContext.CurveBody,manim_lsp_CursorContext.PathsBody,manim_lsp_CursorContext.PathBody,manim_lsp_CursorContext.AnimatedPathBody,manim_lsp_CursorContext.FlowBody,manim_lsp_CursorContext.SettingsBody,manim_lsp_CursorContext.TransitionBody,manim_lsp_CursorContext.TilesetTransitionBody,manim_lsp_CursorContext.FilterPosition,manim_lsp_CursorContext.DataBody,manim_lsp_CursorContext.RepeatableBody,manim_lsp_CursorContext.InteractiveParams,manim_lsp_CursorContext.AfterDollar,manim_lsp_CursorContext.AfterAt,manim_lsp_CursorContext.AfterConditionalOpen,manim_lsp_CursorContext.EasingPosition,manim_lsp_CursorContext.Unknown];
 var manim_lsp_ContextAnalyzer = function() { };
 manim_lsp_ContextAnalyzer.__name__ = true;
 manim_lsp_ContextAnalyzer.analyze = function(text,line,character) {
@@ -23422,6 +23592,8 @@ manim_lsp_ContextAnalyzer.determineContext = function(stack,lastKeyword,prefix) 
 		return manim_lsp_CursorContext.FlowBody;
 	case "particles":
 		return manim_lsp_CursorContext.ParticlesBody;
+	case "path":
+		return manim_lsp_CursorContext.PathBody;
 	case "paths":
 		return manim_lsp_CursorContext.PathsBody;
 	case "programmable":
@@ -23439,6 +23611,9 @@ manim_lsp_ContextAnalyzer.determineContext = function(stack,lastKeyword,prefix) 
 			var parent = stack[stack.length - 2];
 			if(parent == "curves") {
 				return manim_lsp_CursorContext.CurveBody;
+			}
+			if(parent == "paths") {
+				return manim_lsp_CursorContext.PathBody;
 			}
 			if(parent == "programmable" || parent == "flow" || parent == "layers" || parent == "mask" || parent == "repeatable" || parent == "repeatable2d") {
 				return manim_lsp_CursorContext.ProgrammableBody;
@@ -23560,7 +23735,7 @@ manim_lsp_ContextAnalyzer.contextKeyword = function(word) {
 	switch(lower) {
 	case "animatedpath":
 		return "animatedPath";
-	case "curve":case "curves":case "data":case "flow":case "layers":case "mask":case "particles":case "paths":case "programmable":case "repeatable":case "repeatable2d":case "settings":case "slot":case "tilegroup":case "transition":
+	case "curve":case "curves":case "data":case "flow":case "layers":case "mask":case "particles":case "path":case "paths":case "programmable":case "repeatable":case "repeatable2d":case "settings":case "slot":case "tilegroup":case "transition":
 		return lower;
 	default:
 		return null;

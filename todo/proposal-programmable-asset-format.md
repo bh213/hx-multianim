@@ -363,6 +363,10 @@ own IDs and are cited.
 | AF-20 | `file(…)` root block (typed file, loaded as bytes) | any 2D asset can be exported | parser, `ManimNeeds`, loader | P3 |
 | AF-21 | Loader mounts (folder, zip) and an atlas alias table | a game outside a library host mounts packs the same way | `CachingResourceLoader` | P3 |
 
+**Decided 2026-12-05** (todo/decisions-pending.md): not planned: AF-5, AF-7, AF-8, AF-9, AF-11 to
+AF-21 and `export import`. Two parts live on elsewhere: the `.manim` version check of AF-9 as DEC-6,
+and the per-frame extra points of AF-18 with the `.anim` per-frame points, which are wanted.
+
 **Order.** AF-1 to AF-4 are fixes and can go now, each with a test, together with the cross-file
 ref fixes of AF-6 (BLD-34, BLD-35, CG-41, CG-42) and the two target-dependence bugs a reader would
 inherit (PRS-26, CG-38). AF-5 and the rest of AF-6 build on the `export` work in flight. AF-8 and

@@ -56,7 +56,10 @@ class UIStandardMultiCheckbox implements UIElement implements UIElementDisablabl
 	}
 
 	function new(builder:MultiAnimBuilder, name:String, startsChecked:Bool, ?extraParams:Null<Map<String, Dynamic>>) {
-		var params:Map<String, Dynamic> = ["status" => "normal", "disabled" => "false", "checked" => '$startsChecked'];
+		var params:Map<String, Dynamic> = ["status" => "normal", "checked" => '$startsChecked'];
+		// `disabled` only to a design that declares it (DEC-4): it is optional, as at run time
+		if (builder.getParameterDefinitions(name).exists("disabled"))
+			params.set("disabled", "false");
 		if (extraParams != null)
 			for (key => value in extraParams)
 				params.set(key, value);
