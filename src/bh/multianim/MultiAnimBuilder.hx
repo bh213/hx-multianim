@@ -4820,7 +4820,7 @@ class MultiAnimBuilder {
 				bh.base.HeapsUtils.crossTile(color, w, h, thickness);
 
 			case SolidColor(w, h, color):
-				solidTile(color, w, h);
+				bh.base.HeapsUtils.colorTile(color, w, h);
 
 			case SolidColorWithText(w, h, bgColor, text, textColor, fontName):
 				// Create a solid color tile with centered text using font rendering
@@ -5771,7 +5771,7 @@ class MultiAnimBuilder {
 						ctx.trackExpression(() -> {
 							applyTextAlignWidth(t, textDefCapture, nodeCapture, MultiAnimParser.getGridCoordinateSystem(nodeCapture));
 							t.text = resolveAsString(textDefCapture.text);
-							t.textColor = resolveAsColorInteger(textDefCapture.color);
+							bh.base.HeapsUtils.setTextColor(t, resolveAsColorInteger(textDefCapture.color));
 							if (textDefCapture.autoFitFonts != null)
 								applyAutoFit(t, textDefCapture, nodeCapture);
 						}, textRefs, object);
@@ -5805,7 +5805,7 @@ class MultiAnimBuilder {
 							applyTextAlignWidth(t, textDefCapture, nodeCapture, MultiAnimParser.getGridCoordinateSystem(nodeCapture));
 							final rawText = resolveAsString(textDefCapture.text);
 							t.text = TextMarkupConverter.convert(rawText);
-							t.textColor = resolveAsColorInteger(textDefCapture.color);
+							bh.base.HeapsUtils.setTextColor(t, resolveAsColorInteger(textDefCapture.color));
 							if (textDefCapture.styles != null) {
 								final ht:HtmlText = cast t;
 								for (style in textDefCapture.styles) {
@@ -5896,7 +5896,7 @@ class MultiAnimBuilder {
 								final hAlignCapture = hAlign;
 								final vAlignCapture = vAlign;
 								ctx.trackExpression(() -> {
-									final tile = solidTile(resolveAsColorInteger(colorCapture),
+									final tile = bh.base.HeapsUtils.colorTile(resolveAsColorInteger(colorCapture),
 										resolveAsInteger(wCapture), resolveAsInteger(hCapture));
 									// A fresh tile each time: aligned in place, as the first build's tile.sub() does
 									tile.dx = switch hAlignCapture {
@@ -6805,11 +6805,11 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					switch style {
 						case GSFilled:
-							g.beginFill(resolvedColor);
+							g.beginFill(resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawRect(elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height));
 							g.endFill();
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawRect(elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height));
 							g.lineStyle();
 					}
@@ -6817,9 +6817,9 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					switch style {
 						case GSFilled:
-							g.beginFill(resolvedColor);
+							g.beginFill(resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 					}
 
 					if (points.length > 0) {
@@ -6842,11 +6842,11 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					switch style {
 						case GSFilled:
-							g.beginFill(resolvedColor);
+							g.beginFill(resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawCircle(elementPos.x, elementPos.y, resolveAsNumber(radius));
 							g.endFill();
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawCircle(elementPos.x, elementPos.y, resolveAsNumber(radius));
 							g.lineStyle();
 					}
@@ -6854,11 +6854,11 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					switch style {
 						case GSFilled:
-							g.beginFill(resolvedColor);
+							g.beginFill(resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawEllipse(elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height));
 							g.endFill();
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawEllipse(elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height));
 							g.lineStyle();
 					}
@@ -6866,12 +6866,12 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					switch style {
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawPie(elementPos.x, elementPos.y, resolveAsNumber(radius), hxd.Math.degToRad(resolveAsNumber(startAngle)), hxd.Math.degToRad(resolveAsNumber(arcAngle)));
 							g.lineStyle();
 						case GSFilled:
 							// Arc doesn't support filled, treat as line
-							g.lineStyle(1.0, resolvedColor);
+							g.lineStyle(1.0, resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawPie(elementPos.x, elementPos.y, resolveAsNumber(radius), hxd.Math.degToRad(resolveAsNumber(startAngle)), hxd.Math.degToRad(resolveAsNumber(arcAngle)));
 							g.lineStyle();
 					}
@@ -6880,11 +6880,11 @@ class MultiAnimBuilder {
 					var rad = resolveAsNumber(radius);
 					switch style {
 						case GSFilled:
-							g.beginFill(resolvedColor);
+							g.beginFill(resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							g.drawRoundedRect(elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height), rad);
 							g.endFill();
 						case GSLineWidth(lw):
-							g.lineStyle(resolveAsNumber(lw), resolvedColor);
+							g.lineStyle(resolveAsNumber(lw), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 							bh.base.HeapsUtils.strokeRoundedRect(g, elementPos.x, elementPos.y, resolveAsNumber(width), resolveAsNumber(height), rad);
 							g.lineStyle();
 					}
@@ -6892,7 +6892,7 @@ class MultiAnimBuilder {
 					var resolvedColor = resolveAsColorInteger(color);
 					var startPos = calculatePosition(start, gridCoordinateSystem, hexCoordinateSystem);
 					var endPos = calculatePosition(end, gridCoordinateSystem, hexCoordinateSystem);
-					g.lineStyle(resolveAsNumber(lineWidth), resolvedColor);
+					g.lineStyle(resolveAsNumber(lineWidth), resolvedColor, bh.base.HeapsUtils.alphaOf(resolvedColor));
 					g.moveTo(elementPos.x + startPos.x, elementPos.y + startPos.y);
 					g.lineTo(elementPos.x + endPos.x, elementPos.y + endPos.y);
 					g.lineStyle();
@@ -7554,7 +7554,7 @@ class MultiAnimBuilder {
 						alpha: textDef.dropShadowAlpha,
 					};
 				}
-				t.textColor = resolveAsColorInteger(textDef.color);
+				bh.base.HeapsUtils.setTextColor(t, resolveAsColorInteger(textDef.color));
 				t.text = resolveAsString(textDef.text);
 				if (textDef.autoFitFonts != null)
 					applyAutoFit(t, textDef, node);
@@ -7621,7 +7621,7 @@ class MultiAnimBuilder {
 					};
 				}
 
-				ht.textColor = resolveAsColorInteger(textDef.color);
+				bh.base.HeapsUtils.setTextColor(ht, resolveAsColorInteger(textDef.color));
 				final rawText = resolveAsString(textDef.text);
 				ht.text = TextMarkupConverter.convert(rawText);
 				if (textDef.autoFitFonts != null)

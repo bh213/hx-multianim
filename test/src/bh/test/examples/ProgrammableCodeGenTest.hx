@@ -1627,6 +1627,11 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(184, "rpgmakerAutotile", () -> createMp().rpgmakerAutotile.create(), async, "rpgmakerAutotile", null, 2.0);
 	}
 
+	@Test
+	public function test186_ColourAlpha(async:utest.Async):Void {
+		simpleMacroTest(186, "colourAlpha", () -> createMp().colourAlpha.create(), async, "colourAlpha", null, 4.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

@@ -164,10 +164,11 @@ before assigning a new ID.
   builder and codegen disagree in both directions. Define once, generate/validate both paths
   (see `CG-21`).
   **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): done (decided strict 2026-10-27): enums 2026-11-15; ranges within bounds and uints not below 0 at parse (defaults), build and `setParameter`, both backends; bool and string inputs as the builder; codegen refusals `BuilderError` with the builder's codes; widgets pass `disabled` only when declared (`ReviewP1CodegenTest.testSetParameterValueContract`, `testBuildValuesCheckedAsSetParameter`). Tile-by-filename stays as it is.
-- [ ] `DEC-5` **`getInteractives()` after conditional flips**: builder returns build-time registry
+- [x] `DEC-5` **`getInteractives()` after conditional flips**: builder returns build-time registry
   (hidden-but-built listed); codegen walks the live scene (detached excluded). Affects
   `UIRichInteractiveHelper.resync`. Pick one semantic. (Related: `UI-9`.)
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, drawn interactives only, in both backends (like `getNamedDrawn`); a hidden arm's bindings are dropped and come back at `normal` when shown.
+  **DONE** 2026-12-05: both backends already list only what is drawn (an unmatched arm is detached; a faded-out arm once its fade ends); pinned by `DrawnInteractivesTest` and `UIRichInteractiveHelperTest.testABindingWhoseArmWasHiddenComesBackAtNormal`.
 - [x] `DEC-6` **Version-header forward-compat**: parser accepts exactly `1.0`/`1` (MacroManimParser.hx:5522-5539).
   Decide the 1.x policy (accept `1.x`? warn?) before files with `version: 1.1` exist.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, accept `1.0` up to the newest minor the library knows; a newer minor is a clear error ("needs format 1.2, this library reads up to 1.0"); 2.x refused.

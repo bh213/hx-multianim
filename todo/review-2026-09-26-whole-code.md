@@ -593,7 +593,7 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   integer, got "true"`); codegen inlines it as `"true" != 0`, a compile error. The parser's
   `validateTypedMetadataRef` accepts the form. The untyped literal `key => true` works since `a128c22`
   (CG-27). *Found 2026-09-28.*
-- [ ] `DEC-9` **P2** 🤖 **Strict-D alpha is honoured inconsistently, and the docs contradict each other** —
+- [x] `DEC-9` **P2** 🤖 **Strict-D alpha is honoured inconsistently, and the docs contradict each other** —
   (a) `generated(color(…))` goes through `solidTile`, which treats a zero top byte as opaque
   (HeapsUtils.hx:20-24; MultiAnimBuilder.hx:3569, :4470; ProgrammableCodeGen.hx:7987), so `transparent`
   renders opaque black and a `$param` alpha animation snaps to opaque at 0. manim-reference.md:700
@@ -604,6 +604,7 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   alpha is dropped because `h2d.Text.set_textColor` keeps the previous alpha (:5706, :5784). Decide the
   contract, then fix the leaves and the docs together.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, honour the alpha byte in `generated(color(…))`, `graphics()` and `text`/`richText`, builder and codegen; `#RRGGBB` stays opaque; `HeapsUtils.solidTile` keeps its rule for game code, the builder and codegen stop using it.
+  **FIXED** 2026-12-05: `HeapsUtils.colorTile`/`alphaOf`/`setTextColor` used by both backends' `generated(color(…))`, `graphics()` fills and lines, and text sites; codegen's `c |= 0xFF000000` bakes removed; `TileHelper` keeps game code's `0xRRGGBB` opaque (`gameColor`); one docs statement (`ColourAlphaTest`, visual 186).
 - [x] `ERR-10` **P1** 🤖 **One failed load poisons the loader: every retry reports a bogus cyclic
   dependency** — `CachingResourceLoader.loadMultiAnim` pops its cycle-detection key only on success
   (ResourceLoader.hx:154-164). After a parse or build error, every later load of that file — codegen

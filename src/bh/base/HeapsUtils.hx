@@ -23,6 +23,28 @@ function solidTile(color:Int, width:Int, height:Int):h2d.Tile {
     return h2d.Tile.fromColor(color & 0xFFFFFF, width, height, alpha);
 }
 
+/** The alpha of a strict-D `0xAARRGGBB` colour, 0..1: the top byte as it is, 0 transparent.
+ *  What a `.manim` colour means everywhere it is drawn (DEC-9): `#RRGGBB` is parsed with FF,
+ *  so only a real `#RRGGBBAA` or a `0x` value with a low top byte is see-through. */
+inline function alphaOf(color:Int):Float {
+    return ((color >>> 24) & 0xFF) / 255.0;
+}
+
+/** A solid tile of a strict-D colour as written: a zero top byte is transparent. What `.manim`'s
+ *  `generated(color(…))` draws, in the builder and codegen; `solidTile` keeps "zero top byte =
+ *  opaque" for game code that passes `0xRRGGBB`. */
+function colorTile(color:Int, width:Int, height:Int):h2d.Tile {
+    return h2d.Tile.fromColor(color & 0xFFFFFF, width, height, alphaOf(color));
+}
+
+/** Sets a text's colour, its alpha included: Heaps' `textColor` keeps the alpha the text had
+ *  (`h2d.Text`) or reads RGB only (`h2d.HtmlText`), so the top byte goes to `color.w`, the
+ *  text's own alpha (an element's `alpha:` is the object's, apart from it). */
+function setTextColor(text:h2d.Text, color:Int):Void {
+    text.textColor = color;
+    text.color.w = alphaOf(color);
+}
+
 /** The points of a rounded rectangle's outline, x then y, round from the top side's right end: the
  *  same corners as Heaps' `drawRoundedRect` (so it fits a filled one), no point twice in a row and
  *  the last not the first again. What `strokeRoundedRect` draws. */

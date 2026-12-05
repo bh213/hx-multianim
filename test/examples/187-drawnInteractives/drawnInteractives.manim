@@ -1,0 +1,25 @@
+version: 1.0
+
+// DEC-5: getInteractives() lists the interactives drawn now, the same in the builder and codegen.
+// Fixture for DrawnInteractivesTest (no visual test).
+
+#drawnArms programmable(mode:[a, b]=a, sw:[x, y]=x) {
+  interactive(10, 10, "always"): 0, 0
+  @(mode=>a) interactive(10, 10, "onlyA"): 20, 0
+  @else interactive(10, 10, "onlyB"): 20, 0
+  @switch(sw) {
+    x: interactive(10, 10, "swX"): 40, 0;
+    y: interactive(10, 10, "swY"): 40, 0;
+  }
+  #box layers() {
+    interactive(10, 10, "inBox"): 60, 0
+  }
+}
+
+#drawnFade programmable(mode:[a, b]=a) {
+  transition {
+    mode: fade(0.2)
+  }
+  @(mode=>a) interactive(10, 10, "fadeA"): 0, 0
+  @else interactive(10, 10, "fadeB"): 0, 0
+}

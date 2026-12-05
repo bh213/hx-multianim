@@ -72,7 +72,9 @@ curves {
     bitmap(generated(color(900, 20, #222222))): 0, 0
     text(f3x5, "Rube Goldberg", #FFFFFF): 5, 7
 
-    // Row 1: color literal forms — all six parse paths via @final refs
+    // Row 1: color literal forms — all six parse paths via @final refs, over a light strip:
+    // the two half-alpha swatches blend with it, the two alpha-0 ones show it (drawn as written)
+    bitmap(generated(color(205, 20, #DDDDDD))):          0, 30
     bitmap(generated(color($SW, $SH, $RGB3))):          0, 30
     bitmap(generated(color($SW, $SH, $RGB6))):         35, 30
     bitmap(generated(color($SW, $SH, $RGBA8))):        70, 30

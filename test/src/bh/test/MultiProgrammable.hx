@@ -200,6 +200,21 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/184-rpgmakerAutotile/rpgmakerAutotile.manim", "rpgmakerAutotile")
 	public var rpgmakerAutotile;
 
+	@:manim("test/examples/186-colourAlpha/colourAlpha.manim", "colourAlpha")
+	public var colourAlpha;
+
+	@:manim("test/examples/186-colourAlpha/colourAlpha.manim", "colourAlphaParam")
+	public var colourAlphaParam;
+
+	@:manim("test/examples/186-colourAlpha/colourAlpha.manim", "colourAlphaPixels")
+	public var colourAlphaPixels;
+
+	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
+	public var drawnArms;
+
+	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnFade")
+	public var drawnFade;
+
 	@:manim("test/examples/54-codegenPaletteReplace/codegenPaletteReplace.manim", "codegenPaletteReplace")
 	public var paletteReplace;
 

@@ -3926,6 +3926,15 @@ class ProgrammableCodeGen {
 	}
 
 	/** Try to resolve a ReferenceableValue as a static Float (resolving loop var substitutions) */
+	/** A colour `resolveRVStatic` gave, back to its 32 bits. `Std.int` cannot do it at macro time:
+	 *  the interpreter keeps 31 bits of a float, so an alpha of 0x40..0xBF came out wrong
+	 *  (`0x80FF8800` as `0x00FF8800`, see-through). Split in halves that fit. */
+	static function colorOfStatic(f:Float):Int {
+		final hi = Math.floor(f / 65536.0);
+		final lo = f - hi * 65536.0;
+		return (Std.int(hi) << 16) | Std.int(lo);
+	}
+
 	static function resolveRVStatic(rv:ReferenceableValue):Null<Float> {
 		if (rv == null) return null;
 		return switch (rv) {
@@ -4443,7 +4452,7 @@ class ProgrammableCodeGen {
 				stmts.push(macro $containerRef.addChild(_rt_txt));
 
 				final colorExpr = rvToExpr(textDef.color);
-				stmts.push(macro _rt_txt.textColor = $colorExpr);
+				stmts.push(macro bh.base.HeapsUtils.setTextColor(_rt_txt, $colorExpr));
 
 				final textExpr = rvToExpr(textDef.text, true);
 				if (isRichText) {
@@ -4623,7 +4632,7 @@ class ProgrammableCodeGen {
 							final endXY = coordsToStaticXY(line.end, pos, child);
 							final c = resolveRVStatic(line.color);
 							if (startXY != null && endXY != null && c != null)
-								staticShapes.push({type: "line", x1: startXY.x, y1: startXY.y, x2: endXY.x, y2: endXY.y, w: 0, h: 0, color: Std.int(c), filled: false});
+								staticShapes.push({type: "line", x1: startXY.x, y1: startXY.y, x2: endXY.x, y2: endXY.y, w: 0, h: 0, color: colorOfStatic(c), filled: false});
 							else allStatic = false;
 						case RECT(rect) | FILLED_RECT(rect):
 							final startXY = coordsToStaticXY(rect.start, pos, child);
@@ -4632,13 +4641,13 @@ class ProgrammableCodeGen {
 							final c = resolveRVStatic(rect.color);
 							final filled = switch (s) { case FILLED_RECT(_): true; default: false; };
 							if (startXY != null && w != null && h != null && c != null)
-								staticShapes.push({type: "rect", x1: startXY.x, y1: startXY.y, x2: 0, y2: 0, w: w, h: h, color: Std.int(c), filled: filled});
+								staticShapes.push({type: "rect", x1: startXY.x, y1: startXY.y, x2: 0, y2: 0, w: w, h: h, color: colorOfStatic(c), filled: filled});
 							else allStatic = false;
 						case PIXEL(pixel):
 							final xy = coordsToStaticXY(pixel.pos, pos, child);
 							final c = resolveRVStatic(pixel.color);
 							if (xy != null && c != null)
-								staticShapes.push({type: "pixel", x1: xy.x, y1: xy.y, x2: 0, y2: 0, w: 0, h: 0, color: Std.int(c), filled: false});
+								staticShapes.push({type: "pixel", x1: xy.x, y1: xy.y, x2: 0, y2: 0, w: 0, h: 0, color: colorOfStatic(c), filled: false});
 							else allStatic = false;
 					}
 				}
@@ -6266,8 +6275,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.beginFill(c);
+							_g.beginFill(c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawRect($posXExpr, $posYExpr, $wExpr, $hExpr);
 							_g.endFill();
 						});
@@ -6276,8 +6284,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle($lwExpr, c);
+							_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawRect($posXExpr, $posYExpr, $wExpr, $hExpr);
 							_g.lineStyle();
 						});
@@ -6291,8 +6298,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.beginFill(c);
+							_g.beginFill(c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawCircle($posXExpr, $posYExpr, $rExpr);
 							_g.endFill();
 						});
@@ -6301,8 +6307,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle($lwExpr, c);
+							_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawCircle($posXExpr, $posYExpr, $rExpr);
 							_g.lineStyle();
 						});
@@ -6317,8 +6322,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.beginFill(c);
+							_g.beginFill(c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawEllipse($posXExpr, $posYExpr, $wExpr, $hExpr);
 							_g.endFill();
 						});
@@ -6327,8 +6331,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle($lwExpr, c);
+							_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawEllipse($posXExpr, $posYExpr, $wExpr, $hExpr);
 							_g.lineStyle();
 						});
@@ -6344,8 +6347,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.beginFill(c);
+							_g.beginFill(c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawRoundedRect($posXExpr, $posYExpr, $wExpr, $hExpr, $radExpr);
 							_g.endFill();
 						});
@@ -6354,8 +6356,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle($lwExpr, c);
+							_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							bh.base.HeapsUtils.strokeRoundedRect(_g, $posXExpr, $posYExpr, $wExpr, $hExpr, $radExpr);
 							_g.lineStyle();
 						});
@@ -6372,8 +6373,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle($lwExpr, c);
+							_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawPie($posXExpr, $posYExpr, $rExpr, hxd.Math.degToRad($saExpr), hxd.Math.degToRad($aaExpr));
 							_g.lineStyle();
 						});
@@ -6381,8 +6381,7 @@ class ProgrammableCodeGen {
 						exprs.push(macro {
 							final _g:h2d.Graphics = cast $gRef;
 							var c:Int = $cExpr;
-							if (c >>> 24 == 0) c |= 0xFF000000;
-							_g.lineStyle(1.0, c);
+							_g.lineStyle(1.0, c, bh.base.HeapsUtils.alphaOf(c));
 							_g.drawPie($posXExpr, $posYExpr, $rExpr, hxd.Math.degToRad($saExpr), hxd.Math.degToRad($aaExpr));
 							_g.lineStyle();
 						});
@@ -6400,8 +6399,7 @@ class ProgrammableCodeGen {
 				exprs.push(macro {
 					final _g:h2d.Graphics = cast $gRef;
 					var c:Int = $cExpr;
-					if (c >>> 24 == 0) c |= 0xFF000000;
-					_g.lineStyle($lwExpr, c);
+					_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 					_g.moveTo($posXExpr + $sxExpr, $posYExpr + $syExpr);
 					_g.lineTo($posXExpr + $exExpr, $posYExpr + $eyExpr);
 					_g.lineStyle();
@@ -6432,17 +6430,15 @@ class ProgrammableCodeGen {
 						case GSFilled:
 							polyExprs.push(macro {
 								var c:Int = $cExpr;
-								if (c >>> 24 == 0) c |= 0xFF000000;
 								final _g:h2d.Graphics = cast $gRef;
-								_g.beginFill(c);
+								_g.beginFill(c, bh.base.HeapsUtils.alphaOf(c));
 							});
 						case GSLineWidth(lw):
 							final lwExpr = rvToExpr(lw);
 							polyExprs.push(macro {
 								var c:Int = $cExpr;
-								if (c >>> 24 == 0) c |= 0xFF000000;
 								final _g:h2d.Graphics = cast $gRef;
-								_g.lineStyle($lwExpr, c);
+								_g.lineStyle($lwExpr, c, bh.base.HeapsUtils.alphaOf(c));
 							});
 					}
 
@@ -7277,7 +7273,7 @@ class ProgrammableCodeGen {
 					final endXY = coordsToStaticXY(line.end, pos, node);
 					final c = resolveRVStatic(line.color);
 					if (startXY != null && endXY != null && c != null) {
-						staticShapes.push({type: "line", x1: startXY.x, y1: startXY.y, x2: endXY.x, y2: endXY.y, w: 0, h: 0, color: Std.int(c), filled: false});
+						staticShapes.push({type: "line", x1: startXY.x, y1: startXY.y, x2: endXY.x, y2: endXY.y, w: 0, h: 0, color: colorOfStatic(c), filled: false});
 					} else allStatic = false;
 				case RECT(rect) | FILLED_RECT(rect):
 					final startXY = coordsToStaticXY(rect.start, pos, node);
@@ -7286,13 +7282,13 @@ class ProgrammableCodeGen {
 					final c = resolveRVStatic(rect.color);
 					final filled = switch (s) { case FILLED_RECT(_): true; default: false; };
 					if (startXY != null && w != null && h != null && c != null) {
-						staticShapes.push({type: "rect", x1: startXY.x, y1: startXY.y, x2: 0, y2: 0, w: w, h: h, color: Std.int(c), filled: filled});
+						staticShapes.push({type: "rect", x1: startXY.x, y1: startXY.y, x2: 0, y2: 0, w: w, h: h, color: colorOfStatic(c), filled: filled});
 					} else allStatic = false;
 				case PIXEL(pixel):
 					final xy = coordsToStaticXY(pixel.pos, pos, node);
 					final c = resolveRVStatic(pixel.color);
 					if (xy != null && c != null) {
-						staticShapes.push({type: "pixel", x1: xy.x, y1: xy.y, x2: 0, y2: 0, w: 0, h: 0, color: Std.int(c), filled: false});
+						staticShapes.push({type: "pixel", x1: xy.x, y1: xy.y, x2: 0, y2: 0, w: 0, h: 0, color: colorOfStatic(c), filled: false});
 					} else allStatic = false;
 			}
 		}
@@ -8544,7 +8540,7 @@ class ProgrammableCodeGen {
 		}
 
 		final colorExpr = rvToExpr(textDef.color);
-		createExprs.push(macro $fieldRef.textColor = $colorExpr);
+		createExprs.push(macro bh.base.HeapsUtils.setTextColor($fieldRef, $colorExpr));
 
 		final textExpr = rvToExpr(textDef.text, true);
 		final rawTextExpr = isStringRV(textDef.text) ? textExpr : macro Std.string($textExpr);
@@ -8691,7 +8687,7 @@ class ProgrammableCodeGen {
 		if (colorParamRefs.length > 0) {
 			exprUpdates.push({
 				fieldName: fieldName,
-				updateExpr: macro $fieldRef.textColor = $colorExpr,
+				updateExpr: macro bh.base.HeapsUtils.setTextColor($fieldRef, $colorExpr),
 				paramRefs: colorParamRefs,
 			});
 		}
@@ -9956,7 +9952,7 @@ class ProgrammableCodeGen {
 						final wExpr = rvToExprInt(w);
 						final hExpr = rvToExprInt(h);
 						final cExpr = rvToExpr(color);
-						macro bh.base.HeapsUtils.solidTile($cExpr, $wExpr, $hExpr);
+						macro bh.base.HeapsUtils.colorTile($cExpr, $wExpr, $hExpr);
 					case Cross(w, h, color, thickness):
 						final wExpr = rvToExprInt(w);
 						final hExpr = rvToExprInt(h);

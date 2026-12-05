@@ -1170,6 +1170,8 @@ Named colors (`red`, `blue`, `transparent`, ...) are baked at parse time — all
 
 **Runtime semantics (strict-D):** nothing in the runtime rewrites alpha. `instance.setColor(0)` stores `0` (fully transparent), not `0xFF000000`. `setParameter("c", 0xFF0000)` stores `0x00FF0000` (transparent red), not `0xFFFF0000`. If you want opaque red from code, pass `0xFFFF0000`. This makes `0` distinguishable from "opaque black" everywhere — previously the two collapsed onto the same arm in `@switch` comparisons and the same tint at render time.
 
+**Drawn as written:** that alpha is what is drawn, in the builder and codegen alike: `generated(color(…))`, every `graphics()` fill and line, and `text`/`richText` (its `color.w`). `setParameter("c", 0x00FF0000)` makes them see-through, `0xFFFF0000` opaque again. Game code's own helpers (`HeapsUtils.solidTile`, `TileHelper.generatedRectColor`) still read a bare `0xRRGGBB` as opaque.
+
 **Guideline:** prefer `#RRGGBB` / `#RRGGBBAA` in `.manim` sources (CSS convention reads naturally). Reserve `0x...` for cases where you're already thinking in Heaps AARRGGBB, or for runtime `Int` constants. Migrating from pre-strict-D code? Any `0xRRGGBB` literal meant "opaque RRGGBB" — replace with `#RRGGBB` or `0xFFRRGGBB`.
 
 ---

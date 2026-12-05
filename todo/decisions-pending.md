@@ -12,13 +12,13 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
    (`setParameter("icon", "gem.png")`), codegen only an `h2d.Tile`. **Decided: codegen loads a file
    name too**, through the builder (`_pb`); both backends take a file name or a Tile.
 
-1. **DEC-9 — strict-D alpha** (`review-2026-09-26-whole-code.md`). **Decided: A, honour the alpha
+1. **DEC-9 — strict-D alpha** (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05), honour the alpha
    byte** in `generated(color(…))` (`transparent` included), `graphics()` fills and lines, and
    `text`/`richText`, in builder and codegen. `#RRGGBB` stays opaque; only `0x` literals with a zero
    top byte and real `#RRGGBBAA` colours change. `HeapsUtils.solidTile` keeps "zero top byte =
    opaque" for game code; the builder and codegen stop going through that rule. One docs statement.
 
-2. **DEC-5 — `getInteractives()` after a conditional flips** (`release-1.0-audit.md`). **Decided: A,
+2. **DEC-5 — `getInteractives()` after a conditional flips** (`release-1.0-audit.md`). **Decided: A (done 2026-12-05),
    drawn ones only, in both** (like `getNamedDrawn`). A hidden arm's bindings are dropped and come
    back at `normal` when it is shown.
 

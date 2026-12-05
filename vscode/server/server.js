@@ -4810,7 +4810,7 @@ bh_multianim_MacroManimParser.prototype = {
 						var w = this.parseIntegerOrReference();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 						var h = this.parseIntegerOrReference();
-						var color = bh_multianim_ReferenceableValue.RVInteger(16711680);
+						var color = bh_multianim_ReferenceableValue.RVInteger(-65536);
 						if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 							color = this.parseColorOrReference();
 						}

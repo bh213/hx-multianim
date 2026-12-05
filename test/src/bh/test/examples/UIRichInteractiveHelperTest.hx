@@ -1133,6 +1133,29 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.isTrue(helper.hasBinding("armB"));
 	}
 
+	@Test
+	public function testABindingWhoseArmWasHiddenComesBackAtNormal():Void {
+		// DEC-5: a hidden arm's interactive is not listed, so resync drops its binding; shown again it
+		// is bound afresh, at normal, whatever state it had before.
+		var screen = new UITestScreen();
+		var result = BuilderTestBase.buildFromSource(SWITCH_BIND_MANIM, "switchBound", null, Incremental);
+		screen.addInteractives(result);
+		var helper = new UIRichInteractiveHelper(screen);
+		helper.register(result);
+
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "hitA", null));
+		assertState(helper, "hitA", Hover);
+
+		result.setParameter("mode", "b");
+		helper.resync(result);
+		Assert.isFalse(helper.hasBinding("hitA"), "hidden: hitA unbound");
+
+		result.setParameter("mode", "a");
+		helper.resync(result);
+		Assert.isTrue(helper.hasBinding("hitA"), "shown again: hitA bound");
+		assertState(helper, "hitA", Normal, "shown again: hitA starts at normal");
+	}
+
 	// ============== Auto-resync via screen rebuild listener ==============
 	// Verifies that screen.addInteractives auto-installs a rebuild listener that resyncs the
 	// interactive map and autoStatus bindings on switch arm flip.

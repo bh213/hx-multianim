@@ -2182,7 +2182,7 @@ class MacroManimParser {
 				final w = parseIntegerOrReference();
 				expect(TComma);
 				final h = parseIntegerOrReference();
-				var color:ReferenceableValue = RVInteger(0xFF0000);
+				var color:ReferenceableValue = RVInteger(0xFFFF0000); // opaque red: a colour is drawn with its alpha (DEC-9)
 				if (match(TComma)) color = parseColorOrReference();
 				expect(TClosed);
 				return SolidColor(w, h, color);

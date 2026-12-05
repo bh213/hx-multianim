@@ -60,8 +60,8 @@ class UIElementBuilder {
 				case TRFile(filename): TSFile(RVString(filename));
 				case TRSheet(sheet, tileName): TSSheet(RVString(sheet), RVString(tileName));
 				case TRSheetIndex(sheet, tileName, idx): TSSheetWithIndex(RVString(sheet), RVString(tileName), RVInteger(idx));
-				case TRGeneratedRect(w, h): TSGenerated(SolidColor(RVInteger(w), RVInteger(h), RVInteger(0x00000000)));
-				case TRGeneratedRectColor(w, h, color): TSGenerated(SolidColor(RVInteger(w), RVInteger(h), RVInteger(color)));
+				case TRGeneratedRect(w, h): TSGenerated(SolidColor(RVInteger(w), RVInteger(h), RVInteger(0xFF000000)));
+				case TRGeneratedRectColor(w, h, color): TSGenerated(SolidColor(RVInteger(w), RVInteger(h), RVInteger(bh.ui.UIElement.TileHelper.gameColor(color))));
 				#if !macro
 				case TRTile(tile): TSTile(tile);
 				#end
