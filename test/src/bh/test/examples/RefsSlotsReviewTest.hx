@@ -247,6 +247,69 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 			Assert.isTrue(err.indexOf("duplicate dynamicRef name") >= 0, 'the duplicate is named: $err');
 	}
 
+	/** Two arms on a loop variable: `@($row=>0)` / `@($row=>1)`, or `@($row=>0)` / `@else`. */
+	static function loopVariableArms(second:String):String {
+		return "
+			#grid programmable() {
+				repeatable($row, step(2, dy: 10)) {
+					@($row=>0) repeatable($col, step(3, dx: 10)) {
+						#cell[$col] bitmap(generated(color(4, 4, #f00))): 0, 0
+					}
+					" + second + " repeatable($col, step(3, dx: 10)) {
+						#cell[$col] bitmap(generated(color(6, 4, #0f0))): 0, 0
+					}
+				}
+			}
+		";
+	}
+
+	/** Arms that test a loop variable are each shown in some iteration of its repeat, so they are
+	 *  shown together: one indexed name in both, keyed by the inner loop alone, recurs and collides. */
+	@Test
+	public function testIndexedNameUnderArmsOnALoopVariableCollides():Void {
+		for (second in ["@($row=>1)", "@else"]) {
+			final code = errorCodeOf(() -> BuilderTestBase.buildFromSource(loopVariableArms(second), "grid", null, Incremental));
+			Assert.equals("indexed_name_collision", code, "@($row=>0) and " + second + " are both shown, in rows 0 and 1: #cell[$col] recurs");
+		}
+	}
+
+	/** The cell nodes of loopVariableArms, in file order. */
+	static function cellNodes(source:String):Array<bh.multianim.MultiAnimParser.Node> {
+		final parsed = bh.multianim.MultiAnimParser.parseFile(byte.ByteData.ofString("version: 1.0\n" + source), "test-input",
+			new bh.base.ResourceLoader.CachingResourceLoader());
+		final out:Array<bh.multianim.MultiAnimParser.Node> = [];
+		function walk(n:bh.multianim.MultiAnimParser.Node):Void {
+			if (n.updatableName.match(UNTIndexed("cell", _) | UNTObject("cell") | UNTUpdatable("cell")))
+				out.push(n);
+			for (c in n.children)
+				walk(c);
+		}
+		walk(parsed.nodes.get("grid"));
+		return out;
+	}
+
+	/** The same rule as codegen reads it (ConditionalArms is what its macro asks): arms on a loop
+	 *  variable are never exclusive; arms on a parameter still are. */
+	@Test
+	public function testArmsOnALoopVariableAreNotExclusive():Void {
+		for (second in ["@($row=>1)", "@else"]) {
+			final cells = cellNodes(loopVariableArms(second));
+			Assert.equals(2, cells.length, "precondition: a #cell under each arm");
+			if (cells.length == 2)
+				Assert.isFalse(bh.multianim.ConditionalArms.exclusive(cells[0], cells[1]),
+					"@($row=>0) and " + second + " are both shown across the rows: not exclusive");
+		}
+		final byParam = cellNodes("
+			#grid programmable(mode:[a,b]=a) {
+				@(mode=>a) #cell bitmap(generated(color(4, 4, #f00))): 0, 0
+				@(mode=>b) #cell bitmap(generated(color(6, 4, #0f0))): 0, 0
+			}
+		");
+		Assert.equals(2, byParam.length, "precondition: a #cell under each parameter arm");
+		if (byParam.length == 2)
+			Assert.isTrue(bh.multianim.ConditionalArms.exclusive(byParam[0], byParam[1]), "@(mode=>a) / @(mode=>b) stay exclusive");
+	}
+
 	static final EXCLUSIVE_TEMPLATE = "
 		#panelA programmable() {
 			bitmap(generated(color(10, 4, #f00))): 0, 0

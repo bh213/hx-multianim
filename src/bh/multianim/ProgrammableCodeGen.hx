@@ -157,6 +157,10 @@ class ProgrammableCodeGen {
 	// Runtime loop variable mappings: maps manim var name -> runtime Haxe identifier name (for runtime iterators)
 	static var runtimeLoopVars:Map<String, String> = new Map();
 
+	// The runtime loop variables that hold text: an array iterator's value (`array($v, $items)`),
+	// a String at run time where every other loop variable is a number
+	static var textLoopVars:Map<String, Bool> = new Map();
+
 	// A repeat unrolled with step offsets puts its items straight into its container, each moved by
 	// its iteration's offset (builder parity: no container per iteration): the container, and the
 	// offset of the iteration being made, which every element made into it adds to its position
@@ -252,6 +256,7 @@ class ProgrammableCodeGen {
 		paramEnumTypes = new Map();
 		loopVarSubstitutions = new Map();
 		runtimeLoopVars = new Map();
+		textLoopVars = new Map();
 		iterationOffsetParent = null;
 		iterationOffsetX = 0;
 		iterationOffsetY = 0;
@@ -1523,7 +1528,7 @@ class ProgrammableCodeGen {
 		// setTweenManager on every instance: its own transitions, and those of its dynamicRef children
 		// and parameterized slots (builder: BuilderResult.setTweenManager), those built now and those
 		// built later: a @switch arm or repeat body (its sink's), a template swap (`__instTweens`).
-		// Two underscores, as `__applying`.
+		// Null takes it off all of them, as the builder's does. Two underscores, as `__applying`.
 		instanceFields.push(makeField("__instTweens", FVar(macro :Null<bh.base.TweenManager>, macro null), [APrivate], pos));
 		final tweenSinkExprs:Array<Expr> = [
 			for (sf in switchSinkFields.concat(repeatSinkFields))
@@ -1531,7 +1536,7 @@ class ProgrammableCodeGen {
 		];
 		instanceFields.push(makeMethod("setTweenManager", [
 			hasTransitions ? macro { if (this._transHelper != null) this._transHelper.tweenManager = tm; } : macro {},
-			macro if (tm != null) {
+			macro {
 				this.__instTweens = tm;
 				$b{tweenSinkExprs};
 				for (_r in this.getDynamicRefResults())
@@ -2218,6 +2223,8 @@ class ProgrammableCodeGen {
 				body.push(macro if ($p{["this", "_dynref_" + nameRefEntry.fieldName]} != null) _out.push($p{["this", "_dynref_" + nameRefEntry.fieldName]}));
 			for (sf in sinkFields)
 				body.push(macro for (_r in $p{["this", sf]}.dynamicRefResults()) _out.push(_r));
+			// a parameterized slot's own (the builder keeps those with the result's refs)
+			body.push(macro for (_e in this.getSlotEntries()) for (_r in _e.handle.dynamicRefResults()) _out.push(_r));
 			body.push(macro return _out);
 			instanceFields.push(makeMethod("getDynamicRefResults", body, [], macro :Array<bh.multianim.MultiAnimBuilder.BuilderResult>, [APublic], pos));
 		}
@@ -4060,6 +4067,7 @@ class ProgrammableCodeGen {
 		switch (repeatType) {
 			case ArrayIterator(valueVariableName, _):
 				runtimeLoopVars.set(valueVariableName, "_rt_val");
+				textLoopVars.set(valueVariableName, true);
 			default:
 		}
 
@@ -4078,6 +4086,7 @@ class ProgrammableCodeGen {
 				runtimeLoopVars.remove(bitmapVarName);
 			case ArrayIterator(valueVariableName, _):
 				runtimeLoopVars.remove(valueVariableName);
+				textLoopVars.remove(valueVariableName);
 			default:
 		}
 
@@ -5227,8 +5236,14 @@ class ProgrammableCodeGen {
 			case ArrayIterator(v, a): {valueVar: v, arrayName: a};
 			default: null;
 		};
-		if (arrayValueX != null) runtimeLoopVars.set(arrayValueX.valueVar, "_rt_avx");
-		if (arrayValueY != null) runtimeLoopVars.set(arrayValueY.valueVar, "_rt_avy");
+		if (arrayValueX != null) {
+			runtimeLoopVars.set(arrayValueX.valueVar, "_rt_avx");
+			textLoopVars.set(arrayValueX.valueVar, true);
+		}
+		if (arrayValueY != null) {
+			runtimeLoopVars.set(arrayValueY.valueVar, "_rt_avy");
+			textLoopVars.set(arrayValueY.valueVar, true);
+		}
 
 		// Rebuild triggers: iterator scalar refs from both axes; body conditional
 		// gates become FORCED triggers (see rebuildRepeatChildren).
@@ -5270,8 +5285,14 @@ class ProgrammableCodeGen {
 
 		runtimeLoopVars.remove(varNameX);
 		runtimeLoopVars.remove(varNameY);
-		if (arrayValueX != null) runtimeLoopVars.remove(arrayValueX.valueVar);
-		if (arrayValueY != null) runtimeLoopVars.remove(arrayValueY.valueVar);
+		if (arrayValueX != null) {
+			runtimeLoopVars.remove(arrayValueX.valueVar);
+			textLoopVars.remove(arrayValueX.valueVar);
+		}
+		if (arrayValueY != null) {
+			runtimeLoopVars.remove(arrayValueY.valueVar);
+			textLoopVars.remove(arrayValueY.valueVar);
+		}
 
 		// Build inner loop body: loop value, children into the repeat's container, each moved by the
 		// cell's step offset (builder parity: no container per cell; the body is built again whole on
@@ -11415,12 +11436,28 @@ class ProgrammableCodeGen {
 		};
 	}
 
+	/** An operand of `==`/`!=` that is text, as the builder's `MultiAnimBuilder.isTextOperand`: a
+	 *  string or enum (isStringOrEnumRV), an array iterator's value, a `@final` that stands for text.
+	 *  A loop variable unrolled at compile time is a number. */
+	static function isTextOperandRV(rv:ReferenceableValue):Bool {
+		if (isStringOrEnumRV(rv))
+			return true;
+		return switch rv {
+			case RVReference(ref):
+				if (loopVarSubstitutions.exists(ref)) false;
+				else if (runtimeLoopVars.exists(ref)) textLoopVars.exists(ref);
+				else if (finalVarExprs.exists(ref)) isTextOperandRV(finalVarExprs.get(ref));
+				else false;
+			default: false;
+		};
+	}
+
 	/** `word` a bool word (`true`/`yes` 1, `false`/`no` 0) compared with `other`, a number (a bool
 	 *  param's 1/0, an int): its value. -1 otherwise, text against text then. The builder's
 	 *  MultiAnimBuilder.boolWordValue. */
 	static function boolWordValue(word:ReferenceableValue, other:ReferenceableValue):Int {
 		return switch word {
-			case RVString(s) if (!isStringOrEnumRV(other)):
+			case RVString(s) if (!isTextOperandRV(other)):
 				switch s.toLowerCase() {
 					case "true" | "yes": 1;
 					case "false" | "no": 0;

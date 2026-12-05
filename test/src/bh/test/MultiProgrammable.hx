@@ -1082,6 +1082,12 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpBoolEq")
 	public var cpBoolEq;
 
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpTweenSlotRef")
+	public var cpTweenSlotRef;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpBoolWordText")
+	public var cpBoolWordText;
+
 	@:manim("test/examples/163-refsSlotsReview/refsSlotsReview.manim", "rsExclRef")
 	public var rsExclRef;
 

@@ -1707,4 +1707,98 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		inst.setParameter("flag", false);
 		Assert.equals("3,5,13,15", widths(cast inst), "codegen: flag = false is not true, is false, not yes, is no");
 	}
+
+	// ==================== A late tween manager: refs inside a parameterized slot, and null ====================
+
+	/** The dynamicRef `#d` inside cpTweenSlotRef's root slot `#s`: the builder keeps it with the
+	 *  result's refs, codegen in the slot's own registry. */
+	static function slotRefOf(live:bh.multianim.LiveProgrammable):Null<bh.multianim.MultiAnimBuilder.BuilderResult> {
+		if (Std.isOfType(live, bh.multianim.MultiAnimBuilder.BuilderResult))
+			return (cast live : bh.multianim.MultiAnimBuilder.BuilderResult).getDynamicRef("d");
+		for (e in live.getSlotEntries()) {
+			final arr = @:privateAccess e.handle.ir?.dynamicRefs.get("d");
+			if (arr != null && arr.length > 0)
+				return arr[0];
+		}
+		return null;
+	}
+
+	static function checkSlotRefGetsTheManager(live:bh.multianim.LiveProgrammable, setTweens:Null<bh.base.TweenManager> -> Void, label:String):Void {
+		final ref = slotRefOf(live);
+		Assert.notNull(ref, label + ": precondition: the slot's dynamicRef is built");
+		if (ref == null)
+			return;
+		Assert.isNull(ref.incrementalContext.tweenManager, label + ": precondition: no manager before it is set");
+		final tm = new bh.base.TweenManager();
+		setTweens(tm);
+		Assert.isTrue(ref.incrementalContext.tweenManager == tm, label + ": the dynamicRef inside the parameterized slot has the host's manager");
+		setTweens(null);
+		Assert.isNull(ref.incrementalContext.tweenManager, label + ": setTweenManager(null) takes it off again");
+	}
+
+	@Test
+	public function testTweenManagerSetLate_Builder_ReachesARefInsideAParameterizedSlot():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpTweenSlotRef", null, Incremental);
+		checkSlotRefGetsTheManager(r, tm -> r.setTweenManager(tm), "builder");
+	}
+
+	@Test
+	public function testTweenManagerSetLate_Codegen_ReachesARefInsideAParameterizedSlot():Void {
+		final inst:Dynamic = createMp().cpTweenSlotRef.create();
+		checkSlotRefGetsTheManager(cast inst, tm -> inst.setTweenManager(tm), "codegen");
+	}
+
+	/** After every child of cpTweenLate is built with `tm`, `setTweenManager(null)` takes it off every
+	 *  one, and a ref built after that has none. */
+	static function checkNullTweenManagerClearsEveryChild(live:bh.multianim.LiveProgrammable, setTweens:Null<bh.base.TweenManager> -> Void, label:String):Void {
+		final tm = new bh.base.TweenManager();
+		setTweens(tm);
+		live.setParameter("k", "a");
+		live.setParameter("n", 2);
+		live.setParameter("tpl", "cpArmRefChild");
+		setTweens(null);
+		var refsWith = 0;
+		for (r in live.getDynamicRefResults())
+			if (r.incrementalContext != null && r.incrementalContext.tweenManager != null) refsWith++;
+		var slotsWith = 0;
+		for (e in live.getSlotEntries())
+			if (e.handle.incrementalContext != null && e.handle.incrementalContext.tweenManager != null) slotsWith++;
+		Assert.equals(0, refsWith, label + ": no dynamicRef child keeps the manager after setTweenManager(null)");
+		Assert.equals(0, slotsWith, label + ": no parameterized slot keeps it");
+		live.setParameter("n", 3);
+		var builtLaterWith = 0;
+		for (r in live.getDynamicRefResults())
+			if (r.incrementalContext != null && r.incrementalContext.tweenManager != null) builtLaterWith++;
+		Assert.equals(0, builtLaterWith, label + ": a ref built after setTweenManager(null) gets no manager");
+	}
+
+	@Test
+	public function testTweenManagerSetToNull_Builder_ClearsEveryChild():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpTweenLate", null, Incremental);
+		checkNullTweenManagerClearsEveryChild(r, tm -> r.setTweenManager(tm), "builder");
+	}
+
+	@Test
+	public function testTweenManagerSetToNull_Codegen_ClearsEveryChild():Void {
+		final inst:Dynamic = createMp().cpTweenLate.create();
+		checkNullTweenManagerClearsEveryChild(cast inst, tm -> inst.setTweenManager(tm), "codegen");
+	}
+
+	// ==================== A text loop variable or @final against a bool word ====================
+
+	@Test
+	public function testTextLoopVariableAndFinalAgainstABoolWord_Builder_ComparesAsText():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpBoolWordText", null, Incremental);
+		Assert.equals("3,3,7,11,13", widths(r.object), "builder: \"yes\" == yes, \"no\" and \"maybe\" are not; the @final \"yes\" is yes, not no");
+		r.setParameter("words", ["no", "yes"]);
+		Assert.equals("3,7,11,13", widths(r.object), "builder: after the array is set");
+	}
+
+	@Test
+	public function testTextLoopVariableAndFinalAgainstABoolWord_Codegen_ComparesAsText():Void {
+		final inst:Dynamic = createMp().cpBoolWordText.create();
+		Assert.equals("3,3,7,11,13", widths(cast inst), "codegen: \"yes\" == yes, \"no\" and \"maybe\" are not; the @final \"yes\" is yes, not no");
+		inst.setParameter("words", ["no", "yes"]);
+		Assert.equals("3,7,11,13", widths(cast inst), "codegen: after the array is set");
+	}
 }

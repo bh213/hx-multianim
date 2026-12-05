@@ -2719,6 +2719,18 @@ class SlotHandle {
 	@:allow(bh.multianim.MultiAnimBuilder)
 	var ir:Null<InternalBuilderResults> = null;
 
+	/** The dynamicRef children built in the slot's own registry (a slot codegen builds through
+	 *  `buildSlotContent`), one per site; empty for a builder slot, whose refs are its result's. */
+	public function dynamicRefResults():Array<BuilderResult> {
+		final out:Array<BuilderResult> = [];
+		final reg = ir;
+		if (reg != null)
+			for (arr in reg.dynamicRefs)
+				for (r in arr)
+					out.push(r);
+		return out;
+	}
+
 	public function new(container:h2d.Object, ?incrementalContext:IncrementalUpdateContext, ?contentTarget:h2d.Object) {
 		this.container = container;
 		this.contentTarget = contentTarget;
@@ -4257,6 +4269,7 @@ class MultiAnimBuilder {
 			case RVReference(ref):
 				switch indexedParams.get(ref) {
 					case Index(_, _) | StringValue(_): true;
+					case ExpressionAlias(expr): isTextOperand(expr); // a @final: what it stands for
 					default: false;
 				}
 			case RVCallbacks(_, defaultValue) | RVCallbacksWithIndex(_, _, defaultValue):

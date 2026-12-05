@@ -614,3 +614,19 @@ layouts {
   bitmap(generated(color(?($flag == yes) 11 : 13, 4, #FFFFFF))): 0, 20
   bitmap(generated(color(?(no == $flag) 15 : 17, 4, #FFFFFF))): 0, 30
 }
+// A dynamicRef inside a parameterized slot at the root: a tween manager set on the host reaches it
+#cpTweenSlotRef programmable() {
+  #s slot(on:bool=true) {
+    #d dynamicRef(cpTweenChild): 0, 0
+  }
+}
+// A text loop variable and a text @final against a bool word: compared as text, yes is "yes".
+// words = [yes, no, maybe] gives 7, 3, 3 and the @final's 11, 13
+#cpBoolWordText programmable(words:array=[yes, no, maybe]) {
+  @final word = "yes"
+  repeatable($i, array($s, $words)) {
+    bitmap(generated(color(?($s == yes) 7 : 3, 4, #FFFFFF))): 0, $i * 10
+  }
+  bitmap(generated(color(?($word == yes) 11 : 5, 4, #FFFFFF))): 0, 40
+  bitmap(generated(color(?(no != $word) 13 : 9, 4, #FFFFFF))): 0, 50
+}
