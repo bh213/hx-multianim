@@ -137,8 +137,6 @@ class ExportDocCommentTest extends BuilderTestBase {
 			{kind: "PROGRAMMABLE", before: "", block: "#b export programmable tileGroup() {\n\tbitmap(generated(color(2, 2, #FF0000))): 0, 0\n}"},
 			{kind: "DATA", before: "", block: "#b export data { x: 1 }"},
 			{kind: "PALETTE", before: "", block: "#b export palette { #FF0000 #00FF00 }"},
-			{kind: "CURVES", before: "", block: "#b export curves { #grow curve { points: [(0, 0.5), (1, 2.0)] } }"},
-			{kind: "PATHS", before: "", block: "#b export paths { #straight path { lineTo(100, 0) } }"},
 			{kind: "ANIMATED_PATH", before: "paths { #straight path { lineTo(100, 0) } }\n", block: "#b export animatedPath { path: straight type: time duration: 1.0 }"},
 			{kind: "PARTICLES", before: "", block: "#b export particles { count: 5 emit: point(dist: 0, distRand: 0) tiles: sheet(\"demo\", \"tile-center\") maxLife: 1.0 }"},
 			{kind: "CURSORS", before: "", block: "#b export cursor { hand: sheet(\"ui\", \"icon_drop\"), hot: 2, 3 }"},
@@ -149,9 +147,11 @@ class ExportDocCommentTest extends BuilderTestBase {
 			{kind: "AUTOTILE", before: "", block: "#b export autotile { format: corner tileSize: 8 demo: #fff, #000 }"},
 			{kind: "TILESET", before: atlas, block: "#b export tileset { tileSize: 8 atlas: \"fp\" terrain grass { cells: \"grass\" } }"},
 			{kind: "TILEMAP", before: atlas + tileset, block: "#b export tilemap { tileset: ts size: 2, 1 legend { \".\": grass } terrain: [\"..\"] }"},
-			{kind: "RELATIVE_LAYOUTS", before: "", block: "#b export layouts { #row list { point: 0, 0 } }"},
 			{kind: "LAYERS", before: "", block: "#b export layers() {\n\tbitmap(generated(color(2, 2, #FF0000))): 0, 0\n}"},
 		];
+		// paths, curves and layouts take no #name (one block of each per file, PRS-21), so no #b export
+		for (kind in ["curves", "paths", "layouts"])
+			Assert.stringContains("takes no name", Std.string(errorOf("#b export " + kind + " { }")), kind + ": no name to export it by");
 		for (k in kinds) {
 			final source = k.before + "/// the " + k.kind + " block\n" + k.block;
 			final err = errorOf(source);

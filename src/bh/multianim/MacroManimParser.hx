@@ -4270,6 +4270,7 @@ class MacroManimParser {
 
 			case TIdentifier(s) if (isKeyword(s, "layouts")):
 				advance();
+				refuseBlockName("layouts", updatableName);
 				expect(TCurlyOpen);
 				final layoutsDef = parseLayouts();
 				final n = createNode(RELATIVE_LAYOUTS(layoutsDef), parent, conditional, scale, rotation, alpha, tint, layerIndex, switch (updatableName) {
@@ -4614,6 +4615,7 @@ class MacroManimParser {
 
 			case TIdentifier(s) if (isKeyword(s, "paths")):
 				advance();
+				refuseBlockName("paths", updatableName);
 				if (currentName == null) currentName = "paths";
 				if (parent != null) error("paths must be a root node");
 				expect(TCurlyOpen);
@@ -4637,6 +4639,7 @@ class MacroManimParser {
 
 			case TIdentifier(s) if (isKeyword(s, "curves")):
 				advance();
+				refuseBlockName("curves", updatableName);
 				if (currentName == null) currentName = "curves";
 				if (parent != null) error("curves must be a root node");
 				expect(TCurlyOpen);
@@ -6497,6 +6500,42 @@ class MacroManimParser {
 		return isColon;
 	}
 
+	/**
+		`paths`, `curves` and `layouts` are one block of each per file, found by the file's default
+		name (`animatedPath`, `getPaths()`, `layout(…)` look there): a `#name` on one would register it
+		under that name, where nothing finds it, so it is refused (PRS-21).
+	**/
+	function refuseBlockName(kind:String, updatableName:UpdatableNameType):Void {
+		final name:Null<String> = switch (updatableName) {
+			case UNTObject(n) | UNTUpdatable(n): n;
+			case UNTIndexed(n, _) | UNTIndexed2D(n, _, _): n;
+		};
+		if (name != null)
+			error('#$name $kind: a $kind block takes no name — write $kind { … } (one per file; its entries carry the names)');
+	}
+
+	/** The format this parser reads: `version: 1.0` up to `1.FORMAT_MINOR` (DEC-6). **/
+	public static final FORMAT_MAJOR = 1;
+
+	public static final FORMAT_MINOR = 0;
+
+	/**
+		A file's `version:` is read as `major.minor`: the same major and a minor up to the newest this
+		parser knows pass; a newer minor says which format it needs, another major is refused.
+	**/
+	function checkFormatVersion(v:String):Void {
+		final reads = FORMAT_MAJOR + "." + FORMAT_MINOR;
+		final parts = v.split(".");
+		final major:Null<Int> = parts.length == 2 ? Std.parseInt(parts[0]) : null;
+		final minor:Null<Int> = parts.length == 2 && ~/^[0-9]+$/.match(parts[1]) ? Std.parseInt(parts[1]) : null;
+		if (major == null || minor == null)
+			error('version $v is not a format version: write version: $reads');
+		else if (major != FORMAT_MAJOR)
+			error('version $v is not a format this library reads (it reads ' + FORMAT_MAJOR + '.0 to $reads)');
+		else if (minor > FORMAT_MINOR)
+			error('the file needs format $v, this library reads up to $reads: update the library');
+	}
+
 	function addNode(name:String, node:Node):Void {
 		if (nodes.exists(name)) error('duplicate node #$name');
 		nodes.set(name, node);
@@ -6513,10 +6552,10 @@ class MacroManimParser {
 				switch (peek()) {
 					case TFloat(v):
 						advance();
-						if (v != "1.0") error('version 1.0 expected, got $v');
+						checkFormatVersion(v);
 					case TInteger(v):
 						advance();
-						if (v != "1") error('version 1.0 expected, got $v');
+						checkFormatVersion(v + ".0");
 					default:
 						error("expected version number");
 				}

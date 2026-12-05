@@ -1492,7 +1492,7 @@ A file can say which of its root blocks it gives others, and what each block, pa
 }
 ```
 
-- `export` goes between a root block's `#name` and its kind, for any kind of root block. `MultiAnimResultTools.exportedNames(result)` lists the exported names in the order written; every block is still built and imported alike.
+- `export` goes between a root block's `#name` and its kind, for any kind of root block but `curves`, `paths` and `layouts`, which take no `#name` (one block of each per file). `MultiAnimResultTools.exportedNames(result)` lists the exported names in the order written; every block is still built and imported alike.
 - `///` (exactly three slashes) lines directly above a root block, a parameter or an enum choice are its doc; a parameter or a choice may also have one trailing it on its line. Lines join with newlines. `MultiAnimResultTools.docOf(result, block, ?param, ?choice)` reads them. A sound of a `sounds` block and a track of a `music` block keep theirs too (the lines right above it, or one after its `}` on that line): `MultiAnimResultTools.soundDocOf(result, block, name)` (a sound's variants: the first that has one). A `///` that documents none of these is a plain comment.
 
 See `docs/manim-reference.md`, Exports and Doc Comments, for every rule.

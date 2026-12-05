@@ -47,4 +47,34 @@ class HexApiTest extends utest.Test {
 		Assert.floatEquals(30.0, (pointyDeg - flatDeg + 360) % 360, 0.001,
 			'POINTY direction angle must be offset 30° from FLAT (start_angle), got flat=$flatDeg pointy=$pointyDeg');
 	}
+
+	@Test
+	public function testTheEdgeTowardADirectionFacesThatNeighbourOnBothLayouts():Void {
+		// BLD-30: on a flat layout `polygonEdge(h, d)` (`$hex.edge(d)`) and `outline()` took the edge
+		// toward d+1: they paired corners d and d+1, right only for pointy.
+		for (orientation in [POINTY, FLAT]) {
+			final layout = HexLayout.createFromFloats(orientation, 20, 20);
+			final center = layout.hexToPixel(Hex.zero());
+			for (direction in GridDirection.allDirections()) {
+				final d = direction.toInt();
+				final neighbour = layout.hexToPixel(Hex.add(Hex.zero(), direction.toHex()));
+				final edge = layout.polygonEdge(Hex.zero(), d);
+				// the edge's middle lies half way to the neighbour's centre
+				Assert.floatEquals((neighbour.x - center.x) / 2, edge.x - center.x, 0.001, orientation + " edge " + d + " x");
+				Assert.floatEquals((neighbour.y - center.y) / 2, edge.y - center.y, 0.001, orientation + " edge " + d + " y");
+			}
+			// one hex's outline: six edges, each in the order of the directions
+			final outline = layout.outline([Hex.zero()]);
+			Assert.equals(12, outline.length, orientation + ": two corners per edge");
+			for (direction in GridDirection.allDirections()) {
+				final i = direction.toInt();
+				final edge = layout.polygonEdge(Hex.zero(), i);
+				Assert.floatEquals(edge.x, (outline[i * 2].x + outline[i * 2 + 1].x) / 2, 0.001, orientation + " outline edge " + i + " x");
+				Assert.floatEquals(edge.y, (outline[i * 2].y + outline[i * 2 + 1].y) / 2, 0.001, orientation + " outline edge " + i + " y");
+			}
+			// two neighbours' outline leaves out the edge they share
+			final pair = layout.outline([Hex.zero(), new Hex(1, 0, -1)]);
+			Assert.equals(20, pair.length, orientation + ": the shared edge is left out of both");
+		}
+	}
 }

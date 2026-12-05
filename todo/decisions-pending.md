@@ -22,7 +22,7 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
    drawn ones only, in both** (like `getNamedDrawn`). A hidden arm's bindings are dropped and come
    back at `normal` when it is shown.
 
-3. **DEC-6 — version header** (`release-1.0-audit.md`; also AF-9 and IMP-10). **Decided: A,** accept
+3. **DEC-6 — version header** (`release-1.0-audit.md`; also AF-9 and IMP-10). **Decided: A (done 2026-12-05):** accept
    `1.0` up to the newest minor the library knows (1.0 today); a newer minor is a clear error ("needs
    format 1.2, this library reads up to 1.0"); 2.x refused.
 
@@ -34,12 +34,12 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
    **Decided: A,** codegen builds it as a TileGroup (delegated to the builder like the nested form)
    and rejects param conditionals at macro time.
 
-6. **BLD-30 — `$hex.edge(d)` on flat layouts** (`review-2026-09-26-whole-code.md`). **Decided: A,
+6. **BLD-30 — `$hex.edge(d)` on flat layouts** (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05):
    fix** `polygonEdge`/`outline()` for flat; regenerate visual tests 1, 47 and 87 after checking them
    by eye.
 
 7. **PRS-21 — `#name paths {}` / `#name curves {}` / `#name layouts {}`**
-   (`review-2026-09-26-whole-code.md`). **Decided: A, reject the name** with a parse error that says to
+   (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05): reject the name** with a parse error that says to
    drop it; fix manim-reference.md.
 
 8. **VFX-29 — pingPong endpoint events** (`review-2026-09-26-whole-code.md`). **Decided: A, once per

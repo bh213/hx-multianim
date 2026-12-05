@@ -168,9 +168,10 @@ before assigning a new ID.
   (hidden-but-built listed); codegen walks the live scene (detached excluded). Affects
   `UIRichInteractiveHelper.resync`. Pick one semantic. (Related: `UI-9`.)
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, drawn interactives only, in both backends (like `getNamedDrawn`); a hidden arm's bindings are dropped and come back at `normal` when shown.
-- [ ] `DEC-6` **Version-header forward-compat**: parser accepts exactly `1.0`/`1` (MacroManimParser.hx:5522-5539).
+- [x] `DEC-6` **Version-header forward-compat**: parser accepts exactly `1.0`/`1` (MacroManimParser.hx:5522-5539).
   Decide the 1.x policy (accept `1.x`? warn?) before files with `version: 1.1` exist.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, accept `1.0` up to the newest minor the library knows; a newer minor is a clear error ("needs format 1.2, this library reads up to 1.0"); 2.x refused.
+  **FIXED** 2026-12-05 (branch `feature/pre1-breaking-2026-12-05`): `checkFormatVersion`: 1.0 up to `FORMAT_MAJOR.FORMAT_MINOR` (1.0) read, a newer minor "needs format 1.N", another major refused (`ParserErrorTest.testTheVersionHeaderTakesUpToTheNewestKnownMinor`).
 - [ ] `DEC-7` **`.manim` vs `.anim` conditional syntax divergence** (comma-form vs stacking; different `@else`
   semantics): align or document explicitly.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, `.anim` also accepts the `.manim` comma form (additive); the remaining differences documented side by side in both references.

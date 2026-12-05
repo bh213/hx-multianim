@@ -8,16 +8,16 @@ Quick-lookup reference of all elements, properties, and operations in the `.mani
 
 | Construct | Description |
 |-----------|-------------|
-| `version: 1.0` | Required file header declaring format version |
+| `version: 1.0` | Required file header declaring the format version. `1` is read as `1.0`; a newer `1.x` than the library reads is an error naming the format the file needs ("the file needs format 1.3, this library reads up to 1.0"), and so is another major (`0.5`, `2.0`). `MacroManimParser.FORMAT_MAJOR`/`FORMAT_MINOR` |
 | `import "file" as "name"` | Import external .manim file for cross-file references (a parse with no loader keeps the names in `MultiAnimResult.importPaths`). At the top level only, each alias once; every `external(name)` must name one (parse errors) |
-| `#name export kind …` | Marks a root block of any kind as exported: `#knight export programmable(…)`. A list for tools (`MultiAnimResult.exports`, `MultiAnimResultTools.exportedNames`); an `import` still reaches every block. See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools) |
+| `#name export kind …` | Marks a root block of any kind but `curves`/`paths`/`layouts` (which take no name) as exported: `#knight export programmable(…)`. A list for tools (`MultiAnimResult.exports`, `MultiAnimResultTools.exportedNames`); an `import` still reaches every block. See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools) |
 | `/// text` | Doc comment, kept on the root block, parameter, enum choice, bank's sound or music track it documents (`MultiAnimResultTools.docOf`, `soundDocOf`); any other `///` is a plain comment. See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools) |
 | `#name programmable(params) { ... }` | Define a parameterized component (the main building block) |
 | `#name data { ... }` | Define static typed data block with records and fields |
-| `#name curves { ... }` | Define named interpolation curves |
-| `#name paths { ... }` | Define named movement paths |
+| `curves { ... }` | Define named interpolation curves (one block per file, no `#name`: a name on it is a parse error) |
+| `paths { ... }` | Define named movement paths (one block per file, no `#name`: a name on it is a parse error) |
 | `#name animatedPath { ... }` | Define animated path with curves, events, and timing |
-| `#name layouts { ... }` | Define named coordinate layouts for positioning |
+| `layouts { ... }` | Define named coordinate layouts for positioning (one block per file, no `#name`: a name on it is a parse error) |
 | `#name atlas2("file") { ... }` | Define inline sprite atlas from image file: `name: x, y, w, h[, offset: x, y][, orig: w, h][, split: l, r, t, b][, index: n][, origin: frame\|trimmed]` an entry |
 | `#name palette { ... }` | Define color palette |
 | `#name autotile { ... }` | Autotile terrain set (`corner` / `blob47` / `cross` / `hex64` / `connect16`) |
@@ -25,7 +25,7 @@ Quick-lookup reference of all elements, properties, and operations in the `.mani
 | `#name tilemap { ... }` | A tile map: legend, terrain and level rows, layers of cells, decor, marks |
 | `@final name = expr` | Declare immutable named constant. One that uses parameters (`@final w = $x * 2`) is live: `setParameter("x", …)` updates what uses `$w`, in both backends |
 
-Every root element has a `#name` (an unnamed `curves`/`paths` block names itself): a bare `bitmap(…)` at the top level is a parse error, at the element — it goes inside a programmable.
+Every root element has a `#name` but `curves`, `paths` and `layouts`, which take none (their entries carry the names): a bare `bitmap(…)` at the top level is a parse error, at the element — it goes inside a programmable.
 
 ---
 
@@ -581,7 +581,7 @@ Define with `hex: flat(w, h)` or `hex: pointy(w, h)` (or named: `hex: #name ...`
 | `$hex.offset(col, row, even/odd)` | Offset coordinates. A pointy layout shoves rows (odd-r / even-r: the odd or even rows half a column right), a flat layout shoves columns (odd-q / even-q: the odd or even columns half a row down) |
 | `$hex.doubled(col, row)` | Doubled coordinates: double-width on a pointy layout (col steps half a column), double-height on a flat one (row steps half a row) |
 | `$hex.corner(index, scale)` | Hex polygon corner (0-5) |
-| `$hex.edge(direction, scale)` | Hex polygon edge midpoint |
+| `$hex.edge(direction, scale)` | Hex polygon edge midpoint: the edge facing the neighbour in `direction` (0 right, then counter-clockwise: `GridDirection`), on pointy and flat layouts alike |
 | `$hex.pixel(x, y)` | Snap pixel to nearest hex center |
 | `$hex.cube(q,r,s).hexCorner(i, f)` | Corner relative to specific hex cell |
 | `$hex.cube(q,r,s).hexEdge(d, f)` | Edge midpoint relative to specific hex cell |

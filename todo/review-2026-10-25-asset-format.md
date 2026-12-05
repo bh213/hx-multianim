@@ -179,10 +179,11 @@ CG-46 — errors that point at the wrong cause or files the tools accept and the
   rebuilds, `$tpl` template swaps and `refreshTilemapFill` (:9539) all build the old pack. *Fix:*
   resolve imports through the loader by path at build time, or rebind importers on reload; track
   importers per path and reload them on a change.
-- [ ] `IMP-10` **P3** **`version:` takes only `1.0`, `.anim` has no version** — CONFIRMED.
+- [x] `IMP-10` **P3** **`version:` takes only `1.0`, `.anim` has no version** — CONFIRMED.
   MacroManimParser.hx:5892-5910. A file written for newer syntax fails at its first unknown word,
   reading like a broken file, and nothing says which engine it needs. *Fix:* AF-9.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): the `.manim` version check goes ahead as DEC-6 (accept up to the newest known minor, a clear error for a newer one); the rest of AF-9 (per-keyword `since`, an `.anim` header) is not planned.
+  **FIXED** 2026-12-05 (branch `feature/pre1-breaking-2026-12-05`): the `.manim` part, as DEC-6: a newer format version is an error naming the format the file needs. The `.anim` header stays not planned.
 - [ ] `IMP-11` **P3** **`ManimNeeds` does not list host inputs** — CONFIRMED. `callback(…)`,
   `builderParameter(…)` placeholder sources and `$ctx.width`/`height`/`random` are values the host
   supplies, but `needsOf` lists only `$ctx.font` (ManimNeeds.hx:536-545); a tool cannot tell that an

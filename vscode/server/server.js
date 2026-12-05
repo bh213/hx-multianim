@@ -1460,18 +1460,29 @@ bh_base_HexLayout.prototype = {
 						}
 					};
 				})(hexInDirection_s,hexInDirection_r,hexInDirection_q)) == null) {
-					outline.push(corners[bh_base_GridDirection.toInt(direction)]);
-					outline.push(corners[(bh_base_GridDirection.toInt(direction) + 1) % bh_base_GridDirection.totalDirections]);
+					var first = this.edgeFirstCorner(bh_base_GridDirection.toInt(direction));
+					outline.push(corners[first]);
+					outline.push(corners[(first + 1) % bh_base_GridDirection.totalDirections]);
 				}
 			}
 		}
 		return outline;
 	}
-	,polygonEdge: function(h,corner,towardCenter) {
+	,edgeFirstCorner: function(direction) {
+		var d = (direction % bh_base_GridDirection.totalDirections + bh_base_GridDirection.totalDirections) % bh_base_GridDirection.totalDirections;
+		switch(this.orientation._hx_index) {
+		case 0:
+			return d;
+		case 1:
+			return (d + bh_base_GridDirection.totalDirections - 1) % bh_base_GridDirection.totalDirections;
+		}
+	}
+	,polygonEdge: function(h,direction,towardCenter) {
 		if(towardCenter == null) {
 			towardCenter = 1.0;
 		}
 		var center = this.hexToPixel(h);
+		var corner = this.edgeFirstCorner(direction);
 		var o1 = this.hexCornerOffset(corner);
 		var o2 = this.hexCornerOffset(corner + 1);
 		var edgeX = (o1.x + o2.x) / 2 * towardCenter;
@@ -7832,6 +7843,7 @@ bh_multianim_MacroManimParser.prototype = {
 																	var s = _g1;
 																	if(bh_multianim_MacroManimParser.isKeyword(s,"layouts")) {
 																		this.advance();
+																		this.refuseBlockName("layouts",updatableName);
 																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 																		var layoutsDef = this.parseLayouts();
 																		var n = bh_multianim_NodeType.RELATIVE_LAYOUTS(layoutsDef);
@@ -8341,6 +8353,7 @@ bh_multianim_MacroManimParser.prototype = {
 																																	var s = _g1;
 																																	if(bh_multianim_MacroManimParser.isKeyword(s,"paths")) {
 																																		this.advance();
+																																		this.refuseBlockName("paths",updatableName);
 																																		if(this.currentName == null) {
 																																			this.currentName = "paths";
 																																		}
@@ -8392,6 +8405,7 @@ bh_multianim_MacroManimParser.prototype = {
 																																			var s = _g1;
 																																			if(bh_multianim_MacroManimParser.isKeyword(s,"curves")) {
 																																				this.advance();
+																																				this.refuseBlockName("curves",updatableName);
 																																				if(this.currentName == null) {
 																																					this.currentName = "curves";
 																																				}
@@ -10909,6 +10923,46 @@ bh_multianim_MacroManimParser.prototype = {
 		this.tpos = saved;
 		return isColon;
 	}
+	,refuseBlockName: function(kind,updatableName) {
+		var name;
+		switch(updatableName._hx_index) {
+		case 0:
+			var n = updatableName.name;
+			name = n;
+			break;
+		case 1:
+			var n = updatableName.name;
+			name = n;
+			break;
+		case 2:
+			var _g = updatableName.index;
+			var n = updatableName.name;
+			name = n;
+			break;
+		case 3:
+			var _g = updatableName.indexX;
+			var _g = updatableName.indexY;
+			var n = updatableName.name;
+			name = n;
+			break;
+		}
+		if(name != null) {
+			this.error("#" + name + " " + kind + ": a " + kind + " block takes no name — write " + kind + " { … } (one per file; its entries carry the names)");
+		}
+	}
+	,checkFormatVersion: function(v) {
+		var reads = bh_multianim_MacroManimParser.FORMAT_MAJOR + "." + bh_multianim_MacroManimParser.FORMAT_MINOR;
+		var parts = v.split(".");
+		var major = parts.length == 2 ? Std.parseInt(parts[0]) : null;
+		var minor = parts.length == 2 && new EReg("^[0-9]+$","").match(parts[1]) ? Std.parseInt(parts[1]) : null;
+		if(major == null || minor == null) {
+			this.error("version " + v + " is not a format version: write version: " + reads);
+		} else if(major != bh_multianim_MacroManimParser.FORMAT_MAJOR) {
+			this.error("version " + v + " is not a format this library reads (it reads " + bh_multianim_MacroManimParser.FORMAT_MAJOR + (".0 to " + reads + ")"));
+		} else if(minor > bh_multianim_MacroManimParser.FORMAT_MINOR) {
+			this.error("the file needs format " + v + ", this library reads up to " + reads + ": update the library");
+		}
+	}
 	,addNode: function(name,node) {
 		if(Object.prototype.hasOwnProperty.call(this.nodes.h,name)) {
 			this.error("duplicate node #" + name);
@@ -10927,16 +10981,12 @@ bh_multianim_MacroManimParser.prototype = {
 				case 29:
 					var v = _g.s;
 					this.advance();
-					if(v != "1") {
-						this.error("version 1.0 expected, got " + v);
-					}
+					this.checkFormatVersion(v + ".0");
 					break;
 				case 30:
 					var v = _g.s;
 					this.advance();
-					if(v != "1.0") {
-						this.error("version 1.0 expected, got " + v);
-					}
+					this.checkFormatVersion(v);
 					break;
 				default:
 					this.error("expected version number");
@@ -24154,7 +24204,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "transition":
 		return "**transition** — Animated transitions for parameter changes\n\n```manim\ntransition {\n  param: crossfade(0.1, easeOutQuad)\n}\n```\n\nIn a tileset, where terrain `b` meets terrain `a` (below it, or `none`), an autotile drawn over `b`'s own:\n\n```manim\ntransition land, shallows { autotile: coast  ignore: sea }\n```";
 	case "version":
-		return "**version** — File version header: `version: 1.0`";
+		return "**version** — File format header: `version: 1.0`. A file needing a newer `1.x` than the library reads, or another major, is an error that names the format";
 	default:
 		return null;
 	}
@@ -25101,6 +25151,8 @@ bh_multianim_MacroManimParser.defaultLayoutNodeName = "#defaultLayout";
 bh_multianim_MacroManimParser.defaultPathNodeName = "#defaultPaths";
 bh_multianim_MacroManimParser.defaultCurveNodeName = "#defaultCurves";
 bh_multianim_MacroManimParser.implicitRefs = ["ctx","grid","hex"];
+bh_multianim_MacroManimParser.FORMAT_MAJOR = 1;
+bh_multianim_MacroManimParser.FORMAT_MINOR = 0;
 bh_multianim_ManimKeywordInfo.elementNames = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();

@@ -594,8 +594,9 @@ class HexLayout
             for (direction in GridDirection.allDirections()) {
                 final hexInDirection = Hex.add(currentHex, direction.toHex());
                 if (Lambda.find(hexes, h->h.equals(hexInDirection)) == null) {
-                    outline.push(corners[direction.toInt()]);
-                    outline.push(corners[(direction.toInt()+1) % GridDirection.totalDirections]);
+                    final first = edgeFirstCorner(direction.toInt());
+                    outline.push(corners[first]);
+                    outline.push(corners[(first + 1) % GridDirection.totalDirections]);
                 }
 
             }
@@ -607,8 +608,23 @@ class HexLayout
     }
 
 
-    public function polygonEdge(h:Hex, corner:Int, ?towardCenter:Float = 1.0):FPoint {
+    /**
+        The first of the two corners (counted as `hexCornerOffset` counts them) of the edge facing the
+        neighbour in `direction`: corner d on a pointy layout, corner d-1 on a flat one (its corners
+        sit 30° round from a pointy one's, so the edge toward d is between d-1 and d). 0..5.
+    **/
+    public function edgeFirstCorner(direction:Int):Int {
+        final d = ((direction % GridDirection.totalDirections) + GridDirection.totalDirections) % GridDirection.totalDirections;
+        return switch orientation {
+            case POINTY: d;
+            case FLAT: (d + GridDirection.totalDirections - 1) % GridDirection.totalDirections;
+        }
+    }
+
+    /** The middle of the edge facing the neighbour in `direction` (`$hex.edge(direction, factor)`). **/
+    public function polygonEdge(h:Hex, direction:Int, ?towardCenter:Float = 1.0):FPoint {
         var center:FPoint = hexToPixel(h);
+        final corner = edgeFirstCorner(direction);
         var o1:FPoint = hexCornerOffset(corner);
         var o2:FPoint = hexCornerOffset(corner+1);
         var edgeX:Float = (o1.x + o2.x) / 2 * towardCenter;

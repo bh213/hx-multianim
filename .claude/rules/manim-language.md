@@ -65,7 +65,7 @@
 | `paths {...}` | Path definitions |
 | `#name animatedPath {...}` | Animated path with curves/events |
 | `import "file" as "name"` | Import external .manim |
-| `#name export kind…` | Marks a root block (any kind) as exported: `node.exported`, `MultiAnimResult.exports` in the order written, `MultiAnimResultTools.exportedNames(result)` / `builder.exportedNames()`. Nothing acts on it (imports reach every block). `export` takes no name (`#export programmable()` is a block named export); on a nested element it is a parse error |
+| `#name export kind…` | Marks a root block (any kind but `curves`/`paths`/`layouts`, which take no `#name`: a name on them is a parse error) as exported: `node.exported`, `MultiAnimResult.exports` in the order written, `MultiAnimResultTools.exportedNames(result)` / `builder.exportedNames()`. Nothing acts on it (imports reach every block). `export` takes no name (`#export programmable()` is a block named export); on a nested element it is a parse error |
 | `/// doc` | Doc comment (exactly three slashes): the lines directly above a root block, a parameter or an enum choice, or one trailing a parameter or choice on its line (after it or its comma), joined with `\n`: `node.doc`, `Definition.doc`, `Definition.choiceDocs`, `MultiAnimResultTools.docOf(result, block, ?param, ?choice)`; also above a sound of a `sounds` block or a `track` of a `music` block (or after its `}` on that line): `soundDocOf(result, block, name)`. A blank or other line between breaks it; any other `///` is a plain comment |
 
 ## Conditionals
@@ -136,7 +136,7 @@ Works on discrete param types — `enum`, `int`, `uint`, `range`, `string` (quot
 - Offset: `x,y`
 - Grid: `$grid.pos(x, y)` (requires `grid: spacingX, spacingY` in body)
 - Grid properties: `$grid.width`, `$grid.height`
-- Hex: `$hex.cube(q, r, s)`, `$hex.corner(index, scale)`, `$hex.edge(direction, scale)` (requires `hex: flat(w, h)` or `hex: pointy(w, h)` in body)
+- Hex: `$hex.cube(q, r, s)`, `$hex.corner(index, scale)`, `$hex.edge(direction, scale)` (the edge facing the neighbour in that direction, pointy and flat alike) (requires `hex: flat(w, h)` or `hex: pointy(w, h)` in body)
 - Hex offset/doubled: `$hex.offset(col, row, even|odd)` (pointy shoves rows, odd-r / even-r; flat shoves columns, odd-q / even-q), `$hex.doubled(col, row)` (pointy double-width, flat double-height)
 - Hex properties: `$hex.width`, `$hex.height`
 - Named systems: `grid: #name spacingX, spacingY`, `hex: #name flat(w, h)` / `hex: #name pointy(w, h)`

@@ -575,10 +575,11 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   update** — the tracked closure defines tags under the raw name (:4426) while the converter emits
   escaped tags for b/i/u/s/bold/italic/font, and it installs the new image loader after the rebuild with
   a no-op `ht.text = ht.text` (:4435-4436; `Text.set_text` returns early on equal text).
-- [ ] `BLD-30` **P2** **`$hex.edge(d)` on flat layouts returns the edge toward d+1** — `polygonEdge` and
+- [x] `BLD-30` **P2** **`$hex.edge(d)` on flat layouts returns the edge toward d+1** — `polygonEdge` and
   `outline()` pair corners d and d+1, correct only for pointy (Hex.hx:596-618). Decide with `DEC-1`: the
   fix changes the reference images of tests 1, 47 and 87.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): fix `polygonEdge`/`outline()` for flat; regenerate visual tests 1, 47 and 87 after checking them by eye.
+  **FIXED** 2026-12-05 (branch `feature/pre1-breaking-2026-12-05`): `HexLayout.edgeFirstCorner`: the edge toward d is corners d-1..d on flat, d..d+1 on pointy, in `polygonEdge` and `outline()`; visual tests 1 and 87 checked by eye and redrawn, 47 unchanged (`HexApiTest.testTheEdgeTowardADirectionFacesThatNeighbourOnBothLayouts`).
 - [ ] `BLD-29` **P3** **`rotate:` and `tint:` on tilegroup children are silently ignored** while `filter:`
   and `blendMode:` throw (:5405-5414).
 - [ ] `BLD-31` **P3** **Builder and codegen transition code have drifted** — `CodegenTransitionHelper`
@@ -768,11 +769,12 @@ small HashLink programs that build the same programmable through both backends.
   → "Unknown coordinate suffix: .x"; the same expressions parse as Y (:1244-1314). Documented in
   manim-language.md:127-129.
   **FIXED** 2026-12-05 (branch `bugfix/p1-batch-2026-12-05`): X takes a method call as Y does: `$ctx.random(…)`, `$grid.pos(…).x`, a chain ending in `.x`/`.y` is a scalar, one ending without is a point (`chainEndsInAxis`) (`ReviewP1BatchTest.testMethodCallsInTheXCoordinate`).
-- [ ] `PRS-21` **P2** 🤖 **`#name paths/curves/layouts {}` (documented) is invisible** — named blocks are
+- [x] `PRS-21` **P2** 🤖 **`#name paths/curves/layouts {}` (documented) is invisible** — named blocks are
   registered under the user's name instead of the default node name (:5409-5413), so `animatedPath`
   fails with "requires a paths block to be defined before it" and `getPaths()` throws. Either support
   the name or reject it and fix manim-reference.md:15-18.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): reject the name on `paths`/`curves`/`layouts` with a parse error saying to drop it; fix manim-reference.md.
+  **FIXED** 2026-12-05 (branch `feature/pre1-breaking-2026-12-05`): a `#name` on `paths`/`curves`/`layouts` is a parse error saying to drop it (`refuseBlockName`); manim-reference.md, manim.md and the rules fixed (`ParserErrorTest.testANamedPathsCurvesOrLayoutsBlockIsAnError`).
 - [ ] `PRS-22` **P2** **`@flow.*` is silently dropped on shorthand shapes, `particles` and conditional
   blocks** — those cases `return` before the single `flowProperties` assignment (:3646-3651,
   :3942-3964, :4043-4048 vs :4055-4056). *(Conditional-block case: plausible.)*

@@ -252,7 +252,7 @@ class HoverProvider {
 			case "ignore": "**ignore** — In a tileset's `transition a, b { }`: terrains below `b` that count as `b`. A cell of `b` that also touches them still meets `a`, and no edge is drawn toward them\n\n```manim\ntransition land, shallows { autotile: coast  ignore: sea }\n```";
 			case "import": "**import** — Import external .manim file\n\n```manim\nimport \"file.manim\" as \"name\"\n```";
 			case "export": '**export** — ' + ManimKeywordInfo.exportDescription + '\n\n```manim\n/// The knight, walking or standing\n#knight export programmable(state:[idle, walk]=idle) {\n  ...\n}\n```';
-			case "version": "**version** — File version header: `version: 1.0`";
+			case "version": "**version** — File format header: `version: 1.0`. A file needing a newer `1.x` than the library reads, or another major, is an error that names the format";
 			case "@final" | "final": "**@final** — Immutable named constant: `@final NAME = 42`";
 			case "@else" | "else": "**@else** — Matches when preceding @() didn't match\n\nBlock form: `@else { ... }` or `@else(cond) { ... }`";
 			case "@default" | "default": "**@default** — Final fallback (always matches)\n\nBlock form: `@default { ... }`";

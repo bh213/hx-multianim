@@ -6048,4 +6048,42 @@ class ParserErrorTest extends utest.Test {
 		Assert.isNull(parseWithoutLoader('#t programmable() {\n dynamicRef(external(kit), card): 0, 0\n}\nimport "a.manim" as "kit"'),
 			"an alias imported further down the file is fine");
 	}
+
+	@Test
+	public function testANamedPathsCurvesOrLayoutsBlockIsAnError() {
+		for (kind in ["paths", "curves", "layouts"]) {
+			final error = parseExpectingError("#mine " + kind + " {
+}");
+			Assert.notNull(error, "#mine " + kind + " {} does not parse");
+			Assert.stringContains("takes no name", error);
+			Assert.stringContains(kind + " {", error, "the error shows the form to write");
+		}
+		Assert.isTrue(parseExpectingSuccess("paths {
+ #arc path {
+ lineTo(10, 0)
+ }
+}
+curves {
+ #c curve { easing: easeInQuad }
+}"),
+			"the unnamed blocks still parse");
+	}
+
+	@Test
+	public function testTheVersionHeaderTakesUpToTheNewestKnownMinor() {
+		final body = "
+#t programmable() { bitmap(generated(color(1, 1, #f00))): 0, 0 }";
+		Assert.isNull(parseRawExpectingError("version: 1.0" + body), "1.0 is read");
+		Assert.isNull(parseRawExpectingError("version: 1" + body), "1 is read as 1.0");
+		final newer = parseRawExpectingError("version: 1.3" + body);
+		Assert.notNull(newer, "a newer minor is refused");
+		Assert.stringContains("needs format 1.3", newer);
+		Assert.stringContains("reads up to 1.0", newer);
+		final major = parseRawExpectingError("version: 2.0" + body);
+		Assert.notNull(major, "another major is refused");
+		Assert.stringContains("not a format this library reads", major);
+		final old = parseRawExpectingError("version: 0.5" + body);
+		Assert.notNull(old, "a pre-1.0 format is refused");
+		Assert.stringContains("not a format this library reads", old);
+	}
 }
