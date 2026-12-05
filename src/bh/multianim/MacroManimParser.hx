@@ -4792,6 +4792,12 @@ class MacroManimParser {
 				advance();
 				node.pos = parseXY();
 				eatSemicolon();
+				switch (peek()) {
+					case TCurlyOpen:
+						// `elem(...): x, y { filter: ... }`: the block would be read as a node of its own.
+						error("an element with a { } block takes its position inside the block as pos: x, y, not before it: text(...) { filter: outline(...)  pos: 15, 94 }");
+					default:
+				}
 			case TSemiColon:
 				advance();
 				node.pos = ZERO;
@@ -6648,14 +6654,17 @@ class MacroManimParser {
 			switch (peek()) {
 				case TIdentifier(s) if (isKeyword(s, "line")):
 					advance();
+					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
 					final start = parseXY();
 					expect(TComma);
 					final end = parseXY();
 					expect(TComma);
 					final color = parseColorOrReference();
+					if (paren) expect(TClosed);
 					shapes.push(LINE({start: start, end: end, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "rect")):
 					advance();
+					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
 					final start = parseXY();
 					expect(TComma);
 					final width = parseIntegerOrReference();
@@ -6663,9 +6672,11 @@ class MacroManimParser {
 					final height = parseIntegerOrReference();
 					expect(TComma);
 					final color = parseColorOrReference();
+					if (paren) expect(TClosed);
 					shapes.push(RECT({start: start, width: width, height: height, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "filledrect")):
 					advance();
+					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
 					final start = parseXY();
 					expect(TComma);
 					final width = parseIntegerOrReference();
@@ -6673,12 +6684,15 @@ class MacroManimParser {
 					final height = parseIntegerOrReference();
 					expect(TComma);
 					final color = parseColorOrReference();
+					if (paren) expect(TClosed);
 					shapes.push(FILLED_RECT({start: start, width: width, height: height, color: color}));
 				case TIdentifier(s) if (isKeyword(s, "pixel")):
 					advance();
+					final paren = match(TOpen); // in parentheses, pixel(x, y, c), or bare, pixel x, y, c
 					final pos = parseXY();
 					expect(TComma);
 					final color = parseColorOrReference();
+					if (paren) expect(TClosed);
 					shapes.push(PIXEL({pos: pos, color: color}));
 				default:
 					error('unexpected pixel shape: ' + peek());

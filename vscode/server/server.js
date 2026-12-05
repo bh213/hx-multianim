@@ -8720,6 +8720,9 @@ bh_multianim_MacroManimParser.prototype = {
 			this.advance();
 			node.pos = this.parseXY();
 			this.eatSemicolon();
+			if(this.tokens[this.tpos].type._hx_index == 5) {
+				this.error("an element with a { } block takes its position inside the block as pos: x, y, not before it: text(...) { filter: outline(...)  pos: 15, 94 }");
+			}
 			break;
 		case 14:
 			this.advance();
@@ -11054,16 +11057,21 @@ bh_multianim_MacroManimParser.prototype = {
 				var s = _g1;
 				if(bh_multianim_MacroManimParser.isKeyword(s,"line")) {
 					this.advance();
+					var paren = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 					var start = this.parseXY();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					var end = this.parseXY();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					var color = this.parseColorOrReference();
+					if(paren) {
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+					}
 					shapes.push(bh_multianim_PixelShapes.LINE({ start : start, end : end, color : color}));
 				} else {
 					var s1 = _g1;
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"rect")) {
 						this.advance();
+						var paren1 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 						var start1 = this.parseXY();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 						var width = this.parseIntegerOrReference();
@@ -11071,11 +11079,15 @@ bh_multianim_MacroManimParser.prototype = {
 						var height = this.parseIntegerOrReference();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 						var color1 = this.parseColorOrReference();
+						if(paren1) {
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+						}
 						shapes.push(bh_multianim_PixelShapes.RECT({ start : start1, width : width, height : height, color : color1}));
 					} else {
 						var s2 = _g1;
 						if(bh_multianim_MacroManimParser.isKeyword(s2,"filledrect")) {
 							this.advance();
+							var paren2 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 							var start2 = this.parseXY();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 							var width1 = this.parseIntegerOrReference();
@@ -11083,14 +11095,21 @@ bh_multianim_MacroManimParser.prototype = {
 							var height1 = this.parseIntegerOrReference();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 							var color2 = this.parseColorOrReference();
+							if(paren2) {
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+							}
 							shapes.push(bh_multianim_PixelShapes.FILLED_RECT({ start : start2, width : width1, height : height1, color : color2}));
 						} else {
 							var s3 = _g1;
 							if(bh_multianim_MacroManimParser.isKeyword(s3,"pixel")) {
 								this.advance();
+								var paren3 = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 								var pos = this.parseXY();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 								var color3 = this.parseColorOrReference();
+								if(paren3) {
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+								}
 								shapes.push(bh_multianim_PixelShapes.PIXEL({ pos : pos, color : color3}));
 							} else {
 								this.error("unexpected pixel shape: " + Std.string(this.tokens[this.tpos].type));

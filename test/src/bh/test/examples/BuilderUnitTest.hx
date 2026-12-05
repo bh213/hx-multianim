@@ -3677,6 +3677,64 @@ class BuilderUnitTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testPixelsShapesInParenthesesAsTheReferenceWritesThem():Void {
+		// The reference writes pixel(x, y, c); the bare form keeps working, and the two mix.
+		final result = buildFromSource("
+			#test programmable() {
+				pixels(filledRect(0, 0, 100, 5, #ff0000); pixel(40, 30, #00ff00), line 0, 9, 3, 9, #0000ff): 0, 0
+			}
+		", "test");
+		Assert.notNull(result);
+		final pl = findPixelLinesChild(result.object);
+		Assert.notNull(pl, "Should have a PixelLines child");
+		// Each shape where it says, in its own colour, and nothing else drawn.
+		final ox = Std.int(pl.shapesX);
+		final oy = Std.int(pl.shapesY);
+		function expected(x:Int, y:Int):Int {
+			if (x >= 0 && x < 100 && y >= 0 && y < 5) return RED;
+			if (x == 40 && y == 30) return 0xFF00FF00;
+			if (x >= 0 && x <= 3 && y == 9) return 0xFF0000FF;
+			return 0;
+		}
+		var drawn = 0;
+		for (py in 0...pl.data.height) {
+			for (px in 0...pl.data.width) {
+				final x = px + ox;
+				final y = py + oy;
+				final actual = pl.data.getPixel(px, py);
+				final want = expected(x, y);
+				if (actual != want) {
+					Assert.fail('pixel($x,$y) expected 0x' + StringTools.hex(want, 8) + ' but got 0x' + StringTools.hex(actual, 8));
+					return;
+				}
+				if (actual != 0) drawn++;
+			}
+		}
+		Assert.equals(100 * 5 + 1 + 4, drawn, "the rect, the pixel and the line, all inside the bitmap");
+	}
+
+	@Test
+	public function testAPositionBeforeABlockSaysToMoveItIntoTheBlock():Void {
+		// `elem(...): x, y { ... }` was "expected valid node type, got TCurlyOpen".
+		var message = "";
+		try {
+			buildFromSource("#test programmable() {
+	graphics(rect(#ff0000, filled, 20, 4)): 62, 59 { filter: glow(color: #ffffff, alpha: 0.9, radius: 4) }
+}", "test");
+		} catch (e:Dynamic) {
+			message = Std.string(e);
+		}
+		Assert.stringContains("takes its position inside the block as pos: x, y", message);
+		final moved = buildFromSource("#test programmable() {
+	graphics(rect(#ff0000, filled, 20, 4)) {
+		filter: glow(color: #ffffff, alpha: 0.9, radius: 4)
+		pos: 62, 59
+	}
+}", "test");
+		Assert.notNull(moved, "the position inside the block builds");
+	}
+
+	@Test
 	public function testPixelsFilledRectAt50Percent():Void {
 		final params = new Map<String, Dynamic>();
 		params.set("val", 50);

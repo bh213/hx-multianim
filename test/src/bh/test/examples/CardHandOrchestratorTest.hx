@@ -6,6 +6,8 @@ import bh.test.UITestHarness.UITestScreen;
 import bh.ui.UICardHandHelper;
 import bh.ui.UICardHandLayout;
 import bh.ui.UICardHandTypes;
+import bh.ui.UIInteractiveWrapper;
+import bh.base.MAObject;
 import bh.paths.MultiAnimPaths.Path;
 import bh.paths.MultiAnimPaths.SinglePath;
 import bh.base.FPoint;
@@ -668,6 +670,59 @@ class CardHandOrchestratorTest extends BuilderTestBase {
 		switch captured[0] {
 			case TargetZone(id): Assert.equals("zoneA", id);
 			default: Assert.fail("Expected TargetZone");
+		}
+	}
+
+	// ==================== The arrow's colour is this move's ====================
+
+	static final ARROW_CARD_MANIM = "
+		#card programmable(status:[normal,hover,pressed,disabled]=normal) {
+			bitmap(generated(color(80, 110, #444444))): 0, 0
+			interactive(80, 110, \"card\", bind => \"status\"): 0, 0
+		}
+		paths {
+			#arrowPath path { lineTo(400, 0) }
+		}
+		#segment programmable(valid:bool=false) {
+			bitmap(generated(color(10, 4, #FFFFFF))): 0, 0
+		}
+		#head programmable(valid:bool=false) {
+			bitmap(generated(color(12, 8, #FF0000))): 0, 0
+		}
+	";
+
+	// A card dragged in one move from empty Mat onto a target it can be played on must draw the
+	// green arrow on that move: canPlayCard is asked about the target under the cursor before the
+	// arrow is drawn, not after it (the arrow was a move behind, red over a good target until the
+	// pointer moved again).
+	@Test
+	public function testArrowIsGreenOnTheMoveThatReachesAPlayableTarget():Void {
+		var builder = BuilderTestBase.builderFromSource(ARROW_CARD_MANIM);
+		var helper = new UICardHandHelper(new UITestScreen(), builder,
+			{arrowSegmentName: "segment", arrowHeadName: "head", arrowPathName: "arrowPath"});
+		helper.setHand([desc("a")]);
+		var foe = new MAObject(MAInteractive(50, 50, "foe", null), false);
+		foe.setPosition(300, 50);
+		helper.registerTargetInteractive(new UIInteractiveWrapper(foe, null));
+		helper.canPlayCard = (cardId, target) -> switch target {
+			case TargetZone(_): true;
+			default: false;
+		};
+
+		@:privateAccess {
+			helper.draggedEntry = helper.cards[0];
+			// Over nothing, above the targeting threshold: the arrow is red.
+			helper.cursorX = helper.sceneCursorX = 100;
+			helper.cursorY = helper.sceneCursorY = 100;
+			helper.updateDrag();
+			Assert.isFalse(helper.targeting.currentValid, "over nothing the arrow is red");
+			// One move onto the foe: green on this move, not the next.
+			helper.cursorX = helper.sceneCursorX = 320;
+			helper.cursorY = helper.sceneCursorY = 70;
+			helper.updateDrag();
+			Assert.equals("foe", helper.currentTargetId);
+			Assert.isTrue(helper.targeting.currentValid, "the arrow must be green on the move that reaches a playable target");
+			Assert.isTrue(helper.targeting.headValid.object.visible, "the green head shows on that move");
 		}
 	}
 

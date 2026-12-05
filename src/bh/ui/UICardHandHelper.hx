@@ -1270,7 +1270,11 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			// Card stays at hand position, arrow points from card to cursor
 			var originX = entry.layoutPos.x + entry.layoutPos.normalX * hoverPopDistance;
 			var originY = entry.layoutPos.y + entry.layoutPos.normalY * hoverPopDistance;
+			// Whether the card can be played on the target under the cursor is settled before the arrow
+			// is drawn, so its colour and snap are this move's, not the move before's.
+			checkPlayable(targeting.hitTestTargets(sceneCursorX, sceneCursorY, entry.descriptor.id));
 			currentTargetId = targeting.updateTargetingLine(originX, originY, cursorX, cursorY, sceneCursorX, sceneCursorY, entry.descriptor.id);
+			return;
 		} else {
 			// Normal drag — card follows cursor
 			entry.container.setPosition(cursorX + dragOffsetX, cursorY + dragOffsetY);
@@ -1283,16 +1287,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			if (!targeting.arrowEnabled || !cardCanTarget)
 				currentTargetId = targeting.updateHighlight(sceneCursorX, sceneCursorY, entry.descriptor.id);
 		}
-		// Override the arrow's valid color via canPlayCard check, so the player
-		// gets immediate red feedback over invalid targets (e.g. unboardable
-		// tiles for shuttle cards). null = use default hover detection.
+		checkPlayable(currentTargetId);
+	}
+
+	/** Override the arrow's valid color via canPlayCard check, so the player
+	 *  gets immediate red feedback over invalid targets (e.g. unboardable
+	 *  tiles for shuttle cards). null = use default hover detection. */
+	function checkPlayable(targetId:Null<String>):Void {
 		if (canPlayCard != null && draggedEntry != null) {
-			if (currentTargetId == null) {
+			if (targetId == null) {
 				cachedTargetResult = NoTarget;
 				cachedTargetResultId = null;
-			} else if (currentTargetId != cachedTargetResultId) {
-				cachedTargetResultId = currentTargetId;
-				cachedTargetResult = TargetZone(currentTargetId);
+			} else if (targetId != cachedTargetResultId) {
+				cachedTargetResultId = targetId;
+				cachedTargetResult = TargetZone(targetId);
 			}
 			targeting.forceValid = canPlayCard(draggedEntry.descriptor.id, cachedTargetResult);
 		} else {
