@@ -8,7 +8,7 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
 
 ## Decided 2026-12-05
 
-0. **Tile parameter from code** (left over from DEC-4): the builder takes a file name
+0. **Tile parameter from code** (left over from DEC-4) (done 2026-12-05): the builder takes a file name
    (`setParameter("icon", "gem.png")`), codegen only an `h2d.Tile`. **Decided: codegen loads a file
    name too**, through the builder (`_pb`); both backends take a file name or a Tile.
 
@@ -26,12 +26,12 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
    `1.0` up to the newest minor the library knows (1.0 today); a newer minor is a clear error ("needs
    format 1.2, this library reads up to 1.0"); 2.x refused.
 
-4. **DEC-7 — `.manim` and `.anim` conditionals** (`release-1.0-audit.md`). **Decided: A,** `.anim`
+4. **DEC-7 — `.manim` and `.anim` conditionals** (`release-1.0-audit.md`). **Decided: A (done 2026-12-05),** `.anim`
    also accepts the `.manim` comma form (additive); the remaining differences documented side by side
    in both references.
 
 5. **CG-24 — root-level `programmable tilegroup` under `@:manim`** (`release-1.0-audit.md`).
-   **Decided: A,** codegen builds it as a TileGroup (delegated to the builder like the nested form)
+   **Decided: A (done 2026-12-05),** codegen builds it as a TileGroup (delegated to the builder like the nested form)
    and rejects param conditionals at macro time.
 
 6. **BLD-30 — `$hex.edge(d)` on flat layouts** (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05):
@@ -42,10 +42,10 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
    (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05): reject the name** with a parse error that says to
    drop it; fix manim-reference.md.
 
-8. **VFX-29 — pingPong endpoint events** (`review-2026-09-26-whole-code.md`). **Decided: A, once per
+8. **VFX-29 — pingPong endpoint events** (`review-2026-09-26-whole-code.md`). **Decided: A (done 2026-12-05), once per
    pass** (each leg reaching the endpoint fires it once, the turnaround not again); fix the test.
 
-9. **CG-28 leftovers** (`review-2026-09-26-whole-code.md`). **Decided: build both** in codegen:
+9. **CG-28 leftovers** (`review-2026-09-26-whole-code.md`). **Decided: build both (done 2026-12-05)** in codegen:
    `autoFit` with `maxWidth: grid`, and `scale: $param`.
 
 10. **Sibling repos' `$name` migration (IMP-6 follow-up).** **Decided: commit.** Done and pushed 2026-12-05 on

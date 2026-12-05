@@ -182,6 +182,7 @@ class TestApp extends hxd.App {
 		testRunner.addCase(new bh.test.examples.ReviewP1BatchTest());
 		testRunner.addCase(new bh.test.examples.ReviewP1CodegenTest());
 		testRunner.addCase(new bh.test.examples.ColourAlphaTest());
+		testRunner.addCase(new bh.test.examples.RootTileGroupTest());
 		testRunner.addCase(new bh.test.examples.DrawnInteractivesTest());
 		testRunner.addCase(new bh.test.examples.RefsSlotsReviewTest());
 		testRunner.addCase(new bh.test.examples.CodegenParityReviewTest());

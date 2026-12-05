@@ -1632,6 +1632,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(186, "colourAlpha", () -> createMp().colourAlpha.create(), async, "colourAlpha", null, 4.0);
 	}
 
+	// A root `programmable tilegroup`, baked into one TileGroup by both backends (CG-24)
+	@Test
+	public function test188_RootTileGroup(async:utest.Async):Void {
+		simpleMacroTest(188, "rootTileGroup", () -> createMp().rootTileGroup.create(), async, "rootTileGroup", null, 4.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test
@@ -3869,14 +3875,15 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		final tile = h2d.Tile.fromColor(0xFF0000, 10, 10);
 		final inst = mp.tileParamDemo.create(tile, "test");
 
+		// A String is a file name (loaded, as the builder loads it); a number is neither
 		var caught:Null<String> = null;
 		try {
-			inst.setParameter("icon", "oops");
+			inst.setParameter("icon", 42);
 		} catch (e:Dynamic) {
 			caught = Std.string(e);
 		}
 		Assert.notNull(caught,
-			'setParameter("icon", String) on a tile param must throw');
+			'setParameter("icon", Int) on a tile param must throw');
 		// Match the other primitive arms' message shape — explicit, sourced from setParameter.
 		Assert.isTrue(caught != null && caught.indexOf("setParameter") >= 0,
 			'thrown error must come from the setParameter dispatcher; got: $caught');
@@ -3885,7 +3892,7 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 
 		// Field-corruption probe: re-applying the *original* tile must be a no-op (which
 		// the setter's identity guard short-circuits with no _applyVisibility call). If
-		// the rejected "oops" had clobbered _icon, the field would no longer equal `tile`
+		// the rejected 42 had clobbered _icon, the field would no longer equal `tile`
 		// and a real rebuild would fire — bitmap.tile would change to a fresh sub() of the
 		// same tile (different reference). We assert the bitmap reference is preserved.
 		final bitmapsBefore = findVisibleBitmapDescendants(inst);
@@ -3911,11 +3918,11 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 
 		var caught:Null<String> = null;
 		try {
-			(cast inst).setIcon("oops");
+			(cast inst).setIcon(42);
 		} catch (e:Dynamic) {
 			caught = Std.string(e);
 		}
-		Assert.notNull(caught, "setIcon(String) on a tile param must throw");
+		Assert.notNull(caught, "setIcon(Int) on a tile param must throw");
 		Assert.isTrue(caught != null && caught.indexOf("setIcon") >= 0,
 			'thrown error must come from the typed setter; got: $caught');
 		Assert.isTrue(caught != null && caught.indexOf("h2d.Tile") >= 0,
@@ -3928,6 +3935,37 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		final bitmapsAfter = findVisibleBitmapDescendants(inst);
 		Assert.equals(tileRefBefore, bitmapsAfter[0].tile,
 			"rejected setIcon must not corrupt _icon — re-applying the original tile should be an identity no-op");
+	}
+
+	/** The bitmap's tile size, as "w x h". */
+	static function iconSize(root:h2d.Object):String {
+		final b = findVisibleBitmapDescendants(root)[0];
+		return b == null ? "none" : Std.int(b.tile.width) + "x" + Std.int(b.tile.height);
+	}
+
+	// A tile parameter takes a file name in codegen as in the builder (decided 2026-12-05):
+	// made with one, and set to one
+	@Test
+	public function testTileParamTakesAFileName_Codegen():Void {
+		final inst:Dynamic = createMp().tileParamDemo.create("main-palette.png", "test");
+		Assert.equals("16x16", iconSize(cast inst), "made with a file name");
+		inst.setParameter("icon", "demo-0.png");
+		Assert.equals("184x54", iconSize(cast inst), "setParameter with a file name");
+		inst.setIcon("main-palette.png");
+		Assert.equals("16x16", iconSize(cast inst), "the typed setter with a file name");
+		inst.setParameter("icon", h2d.Tile.fromColor(0xFF0000, 10, 10));
+		Assert.equals("10x10", iconSize(cast inst), "an h2d.Tile still");
+	}
+
+	@Test
+	public function testTileParamTakesAFileName_Builder():Void {
+		final r = bh.test.BuilderTestBase.buildFromFile("test/examples/79-tileParamDemo/tileParamDemo.manim", "tileParamDemo",
+			["icon" => "main-palette.png"], bh.test.BuilderTestBase.BuildMode.Incremental);
+		Assert.equals("16x16", iconSize(r.object), "made with a file name");
+		r.setParameter("icon", "demo-0.png");
+		Assert.equals("184x54", iconSize(r.object), "setParameter with a file name");
+		r.setParameter("icon", h2d.Tile.fromColor(0xFF0000, 10, 10));
+		Assert.equals("10x10", iconSize(r.object), "an h2d.Tile still");
 	}
 
 	// PPTArray has the same raw-cast shape as PPTTile in the codegen setParameter dispatcher

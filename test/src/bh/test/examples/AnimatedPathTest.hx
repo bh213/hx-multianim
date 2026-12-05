@@ -93,7 +93,7 @@ class AnimatedPathTest extends BuilderTestBase {
 			ap.update(step);
 		}
 
-		Assert.equals(2, positions.length, 'event at 0.75 must fire once per cycle over 2 cycles; fired ' + positions.length + ' times');
+		Assert.equals(2, positions.length, 'event at 0.75 must fire once per pass over 2 passes; fired ' + positions.length + ' times');
 		if (positions.length == 2) {
 			// Forward cycle: fires at position 75 around t=0.75.
 			Assert.floatEquals(75.0, positions[0], 2.0, 'forward-cycle event must fire at position 75, got ' + positions[0]);
@@ -103,6 +103,39 @@ class AnimatedPathTest extends BuilderTestBase {
 			Assert.isTrue(times[1] < 1.5,
 				'reversed-cycle event at path position 75 must fire when the object passes it (~t=1.25), got t=' + times[1]);
 		}
+	}
+
+	@Test
+	public function testPingPongEndpointEventFiresOncePerPass():Void {
+		// VFX-29: an event at an endpoint fires as a leg reaches it, and the leg that
+		// turns back from there does not fire it again. Three passes over 0..100:
+		// forward (start fires the 0.0 event, end the 1.0 one), back (reaches 0.0),
+		// forward again (reaches 1.0).
+		var path = createLinePath();
+		var ap = new AnimatedPath(path, Time(1.0));
+		ap.pingPong = true;
+		ap.addEvent(0.0, "atStart");
+		ap.addEvent(1.0, "atEnd");
+		final fired:Array<String> = [];
+		ap.onEvent = (name, state) -> if (name == "atStart" || name == "atEnd") fired.push(name + "@" + state.cycle);
+		var elapsed = 0.0;
+		while (elapsed < 3.05) {
+			elapsed += 0.01;
+			ap.update(0.01);
+		}
+		Assert.equals("atStart@0,atEnd@0,atStart@1,atEnd@2", fired.join(","), "each endpoint once per pass, never at the turnaround");
+	}
+
+	@Test
+	public function testPingPongEndpointEventInDistanceMode():Void {
+		var path = createLinePath();
+		var ap = new AnimatedPath(path, Distance(100.0));
+		ap.pingPong = true;
+		ap.addEvent(1.0, "atEnd");
+		var count = 0;
+		ap.onEvent = (name, _) -> if (name == "atEnd") count++;
+		for (_ in 0...205) ap.update(0.01); // two passes: there and back, a little past
+		Assert.equals(1, count, "the far end is reached once in a there-and-back");
 	}
 
 	@Test

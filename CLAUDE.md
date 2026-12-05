@@ -135,7 +135,7 @@ animation animationName {
 **Key `.anim` features:**
 - `${stateName}` - State variable interpolation in sheet names (validated against defined states)
 - `extrapoints` - Named points for effects/interactions (bullets, particles, etc.)
-- Conditionals: `@(state=>value)`, `@(state != value)` negation, `@(state=>[v1,v2])` multi-value, `@(state != [v1,v2])` negated multi-value
+- Conditionals: `@(state=>value)`, `@(a=>x, b=>y)` all of them (or stacked `@(a=>x) @(b=>y)`), `@(state != value)` negation, `@(state=>[v1,v2])` multi-value, `@(state != [v1,v2])` negated multi-value
 - Comparison conditionals: `@(state >= N)`, `@(state <= N)`, `@(state > N)`, `@(state < N)`
 - Range conditionals: `@(state => min..max)`
 - `@else` / `@else(condition)` / `@default` conditionals in extrapoints, metadata, and playlists

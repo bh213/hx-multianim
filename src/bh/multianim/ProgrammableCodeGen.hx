@@ -203,6 +203,9 @@ class ProgrammableCodeGen {
 
 	// Current programmable name being processed (set per-field in buildAll)
 	static var currentProgrammableName:String = "";
+	/** The programmable being generated is a root `programmable tilegroup(…)`: its content is baked
+	 *  by the builder into one TileGroup (`ProgrammableBuilder.buildTileGroupRoot`), as `startBuild` does. */
+	static var currentIsTileGroup:Bool = false;
 
 	// Current node being processed (for resolving grid coordinate system in rvToExpr)
 	static var currentProcessingNode:Node = null;
@@ -274,6 +277,7 @@ class ProgrammableCodeGen {
 		currentProcessingNode = null;
 		currentManimPath = "";
 		currentProgrammableName = "";
+		currentIsTileGroup = false;
 		hexLayoutFieldMap = new Map();
 		hexLayoutFieldCount = 0;
 		needsLayoutAlign = false;
@@ -343,6 +347,7 @@ class ProgrammableCodeGen {
 
 					switch (node.type) {
 						case PROGRAMMABLE(isTileGroup, parameters, paramOrder):
+							currentIsTileGroup = isTileGroup;
 							paramDefs = parameters;
 							for (name in paramOrder)
 								paramNames.push(name);
@@ -630,6 +635,24 @@ class ProgrammableCodeGen {
 			"_root";
 		} else null;
 
+		// A root `programmable tilegroup(…)`: the builder bakes the content into one TileGroup with the
+		// instance's parameters, as startBuild does (param conditionals refused here, as there). Baked
+		// once: a setParameter does not bake it again (builder parity), the root properties follow.
+		final rootTileGroupField:Null<String> = if (currentIsTileGroup) {
+			if (rootNode.children != null)
+				for (child in rootNode.children)
+					validateTileGroupSubtreeMacro(child, [], pos);
+			instanceFields.push(makeField("_tg", FVar(macro :h2d.TileGroup, null), [APrivate], pos));
+			final tgParentRef = rootParentField != null ? macro $p{["this", rootParentField]} : macro this;
+			final tgExprs:Array<Expr> = [macro final _tg_pp = new Map<String, Dynamic>()];
+			for (pn in paramNames)
+				tgExprs.push(macro _tg_pp.set($v{pn}, $p{["this", "_" + pn]}));
+			tgExprs.push(macro this._tg = this._pb.buildTileGroupRoot($v{currentProgrammableName}, _tg_pp));
+			tgExprs.push(macro $tgParentRef.addChild(this._tg));
+			constructorExprs.push({expr: EBlock(tgExprs), pos: pos});
+			"_tg";
+		} else null;
+
 		// Root scale/rotation/alpha/blendMode/tint/filter — mirror runtime's
 		// `applyExtendedFormProperties(root, rootNode)` in MultiAnimBuilder.startBuild.
 		// Target is the inner _root when wrapped (composes with user setScale/etc.),
@@ -697,8 +720,10 @@ class ProgrammableCodeGen {
 
 			if (rootNode.tint != null) {
 				final tintExpr = rvToExpr(rootNode.tint);
+				// A tilegroup root is a Drawable in the builder: its tint goes on the TileGroup
+				final tintTargetExpr:Expr = rootTileGroupField != null ? macro $p{["this", rootTileGroupField]} : rootTargetExpr;
 				final tintUpdateExpr = macro {
-					final _obj:h2d.Object = $rootTargetExpr;
+					final _obj:h2d.Object = $tintTargetExpr;
 					if (Std.isOfType(_obj, h2d.Drawable)) {
 						final d:h2d.Drawable = cast _obj;
 						d.color.setColor($tintExpr);
@@ -732,7 +757,7 @@ class ProgrammableCodeGen {
 
 		// Process children — parentField=null means add directly to this (the h2d.Object root)
 		rootCtorExprs = constructorExprs;
-		if (rootNode.children != null)
+		if (rootNode.children != null && rootTileGroupField == null)
 			processChildren(rootNode.children, rootParentField, instanceFields, constructorExprs, null, pos);
 		rootCtorExprs = null;
 
@@ -1141,12 +1166,10 @@ class ProgrammableCodeGen {
 			// surfaces deep inside the rebuild as a confusing "Null access" / no-such-field
 			// from `tile.sub(...)`. Mirror the dispatcher's validation here so the typed and
 			// dispatcher routes throw with the same shape, sourced from the setter call itself.
+			// A file name is loaded into the Tile here, as the builder loads it (both take either).
 			if (def.type == PPTTile) {
 				final setterNameLit = "set" + toPascalCase(name);
-				setterExprs.push(macro {
-					if ($i{"v"} != null && !Std.isOfType($i{"v"}, h2d.Tile))
-						throw bh.multianim.ParamValues.refused($v{name}, $i{"v"}, $v{setterNameLit} + " takes an h2d.Tile");
-				});
+				setterExprs.push(macro $i{"v"} = this._pb.tileParam($v{name}, $i{"v"}, $v{setterNameLit} + " takes an h2d.Tile or a file name"));
 			}
 			// A range within its bounds, a uint not below 0 (DEC-4), as the builder checks them
 			switch (def.type) {
@@ -1443,9 +1466,9 @@ class ProgrammableCodeGen {
 						macro $p{["this", setterName]}(bh.multianim.ParamValues.toText(_value));
 					case PPTTile:
 						macro {
-							if (_value != null && !Std.isOfType(_value, h2d.Tile))
-								throw bh.multianim.ParamValues.refused($v{name}, _value, "a tile parameter takes an h2d.Tile");
-							$p{["this", setterName]}(cast _value);
+							if (_value != null && !Std.isOfType(_value, h2d.Tile) && !Std.isOfType(_value, String))
+								throw bh.multianim.ParamValues.refused($v{name}, _value, "a tile parameter takes an h2d.Tile or a file name");
+							$p{["this", setterName]}(_value);
 						};
 					case PPTArray:
 						macro {
@@ -8572,47 +8595,30 @@ class ProgrammableCodeGen {
 			}
 			final fontsArrayExpr:Expr = {expr: EArrayDecl(fontLoadExprs), pos: pos};
 
-			// Determine fit dimensions
-			final scaleAdjust:Float = if (node.scale != null) {
-				final s = resolveRVStatic(node.scale);
-				if (s != null) s else 1.0;
-			} else 1.0;
-
+			// Fit dimensions, as the builder's applyAutoFit: a width fit is the text's maxWidth as
+			// set above (a value or the grid's spacing, over the scale; none: no fit), a box over
+			// the scale — a $param scale read when the fit runs, not baked as 1.0
 			var fitWidthExpr:Expr = macro null;
 			var fitHeightExpr:Expr = macro null;
 			switch (textDef.autoFitMode) {
 				case AFWidth | AFFillWidth:
-					switch (textDef.textAlignWidth) {
-						case TAWValue(value):
-							final staticVal = resolveRVStatic(value);
-							if (staticVal != null) {
-								final adj:Float = staticVal / scaleAdjust;
-								fitWidthExpr = macro $v{adj};
-							} else {
-								final valExpr = rvToExpr(value);
-								final scExpr = macro $v{scaleAdjust};
-								fitWidthExpr = macro $valExpr / $scExpr;
-							}
-						default:
-					}
+					fitWidthExpr = macro $fieldRef.maxWidth;
 				case AFBox(w, h) | AFFillBox(w, h):
 					final wStatic = resolveRVStatic(w);
 					final hStatic = resolveRVStatic(h);
-					if (wStatic != null) {
-						final adj:Float = wStatic / scaleAdjust;
+					if (wStatic != null && staticScale != null) {
+						final adj:Float = wStatic / staticScale;
 						fitWidthExpr = macro $v{adj};
 					} else {
 						final wExpr2 = rvToExpr(w);
-						final scExpr = macro $v{scaleAdjust};
-						fitWidthExpr = macro $wExpr2 / $scExpr;
+						fitWidthExpr = macro $wExpr2 / $scaleDivExpr;
 					}
-					if (hStatic != null) {
-						final adj:Float = hStatic / scaleAdjust;
+					if (hStatic != null && staticScale != null) {
+						final adj:Float = hStatic / staticScale;
 						fitHeightExpr = macro $v{adj};
 					} else {
 						final hExpr2 = rvToExpr(h);
-						final scExpr = macro $v{scaleAdjust};
-						fitHeightExpr = macro $hExpr2 / $scExpr;
+						fitHeightExpr = macro $hExpr2 / $scaleDivExpr;
 					}
 			}
 
@@ -8629,16 +8635,20 @@ class ProgrammableCodeGen {
 			createExprs.push(autoFitCall);
 		}
 
-		// The box a parameter sizes (its align width, an autoFit box) follows setParameter (builder: applyTextAlignWidth)
+		// The box a parameter sizes (its align width, an autoFit box, the scale it is divided by)
+		// follows setParameter (builder: applyTextAlignWidth, collectTextBoxRefs)
 		final boxParamRefs:Array<String> = [];
 		var widthUpdate:Null<Expr> = null;
 		switch (textDef.textAlignWidth) {
 			case TAWValue(value):
-				final refs = collectParamRefs(value);
-				if (refs.length > 0) {
-					for (r in refs) boxParamRefs.push(r);
-					final valExpr = rvToExpr(value);
-					widthUpdate = macro $fieldRef.maxWidth = $valExpr / $scaleDivExpr;
+				for (r in collectParamRefs(value)) boxParamRefs.push(r);
+				final valExpr = rvToExpr(value);
+				widthUpdate = macro $fieldRef.maxWidth = $valExpr / $scaleDivExpr;
+			case TAWGrid:
+				final grid = getGridFromNode(node);
+				if (grid != null) {
+					final spacing:Float = grid.spacingX;
+					widthUpdate = macro $fieldRef.maxWidth = $v{spacing} / $scaleDivExpr;
 				}
 			default:
 		}
@@ -8647,6 +8657,8 @@ class ProgrammableCodeGen {
 				for (r in collectParamRefs(w).concat(collectParamRefs(h))) boxParamRefs.push(r);
 			default:
 		}
+		if (node.scale != null && (widthUpdate != null || autoFitCall != null))
+			for (r in collectParamRefs(node.scale)) boxParamRefs.push(r);
 		if (boxParamRefs.length > 0) {
 			final steps:Array<Expr> = [];
 			if (widthUpdate != null) steps.push(widthUpdate);
@@ -11207,6 +11219,9 @@ class ProgrammableCodeGen {
 				}
 			} else if (def.type == PPTUnsignedInt) {
 				macro bh.multianim.ParamValues.checkUnsigned($v{pName}, $i{pName});
+			} else if (def.type == PPTTile) {
+				// An h2d.Tile or a file name, as the builder takes it
+				macro _pb.tileParam($v{pName}, $i{pName}, "a tile parameter takes an h2d.Tile or a file name");
 			} else if (def.type == PPTArray && def.defaultValue != null) {
 				// Array params default to null in signature; apply parsed default here
 				final defaultArr = resolvedParamToExpr(def.defaultValue, def.type);

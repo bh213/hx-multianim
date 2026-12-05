@@ -84,7 +84,7 @@ before assigning a new ID.
   + runtime dx/dy + range values start+i*step (`CodegenRepeat2DParityTest`). REMAINING: hyperlink
   try/catch asymmetry (d) and SWITCH-node tint/filter/blendMode (e) — verified VALID, untested
   syntax risk, fix with CG-13.)*
-- [ ] `CG-24` **Codegen ignores `isTileGroup`** — `case PROGRAMMABLE(isTileGroup, ...)` captures the
+- [x] `CG-24` **Codegen ignores `isTileGroup`** — `case PROGRAMMABLE(isTileGroup, ...)` captures the
   flag but never uses it (CG:275), so a `@:manim` root-form `programmable tilegroup` is generated
   as an ordinary per-element programmable: no TileGroup batching AND no macro-time
   `validateTileGroupSubtreeMacro` (only `generateTileGroupCreate` calls it, nested form only).
@@ -93,6 +93,7 @@ before assigning a new ID.
   flag still unused at CG:275; codegen output is strictly more capable (conditionals work reactively)
   but unbatched — the root form's entire point is draw-call reduction. Decision still open.)*
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): codegen builds a root `programmable tilegroup` as a TileGroup (delegated to the builder like the nested form) and rejects param conditionals at macro time.
+  **DONE** 2026-12-05: `ProgrammableBuilder.buildTileGroupRoot` / `MultiAnimBuilder.buildTileGroupRootWithParams`, macro-time `validateTileGroupSubtreeMacro` on the root's children; `RootTileGroupTest`, visual test 188.
 
 ### UI layer
 - [x] `UI-3` Interrupted screen transitions: `finalizeTransition()` doesn't finish the **entering** screen's
@@ -173,9 +174,10 @@ before assigning a new ID.
   Decide the 1.x policy (accept `1.x`? warn?) before files with `version: 1.1` exist.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, accept `1.0` up to the newest minor the library knows; a newer minor is a clear error ("needs format 1.2, this library reads up to 1.0"); 2.x refused.
   **FIXED** 2026-12-05 (branch `feature/pre1-breaking-2026-12-05`): `checkFormatVersion`: 1.0 up to `FORMAT_MAJOR.FORMAT_MINOR` (1.0) read, a newer minor "needs format 1.N", another major refused (`ParserErrorTest.testTheVersionHeaderTakesUpToTheNewestKnownMinor`).
-- [ ] `DEC-7` **`.manim` vs `.anim` conditional syntax divergence** (comma-form vs stacking; different `@else`
+- [x] `DEC-7` **`.manim` vs `.anim` conditional syntax divergence** (comma-form vs stacking; different `@else`
   semantics): align or document explicitly.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): A, `.anim` also accepts the `.manim` comma form (additive); the remaining differences documented side by side in both references.
+  **DONE** 2026-12-05: `AnimParser.parseConditionalState` takes commas; the side-by-side table in `anim-reference.md` and `manim-reference.md`.
 - [x] `DEC-8` **Autotile edge-flag selectors**: `ByEdges` enum + builder/codegen support exist but no parser
   path produces it; docs show `autotile("x", N|E|S|W)` (two doc sites disagree `|` vs `+`). Wire the
   parser or cut the docs. **RESOLVED 2026-09-23 as "cut"**: `ByEdges`/`AutotileTileSelector` removed

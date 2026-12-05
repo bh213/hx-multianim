@@ -1537,6 +1537,47 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		checkAutoFitFollowsTheText(cast rich, v -> rich.setParameter("label", v), "codegen richText");
 	}
 
+	@Test
+	public function testAutoFitToTheGridWidth_Builder():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpAutoFitGrid", null, Incremental);
+		checkAutoFitFollowsTheText(r.object, v -> r.setParameter("label", v), "builder grid");
+	}
+
+	@Test
+	public function testAutoFitToTheGridWidth_Codegen():Void {
+		// CG-28: codegen passed no width for `maxWidth: grid`, so the first fallback always won
+		final inst:Dynamic = createMp().cpAutoFitGrid.create();
+		checkAutoFitFollowsTheText(cast inst, v -> inst.setParameter("label", v), "codegen grid");
+	}
+
+	/** Made at scale 3 (a width of 120 / 3 = 40, too narrow for the primary font), then scale 1. */
+	static function checkAutoFitFollowsTheScale(root:h2d.Object, setScale:Float -> Void, label:String):Void {
+		final texts = BuilderTestBase.findAllTextDescendants(root);
+		Assert.equals(1, texts.length, label + ": the text");
+		if (texts.length != 1) return;
+		final t = texts[0];
+		Assert.floatEquals(40, t.maxWidth ?? -1, 0.001, label + ": the width over the scale");
+		final fallback = t.font;
+		setScale(1.0);
+		Assert.floatEquals(120, t.maxWidth ?? -1, 0.001, label + ": the width over the new scale");
+		Assert.notEquals(fallback, t.font, label + ": 120 wide, the primary font fits");
+		setScale(3.0);
+		Assert.equals(fallback, t.font, label + ": 40 wide again, the fallback");
+	}
+
+	@Test
+	public function testAutoFitWithAParamScale_Builder():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpAutoFitScaled", ["s" => 3.0], Incremental);
+		checkAutoFitFollowsTheScale(r.object, v -> r.setParameter("s", v), "builder");
+	}
+
+	@Test
+	public function testAutoFitWithAParamScale_Codegen():Void {
+		// CG-28: codegen fitted to the width over a scale of 1, whatever $s was
+		final inst:Dynamic = createMp().cpAutoFitScaled.create("Hello world", 3.0);
+		checkAutoFitFollowsTheScale(cast inst, v -> inst.setParameter("s", v), "codegen");
+	}
+
 	// ==================== Where pixels stand ====================
 
 	static function findPixels(root:h2d.Object):Null<bh.base.PixelLine.PixelLines> {

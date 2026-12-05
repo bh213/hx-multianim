@@ -362,6 +362,7 @@ Multiple per-frame filters accumulate. `filter none` reverts to animation-level 
 | `@(state > N)` | Strictly greater than |
 | `@(state < N)` | Strictly less than |
 | `@(state => min..max)` | Range match (inclusive both ends) |
+| `@(a => x, b => y)` | All of them hold (the `.manim` comma form; the same as stacking `@(a => x) @(b => y)`) |
 | `@else` | Fallback when preceding `@()` didn't match |
 | `@else(state => value)` | Else-if with condition |
 | `@default` | Final fallback (matches everything) |
@@ -376,7 +377,7 @@ Multiple per-frame filters accumulate. `filter none` reverts to animation-level 
 | Metadata | `@(level >= 3) damage: 50` |
 | Filters | `@(level >= 3) outline: 2.0, #FFFF00` |
 
-Multiple `@()` on the same animation are combined with AND logic. `@else` /
+Several conditions in one `@(a => x, b => y)`, or several `@()` stacked on the same animation, are combined with AND logic; one state twice is an error. `@else` /
 `@default` cannot follow a `@()` in the same header (parse error — the
 combination has no defined meaning).
 
@@ -397,6 +398,23 @@ simply has no `run` (`animationStates.exists("run")` is false, `play("run")`
 throws `unknown animation`, as for any name the file never defines), so an enemy
 on the heroes' sheet declares only the animations it has. A playlist, on the
 other hand, must cover every state the animation exists for.
+
+### `.manim` and `.anim` conditionals side by side
+
+The same table is in `manim-reference.md`.
+
+| | `.manim` | `.anim` |
+|---|---|---|
+| All of several conditions | `@(a=>x, b=>y)` (`@all(…)`) | `@(a=>x, b=>y)`, or stacked `@(a=>x) @(b=>y)` |
+| Any of several | `@any(…)`; `@(a=>[x, y])` | `@(a=>[x, y])` only |
+| `!=`, comparisons, ranges | yes | yes |
+| `@if`, `@all`, `@any`, `@switch`, `bit[N]`, `*`, `$references`, loop variables | yes | no |
+| Which arm is used | in the order written: each `@()` on its own, `@else` when the arm before did not match, `@default` when none above did | the most specific: the arm with the most conditions that hold, wherever it is written |
+| `@else` | the arm before it did not match | a fallback that matches every state, used when no arm with a condition matches; `@else(c)` is `@(c)` |
+| `@default` | no conditional sibling above it matched | a fallback, as `@else` |
+| `@()` followed by `@else`/`@default` on one element | parse error | parse error |
+| Two arms that match equally | — | an error for animations, playlists and extra points (found at parse time); in `metadata {}` the first written wins; in `filters {}` the first of a chain |
+| Checked at parse time | unknown enum values, types | numeric comparisons, every animation, playlist and extra point reachable |
 
 ---
 

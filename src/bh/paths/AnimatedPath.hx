@@ -310,7 +310,11 @@ class AnimatedPath {
 		while (currentEventIndex < timedEvents.length) {
 			final ev = if (reversed) timedEvents[timedEvents.length - 1 - currentEventIndex] else timedEvents[currentEventIndex];
 			final triggerProgress = if (reversed) 1.0 - ev.atRate else ev.atRate;
-			if (triggerProgress <= rate) {
+			if (pingPong && cycleCount > 0 && triggerProgress <= 0.0) {
+				// Once per pass: an event at the turnaround point was fired as the
+				// leg before arrived there; the leg leaving it does not fire it again.
+				currentEventIndex++;
+			} else if (triggerProgress <= rate) {
 				computeState(ev.atRate);
 				currentState.speed = effectiveSpeed;
 				currentState.cycle = cycleCount;

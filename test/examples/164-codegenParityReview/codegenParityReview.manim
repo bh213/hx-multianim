@@ -552,6 +552,15 @@ layouts {
 #cpAutoFitRich programmable(label:string="Hi") {
   richText(m6x11, $label, #FFFFFF, left, 60, lineBreak: false, autoFit: width [m3x6]): 0, 0
 }
+// autoFit against the grid's width (codegen fitted to no width, so the fallback always won)
+#cpAutoFitGrid programmable(label:string="Hi") {
+  grid: 60, 20
+  text(m6x11, $label, #FFFFFF, left, grid, lineBreak: false, autoFit: width [m3x6]): 0, 0
+}
+// autoFit against a width over a $param scale (codegen took the scale as 1), again when it changes
+#cpAutoFitScaled programmable(label:string="Hello world", s:float=1.0) {
+  @scale($s) text(m6x11, $label, #FFFFFF, left, 120, lineBreak: false, autoFit: width [m3x6]): 0, 0
+}
 // pixels stand at their position plus where their shapes start (4, 4), scaled with the element
 #cpPixelsPos programmable(w:uint=10, x:int=20) {
   pixels(filledRect 4, 4, $w, 2, #FFFFFF): $x, 20

@@ -144,6 +144,16 @@ class ProgrammableBuilder {
 		return copyTile(resourceLoader.loadTile(filename));
 	}
 
+	/** A `tile` parameter's value from code, as the builder takes it: an `h2d.Tile` as it is, a file
+	 *  name loaded (`setParameter("icon", "gem.png")`), null none; anything else refused
+	 *  (`invalid_param_value`, `why` saying what takes it). */
+	public function tileParam(name:String, value:Dynamic, why:String):Null<Tile> {
+		if (value == null) return null;
+		if (Std.isOfType(value, Tile)) return cast value;
+		if (Std.isOfType(value, String)) return loadTileFile(cast value);
+		throw ParamValues.refused(name, value, why);
+	}
+
 	/** Create an independent copy of a tile so the cached original is never mutated. */
 	static inline function copyTile(t:Tile):Tile {
 		return t.sub(0, 0, t.width, t.height, t.dx, t.dy);
@@ -454,6 +464,16 @@ class ProgrammableBuilder {
 		if (obj == null)
 			throw BuilderError.of('could not build tileGroup node "$uniqueNodeName" in programmable: $programmableName');
 		return obj;
+	}
+
+	/** A root `programmable tilegroup(…)`'s content as one TileGroup, baked by the builder with the
+	 *  instance's parameters (codegen's `create()` for that form). */
+	public function buildTileGroupRoot(programmableName:String, params:Map<String, Dynamic>):h2d.TileGroup {
+		final builder = getBuilder();
+		final progNode = builder == null ? null : builder.multiParserResult.nodes.get(programmableName);
+		if (builder == null || progNode == null)
+			throw BuilderError.of('could not build the tileGroup programmable: $programmableName');
+		return builder.buildTileGroupRootWithParams(progNode, params);
 	}
 
 	/** Get all tiles from a sheet, optionally filtered by tile name prefix.
@@ -777,7 +797,8 @@ class ProgrammableBuilder {
 
 	/** Auto-fit: first-fit mode — try fallback fonts in order, use first that fits. */
 	public static function autoFitFirstFit(t:h2d.Text, fonts:Array<Font>, fitWidth:Null<Float>, fitHeight:Null<Float>):Void {
-		if (fitWidth != null && t.textWidth <= fitWidth && (fitHeight == null || t.textHeight <= fitHeight)) return;
+		if (fitWidth == null) return; // no width to fit (an autoFit with no maxWidth): the builder fits none either
+		if (t.textWidth <= fitWidth && (fitHeight == null || t.textHeight <= fitHeight)) return;
 		for (font in fonts) {
 			t.font = font;
 			if ((fitWidth == null || t.textWidth <= fitWidth) && (fitHeight == null || t.textHeight <= fitHeight)) return;
@@ -786,6 +807,7 @@ class ProgrammableBuilder {
 
 	/** Auto-fit: fill mode — try all fonts (including current), pick largest that fits. */
 	public static function autoFitFill(t:h2d.Text, fonts:Array<Font>, fitWidth:Null<Float>, fitHeight:Null<Float>):Void {
+		if (fitWidth == null) return; // as autoFitFirstFit
 		var bestFont:Null<Font> = null;
 		var bestWidth:Float = -1;
 		final origFont = t.font;

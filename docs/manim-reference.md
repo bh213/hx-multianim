@@ -59,7 +59,7 @@ Every root element has a `#name` but `curves`, `paths` and `layouts`, which take
 | `flow(params)` | Layout container (horizontal, vertical, stack) with padding, spacing, overflow |
 | `layers()` | Z-ordering container for explicit depth stacking |
 | `mask(w, h)` | Clipping rectangle that hides overflow; inside a filtered object too, in a captured scene (`captureBitmap`), at any page zoom or scale, its edges on the pixels its content's edges fall on (`FilterRenderZone`, a build macro on Heaps' `RenderContext.setRZ`, which put the zone through the screen's viewport inside a filter, sized it by the window in a capture, and cut its edges short at a fractional scale; `-D multianim_heaps_render_zone` keeps Heaps' own) |
-| `tilegroup` | Optimized tile grouping (GPU batching for bitmaps, ninepatch, pixels, point). Children are baked once at build time, so conditionals on programmable parameters are **rejected up front** — both at runtime (`BuilderError code="tilegroup_conditional"`) and at `@:manim` macro compile time (same message, raised at the `@:manim` field position). The root form `#name programmable tileGroup(...)` runs the same validation as the nested `tilegroup {}` element. Use conditionals outside the tileGroup, or key them on a `repeatable` loop variable inside it |
+| `tilegroup` | Optimized tile grouping (GPU batching for bitmaps, ninepatch, pixels, point). Children are baked once at build time, so conditionals on programmable parameters are **rejected up front** — both at runtime (`BuilderError code="tilegroup_conditional"`) and at `@:manim` macro compile time (same message, raised at the `@:manim` field position). The root form `#name programmable tileGroup(...)` runs the same validation as the nested `tilegroup {}` element, and is one TileGroup in codegen too (baked by the builder with the instance's parameters; a `setParameter` changes the root's own properties, not the baked content, as in the builder). Use conditionals outside the tileGroup, or key them on a `repeatable` loop variable inside it |
 | `spacer(w, h)` | Empty spacing element inside flow containers |
 | `point` | Positioning anchor/marker point |
 | `apply(...)` | Apply properties to parent element |
@@ -193,7 +193,8 @@ jewel_frame
 
 **A width given by a parameter** (`text(f, $s, c, right, $w)`, an `autoFit: box($w, $h)`) follows
 `setParameter`, as its position does, in an incremental build and in codegen: the text is laid out
-again in the new width (and fitted again).
+again in the new width (and fitted again). So does a `$param` scale (`@scale($s)`), which both are
+divided by. A width fit reads `maxWidth` as set (a value or `grid`'s spacing); with none, no fit.
 
 **Width/fill modes require `maxWidth` to be set.** Box dimensions are absolute pixels (divided by `@scale` internally). The font list is fallback-only for `width`/`box` modes; for `fill` modes, the primary font is also a candidate.
 
@@ -383,6 +384,21 @@ Conditionals also work with **repeatable loop variables** (e.g., `@($i => 0)`, `
 
 Additional condition keywords: `greaterthanorequal`, `lessthanorequal`, `bit`, `between`.
 
+**`.manim` and `.anim` conditionals side by side** (the same table is in `anim-reference.md`):
+
+| | `.manim` | `.anim` |
+|---|---|---|
+| All of several conditions | `@(a=>x, b=>y)` (`@all(…)`) | `@(a=>x, b=>y)`, or stacked `@(a=>x) @(b=>y)` |
+| Any of several | `@any(…)`; `@(a=>[x, y])` | `@(a=>[x, y])` only |
+| `!=`, comparisons, ranges | yes | yes |
+| `@if`, `@all`, `@any`, `@switch`, `bit[N]`, `*`, `$references`, loop variables | yes | no |
+| Which arm is used | in the order written: each `@()` on its own, `@else` when the arm before did not match, `@default` when none above did | the most specific: the arm with the most conditions that hold, wherever it is written |
+| `@else` | the arm before it did not match | a fallback that matches every state, used when no arm with a condition matches; `@else(c)` is `@(c)` |
+| `@default` | no conditional sibling above it matched | a fallback, as `@else` |
+| `@()` followed by `@else`/`@default` on one element | parse error | parse error |
+| Two arms that match equally | — | an error for animations, playlists and extra points (found at parse time); in `metadata {}` the first written wins; in `filters {}` the first of a chain |
+| Checked at parse time | unknown enum values, types | numeric comparisons, every animation, playlist and extra point reachable |
+
 ### Conditional Blocks
 
 Any conditional prefix supports a block body `{ ... }` to group multiple elements under one condition:
@@ -507,7 +523,7 @@ An integer type's default is an integer (`n:int=1.5` is a parse error); a `float
 | `bool` | a Bool, 0 or 1, or `true`/`yes`/`1`/`false`/`no`/`0` |
 | `string` | any value, made text (`42` is `"42"`) |
 | `color` | an Int (`0xAARRGGBB`, kept as given) or a colour as `.manim` writes it |
-| `tile` | an `h2d.Tile` (the builder also takes a file name) |
+| `tile` | an `h2d.Tile`, or a file name the loader loads (`setParameter("icon", "gem.png")`, `create("gem.png")`) |
 | `array` | an Array |
 
 A parameter, and each choice of an enum parameter, may carry a `///` doc comment: the lines above it, and one trailing it on its line (`hp:uint = 3, /// hit points`, `walk /// 4 frames at 8 fps`). See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools).
@@ -1234,7 +1250,7 @@ Bezier smoothing options: `auto`, `distance(value)`, or none.
 | `custom("name"): curve` | User-defined numeric value |
 
 ### Events
-`event("name")` at any rate. Built-in events: `pathStart`, `pathEnd`, `cycleStart`, `cycleEnd`.
+`event("name")` at any rate. Built-in events: `pathStart`, `pathEnd`, `cycleStart`, `cycleEnd`. With `pingPong`, an event fires once per pass, as the object passes its rate: one at an end (`0.0`, `1.0`) fires as a leg reaches it and not again as the next leg turns back from there.
 
 ### Zero-length paths
 A path of length 0 — `Stretch(p, p)` / `createProjectilePath(name, p, p)`, or a path of only `lineTo(0, 0)` — is valid: every rate is `p`, and an animated path over it stays at `p` for its duration while its curves play (`distance` mode ends on the first update). A zero-length segment inside a longer path (a leading `lineTo(0, 0)`) takes no share of the rate range. A path with no segments at all still throws when the animated path is created. On a zero-length path every checkpoint sits at rate 0, so checkpoint events fire on the first update, and a looping or ping-pong `distance`-mode path completes a whole cycle (with all its events) on every update.

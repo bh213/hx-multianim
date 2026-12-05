@@ -20756,7 +20756,7 @@ bh_stateanim_AnimFileParser.prototype = {
 						var inlStringMapKeyIterator_length = inlStringMapKeyIterator_keys.length;
 						var inlStringMapKeyIterator_current = 0;
 						if(inlStringMapKeyIterator_current < inlStringMapKeyIterator_length) {
-							this.syntaxError("@else cannot follow @(...) in the same header — stack @(...) conditions for AND, or use @else on its own");
+							this.syntaxError("@else cannot follow @(...) in the same header — for AND put the conditions in one @(a => x, b => y), or use @else on its own");
 						}
 						if(this.match(bh_stateanim_APToken.APOpen)) {
 							var elseStates = new haxe_ds_StringMap();
@@ -20788,6 +20788,16 @@ bh_stateanim_AnimFileParser.prototype = {
 		}
 	}
 	,parseConditionalState: function(states) {
+		while(true) {
+			this.parseOneCondition(states);
+			if(this.match(bh_stateanim_APToken.APComma)) {
+				continue;
+			}
+			this.expect(bh_stateanim_APToken.APClosed);
+			return;
+		}
+	}
+	,parseOneCondition: function(states) {
 		var stateName = this.expectIdentifier();
 		var condValue;
 		switch(this.tokens[this.tpos].type._hx_index) {
@@ -20882,7 +20892,6 @@ bh_stateanim_AnimFileParser.prototype = {
 		default:
 			condValue = this.syntaxError("Expected =>, !=, >=, <=, >, or < in conditional");
 		}
-		this.expect(bh_stateanim_APToken.APClosed);
 		if(Object.prototype.hasOwnProperty.call(states.h,stateName)) {
 			this.syntaxError("duplicate state \"" + stateName + "\" in conditional");
 		}

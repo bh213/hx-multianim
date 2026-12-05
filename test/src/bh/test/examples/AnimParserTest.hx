@@ -1332,6 +1332,88 @@ animation {
 	}
 
 	@Test
+	public function testMetadataCommaFormIsStacking() {
+		// DEC-7: `.manim`'s comma form `@(a => x, b => y)` is accepted in `.anim` too, the same
+		// as stacking `@(a => x) @(b => y)`
+		var meta = parseAnimWithMetadata('
+sheet: testSheet
+states: direction(l, r), color(red, blue)
+metadata {
+    score: 1
+    @(direction=>l) score: 10
+    @(direction=>l, color=>red) score: 100
+    @(direction => r, color != red) bonus: 7
+}
+animation {
+    name: idle
+    fps: 4
+    loop: yes
+    playlist {
+        sheet: "test_idle"
+    }
+}
+');
+		Assert.equals(100, meta.getIntOrDefault("score", 0, ["direction" => "l", "color" => "red"]), "both hold: the two-state match");
+		Assert.equals(10, meta.getIntOrDefault("score", 0, ["direction" => "l", "color" => "blue"]), "one holds: the one-state match");
+		Assert.equals(7, meta.getIntOrDefault("bonus", 0, ["direction" => "r", "color" => "blue"]), "a negation after the comma");
+		Assert.equals(0, meta.getIntOrDefault("bonus", 0, ["direction" => "r", "color" => "red"]), "the negation fails");
+	}
+
+	@Test
+	public function testCommaFormInHeadersPlaylistsAndExtraPoints() {
+		var result = parseAnimExpectingSuccess('
+sheet: testSheet
+states: direction(l, r), level(1, 2, 3)
+allowedExtraPoints: [fire]
+animation @(direction=>l, level >= 2) {
+    name: idle
+    fps: 4
+    loop: yes
+    playlist {
+        sheet: "test_a"
+    }
+}
+animation @default {
+    name: idle
+    fps: 4
+    loop: yes
+    playlist @(direction=>r, level=>[1, 2]) {
+        sheet: "test_b"
+    }
+    playlist @else(direction=>r, level=>3) {
+        sheet: "test_c"
+    }
+    playlist @default {
+        sheet: "test_d"
+    }
+    extrapoints {
+        @(direction=>l, level=>1..2) fire: 1, 2
+        @default fire: 0, 0
+    }
+}
+');
+		Assert.notNull(result, "the comma form parses in an animation header, a playlist, an @else and extra points");
+	}
+
+	@Test
+	public function testCommaFormDuplicateStateRejected() {
+		var error = parseAnimExpectingError('
+sheet: testSheet
+states: level(1, 2, 3, 4, 5)
+animation @(level >= 3, level <= 5) {
+    name: idle
+    fps: 4
+    loop: yes
+    playlist {
+        sheet: "test_mid"
+    }
+}
+');
+		Assert.notNull(error, "one state twice in one @(...) is an error, as when stacked");
+		Assert.stringContains("duplicate", error);
+	}
+
+	@Test
 	public function testMetadataNullSelector() {
 		var meta = parseAnimWithMetadata('
 sheet: testSheet

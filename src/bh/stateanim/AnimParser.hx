@@ -1572,7 +1572,7 @@ class AnimFileParser {
 							// A preceding @(cond) in the same header would be silently
 							// discarded below — the combination has no defined meaning.
 							if (states.keys().hasNext())
-								syntaxError("@else cannot follow @(...) in the same header — stack @(...) conditions for AND, or use @else on its own");
+								syntaxError("@else cannot follow @(...) in the same header — for AND put the conditions in one @(a => x, b => y), or use @else on its own");
 							if (match(APOpen)) {
 								// @else(condition) - parse just that condition
 								var elseStates:AnimConditionalSelector = [];
@@ -1598,7 +1598,18 @@ class AnimFileParser {
 		}
 	}
 
+	/** One `@(…)`'s conditions, after its `(`: `state => value`, and more after commas, all of which
+	 *  must hold (`.manim`'s comma form, the same as stacking `@(a => x) @(b => y)`). */
 	function parseConditionalState(states:AnimConditionalSelector):Void {
+		while (true) {
+			parseOneCondition(states);
+			if (match(APComma)) continue;
+			expect(APClosed);
+			return;
+		}
+	}
+
+	function parseOneCondition(states:AnimConditionalSelector):Void {
 		final stateName = expectIdentifier();
 
 		var condValue:AnimConditionalValue;
@@ -1661,7 +1672,6 @@ class AnimFileParser {
 				condValue = syntaxError("Expected =>, !=, >=, <=, >, or < in conditional");
 		}
 
-		expect(APClosed);
 		if (states.exists(stateName))
 			syntaxError('duplicate state "$stateName" in conditional');
 		states.set(stateName, condValue);

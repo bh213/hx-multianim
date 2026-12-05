@@ -209,6 +209,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/186-colourAlpha/colourAlpha.manim", "colourAlphaPixels")
 	public var colourAlphaPixels;
 
+	@:manim("test/examples/188-rootTileGroup/rootTileGroup.manim", "rootTileGroup")
+	public var rootTileGroup;
+
 	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
 	public var drawnArms;
 
@@ -1075,6 +1078,12 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitRich")
 	public var cpAutoFitRich;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitGrid")
+	public var cpAutoFitGrid;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitScaled")
+	public var cpAutoFitScaled;
 
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpPixelsPos")
 	public var cpPixelsPos;

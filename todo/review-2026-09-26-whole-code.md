@@ -652,12 +652,13 @@ sinks (use `rvToExprInt`, or `rvToExpr(x, true)` for strings) closes CG-25, CG-2
   coordinates, animatedPath without duration/speed and curve fallbacks. The docs show the standalone
   call. Raw null access, no BuilderError.
   **FIXED 2026-09-28** (`a128c22`): the generated fallback bodies call `ProgrammableBuilder.ensureBuilder(manimPath)` first. `AnimatedPathBuilderTest.testCodegenBuilderFallbackPathsWorkBeforeCreate`.
-- [ ] `CG-28` **P2** **autoFit diverges from the builder** — codegen fits once at create (:6888-6890)
+- [x] `CG-28` **P2** **autoFit diverges from the builder** — codegen fits once at create (:6888-6890)
   and never on text updates (builder refits, MultiAnimBuilder.hx:4386-4391); with `maxWidth: grid` it
   passes `fitWidth = null` so the first fallback font always wins (:6844-6860; ProgrammableBuilder.hx:
   619-646); `scale: $param` is baked as 1.0. Residue of CG-23.
   **PARTLY FIXED 2026-11-28**: a text update now resets the font and fits again (`CodegenParityReviewTest.testAutoFitWhenTheTextChanges_Codegen`); the `maxWidth: grid` and `scale: $param` halves stay open.
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): build both leftovers in codegen: `autoFit` with `maxWidth: grid`, and `scale: $param`.
+  **DONE** 2026-12-05: a width fit reads `maxWidth` as set, a box the runtime scale; a scale param change refits in both backends (`CodegenParityReviewTest.testAutoFitToTheGridWidth_*`, `testAutoFitWithAParamScale_*`).
 - [ ] `CG-29` **P2** **Wave segments with fractional counts end in the wrong place** — codegen omits the
   residual lateral offset the builder fix added (:10088-10095 vs MultiAnimPaths.hx:228-245), so the next
   segment's start and the Stretch endpoint differ.
@@ -887,10 +888,11 @@ small HashLink programs that build the same programmable through both backends.
 - [ ] `VFX-36` **P2** **A `speedCurve` that starts at 0 freezes a distance-mode path forever** — the speed
   multiplier is evaluated at the current rate before advancing (AnimatedPath.hx:268-275), so any
   `easeIn*` speed curve gives speed 0 at rate 0 and the object never leaves the start (verified).
-- [ ] `VFX-29` **P3** **pingPong fires an endpoint event twice per turnaround** *(needs a semantics
+- [x] `VFX-29` **P3** **pingPong fires an endpoint event twice per turnaround** *(needs a semantics
   decision)* — an event at rate 1.0 (or 0.0) fires at the end of one leg and again at the start of the
   reversed leg (:304-333). The CHANGELOG says "once per pass", the existing test says "once per cycle".
   **DECIDED** 2026-12-05 (todo/decisions-pending.md): once per pass: each leg reaching the endpoint fires it once, the turnaround not again; fix the test.
+  **DONE** 2026-12-05: a later leg skips the event at its starting end (`AnimatedPathTest.testPingPongEndpointEventFiresOncePerPass`).
 - [ ] `VFX-30` **P3** **`.anim` colours read as strings come back as `#AARRGGBB`** — regression from the
   rc.6 alpha baking: `'#' + StringTools.hex(c, 6)` no longer strips alpha (AnimParser.hx:585, :597,
   :2136), so `#FF0000` metadata or event meta reads `#FFFF0000`, which re-parses as transparent yellow.

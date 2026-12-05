@@ -5144,8 +5144,9 @@ class MultiAnimBuilder {
 		}
 	}
 
-	/** The parameters a text's box reads: its align width and an autoFit box. */
-	function collectTextBoxRefs(textDef:TextDef, refs:Array<String>):Void {
+	/** The parameters a text's box reads: its align width, an autoFit box, and the element's
+	 *  scale both are divided by. */
+	function collectTextBoxRefs(textDef:TextDef, node:Node, refs:Array<String>):Void {
 		switch textDef.textAlignWidth {
 			case TAWValue(value): collectParamRefs(value, refs);
 			default:
@@ -5156,6 +5157,12 @@ class MultiAnimBuilder {
 				collectParamRefs(h, refs);
 			default:
 		}
+		final sized = switch textDef.textAlignWidth {
+			case TAWValue(_) | TAWGrid: true;
+			default: textDef.autoFitMode != null;
+		};
+		if (sized && node.scale != null)
+			collectParamRefs(node.scale, refs);
 	}
 
 	function applyAutoFit(t:h2d.Text, textDef:TextDef, node:Node):Void {
@@ -5762,7 +5769,7 @@ class MultiAnimBuilder {
 				final textRefs:Array<String> = [];
 				collectParamRefs(textDef.text, textRefs);
 				collectParamRefs(textDef.color, textRefs);
-				collectTextBoxRefs(textDef, textRefs);
+				collectTextBoxRefs(textDef, node, textRefs);
 				if (textRefs.length > 0) {
 					final t = switch builtObject { case HeapsText(t): t; default: null; };
 					if (t != null) {
@@ -5795,7 +5802,7 @@ class MultiAnimBuilder {
 						}
 					}
 				}
-				collectTextBoxRefs(textDef, textRefs);
+				collectTextBoxRefs(textDef, node, textRefs);
 				if (textRefs.length > 0) {
 					final t = switch builtObject { case HeapsText(t): t; default: null; };
 					if (t != null) {
@@ -12154,6 +12161,44 @@ class MultiAnimBuilder {
 			// throw — same unwind contract as buildWithParameters
 			unlinkedRebuilt = savedUnlinked;
 			unlinkedTweens = savedUnlinkedTweens;
+			popBuilderState();
+			throw e;
+		}
+	}
+
+	/** The content of a root `programmable tilegroup(…)` baked into one TileGroup with `params`, as
+	 *  `startBuild` bakes it, without the root's own position and properties (codegen puts those on
+	 *  its instance). Param conditionals inside are refused (`tilegroup_conditional`). */
+	public function buildTileGroupRootWithParams(progNode:Node, params:Map<String, Dynamic>):TileGroup {
+		final parentBP = this.builderParams;
+		final gridCS = MultiAnimParser.getGridCoordinateSystem(progNode);
+		final hexCS = MultiAnimParser.getHexCoordinateSystem(progNode);
+		pushBuilderState();
+		try {
+			final resolvedParams:Map<String, ResolvedIndexParameters> = new Map();
+			final progDefs = getProgrammableParameterDefinitions(progNode, false);
+			for (key => value in params) {
+				final def = progDefs.get(key);
+				resolvedParams.set(key, def != null ? dynamicToResolvedWithDef(def.type, value) : dynamicToResolvedInferred(value));
+			}
+			this.indexedParams = resolvedParams;
+			this.incrementalMode = false;
+			this.incrementalContext = null;
+			final bp:BuilderParameters = {
+				callback: (parentBP != null && parentBP.callback != null) ? parentBP.callback : defaultCallback,
+				placeholderObjects: parentBP != null ? parentBP.placeholderObjects : null,
+				scene: parentBP != null ? parentBP.scene : null,
+			};
+			this.builderParams = bp;
+			this.currentNode = progNode;
+			for (child in progNode.children)
+				validateTileGroupSubtree(child, []);
+			final tg = new TileGroup();
+			for (child in resolveConditionalChildren(progNode.children, true))
+				buildTileGroup(child, tg, new Point(0, 0), cast gridCS, cast hexCS, bp);
+			popBuilderState();
+			return tg;
+		} catch (e:Dynamic) {
 			popBuilderState();
 			throw e;
 		}
