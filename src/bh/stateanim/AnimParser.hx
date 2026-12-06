@@ -174,7 +174,7 @@ class AnimKeywordInfo {
 		new AnimKeywordInfo("timeline", AKAnimationBody, "The layer whose frames, durations and events are the animation's (default: the first in `layers:` order)", "timeline: "),
 		// Playlist body
 		new AnimKeywordInfo("sheet", AKPlaylistBody, "Sheet name. Supports `${stateName}` interpolation", "sheet: \""),
-		new AnimKeywordInfo("event", AKPlaylistBody, "Trigger event: `event <name> trigger | random x,y,radius | x,y`"),
+		new AnimKeywordInfo("event", AKPlaylistBody, "Event: `event <name>` (a trigger), `event <name> x, y`, `event <name> random x, y, radius`, or `event <name> { key:type => value }`"),
 		new AnimKeywordInfo("filter", AKPlaylistBody, "Per-frame filter change"),
 		new AnimKeywordInfo("blend", AKPlaylistBody, "In a layer block: how it is drawn, `blend: add` (alpha, add, multiply, screen, …)", "blend: "),
 		new AnimKeywordInfo("offset", AKPlaylistBody, "After a `sheet:` or `file:` line: its frames drawn this many pixels over, `offset: x, y`", "offset: "),
@@ -363,12 +363,9 @@ private class AnimLexerHC {
 			while (pos < len) {
 				final sc = ch();
 				if (sc == '\\'.code && pos + 1 < len) {
-					final nc = src.charCodeAt(pos + 1);
-					if (nc == '"'.code) { buf.addChar('"'.code); pos += 2; col += 2; continue; }
-					if (nc == 'u'.code && pos + 5 < len) {
-						buf.add(String.fromCharCode(("0x" + src.substr(pos + 2, 4)).toInt()));
-						pos += 6; col += 6; continue;
-					}
+					// \\, \n, the quote and \uXXXX, as in .manim (ParseUtils.stringEscape)
+					final esc = ParseUtils.stringEscape(src, pos + 1, '"'.code);
+					if (esc != null) { buf.add(esc.text); pos += 1 + esc.length; col += 1 + esc.length; continue; }
 				}
 				if (sc == '"'.code) { pos++; col++; closed = true; break; }
 				// Embedded newlines are legal string content but must advance the
@@ -2775,20 +2772,6 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 			indexes.set(idx, vals.indexOf(value));
 		}
 		return indexes.toHex();
-	}
-
-	function hexToSelector(hex:String):AnimationStateSelector {
-		var selector:AnimationStateSelector = [];
-		if (hex.length == 0) return selector;
-		var indexes = Bytes.ofHex(hex);
-		for (i in 0...indexes.length) {
-			final key = definedStatesIndexes[i];
-			final byteValue = indexes.get(i);
-			final vals = definedStates.get(key);
-			if (vals == null) throw 'unknown state key: $key';
-			selector.set(key, vals[byteValue]);
-		}
-		return selector;
 	}
 
 	// (#12) Build a Heaps filter from an AnimFilterType. Returns null for tint (handled separately) and none.

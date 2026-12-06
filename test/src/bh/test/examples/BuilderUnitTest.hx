@@ -1500,6 +1500,45 @@ class BuilderUnitTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testStringEscapesAreTheSameAsInAnim():Void {
+		// .manim and .anim take \\, \n, the quote and \uXXXX (PRS-25); any other backslash stays
+		final result = buildFromSource("
+			#test programmable() {
+				text(dd, \"a\\nb \\\"q\\\" back\\\\slash \\u0041 \\t\", #fff): 0, 0
+				text(dd, 'it\\'s \\u00e9 \\\\', #fff): 0, 20
+			}
+		", "test");
+		final texts = findAllTextDescendants(result.object);
+		Assert.equals("a\nb \"q\" back\\slash A \\t", texts[0].text);
+		Assert.equals("it's \u00e9 \\", texts[1].text);
+	}
+
+	@Test
+	public function testAMinusAfterAPropertyIsASubtraction():Void {
+		// PRS-12: `$grid.width-5` read `width-5` as one name; a name after a `.` stops at a `-`,
+		// a bare name keeps its dashes
+		final result = buildFromSource("
+			#test programmable(n:int=7) {
+				grid: 20, 10
+				text(dd, '${$grid.width-5} ${$n-1}', #fff): 0, 0
+				#my-label text(dd, \"x\", #fff): $grid.width-15, 0
+			}
+		", "test");
+		final texts = findAllTextDescendants(result.object);
+		Assert.equals("15 6", texts[0].text);
+		Assert.equals(5.0, result.getNamedDrawn("my-label").x);
+	}
+
+	@Test
+	public function testAFileStartingWithAByteOrderMarkParses():Void {
+		final source = String.fromCharCode(0xFEFF) + "version: 1.0\n#test programmable() {\n  text(dd, \"ok\", #fff): 0, 0\n}\n";
+		final builder = bh.multianim.MultiAnimBuilder.load(byte.ByteData.ofString(source),
+			bh.test.TestResourceLoader.createLoader(false), "test-input");
+		final texts = findAllTextDescendants(builder.buildWithParameters("test", new Map()).object);
+		Assert.equals("ok", texts[0].text);
+	}
+
+	@Test
 	public function testTrackedTextReplaysAfterSetVisibilityTrue():Void {
 		// Parameter updates that arrive while an element is flag-hidden are skipped
 		// (no point updating an invisible object) — but they must be replayed when
@@ -4225,6 +4264,106 @@ class BuilderUnitTest extends BuilderTestBase {
 		Assert.equals("hello", result.rootSettings.getStringOrDefault("name", ""));
 		Assert.equals(5, result.rootSettings.getIntOrDefault("count", 0));
 		Assert.isTrue(result.rootSettings.getBoolOrDefault("active", false));
+	}
+
+	@Test
+	public function testEveryLookupHasACompanionThatAnswers():Void {
+		// API-2 / API-4: a get* throws for a missing name; has* answers without throwing
+		final full = builderFromSource("
+			curves {
+				#bump curve { points: [(0, 0), (1, 1)] }
+			}
+			paths {
+				#p path { lineTo(10, 0) }
+			}
+			layouts {
+				#spots list {
+					point: 1, 2
+				}
+			}
+			#stats data { hp: 10 }
+			#sparks particles {
+				count: 1
+				emit: point(dist: 0, distRand: 0)
+				tiles: sheet(\"demo\", \"tile-center\")
+			}
+			#panel programmable() {
+				#mySlot slot(on:bool=false) {
+					#frame bitmap(generated(color(4, 4, #555555))): 0, 0
+				}
+			}
+		");
+		Assert.isTrue(full.hasCurves());
+		Assert.isTrue(full.hasCurve("bump"), "a curve of the block");
+		Assert.isTrue(full.hasCurve("easeInQuad"), "an easing's name is a curve getCurve finds");
+		Assert.isFalse(full.hasCurve("nope"));
+		Assert.raises(() -> full.getCurve("nope"), bh.multianim.BuilderError);
+		Assert.isTrue(full.hasPaths());
+		Assert.isTrue(full.hasLayouts());
+		Assert.isTrue(full.hasData("stats"));
+		Assert.isFalse(full.hasData("panel"), "a programmable is no data block");
+		Assert.isTrue(full.hasParticles("sparks"));
+		Assert.isFalse(full.hasParticles("stats"));
+
+		final empty = builderFromSource("
+			#panel programmable() {
+				bitmap(generated(color(4, 4, #555555))): 0, 0
+			}
+		");
+		Assert.isFalse(empty.hasCurves());
+		Assert.isFalse(empty.hasCurve("bump"));
+		Assert.isTrue(empty.hasCurve("linear"), "an easing needs no curves block");
+		Assert.isFalse(empty.hasPaths());
+		Assert.isFalse(empty.hasLayouts());
+		Assert.isFalse(empty.hasData("stats"));
+		Assert.raises(() -> empty.getData("stats"), bh.multianim.BuilderError);
+
+		final slot = full.buildSlotContent("panel", "mySlot", new Map(), new h2d.Object());
+		Assert.isTrue(slot.hasUpdatable("frame"));
+		Assert.notNull(slot.getUpdatable("frame"));
+		Assert.isFalse(slot.hasUpdatable("nope"));
+		Assert.raises(() -> slot.getUpdatable("nope"), bh.multianim.BuilderError, "a slot's missing name throws (it was null)");
+	}
+
+	/** What a reader gives for `value`, or "error <code>" when it throws a BuilderError. */
+	static function readSetting(read:() -> Dynamic):String {
+		try {
+			return Std.string(read());
+		} catch (e:bh.multianim.BuilderError) {
+			return "error " + e.code;
+		}
+	}
+
+	@Test
+	public function testTheTwoSettingsReadersConvertAlike():Void {
+		// UI-61: UIScreen.get*Settings and BuilderResolvedSettings.get*OrDefault converted differently
+		// (a float read as an int worked in one and threw in the other)
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		final values:Array<SettingValue> = [RSVInt(7), RSVFloat(2.7), RSVBool(true), RSVString("12"), RSVString(" -3.5 "),
+			RSVString("0x10"), RSVString("abc"), RSVString("12abc"), RSVColor(0xFF112233)];
+		for (v in values) {
+			final map:Map<String, SettingValue> = ["k" => v];
+			final brs = new bh.multianim.MultiAnimBuilder.BuilderResolvedSettings(map);
+			final what = Std.string(v);
+			@:privateAccess {
+				Assert.equals(readSetting(() -> brs.getIntOrDefault("k", 0)), readSetting(() -> screen.getIntSettings(map, "k", 0)), "int of " + what);
+				Assert.equals(readSetting(() -> brs.getFloatOrDefault("k", 0)), readSetting(() -> screen.getFloatSettings(map, "k", 0)), "float of " + what);
+				Assert.equals(readSetting(() -> brs.getBoolOrDefault("k", false)), readSetting(() -> screen.getBoolSettings(map, "k", false)), "bool of " + what);
+				Assert.equals(readSetting(() -> brs.getColorOrDefault("k", 0)), readSetting(() -> screen.getColorSettings(map, "k", 0)), "colour of " + what);
+				Assert.equals(readSetting(() -> brs.getStringOrDefault("k", "")), readSetting(() -> screen.getSettings(map, "k", "")), "string of " + what);
+			}
+		}
+		final map:Map<String, SettingValue> = [
+			"f" => RSVFloat(2.7), "s" => RSVString("12"), "x" => RSVString("abc"), "h" => RSVString("0xFF336699"), "c" => RSVColor(1)
+		];
+		final brs = new bh.multianim.MultiAnimBuilder.BuilderResolvedSettings(map);
+		Assert.equals(2, brs.getIntOrDefault("f", 0), "a float read as an int is truncated");
+		Assert.floatEquals(12.0, brs.getFloatOrDefault("s", 0), "a number written as text");
+		Assert.equals(12, brs.getIntOrDefault("s", 0));
+		Assert.equals("error invalid_setting", readSetting(() -> brs.getIntOrDefault("x", 0)), "text that is no number: BuilderError");
+		Assert.equals("error invalid_setting", readSetting(() -> brs.getIntOrDefault("c", 0)), "a colour read as an int: refused");
+		Assert.equals(0xFF336699, brs.getColorOrDefault("h", 0), "a colour written as 0x text");
+		Assert.equals(5, brs.getIntOrDefault("missing", 5), "a missing setting: the default");
 	}
 
 	@Test

@@ -9,7 +9,7 @@ Hot reload updates live visuals in-place when a `.manim` file changes on disk �
 | Strategy | When Used | State | Scene | Performance |
 |----------|-----------|-------|-------|-------------|
 | **A: Nuclear** | File was loaded by a screen (`screen.load()`) | Lost — screen rebuilt from scratch | Cleared + reloaded | Slow (full screen rebuild) |
-| **B: In-Place** | Non-screen incremental handles (auto-registered `BuilderResult`) | Preserved — params, slots, dynamicRefs snapshotted + restored | Children swapped, stable root stays in scene | Fast (per-handle rebuild) |
+| **B: In-Place** | Non-screen registered handles (auto-registered `BuilderResult`, incremental or not) | Preserved — params, slots, dynamicRefs snapshotted + restored | Children swapped, stable root stays in scene | Fast (per-handle rebuild) |
 | **C: Transient** | Builder-only usage — no screens, no registered handles | N/A — no live objects to update | N/A | Instant (just cache replacement) |
 
 **Key invariant**: Game-held `BuilderResult` references stay valid across ALL three strategies. Strategy B achieves this via `adoptFrom()` + stable object; Strategy A rebuilds screens fresh; Strategy C has no live references.
@@ -29,7 +29,7 @@ File changed → hotReload() called
 
 **What controls the mapping:**
 - **Screen mapping** happens during `screen.load()` — any `buildFromResource()` call while `currentlyLoadingScreen` is set records the screen in `screenSourceMap[path]`
-- **Handle registration** happens automatically when `buildWithParameters(..., incremental: true)` is called and `reloadable == true` (default)
+- **Handle registration** happens automatically for every `buildWithParameters(...)` result with `reloadable == true` (default), incremental or not, when the builder's loader is a `CachingResourceLoader` with a hot-reload registry (as `ScreenManager`'s is in a dev build)
 - **Avoiding screen mapping**: Call `buildFromResourceName()` BEFORE `addScreen()` — since `currentlyLoadingScreen` is null, no screen mapping occurs, and the result uses Strategy B instead of A
 
 ## Strategy A: Nuclear Screen Reload
@@ -61,7 +61,7 @@ hotReload("ui.manim")
   │   │
   │   ├─ screen.load()
   │   │   ├─ buildFromResource() calls → re-recorded in screenSourceMap
-  │   │   └─ Auto-registers new incremental results
+  │   │   └─ Auto-registers the new results
   │   │
   │   ├─ currentlyLoadingScreen = null
   │   │
@@ -83,7 +83,7 @@ hotReload("ui.manim")
 
 ## Strategy B: In-Place Incremental Reload
 
-**When**: A `.manim` file has registered incremental handles but no screen mapping.
+**When**: A `.manim` file has registered handles (incremental or not) but no screen mapping.
 
 **What happens**: Each live `BuilderResult` is snapshotted and rebuilt with the new definition, and its state is restored into the rebuild — all before the live result is touched. Only when that succeeded is the rebuilt root shown inside the stable scene node the game holds. A failure leaves the live result exactly as it was. Game references remain valid.
 
@@ -339,7 +339,7 @@ screenManager.addScreen("combat", combatScreen);
 FNV-1a hash-based content comparison. Prevents unnecessary reloads when file timestamp changes but content doesn't (e.g., editor auto-save).
 
 ### ReloadableRegistry
-Tracks live incremental `BuilderResult` instances by source file path. `unregister(handle)` drops a handle for good (a discarded or replaced result); `detach`/`attach` take a handle off the list and back while its root is out of the scene. `ScreenManager.builders` holds one entry per file path (`hxd.Res.load` returns a new resource object per call, so entries are matched by path) — `buildFromResourceName` of an already loaded file returns the cached builder, and every screen that loads the file while loading is recorded in `screenSourceMap`, so a reload reloads each of them once.
+Tracks live `BuilderResult` instances (every reloadable one, incremental or not) by source file path. `unregister(handle)` drops a handle for good (a discarded or replaced result); `detach`/`attach` take a handle off the list and back while its root is out of the scene. `ScreenManager.builders` holds one entry per file path (`hxd.Res.load` returns a new resource object per call, so entries are matched by path) — `buildFromResourceName` of an already loaded file returns the cached builder, and every screen that loads the file while loading is recorded in `screenSourceMap`, so a reload reloads each of them once.
 
 ### ReloadSentinel
 An invisible `h2d.Object` child planted on each registered `BuilderResult.object`. `onRemove()` detaches the handle (the result is not a reload target and not listed by DevBridge while it is off screen); `onAdd()` attaches it again, so a screen switched away and back — or a revived dialog — keeps its programmables reloadable. A handle that was unregistered stays gone. Heaps fires these only under an allocated scene. During hot-reload, sentinels are removed before the swap and a new one is planted on re-registration.
@@ -397,9 +397,11 @@ Wraps `BuilderParameters` to reuse previously-captured placeholder objects durin
 
 ### BuilderResult.adoptFrom()
 Transfers all internal state from one result to another:
-- `name`, `names`, `interactives`, `layouts`, `palettes`
-- `rootSettings`, `gridCoordinateSystem`, `hexCoordinateSystem`
+- `object`, `name`, `names`, `interactives`, `layouts`, `palettes`
+- `rootSettings`, `gridCoordinateSystem`, `hexCoordinateSystem`, `siteNode`, `exclusiveSite`
 - `slots`, `dynamicRefs`, `incrementalContext` (rebuild listeners move to it; `fireRebuildListeners()` runs them)
+- `htmlTextsWithLinks`, `devBuilderParams`, `devCapturedPlaceholders`
+- the previous context's `TweenManager` is given to the new context, its dynamicRef children and its parameterized slots; and the new context takes the previous one's place as a child context of its host (`replaceChildContext`), so a dynamicRef child rebuilt on its own is still forwarded to
 - the previous `SlotHandle`s and `dynamicRef` child results stay in the maps: each adopts its rebuilt counterpart under the same key (`SlotHandle.adoptFrom`, recursively `BuilderResult.adoptFrom`), so a handle the game kept is live after the reload
 
 The `object` field is deliberately overwritten back to the stable reference by the caller.
@@ -440,7 +442,7 @@ The file watcher stays active through errors. Every save triggers a new parse at
 
 - [x] `FileChangeDetector` — FNV-1a content hashing
 - [x] `ReloadableRegistry` — live handle tracking with sentinel auto-unregister
-- [x] Auto-register/unregister — incremental builds in dev mode
+- [x] Auto-register/unregister — reloadable builds in dev mode
 - [x] Builder replacement — cache update for transient builds
 - [x] Error-safe reload — parse/build errors keep old state
 - [x] `ReloadListener` notification system
@@ -547,7 +549,7 @@ haxe test-hx-multianim-dev.hxml
 **Content detection:**
 - [ ] Same content, different timestamp — reload skipped
 - [ ] Whitespace-only change — detected as changed (content differs)
-- [ ] Parse error → same broken content saved again → no re-attempt (hash unchanged)
+- [ ] Parse error → same broken content saved again → re-attempted (the hash is updated only after a successful reload)
 
 **Error recovery:**
 - [ ] Build error on one handle, success on another — partial success report

@@ -252,7 +252,7 @@ ninepatch("cards", "card-base-patch9", 150,200) {
 }
 ```
 
-Supports `filter`, `scale`, `alpha`, `rotation`, `blendMode`, `tint`, and `pos`. `pos` composes *additively* with the parent's existing placement (`parent.x += dx; parent.y += dy`) — same semantics as the builder's `addPosition`. `tint` requires a Drawable parent. Overlapping `apply` entries on the same parent compose by declaration order via a reset-and-replay pass: every entry's baseline is restored, then matched entries fire in order. The pass runs when an entry's condition flips, when the parent's own `$param` value changes, or when a parameter an entry's own values use changes (`apply { alpha: $a }` follows `$a`), and on nothing else, so what the game set on the parent stays through an unrelated `setParameter`.
+Supports `filter`, `scale`, `alpha`, `rotate`, `blendMode`, `tint`, and `pos`. `pos` composes *additively* with the parent's existing placement (`parent.x += dx; parent.y += dy`) — same semantics as the builder's `addPosition`. `tint` requires a Drawable parent. Overlapping `apply` entries on the same parent compose by declaration order via a reset-and-replay pass: every entry's baseline is restored, then matched entries fire in order. The pass runs when an entry's condition flips, when the parent's own `$param` value changes, or when a parameter an entry's own values use changes (`apply { alpha: $a }` follows `$a`), and on nothing else, so what the game set on the parent stays through an unrelated `setParameter`.
 
 ### text
 Creates simple text with font, content, and color. Always creates plain `h2d.Text`.
@@ -295,8 +295,9 @@ richText(fontname, text, textcolor[, align, maxWidth], options)
 * `styles: {name: color(#hex) font("name"), ...}` — named text styles with `color()` and/or `font()` wrappers
 * `images: {name: tileSource, ...}` — named inline images for `[img:name]` markup
 * `condenseWhite: true` — collapse whitespace
-* `maxHeight`, `minWidth`, `minHeight`, `lineHeight`, `colWidth` — additional sizing options
 * `autoFit: <mode> [font1, font2, ...]` — automatic font fallback (see below)
+
+`maxHeight`, `minWidth`, `minHeight`, `lineHeight` and `colWidth` are `flow()` parameters, not text options: `richText` refuses them.
 
 **Rich text markup:** Text strings support `[tag]...[/]` BBCode-style markup. Markup is always processed via `TextMarkupConverter`.
 * `[styleName]...[/]` — apply named style (defined in `styles:`)
@@ -355,7 +356,7 @@ richText(dd, "Deal [dmg]50[/] fire", white, left, 150, lineBreak: false,
 ```
 
 ### tilegroup
-Optimized element for constructing objects with many elements (e.g., HP bars). Allows `bitmap`, `point`, `repeat`, and `pixels` children. Converted into a single drawable object.
+Optimized element for constructing objects with many elements (e.g., HP bars). Allows `bitmap`, `ninepatch` (not animated: no `fps:`), `point`, `repeatable`, `repeatable2d`, `pixels`, `@switch` and `@final` children. Converted into a single drawable object.
 
 ```
 #name programmable tileGroup(...)
@@ -378,8 +379,10 @@ Repeats children with various iterators.
 
 **Step iterator:**
 ```
-repeatable($varname, step(repeatCount, dx, dy))
+repeatable($varname, step(repeatCount, dx: N, dy: N))
 ```
+
+`dx:` and `dy:` are named (positional values are a parse error); either may be left out.
 
 **Layout iterator:**
 ```
@@ -388,8 +391,10 @@ repeatable($varname, layout(layoutName))
 
 **Array iterator:**
 ```
-repeatable($varname, array(arrayName))
+repeatable($varname, array($valueVar, arrayName))
 ```
+
+`$varname` is the index, `$valueVar` the element.
 
 **Range iterator:**
 ```
@@ -435,7 +440,7 @@ Note: `stateanim` and `tiles` iterators are not supported in `repeatable2d`.
 **Examples:**
 ```
 repeatable($i, range(0, 3)) {
-  text(pikzel, 'Index: $i', #fff, left, 100): $i*20, 0
+  text(pikzel, 'Index: ${$i}', #fff, left, 100): $i*20, 0
 }
 
 repeatable($i, range(from: 0, to: 5)) {
@@ -682,11 +687,13 @@ mask(width, height) {
 Uses callback to get object to insert.
 
 ```
-placeholder(name, [onNoData], [source])
+placeholder(onNoData, source)
 ```
 
-* `onNoData`: `error`, `nothing`, or tileSource
-* Sources: `callback("name")`, `callback("name", $i)`, `builderParameter("name")`
+Exactly two arguments, both required.
+
+* `onNoData` (what is drawn when no object is given): `error`, `nothing`, or a tileSource
+* `source`: `callback("name")`, `callback("name", $i)`, `builderParameter("name")`
 
 ### staticRef
 Embeds another programmable with parameters. The result is built **once**, as a whole — it is not incremental itself, has no `setParameter()` of its own and is not stored in the `BuilderResult`.
@@ -798,10 +805,10 @@ Programmable elements can declare animated transitions for parameter changes. Wh
         checked: flipX(0.15, easeOutQuad)
         status: crossfade(0.1)
     }
-    @all(status => normal, checked => true) bitmap(sheet("ui"), "check_on_normal"): 0, 0
-    @all(status => hover, checked => true) bitmap(sheet("ui"), "check_on_hover"): 0, 0
-    @all(status => normal, checked => false) bitmap(sheet("ui"), "check_off_normal"): 0, 0
-    @all(status => hover, checked => false) bitmap(sheet("ui"), "check_off_hover"): 0, 0
+    @all(status => normal, checked => true) bitmap(sheet("ui", "check_on_normal")): 0, 0
+    @all(status => hover, checked => true) bitmap(sheet("ui", "check_on_hover")): 0, 0
+    @all(status => normal, checked => false) bitmap(sheet("ui", "check_off_normal")): 0, 0
+    @all(status => hover, checked => false) bitmap(sheet("ui", "check_off_hover")): 0, 0
 }
 ```
 
@@ -906,11 +913,13 @@ has taken is an error until `unregisterCursor`; an OS cursor's may be replaced o
 * Screen methods: `addInteractive(obj, prefix)`, `addInteractives(result, prefix)`, `removeInteractives(prefix)`
 * Emits `UIInteractiveEvent(event, id, metadata)` — pattern match in `onScreenEvent`:
   ```haxe
-  case UIInteractiveEvent(UIClick, id, meta): // clicked
+  case UIInteractiveEvent(UIClick, id, meta): // left click (or a finger's tap)
   case UIInteractiveEvent(UIEntering(_), id, meta): // hover enter
   case UIInteractiveEvent(UILeaving, id, meta): // hover leave
-  case UIInteractiveEvent(UIPush, id, meta): // mouse down
+  case UIInteractiveEvent(UIPush, id, meta): // left button down
+  case UIInteractiveEvent(UIClickOther(button), id, meta): // right (1) / middle (2) click, or a finger held (1)
   ```
+* `UIPush`/`UIClick` are the left button's; another button's press sends nothing and its release `UIClickOther(button)`. A finger held `UIInteractiveWrapper.longPressSeconds` (0.5 s; `longPress:float => s` in the metadata, 0 none) is `UIClickOther(1)` and its lift no `UIClick`. `screen.lastPointerKind` (`Mouse`/`Touch`) says what made the last press, move or release
 
 ### settings
 Emits setting values to the build.
@@ -1051,8 +1060,8 @@ text(font, '${$ref.extraPoint("missing", 99, 88).x}', #00FF00): 0, 0
 
 ### Context Properties
 
-* `$ctx.width` - width of the programmable element
-* `$ctx.height` - height of the programmable element
+* `$ctx.width` - width of the scene (`BuilderParameters.scene`; the build throws without one)
+* `$ctx.height` - height of the scene (likewise)
 * `$ctx.random(min, max)` - random value between min and max
 * `$ctx.font("name").lineHeight` - line height of the named font
 * `$ctx.font("name").baseLine` - baseline offset of the named font
@@ -1514,14 +1523,14 @@ layouts {
     point: 450,20
   }
 
-  #seq sequence($i: 1..4) point: grid(10*$i,10)
+  #seq sequence($i: 1..4) point: $i * 10, 10
 }
 ```
 
 **Layout nodes:**
 * `grid: x,y {...}` - sets grid mode
 * `offset: x,y {...}` - sets offset for all layouts
-* `hex:pointy(30,20) {...}` - sets hex coordinate system
+* `hexgrid: pointy(30,20) {...}` - sets hex coordinate system (`pointy` or `flat`)
 
 ---
 
@@ -2415,13 +2424,13 @@ paths {
 * `bezier(endX, endY, ctrlX, ctrlY[, ctrl2X, ctrl2Y][, smoothing: ...])` - Relative bezier curve (quadratic or cubic)
 * `bezierAbs(endX, endY, ctrlX, ctrlY[, ctrl2X, ctrl2Y][, smoothing: ...])` - Absolute bezier curve
 * `forward(distance)` - Move forward in the current direction
-* `turn(degrees)` - Turn by degrees (changes direction without moving)
-* `arc(radius, angleDelta)` - Draw a circular arc. Positive angleDelta = CCW, negative = CW
+* `turn(degrees)` - Turn by degrees (changes direction without moving). Positive turns clockwise on screen (y points down)
+* `arc(radius, angleDelta)` - Draw a circular arc. Positive angleDelta = clockwise on screen (y points down), negative = counter-clockwise
 * `checkpoint(name)` - Define a named checkpoint for timed actions
 * `close` - Close the path back to start with a line
 * `moveTo(x, y)` - Jump to a relative position without drawing
 * `moveAbs(x, y)` - Jump to an absolute position without drawing
-* `spiral(radiusStart, radiusEnd, angleDelta)` - Spiral arc with expanding/contracting radius. Positive angleDelta = CCW, negative = CW
+* `spiral(radiusStart, radiusEnd, angleDelta)` - Spiral arc with expanding/contracting radius. Positive angleDelta = clockwise on screen, negative = counter-clockwise
 * `wave(amplitude, wavelength, count)` - Sinusoidal wave along the current direction
 
 **Relative vs Absolute commands:**
@@ -2436,7 +2445,7 @@ Bezier curves support an optional smoothing parameter that adds a control point 
 **Path Normalization (runtime):**
 Paths can be scaled/rotated to fit between arbitrary start and end points:
 ```haxe
-var path = paths.getPath("cardFlight", startPos, endPos);
+var path = paths.getPath("cardFlight", Stretch(startPos, endPos));
 ```
 The original path shape is preserved but transformed via scale + rotation + translation so that the path origin maps to `startPoint` and the path endpoint maps to `endPoint`.
 
@@ -2465,7 +2474,7 @@ Animated paths control how objects traverse a named path over time, with curve-b
 
 Curve references can be named curves from `curves{}` or **inline easing names** (e.g. `easeInQuad`, `easeOutCubic`) — no `curves{}` block needed. Multiple `colorCurve` assignments at different rates create per-segment color interpolation, each with its own start/end colors.
 
-**Events:** `<rate>: event("name")`. Built-in: `pathStart`, `pathEnd`, `cycleStart`, `cycleEnd`
+**Events:** `<rate>: event("name")`. Built-in: `pathStart`, `pathEnd`, `cycleStart`, `cycleEnd`. `cycleStart` fires at the start of each later cycle (a looping or ping-pong path); the first cycle gets only `pathStart`
 
 **AnimatedPathState** (returned by `update(dt)` and `seek(rate)`): `position`, `angle`, `rate`, `speed`, `scale`, `alpha`, `rotation`, `color`, `cycle`, `done`, `custom`
 
@@ -2474,7 +2483,7 @@ Curve references can be named curves from `curves{}` or **inline easing names** 
 var ap = builder.createAnimatedPath("name");                         // basic
 var ap = builder.createAnimatedPath("name", Stretch(start, end));    // normalized
 var ap = builder.createProjectilePath("name", start, end);           // projectile shorthand
-var ap = factory.createAnimatedPath_name(start, end);                // macro codegen
+var ap = factory.createAnimatedPath_name(Stretch(start, end));       // macro codegen (?normalization)
 
 ap.onUpdate = (state) -> { sprite.setPosition(state.position.x, state.position.y); };
 ap.onEvent = (name, state) -> { if (name == "halfway") doSomething(); };
@@ -2517,7 +2526,7 @@ Segmented curves chain multiple easing functions across time ranges. Each segmen
 
 ```
 curves {
-    // Non-overlapping segments (values default to 0→1)
+    // Non-overlapping segments without values: chained, 0→1/3, 1/3→2/3, 2/3→1
     #chained curve {
         [0.0 .. 0.4] easeinquad
         [0.4 .. 0.7] easeoutcubic
@@ -2536,8 +2545,8 @@ curves {
 **Segment syntax:** `[timeStart .. timeEnd] easingType` or `[timeStart .. timeEnd] easingType (valueStart, valueEnd)`
 
 * **Easing is required** per segment
-* **Values default** to `(0.0, 1.0)` if omitted
-* **Overlapping segments** are blended (equal-weight average in the overlap zone)
+* **Values default** to `(0.0, 1.0)` if omitted. When there are several segments and none gives values, they are chained instead: segment `i` of `n` runs from `i/n` to `(i+1)/n`
+* **Overlapping segments** are blended by a triangular weight: each segment counts most at its middle and almost nothing at its ends, so one fades into the next across the overlap
 * **Gaps** between segments are linearly interpolated between the nearest left segment's end value and right segment's start value
 * Cannot mix segments with `easing:` or `points:` in the same curve
 
@@ -2977,12 +2986,14 @@ Angle units also work in graphics `arc()`, `dropShadow` filter angle, and path `
 }
 ```
 
-### Required Properties
+### Emission and Tiles
+
+Neither is required.
 
 | Property | Description |
 |----------|-------------|
-| `emit` | Emission mode (see Emission Modes below) |
-| `tiles` | Particle tile source(s) |
+| `emit` | Emission mode (see Emission Modes below); `point(dist: 0)` (at the emitter) when absent |
+| `tiles` | Particle tile source(s); none when absent, so give `tiles:` or an `animFile:` |
 
 ### Core Properties
 
@@ -2992,7 +3003,7 @@ Angle units also work in graphics `arc()`, `dropShadow` filter angle, and path `
 | `loop` | bool | true | Continuously emit particles |
 | `maxLife` | float | 1.0 | Particle lifetime in seconds |
 | `lifeRandom` (`lifeRand`) | float | 0 | Random lifetime variation (0-1) |
-| `relative` | bool | false | Particles move relative to emitter (vs world space) |
+| `relative` | bool | true | Particles move relative to emitter (vs world space) |
 
 ### Movement Properties
 
@@ -3274,6 +3285,7 @@ subEmitters: [
 | `groupId` | string | — | Name of the particle group to spawn |
 | `trigger` | enum | — | `onbirth`, `ondeath`, `oncollision`, `oninterval(seconds)` |
 | `probability` | float | 1.0 | Chance of spawning (0-1) |
+| `burstCount` | int | 1 | Particles spawned each time it fires |
 | `inheritVelocity` | float | — | Fraction of parent velocity inherited |
 | `offsetX` | float | — | Horizontal offset from parent |
 | `offsetY` | float | — | Vertical offset from parent |
@@ -3465,7 +3477,7 @@ Mark elements as `(updatable)` to enable updating from code:
 
 ## Fonts
 
-Supported fonts: `f3x5`, `m3x6`, `pixeled6`, `pikzel`, `cnc_inet_12`, `m5x7`, `f7x5`, `f5x5`, `default_heaps`, `m6x11`, `dd_thin`, `dd`, `pixellari`, `dhkp`, `hh`
+A font name is any font the game registered with `FontManager`; the library ships none of its own. The names in these docs (`dd`, `m6x11`, `f3x5`, ...) are fonts the examples' games register.
 
 ---
 
@@ -3554,8 +3566,10 @@ var btn = UIStandardMultiAnimButton.create(builder, "button", "Click Me");
 // With extra parameters (width, height, font, fontColor)
 var btn = UIStandardMultiAnimButton.create(builder, "button", "Click Me", ["width" => 300, "font" => "m6x11"]);
 
-// Via UIScreenBase (with macro settings injection)
-var btn = addButtonWithSingleBuilder(builder, "button", "Click Me");
+// Via UIScreenBase (settings: the placeholder's settings, or null)
+var btn = addButtonWithSingleBuilder(builder, "button", settings, "Click Me");
+// Inside macroBuildWithParameters the settings argument is put in for you:
+//   startBtn => addButtonWithSingleBuilder(builder, "button", "Click Me")
 var btn = addButton(builder.createElementBuilder("button"), "Click Me", settings);
 
 // Runtime styling — drive a design-specific parameter on a live button.
@@ -3595,7 +3609,7 @@ placeholder(generated(cross(300, 40, white)), builderParameter("myBtn")) {
 
 ```haxe
 var cb = UIStandardMultiCheckbox.create(builder, "checkbox", true);
-var cb = addCheckbox(builder, false);
+var cb = addCheckbox(builder, settings, false);  // in macroBuildWithParameters: addCheckbox(builder, false)
 ```
 
 ### Slider

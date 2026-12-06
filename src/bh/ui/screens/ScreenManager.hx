@@ -498,17 +498,19 @@ class ScreenManager {
 			switch result {
 				case UIControllerRunning:
 				case UIControllerFinished(result):
-					// A running transition (the dialog's own open, say) ends first: removing the
-					// dialog cancels its tweens, which left the root part-faded and isTransitioning set.
-					finalizeTransition();
 					switch mode {
-						case Dialog(dialog, caller, previousMode, dialogName):
+						case Dialog(dialog, caller, previousMode, dialogName) if (dialog == screen):
+							// A running transition (the dialog's own open, say) ends first: removing the
+							// dialog cancels its tweens, which left the root part-faded and isTransitioning set.
+							finalizeTransition();
 							// Close first, then deliver: the handler sees the dialog gone, so a dialog it
 							// opens goes over the screen below — not over this dialog, which delivered this
 							// result again and was then removed by this close.
 							updateScreenMode(previousMode);
 							caller.onScreenEvent(UIOnControllerEvent(OnDialogResult(dialogName, result)), null);
-						default: throw 'unhandled exit $result code in $mode';
+						// Only the dialog's own controller closes it (UI-66): another screen still active
+						// under it (the master of a MasterAndSingle) finishing is what it is without a dialog
+						default: throw 'unhandled exit $result code from ' + screen.getController().getDebugName() + ' in $mode';
 					}
 			}
 			screen.update(dt);
@@ -855,6 +857,9 @@ class ScreenManager {
 		finalizeTransition();
 		// A result left from the previous opening (a screen switch closes a dialog without reading it).
 		takeExitResponse(dialog);
+		// Cleared before it is loaded, as a reload does (API-6): a dialog opened again is built once,
+		// not over what its last opening built
+		dialog.clear();
 		dialog.load();
 		// Run the mode transition first so Dialog→Dialog's removeModalOverlay() in updateScreenMode
 		// tears down the previous overlay before we create a new one. Also means the new
@@ -1124,6 +1129,43 @@ class ScreenManager {
 		transitionTweenGenerations.resize(0);
 	}
 
+	/** The tween a screen gives for its own enter (or exit) in a built-in transition, or null for the
+	 *  transition's (`UIScreenBase.onEnterTransition`/`onExitTransition`). */
+	function screenOwnTween(screen:UIScreen, enter:Bool):Null<Tween> {
+		if (!Std.isOfType(screen, UIScreenBase))
+			return null;
+		final base:UIScreenBase = cast screen;
+		return enter ? base.onEnterTransition(tweens) : base.onExitTransition(tweens);
+	}
+
+	/** Puts back the scale and rotation `root` has now: a screen's own exit tween may change them, and
+	 *  the cleanup resets only alpha and position. */
+	static function transformRestore(root:h2d.Object):Void -> Void {
+		final scaleX = root.scaleX;
+		final scaleY = root.scaleY;
+		final rotation = root.rotation;
+		return () -> {
+			root.scaleX = scaleX;
+			root.scaleY = scaleY;
+			root.rotation = rotation;
+		};
+	}
+
+	/** Tracks `tween` as part of the running transition, which ends once it has: its own `onComplete`
+	 *  (a screen's tween may have one) still runs first. One already completed counts as ended. */
+	function followTransitionTween(tween:Tween, ending:TransitionEnding):Void {
+		trackTransitionTween(tween);
+		if (tween.completed)
+			return;
+		ending.pending++;
+		final own = tween.onComplete;
+		tween.setOnComplete(() -> {
+			if (own != null)
+				own();
+			ending.ended();
+		});
+	}
+
 	/** Switch to a new screen mode with an optional visual transition.
 	 *  Optional `data` is passed to entering screens via `UIEntering(data)` event. */
 	public function switchScreen(newScreenMode:ScreenManagerMode, ?transition:ScreenTransition, ?data:Dynamic):Void {
@@ -1199,7 +1241,12 @@ class ScreenManager {
 
 		// Build cleanup function that removes old screens after animation
 		final oldMode = mode;
+		// What a leaving screen's own exit tween changed besides alpha and position, put back (filled
+		// by executeTransition before any tween can end)
+		final restores:Array<Void -> Void> = [];
 		transitionCleanup = () -> {
+			for (restore in restores)
+				restore();
 			for (screen in screensToRemove) {
 				screen.getController().lifecycleEvent(LifecycleControllerFinished);
 				screen.onScreenEvent(UILeaving, null);
@@ -1217,7 +1264,7 @@ class ScreenManager {
 		notifyScreenChange(oldMode, newScreenMode, [for (s in screensToAdd.keys()) s], screensToRemove);
 
 		// Execute the visual transition
-		executeTransition(transition, screensToRemove, screensToAdd);
+		executeTransition(transition, screensToRemove, screensToAdd, restores);
 	}
 
 	/** Convenience: switch to a Single screen with optional transition.
@@ -1231,6 +1278,7 @@ class ScreenManager {
 			?transition:ScreenTransition):Void {
 		// A result left from the previous opening (see modalDialog).
 		takeExitResponse(dialog);
+		dialog.clear(); // as modalDialog
 		dialog.load();
 		// Run the screen transition first so Dialog→Dialog's auto-close
 		// (switchScreen → closeDialogWithTransition(None)) tears down the previous overlay
@@ -1309,7 +1357,10 @@ class ScreenManager {
 				if (overlayConfig != null)
 					tweenOverlayOut(overlayConfig, transition, underneathConfig != null ? (underneathConfig.alpha ?? 0.5) : 0.0);
 
+				final restores:Array<Void -> Void> = []; // see switchScreen
 				transitionCleanup = () -> {
+					for (restore in restores)
+						restore();
 					removeModalOverlay();
 					if (underneath != null) showOverlayOf(underneath);
 					dialog.getController().lifecycleEvent(LifecycleControllerFinished);
@@ -1327,7 +1378,7 @@ class ScreenManager {
 				notifyScreenChange(Dialog(dialog, caller, previousMode, dialogName), previousMode, null, [dialog]);
 
 				// Animate only the dialog root out
-				executeExitTransition(transition, dialogRoot);
+				executeExitTransition(transition, dialog, restores);
 
 			default:
 				throw 'closeDialogWithTransition called but not in Dialog mode';
@@ -1421,7 +1472,8 @@ class ScreenManager {
 	}
 
 	/** Execute the visual transition animation. */
-	function executeTransition(transition:ScreenTransition, screensToRemove:Array<UIScreen>, screensToAdd:Map<UIScreen, Int>):Void {
+	function executeTransition(transition:ScreenTransition, screensToRemove:Array<UIScreen>, screensToAdd:Map<UIScreen, Int>,
+			restores:Array<Void -> Void>):Void {
 		// Use scene (logical) dimensions — not window pixels — so slides
 		// match the coordinate space screens are laid out in.
 		final screenWidth:Float = app.s2d.width;
@@ -1441,7 +1493,9 @@ class ScreenManager {
 				cleanup();
 		};
 
-		// Helper: create all enter/exit tweens for a directional transition.
+		// Helper: create all enter/exit tweens for a directional transition. A screen's own tween
+		// (`onEnterTransition`/`onExitTransition`, UI-45) takes the place of the default for its root;
+		// the transition ends when the last of them does, whatever their lengths.
 		// skipFirstDt avoids a stutter on the first frame after scene graph changes.
 		inline function createDirectionalTweens(
 			duration:Float,
@@ -1450,24 +1504,33 @@ class ScreenManager {
 			enterStart:h2d.Object -> Void,
 			exitProp:h2d.Object -> TweenProperty
 		):Void {
-			var lastTween:Null<Tween> = null;
+			final ending = new TransitionEnding(onComplete);
 			for (screen => _ in screensToAdd) {
 				final root = screen.getSceneRoot();
+				final own = screenOwnTween(screen, true);
+				if (own != null) {
+					followTransitionTween(own, ending);
+					continue;
+				}
 				enterStart(root);
-				lastTween = tweens.tween(root, duration, [enterProp(root)], easing);
-				lastTween.skipFirstDt = true;
-				trackTransitionTween(lastTween);
+				final tween = tweens.tween(root, duration, [enterProp(root)], easing);
+				tween.skipFirstDt = true;
+				followTransitionTween(tween, ending);
 			}
 			for (screen in screensToRemove) {
 				final root = screen.getSceneRoot();
-				lastTween = tweens.tween(root, duration, [exitProp(root)], easing);
-				lastTween.skipFirstDt = true;
-				trackTransitionTween(lastTween);
+				final restore = transformRestore(root);
+				final own = screenOwnTween(screen, false);
+				if (own != null) {
+					restores.push(restore);
+					followTransitionTween(own, ending);
+					continue;
+				}
+				final tween = tweens.tween(root, duration, [exitProp(root)], easing);
+				tween.skipFirstDt = true;
+				followTransitionTween(tween, ending);
 			}
-			if (lastTween != null)
-				lastTween.setOnComplete(onComplete);
-			else
-				onComplete();
+			ending.started();
 		}
 
 		switch transition {
@@ -1526,7 +1589,8 @@ class ScreenManager {
 	}
 
 	/** Execute an exit-only transition on a single root (used for dialog close). */
-	function executeExitTransition(transition:ScreenTransition, root:h2d.Object):Void {
+	function executeExitTransition(transition:ScreenTransition, screen:UIScreen, restores:Array<Void -> Void>):Void {
+		final root = screen.getSceneRoot();
 		// Use scene (logical) dimensions — not window pixels — so slides
 		// match the coordinate space screens are laid out in.
 		final screenWidth:Float = app.s2d.width;
@@ -1545,6 +1609,20 @@ class ScreenManager {
 				cleanup();
 		};
 
+		// The screen's own exit tween in place of a built-in one (UI-45); a Custom transition is its own
+		switch transition {
+			case Fade(_, _) | SlideLeft(_, _) | SlideRight(_, _) | SlideUp(_, _) | SlideDown(_, _):
+				final restore = transformRestore(root);
+				final own = screenOwnTween(screen, false);
+				if (own != null) {
+					restores.push(restore);
+					final ending = new TransitionEnding(onComplete);
+					followTransitionTween(own, ending);
+					ending.started();
+					return;
+				}
+			default:
+		}
 		switch transition {
 			case Fade(duration, easing):
 				trackTransitionTween(tweens.tween(root, duration, [Alpha(0.0)], easing).setOnComplete(onComplete));
@@ -2316,4 +2394,26 @@ class ScreenManager {
 		#end
 	}
 	#end
+}
+
+/** Counts the tweens of a transition still running and ends it after the last: the count starts at
+ *  one for the setting-up, so a tween that ends while the others are made cannot end it early. */
+private class TransitionEnding {
+	public var pending = 1;
+	final onEnd:Void -> Void;
+
+	public function new(onEnd:Void -> Void) {
+		this.onEnd = onEnd;
+	}
+
+	/** Every tween is made. */
+	public function started():Void {
+		ended();
+	}
+
+	public function ended():Void {
+		pending--;
+		if (pending == 0)
+			onEnd();
+	}
 }

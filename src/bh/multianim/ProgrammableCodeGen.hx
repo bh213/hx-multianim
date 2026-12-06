@@ -378,6 +378,8 @@ class ProgrammableCodeGen {
 					// screen.addInteractives(instance) works and a tool — the DevBridge, a studio —
 					// sees the instance's names, slots, refs and parameter values the way it sees
 					// a BuilderResult's, symmetric with the runtime builder path.
+					checkParameterNamesFit(paramNames, result.instanceFields,
+						needsLayoutAlign ? "bh.multianim.LayoutAlignRoot" : "h2d.Object", pos);
 					final instTd:TypeDefinition = {
 						pack: parentPack,
 						name: instName,
@@ -764,7 +766,7 @@ class ProgrammableCodeGen {
 		// 3b. Multi-element named: create ProgrammableUpdatable fields + init
 		for (name => elementFieldsList in namedElements) {
 			if (elementFieldsList.length > 1) {
-				final namedField = "_named_" + name;
+				final namedField = "_named_" + identPart(name);
 				instanceFields.push(makeField(namedField, FVar(macro :bh.multianim.ProgrammableUpdatable, null), [APrivate], pos));
 				var arrayExprs = elementFieldsList.map(ef -> macro $p{["this", ef]});
 				final arrayLiteral:Expr = {expr: EArrayDecl(arrayExprs), pos: pos};
@@ -1555,6 +1557,17 @@ class ProgrammableCodeGen {
 			], [], macro :Void, [APublic], pos));
 		}
 
+		// Two names that become one accessor (`#a-b` and `#a_b` are both get_a_b) are an error
+		final accessorOwners = new Map<String, String>();
+		for (names in [[for (k in namedElements.keys()) k], [for (k in indexedNamedElements.keys()) k], [for (k in indexed2DNamedElements.keys()) k]])
+			for (n in names) {
+				final other = accessorOwners.get(identPart(n));
+				if (other != null && other != n)
+					haxe.macro.Context.error('names "' + other + '" and "' + n + '" both become get_' + identPart(n)
+						+ ' in the generated class (a dash is an underscore there): rename one', pos);
+				accessorOwners.set(identPart(n), n);
+			}
+
 		// 8c. Named element accessors (on instance)
 		for (name => elementFieldsList in namedElements) {
 			// Skip names that have indexed accessors — they get the indexed get_name(index/x,y) method instead
@@ -1562,10 +1575,10 @@ class ProgrammableCodeGen {
 				continue;
 			if (elementFieldsList.length == 1) {
 				final ef = elementFieldsList[0];
-				instanceFields.push(makeMethod("get_" + name, [macro return $p{["this", ef]}], [], macro :h2d.Object, [APublic], pos));
+				instanceFields.push(makeMethod("get_" + identPart(name), [macro return $p{["this", ef]}], [], macro :h2d.Object, [APublic], pos));
 			} else if (elementFieldsList.length > 1) {
-				final namedField = "_named_" + name;
-				instanceFields.push(makeMethod("get_" + name, [macro return $p{["this", namedField]}], [],
+				final namedField = "_named_" + identPart(name);
+				instanceFields.push(makeMethod("get_" + identPart(name), [macro return $p{["this", namedField]}], [],
 					macro :bh.multianim.IUpdatable, [APublic], pos));
 			}
 		}
@@ -1619,7 +1632,7 @@ class ProgrammableCodeGen {
 				expr: ESwitch(macro index, switchCases, macro return null),
 				pos: pos,
 			};
-			instanceFields.push(makeMethod("get_" + name, [switchExpr], [{name: "index", type: macro :Int}], macro :h2d.Object, [APublic], pos));
+			instanceFields.push(makeMethod("get_" + identPart(name), [switchExpr], [{name: "index", type: macro :Int}], macro :h2d.Object, [APublic], pos));
 		}
 
 		// 8b2. 2D Indexed named element accessors: get_name(x:Int, y:Int):h2d.Object
@@ -1635,7 +1648,7 @@ class ProgrammableCodeGen {
 				ifExprs.push(macro if (x == $v{entry.indexX} && y == $v{entry.indexY}) return $fieldRef.parent != null ? $fieldRef : null);
 			}
 			ifExprs.push(macro return null);
-			instanceFields.push(makeMethod("get_" + name, ifExprs, [
+			instanceFields.push(makeMethod("get_" + identPart(name), ifExprs, [
 				{name: "x", type: macro :Int},
 				{name: "y", type: macro :Int},
 			], macro :h2d.Object, [APublic], pos));
@@ -1688,15 +1701,15 @@ class ProgrammableCodeGen {
 		}
 		// Non-indexed: typed getSlot_name() accessor
 		for (ns in namedSlots) {
-			final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + ns.name));
-			instanceFields.push(makeMethod("getSlot_" + ns.name, [returnExpr], [],
+			final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + identPart(ns.name)));
+			instanceFields.push(makeMethod("getSlot_" + identPart(ns.name), [returnExpr], [],
 				macro :bh.multianim.MultiAnimBuilder.SlotHandle, [APublic], pos));
 		}
 		// 1D Indexed: typed getSlot_name(index:Int) accessor with switch
 		for (baseName => indexedList in indexedSlotGroups) {
 			final switchCases:Array<Case> = [];
 			for (entry in indexedList) {
-				final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + baseName + "_" + entry.index));
+				final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + identPart(baseName) + "_" + entry.index));
 				switchCases.push({
 					values: [macro $v{entry.index}],
 					expr: returnExpr,
@@ -1706,7 +1719,7 @@ class ProgrammableCodeGen {
 				expr: ESwitch(macro index, switchCases, macro return null),
 				pos: pos,
 			};
-			instanceFields.push(makeMethod("getSlot_" + baseName, [switchExpr], [{name: "index", type: macro :Int}],
+			instanceFields.push(makeMethod("getSlot_" + identPart(baseName), [switchExpr], [{name: "index", type: macro :Int}],
 				macro :bh.multianim.MultiAnimBuilder.SlotHandle, [APublic], pos));
 		}
 		// 2D Indexed: typed getSlot_name(x:Int, y:Int) accessor with if-chain
@@ -1717,7 +1730,7 @@ class ProgrammableCodeGen {
 				ifExprs.push(macro if (x == $v{entry.indexX} && y == $v{entry.indexY}) $returnExpr);
 			}
 			ifExprs.push(macro return null);
-			instanceFields.push(makeMethod("getSlot_" + baseName, ifExprs, [
+			instanceFields.push(makeMethod("getSlot_" + identPart(baseName), ifExprs, [
 				{name: "x", type: macro :Int},
 				{name: "y", type: macro :Int},
 			], macro :bh.multianim.MultiAnimBuilder.SlotHandle, [APublic], pos));
@@ -1738,10 +1751,10 @@ class ProgrammableCodeGen {
 					ifCases.push(macro if (index == $v{entry.indexX} && indexY == $v{entry.indexY}) $returnExpr);
 				}
 				final notFoundMsg = 'Slot "' + baseName + '" index (';
-				ifCases.push(macro throw $v{notFoundMsg} + index + ', ' + indexY + ') not found');
+				ifCases.push(macro throw new bh.multianim.BuilderError($v{notFoundMsg} + index + ', ' + indexY + ') not found'));
 				bodyExprs.push(macro if (name == $v{baseName}) {
 					if (index == null || indexY == null)
-						throw 'Slot "' + $v{baseName} + '" is 2D-indexed — use getSlot("' + $v{baseName} + '", x, y)';
+						throw new bh.multianim.BuilderError('Slot "' + $v{baseName} + '" is 2D-indexed — use getSlot("' + $v{baseName} + '", x, y)');
 					$b{ifCases};
 				});
 			}
@@ -1752,27 +1765,27 @@ class ProgrammableCodeGen {
 				for (entry in indexedList) {
 					indexCases.push({
 						values: [macro $v{entry.index}],
-						expr: shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + baseName + "_" + entry.index)),
+						expr: shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + identPart(baseName) + "_" + entry.index)),
 					});
 				}
 				final notFoundMsg = 'Slot "$baseName" index ';
 				final indexSwitch:Expr = {
-					expr: ESwitch(macro index, indexCases, macro throw $v{notFoundMsg} + index + ' not found'),
+					expr: ESwitch(macro index, indexCases, macro throw new bh.multianim.BuilderError($v{notFoundMsg} + index + ' not found')),
 					pos: pos,
 				};
 				bodyExprs.push(macro if (name == $v{baseName}) {
 					if (index == null)
-						throw 'Slot "' + $v{baseName} + '" is indexed — use getSlot("' + $v{baseName} + '", index)';
+						throw new bh.multianim.BuilderError('Slot "' + $v{baseName} + '" is indexed — use getSlot("' + $v{baseName} + '", index)');
 					$indexSwitch;
 				});
 			}
 
 			// Handle non-indexed slots: reject index parameter
 			for (ns in namedSlots) {
-				final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + ns.name));
+				final returnExpr = shownSlotReturn(slotFieldsByKey.get("_slotHandle_" + identPart(ns.name)));
 				bodyExprs.push(macro if (name == $v{ns.name}) {
 					if (index != null)
-						throw 'Slot "' + $v{ns.name} + '" is not indexed — use getSlot("' + $v{ns.name} + '") without index';
+						throw new bh.multianim.BuilderError('Slot "' + $v{ns.name} + '" is not indexed — use getSlot("' + $v{ns.name} + '") without index');
 					$returnExpr;
 				});
 			}
@@ -1781,12 +1794,12 @@ class ProgrammableCodeGen {
 			if (sinkFields.length > 0) {
 				for (sf in sinkFields) {
 					bodyExprs.push(macro {
-						final _r = $p{["this", sf]}.getSlot(name, index, indexY);
+						final _r = $p{["this", sf]}.findSlot(name, index, indexY);
 						if (_r != null) return _r;
 					});
 				}
 			}
-			bodyExprs.push(macro throw 'Slot "' + name + '" not found');
+			bodyExprs.push(macro throw new bh.multianim.BuilderError('Slot "' + name + '" not found'));
 			instanceFields.push(makeMethod("getSlot", bodyExprs, [
 				{name: "name", type: macro :String},
 				{name: "index", opt: true, type: macro :Null<Int>},
@@ -1797,11 +1810,11 @@ class ProgrammableCodeGen {
 			final bodyExprs:Array<Expr> = [];
 			for (sf in sinkFields) {
 				bodyExprs.push(macro {
-					final _r = $p{["this", sf]}.getSlot(name, index, indexY);
+					final _r = $p{["this", sf]}.findSlot(name, index, indexY);
 					if (_r != null) return _r;
 				});
 			}
-			bodyExprs.push(macro throw 'Slot "' + name + '" not found');
+			bodyExprs.push(macro throw new bh.multianim.BuilderError('Slot "' + name + '" not found'));
 			instanceFields.push(makeMethod("getSlot", bodyExprs, [
 				{name: "name", type: macro :String},
 				{name: "index", opt: true, type: macro :Null<Int>},
@@ -1852,42 +1865,52 @@ class ProgrammableCodeGen {
 				final body:Array<Expr> = [];
 				for (sf in sinkFields) {
 					body.push(macro {
-						final _r = $p{["this", sf]}.getUpdatable(name);
+						final _r = $p{["this", sf]}.findUpdatable(name);
 						if (_r != null) return _r;
 					});
 				}
-				body.push(macro return null);
+				body.push(macro throw new bh.multianim.BuilderError('Name "' + name + '" not found'));
 				instanceFields.push(makeMethod("getUpdatable", body,
 					[{name: "name", type: macro :String}],
-					macro :Null<h2d.Object>, [APublic], pos));
+					macro :h2d.Object, [APublic], pos));
 			}
 			// getUpdatableByIndex(name:String, index:Int):Null<h2d.Object>
 			{
 				final body:Array<Expr> = [];
 				for (sf in sinkFields) {
 					body.push(macro {
-						final _r = $p{["this", sf]}.getUpdatableByIndex(name, index);
+						final _r = $p{["this", sf]}.findUpdatableByIndex(name, index);
 						if (_r != null) return _r;
 					});
 				}
-				body.push(macro return null);
+				body.push(macro throw new bh.multianim.BuilderError('Name "' + name + ' ' + index + '" not found'));
 				instanceFields.push(makeMethod("getUpdatableByIndex", body,
 					[{name: "name", type: macro :String}, {name: "index", type: macro :Int}],
-					macro :Null<h2d.Object>, [APublic], pos));
+					macro :h2d.Object, [APublic], pos));
 			}
 			// getUpdatable2D(name:String, x:Int, y:Int):Null<h2d.Object>
 			{
 				final body:Array<Expr> = [];
 				for (sf in sinkFields) {
 					body.push(macro {
-						final _r = $p{["this", sf]}.getUpdatable2D(name, x, y);
+						final _r = $p{["this", sf]}.findUpdatable2D(name, x, y);
 						if (_r != null) return _r;
 					});
 				}
-				body.push(macro return null);
+				body.push(macro throw new bh.multianim.BuilderError('Name "' + name + ' ' + x + ' ' + y + '" not found'));
 				instanceFields.push(makeMethod("getUpdatable2D", body,
 					[{name: "name", type: macro :String}, {name: "x", type: macro :Int}, {name: "y", type: macro :Int}],
-					macro :Null<h2d.Object>, [APublic], pos));
+					macro :h2d.Object, [APublic], pos));
+			}
+			// Companions of the three lookups: answer, never throw (API-4)
+			{
+				final body:Array<Expr> = [];
+				for (sf in sinkFields)
+					body.push(macro if ($p{["this", sf]}.findUpdatable(name) != null) return true);
+				body.push(macro return false);
+				instanceFields.push(makeMethod("hasName", body, [{name: "name", type: macro :String}], macro :Bool, [APublic], pos));
+				instanceFields.push(makeMethod("hasNameByIndex", [macro return hasName(name + " " + index)],
+					[{name: "name", type: macro :String}, {name: "index", type: macro :Int}], macro :Bool, [APublic], pos));
 			}
 		}
 
@@ -2025,11 +2048,11 @@ class ProgrammableCodeGen {
 			// inside a lazily-built body. Mirrors the getSlot / getUpdatable* dispatchers above.
 			for (sf in sinkFields) {
 				getDynRefExprs.push(macro {
-					final _r = $p{["this", sf]}.getDynamicRef(name);
+					final _r = $p{["this", sf]}.findDynamicRef(name);
 					if (_r != null) return _r;
 				});
 			}
-			getDynRefExprs.push(macro return null);
+			getDynRefExprs.push(macro throw new bh.multianim.BuilderError('DynamicRef "' + name + '" not found'));
 			instanceFields.push(makeMethod("getDynamicRef", getDynRefExprs, [{name: "name", type: macro :String}],
 				macro :bh.multianim.MultiAnimBuilder.BuilderResult, [APublic], pos));
 
@@ -2756,14 +2779,14 @@ class ProgrammableCodeGen {
 				switch programmableRef {
 					case RVString(compName):
 						// An explicit #name site is looked up by its own per-site field (see generateDynamicRefCreate)
-						final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + compName;
+						final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + identPart(compName);
 						if (indexedKey == null)
 							registerDynamicRefKey(explicitName != null ? explicitName : compName, resultField, explicitName != null, pos, node);
 					case RVReference(name) if (loopVarSubstitutions.exists(name)):
 						// Loop variable in a static unroll: the resolved per-iteration value
 						// is the target programmable name (mirrors STATIC_REF).
 						final resolved = Std.string(loopVarSubstitutions.get(name));
-						final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + resolved;
+						final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + identPart(resolved);
 						if (indexedKey == null)
 							registerDynamicRefKey(explicitName != null ? explicitName : resolved, resultField, explicitName != null, pos, node);
 					case RVReference(name):
@@ -2778,7 +2801,7 @@ class ProgrammableCodeGen {
 								duplicateDynRefNameError(explicitName, pos);
 							dynamicNameRefFields.push({fieldName: fieldName, explicitName: explicitName, node: node});
 						} else {
-							final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + target;
+							final resultField = explicitName != null ? "_dynref_lit_" + fieldName : "_comp_" + identPart(target);
 							if (indexedKey == null)
 								registerDynamicRefKey(explicitName != null ? explicitName : target, resultField, explicitName != null, pos, node);
 						}
@@ -5915,7 +5938,7 @@ class ProgrammableCodeGen {
 		final hiddenArg = hiddenLayersExpr(node);
 		final whereArg = hiddenWhereExpr(node);
 
-		final resultField = "_comp_" + programmableRef;
+		final resultField = "_comp_" + identPart(programmableRef);
 
 		// Collect forwarded param refs first so we know whether to allocate a per-site result field.
 		// A forwarded @final follows the params it uses (collectParamRefsImpl expands it).
@@ -8411,8 +8434,8 @@ class ProgrammableCodeGen {
 					// Shadow fields + setters for each style (only once per style name)
 					if (!generatedStyleSetters.exists(style.name)) {
 						generatedStyleSetters.set(style.name, true);
-						final colorShadow = "_sc_" + style.name;
-						final fontShadow = "_sf_" + style.name;
+						final colorShadow = "_sc_" + identPart(style.name);
+						final fontShadow = "_sf_" + identPart(style.name);
 						extraFields.push(makeField(colorShadow, FVar(macro :Null<Int>, null), [APrivate], pos));
 						extraFields.push(makeField(fontShadow, FVar(macro :Null<String>, null), [APrivate], pos));
 						// Initialize shadow fields
@@ -8421,7 +8444,7 @@ class ProgrammableCodeGen {
 						// setStyleColor_<name>(color:Null<Int>)
 						final colorShadowRef = macro $p{["this", colorShadow]};
 						final fontShadowRef = macro $p{["this", fontShadow]};
-						extraFields.push(makeMethod("setStyleColor_" + style.name, [
+						extraFields.push(makeMethod("setStyleColor_" + identPart(style.name), [
 							macro $colorShadowRef = color,
 							macro {
 								final ht:h2d.HtmlText = cast $fieldRef;
@@ -8429,7 +8452,7 @@ class ProgrammableCodeGen {
 							},
 						], [{name: "color", type: macro :Null<Int>}], macro :Void, [APublic], pos));
 						// setStyleFont_<name>(fontName:Null<String>)
-						extraFields.push(makeMethod("setStyleFont_" + style.name, [
+						extraFields.push(makeMethod("setStyleFont_" + identPart(style.name), [
 							macro $fontShadowRef = fontName,
 							macro {
 								final ht:h2d.HtmlText = cast $fieldRef;
@@ -8463,7 +8486,7 @@ class ProgrammableCodeGen {
 					if (!generatedImageSetters.exists(img.name)) {
 						generatedImageSetters.set(img.name, true);
 						final imgNameExpr2 = macro $v{img.name};
-						extraFields.push(makeMethod("setImageTile_" + img.name, [
+						extraFields.push(makeMethod("setImageTile_" + identPart(img.name), [
 							macro $imgMapRef.set($imgNameExpr2, tile),
 							macro {
 								final ht:h2d.HtmlText = cast $fieldRef;
@@ -12142,9 +12165,9 @@ class ProgrammableCodeGen {
 
 	static function slotHandleFieldName(key:MacroSlotKey):String {
 		return switch key {
-			case Named(name): "_slotHandle_" + name;
-			case Indexed(name, index): "_slotHandle_" + name + "_" + index;
-			case Indexed2D(name, indexX, indexY): "_slotHandle_" + name + "_" + indexX + "_" + indexY;
+			case Named(name): "_slotHandle_" + identPart(name);
+			case Indexed(name, index): "_slotHandle_" + identPart(name) + "_" + index;
+			case Indexed2D(name, indexX, indexY): "_slotHandle_" + identPart(name) + "_" + indexX + "_" + indexY;
 		};
 	}
 
@@ -12267,14 +12290,14 @@ class ProgrammableCodeGen {
 					};
 
 					// Generate cached path field for lazy initialization
-					var cacheFieldName = "_cachedPath_" + pathName;
+					var cacheFieldName = "_cachedPath_" + sanitizeIdentifier(pathName);
 					factoryFields.push(makeField(cacheFieldName,
 						FVar(macro :bh.paths.MultiAnimPaths.Path, macro null),
 						[], pos));
 
 					var arrExpr:Expr = {expr: EArrayDecl(rangedExprs), pos: pos};
 					var cacheIdent = cacheFieldName;
-					factoryFields.push(makeMethod("getPath_" + pathName, [
+					factoryFields.push(makeMethod("getPath_" + sanitizeIdentifier(pathName), [
 						macro {
 							if (normalization != null) {
 								// Dynamic transform requested — build fresh path and apply transform
@@ -12297,7 +12320,7 @@ class ProgrammableCodeGen {
 				} else {
 					// Zero-length path — use regular constructor
 					var arrExpr:Expr = {expr: EArrayDecl(resolved.exprs), pos: pos};
-					factoryFields.push(makeMethod("getPath_" + pathName, [
+					factoryFields.push(makeMethod("getPath_" + sanitizeIdentifier(pathName), [
 						macro {
 							var basePath = new bh.paths.MultiAnimPaths.Path($arrExpr);
 							if (normalization != null)
@@ -12311,7 +12334,7 @@ class ProgrammableCodeGen {
 			} else {
 				// Fallback to builder for paths with parameter references
 				final nameExpr:Expr = macro $v{pathName};
-				factoryFields.push(makeMethod("getPath_" + pathName, [
+				factoryFields.push(makeMethod("getPath_" + sanitizeIdentifier(pathName), [
 					macro this.ensureBuilder($manimPathLit),
 					macro return this.buildPath($nameExpr, normalization)
 				], [
@@ -13103,6 +13126,42 @@ class ProgrammableCodeGen {
 		}
 		mapExprs.push(macro this._transHelper = new bh.multianim.CodegenTransitionHelper(_tm));
 		return macro $b{mapExprs};
+	}
+
+	/** CG-39: a parameter's field (`_name`) and setter (`setName`) must be the class's own. A name
+	 *  whose setter the base class has (`scale` → h2d.Object's `setScale`) or that the generated class
+	 *  needs for something else (`root` → `_root`, `parameter` → `setParameter`) is a compile error
+	 *  naming the clash; Haxe's own error pointed into the generated code. The builder takes any name. */
+	static function checkParameterNamesFit(names:Array<String>, fields:Array<Field>, baseType:String, pos:Position):Void {
+		final counts = new Map<String, Int>();
+		for (f in fields)
+			counts.set(f.name, (counts.get(f.name) ?? 0) + 1);
+		final inherited = new Map<String, Bool>();
+		switch Context.getType(baseType) {
+			case TInst(ref, _):
+				var c:Null<haxe.macro.Type.ClassType> = ref.get();
+				while (c != null) {
+					for (f in c.fields.get())
+						inherited.set(f.name, true);
+					c = c.superClass == null ? null : c.superClass.t.get();
+				}
+			default:
+		}
+		for (n in names)
+			for (generated in ["_" + n, "set" + toPascalCase(n)]) {
+				final why = if (inherited.exists(generated)) baseType + ' already has a "' + generated + '"'
+					else if ((counts.get(generated) ?? 0) > 1) 'the generated class has a "' + generated + '" of its own'
+					else null;
+				if (why != null)
+					Context.error('parameter "' + n + '" cannot be used under @:manim: its ' + (generated.charAt(0) == "_" ? "field" : "setter")
+						+ ' would be "' + generated + '", and ' + why + '. Rename the parameter (the runtime builder takes it)', pos);
+			}
+	}
+
+	/** An element or programmable name as part of a generated identifier: a dash (`#health-bar`) is
+	 *  an underscore (`get_health_bar`); lookups by string keep the name as written. */
+	static function identPart(name:String):String {
+		return StringTools.replace(name, "-", "_");
 	}
 
 	/** Sanitize a name for use as a Haxe identifier (strip leading #, replace non-alphanumeric) */

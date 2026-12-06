@@ -32,7 +32,7 @@ The library has three main layers:
 **Doc comments and exports:** the lexer drops comments, except that it lists each `///` (its text, line, the index of the token after it, whether a token ended on its line before it) beside the token stream; the parser attaches them where a root block, a parameter or an enum choice is parsed (`leadingDoc`/`trailingDoc`) and ignores the rest, so no token rule changes. `#name export kind` is read in `parseNodes` before the kind. Both are kept on the parse (`Node.doc`/`exported`, `Definition.doc`/`choiceDocs`, `MultiAnimResult.exports`) and read through `MultiAnimResultTools`; nothing in the builder or codegen acts on them.
 
 **Error types:**
-- `InvalidSyntax` (extends `ParserError`) — Semantic errors (e.g., unknown variable, duplicate name)
+- `InvalidSyntax` (extends `bh.base.ParseError`) — Semantic errors (e.g., unknown variable, duplicate name)
 - `MultiAnimUnexpected` — Syntax errors (unexpected token)
 
 ## Builder
@@ -53,7 +53,7 @@ Returned by `buildWithParameters()`. Contains the built h2d object tree and prov
 
 ### Incremental Mode
 
-When `buildWithParameters(..., incremental: true)` is used, the builder constructs ALL conditional branches (setting non-matching ones to invisible) and tracks expression-dependent properties. Calling `setParameter()` then re-evaluates conditionals and expressions without rebuilding the tree.
+When `buildWithParameters(..., incremental: true)` is used, the builder builds the conditional branches that match and tracks expression-dependent properties. A branch that does not match at build time is deferred: an empty placeholder whose content is built the first time it is shown. A branch hidden later is taken out of the scene graph (not made invisible) and put back when shown again. Calling `setParameter()` then re-evaluates conditionals and expressions without rebuilding the tree.
 
 **Tracked properties:** text content, color, size, position, alpha, tint, filters, visibility.
 
@@ -210,7 +210,7 @@ Dropdown control consists of a closed-like button and scrollable panel. The drop
 
 ### UIRichInteractiveHelper
 
-Auto-wires `interactive()` elements to a Normal→Hover→Pressed→Disabled state machine. Two metadata keys: `autoStatus => "status"` for screen-level auto-wiring (zero boilerplate — `addInteractives()` detects it and handles events via `dispatchScreenEvent()`), and `bind => "status"` for manual wiring (e.g., `UICardHandHelper`). `register(result, ?prefix, metadataKey)` scans interactives for the given key (default: `"bind"`). `handleEvent(event)` drives state transitions via `setParameter()` on the parent `BuilderResult`. `setDisabled(id, bool)` toggles disabled state. `hasBinding(id)`, `unregisterByPrefix(prefix)`, `bind()`/`unbind()`/`setParameter()`/`getResult()` for manual control. Collision detection throws if an interactive is managed by both `autoStatus` and `bind`.
+Auto-wires `interactive()` elements to a Normal→Hover→Pressed→Disabled state machine. Two metadata keys: `autoStatus => "status"` for screen-level auto-wiring (zero boilerplate — `addInteractives()` detects it and handles events via `dispatchScreenEvent()`), and `bind => "status"` for manual wiring (e.g., `UICardHandHelper`). `register(result, ?prefix, metadataKey)` scans interactives for the given key (default: `"bind"`). `handleEvent(event)` drives state transitions via `setParameter()` on the parent `BuilderResult`. `setDisabled(id, bool)` toggles disabled state. `hasBinding(id)`, `unregisterByPrefix(prefix)`, `bind()`/`unbind()`/`setParameter()`/`getSource(interactiveId)` for manual control. Collision detection throws if an interactive is managed by both `autoStatus` and `bind`.
 
 ### UITooltipHelper
 
@@ -244,7 +244,7 @@ Drag-and-drop system with slot integration. `addDropZonesFromSlots("baseName", b
 
 ### Progress Bar
 
-Display-only component (`UIMultiAnimProgressBar`). Uses full rebuild (not incremental) because `bitmap(generated(color(...)))` is not tracked by incremental mode. Screen helper: `addProgressBar(builder, settings, initialValue)`. Implements `UIElementNumberValue` and `UIElementFloatValue`.
+Display-only component (`UIMultiAnimProgressBar`). Built once, incrementally, when made; `setIntValue` changes `value` in place, and it falls back to a whole rebuild on every change once `setParameter("value")` throws `untracked_param`. Screen helper: `addProgressBar(builder, settings, initialValue)`. Implements `UIElement`, `UIElementNumberValue` and `UIElementSyncRedraw`.
 
 ### CursorManager
 
@@ -322,7 +322,7 @@ Applies AnimatedPath state: position, alpha, scale, rotation. Color applied to `
 
 Additive screen shake for impact feedback. File: `src/bh/ui/ScreenShakeHelper.hx`.
 
-`shake(intensity, duration)` runs a linear-decay shake. `shakeDirectional(intensity, duration, dirX, dirY)` masks axes (horizontal recoil, vertical landing). `shakeWithCurve(intensity, duration, curve)` plugs in a custom decay curve (including curves loaded from `.manim`). Concurrent shakes stack additively; `update(dt)` drives decay; `stop()` removes the residual offset; `isShaking` queries state.
+`shake(intensity, duration)` runs a linear-decay shake. `shakeDirectional(intensity, duration, dirX, dirY)` masks axes (horizontal recoil, vertical landing). `shakeWithCurve(intensity, duration, curve)` plugs in a custom decay curve, a `Float -> Float` (a `.manim` curve as `builder.getCurve(name).getValue`). Concurrent shakes stack additively; `update(dt)` drives decay; `stop()` removes the residual offset; `isShaking` queries state.
 
 **Non-destructive:** applies per-frame deltas relative to the previous frame, so gameplay can freely move the target (camera scroll, layout changes, animation) without the shake fighting it back to a captured baseline. Uniform jitter comes from `hxd.Rand`; no per-frame allocations.
 
@@ -348,7 +348,7 @@ The bridge is split from how it is reached. `DevBridge` owns `dispatch(method, p
 
 Development-only live `.manim`/`.anim` file reloading (`-D MULTIANIM_DEV`). File: `src/bh/multianim/dev/HotReload.hx`.
 
-Components: `FileChangeDetector` (FNV hash-based change detection), `ReloadableRegistry` (tracks live `BuilderResult` instances via `ReloadSentinel` weak references for auto-unregister), `SignatureChecker` (validates parameter compatibility between old/new versions), `StateSnapshotter`/`StateRestorer` (captures and restores parameter values, slot contents, dynamic ref state across reloads).
+Components: `FileChangeDetector` (FNV hash-based change detection), `ReloadableRegistry` (tracks live `BuilderResult` instances; a `ReloadSentinel`, an invisible child `h2d.Object` in each result's root, detaches the handle from the registry in its `onRemove` and attaches it again in its `onAdd`, so a result out of the scene is no reload target), `SignatureChecker` (validates parameter compatibility between old/new versions), `StateSnapshotter`/`StateRestorer` (captures and restores parameter values, slot contents, dynamic ref state across reloads).
 
 **API:** `screenManager.addReloadListener(callback)`, `screenManager.hotReload()`, `screenManager.reload(?resource)`. Events: `ReloadStarted`, `ReloadSucceeded`, `ReloadFailed`, `ReloadNeedsRestart` (when parameter signature changes are incompatible).
 
@@ -370,7 +370,7 @@ var res = MacroUtils.macroBuildWithParameters(componentsBuilder, "ui", [], [
 ]);
 ```
 
-`macroBuildWithParameters` macro calls `MultiAnimBuilder.createWithParameters`, allows settings to override control properties, and adds objects and UIElements to the scene graph and UIScreen elements. It returns a typed anonymous struct with all named placeholders plus `builderResults`.
+`macroBuildWithParameters` macro calls `MultiAnimBuilder.buildWithParameters` (placeholder objects passed as `placeholderObjects`), allows settings to override control properties, and adds objects and UIElements to the scene graph and UIScreen elements. It returns a typed anonymous struct with all named placeholders plus `builderResults`.
 
 ### ProgrammableCodeGen (Compile-Time)
 
@@ -420,7 +420,7 @@ var res = MacroUtils.macroBuildWithParameters(componentsBuilder, "ui", [], [
 
 Path definitions support: `lineTo`, `lineAbs`, `bezier`, `bezierAbs`, `forward`, `turn`, `arc`, `checkpoint`, `close`, `moveTo`, `moveAbs`, `spiral`, `wave`.
 
-**Path normalization:** `Path.normalize(startPoint, endPoint)` applies scale + rotation + translation so the path fits between two arbitrary points.
+**Path normalization:** `paths.getPath(name, Stretch(startPoint, endPoint))` (or `path.applyTransform(normalization)` on a built `Path`) applies scale + rotation + translation so the path fits between two arbitrary points.
 
 ### Animated Paths
 

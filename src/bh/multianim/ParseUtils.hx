@@ -29,4 +29,30 @@ class ParseUtils {
 		if (asFloat > 2147483647.0 || asFloat < -2147483648.0) return null;
 		return value;
 	}
+
+	/** The escape a backslash starts in a quoted string, the same in `.manim` and `.anim`: `src` at `at`
+	 *  is the character after the backslash. `\\`, `\n`, the string's own quote (`quote`) and `\uXXXX`
+	 *  (four hex digits) are escapes; the text one stands for and the characters it takes after the
+	 *  backslash are returned. Null for any other: the backslash stays as written. */
+	public static function stringEscape(src:String, at:Int, quote:Int):Null<{text:String, length:Int}> {
+		if (at >= src.length) return null;
+		final c = src.charCodeAt(at);
+		if (c == quote) return {text: String.fromCharCode(quote), length: 1};
+		if (c == '\\'.code) return {text: "\\", length: 1};
+		if (c == 'n'.code) return {text: "\n", length: 1};
+		if (c == 'u'.code && at + 4 < src.length) {
+			var code = 0;
+			for (i in 1...5) {
+				final h = src.charCodeAt(at + i) ?? 0;
+				final digit = if (h >= '0'.code && h <= '9'.code) h - '0'.code
+					else if (h >= 'a'.code && h <= 'f'.code) h - 'a'.code + 10
+					else if (h >= 'A'.code && h <= 'F'.code) h - 'A'.code + 10
+					else -1;
+				if (digit < 0) return null;
+				code = code * 16 + digit;
+			}
+			return {text: String.fromCharCode(code), length: 5};
+		}
+		return null;
+	}
 }

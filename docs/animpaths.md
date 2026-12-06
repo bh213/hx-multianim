@@ -401,14 +401,14 @@ halfway: event("passedMiddle")
 |-------|------|
 | `pathStart` | First `update()` call |
 | `pathEnd` | Animation complete (non-looping only) |
-| `cycleStart` | Beginning of each loop/pingPong cycle |
+| `cycleStart` | Beginning of each later loop/pingPong cycle (the first cycle gets only `pathStart`) |
 | `cycleEnd` | End of each loop/pingPong cycle |
 
 ### Looping and Ping-Pong
 
 **`loop: true`** — the path repeats indefinitely. The `cycle` counter increments each time.
 
-**`pingPong: true`** (requires `loop: true`) — alternates forward and reverse on each cycle. Useful for patrol routes, bobbing, oscillation.
+**`pingPong: true`** — alternates forward and reverse on each cycle. Like `loop`, it repeats indefinitely; `loop: true` is not needed beside it. Useful for patrol routes, bobbing, oscillation.
 
 ```manim
 #bob animatedPath {

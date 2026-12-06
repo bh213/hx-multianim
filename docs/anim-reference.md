@@ -131,6 +131,10 @@ metadata {
 | Color | `#RGB`, `#RRGGBB`, `#RRGGBBAA` | `tint: #FF0000` |
 | List of words | `[word, "quoted", 3]` | `tags: [beast, wolf]` |
 
+A quoted string takes the same escapes as `.manim`: `\\` a backslash, `\n` a newline, `\"` the
+quote, `\uXXXX` the character with those four hex digits; a backslash before anything else stays as
+written. A UTF-8 byte-order mark at the start of a file is skipped.
+
 Color literals follow the same strict-D semantics as `.manim`: `#RGB` and
 `#RRGGBB` bake opaque alpha (`#FF0000` is stored as `0xFFFF0000`); `#RRGGBBAA`
 keeps its explicit alpha (`#FF000080` → `0x80FF0000`).
@@ -182,8 +186,8 @@ animation name @(direction=>l) {
 | `playlist` | Frame sequence (required, at least one) |
 | `extrapoints` | Named coordinate points |
 | `filters` | Typed filter declarations |
-| `flipX` | `yes`/`no` — horizontally flip all frames in place. Sprite keeps the same untrimmed screen footprint; trim offsets, extrapoints and point events (`event name x, y`, a `random` event's centre) auto-mirror. Inherits file-level default. All frames must share the same untrimmed size (parse-time error otherwise) |
-| `flipY` | `yes`/`no` — vertically flip all frames in place. Sprite keeps the same untrimmed screen footprint; trim offsets, extrapoints and point events auto-mirror. Inherits file-level default. All frames must share the same untrimmed size (parse-time error otherwise) |
+| `flipX` | `yes`/`no` — horizontally flip all frames in place. Sprite keeps the same untrimmed screen footprint; trim offsets, extrapoints and point events (`event name x, y`, a `random` event's centre) auto-mirror. Inherits file-level default. All frames must share the same untrimmed size: not checked while parsing, but thrown when the animation's frames are loaded for a state (`createAnimSM` / `load`) |
+| `flipY` | `yes`/`no` — vertically flip all frames in place. Sprite keeps the same untrimmed screen footprint; trim offsets, extrapoints and point events auto-mirror. Inherits file-level default. All frames must share the same untrimmed size: thrown at `createAnimSM` / `load`, not while parsing |
 
 ### Compact Shorthand
 
@@ -253,7 +257,7 @@ has not is an error naming it and the layers it has (see `docs/manim-reference.m
 | File frame | `file: "filename.png"` | Single PNG image |
 | File (with duration) | `file: "filename.png" duration: 100ms` | With custom duration |
 | Nudge | `sheet: "name" offset: 1, -2` | The line's frames drawn that many pixels over (x right, y down). Also on `file:` lines |
-| Event (trigger) | `event name` or `event name trigger` | Fire named trigger event |
+| Event (trigger) | `event name` | Fire named trigger event (there is no `trigger` keyword: `event name trigger` is a parse error) |
 | Event (point) | `event name x, y` | Fire event at coordinates |
 | Event (random) | `event name random x, y, radius` | Fire at random point within radius |
 | Event (metadata) | `event name { key:type => val, ... }` | Fire event with typed payload |
@@ -345,7 +349,7 @@ playlist {
 }
 ```
 
-Multiple per-frame filters accumulate. `filter none` reverts to animation-level filter (or clears if none).
+Per-frame filters do not accumulate: each `filter` line replaces the one before it, its filter and its tint. A part the line leaves out falls back to the animation's own: `filter tint: …` keeps the animation-level filter (with the line's tint), `filter brightness: …` (or any other filter) keeps the animation-level tint, and `filter none` goes back to both animation-level ones (nothing if the animation has none).
 
 ---
 

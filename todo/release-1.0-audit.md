@@ -84,6 +84,7 @@ before assigning a new ID.
   + runtime dx/dy + range values start+i*step (`CodegenRepeat2DParityTest`). REMAINING: hyperlink
   try/catch asymmetry (d) and SWITCH-node tint/filter/blendMode (e) — verified VALID, untested
   syntax risk, fix with CG-13.)*
+  Checked 2026-12-06: (e) SWITCH-node props is **stale** (the parser cannot attach them; the pos code in `processSwitch` is dead); (d) hyperlink callback exception asymmetry still open.
 - [x] `CG-24` **Codegen ignores `isTileGroup`** — `case PROGRAMMABLE(isTileGroup, ...)` captures the
   flag but never uses it (CG:275), so a `@:manim` root-form `programmable tilegroup` is generated
   as an ordinary per-element programmable: no TileGroup batching AND no macro-time
@@ -134,11 +135,12 @@ before assigning a new ID.
   `cancelDrag()`/`clear()` outside event dispatch don't release mouse capture + no `DragCancel`.
 
 ### VFX / paths (lower severity)
-- [ ] `VFX-14` `.anim` `@else(cond)` doesn't encode chain negation (best-score approximation); ambiguity throws
+- [x] `VFX-14` `.anim` `@else(cond)` doesn't encode chain negation (best-score approximation); ambiguity throws
   a raw unpositioned string from `parse()` (:1916); `@(x=>a) @else(y=>b)` in one header silently
   discards the first condition. *(2026-07-12: PARTIAL — ambiguity now throws positioned
   InvalidSyntax; `@()` + `@else`/`@default` stacking in one header is a parse error. Chain-negation
   SEMANTICS deliberately deferred — matcher redesign, couples with DEC-7.)*
+  **RESOLVED** 2026-12-06 by documentation: `.anim` arms are most-specific, `@else(c)` is `@(c)` (anim-reference.md, the side-by-side table, 2026-12-05); chain negation is not the semantics.
 - [ ] `VFX-16` Silent duplicate-name overwrites: paths (:5974), curves (:6404), layouts (:2759), data fields,
   stateanim constructs; `.anim` duplicate `loop:`. *(2026-07-12: PARTIAL — paths/curves/layouts/
   stateanim constructs now duplicate-error (`ParserErrorTest`). Data record fields already had a
@@ -189,39 +191,39 @@ before assigning a new ID.
 ## Documentation fixes for 1.0
 
 ### docs/manim-cookbook.md (worst offender — recipes that throw or don't compile)
-- [ ] `DOC-2` **Data Blocks Haxe API is fictional** — `getDataBlock`/`getInt`/`getRecordArray`/`getString`
+- [x] `DOC-2` **Data Blocks Haxe API is fictional** — `getDataBlock`/`getInt`/`getRecordArray`/`getString`
   don't exist; actual `builder.getData(name):Dynamic` + field access (MB:7512).
-- [ ] `DOC-3` Grid samples: `cellBuildName` is not a `GridConfig` field — needs
+- [x] `DOC-3` Grid samples: `cellBuildName` is not a `GridConfig` field — needs
   `cellVisualFactory: new DefaultCellVisualFactory(builder, {cellBuildName: ...})`; `CellDrop`
   pattern has 4 args vs 5; `CellHoverEnter`→`CellTargetEnter(cell, source)`;
   `getCellResult`→`getCellVisual().getResult()`; cell `highlight:bool` violates the string
   highlight contract (`none/accept/reject`); card-target id format is `grid0ch0_col_row`.
-- [ ] `DOC-4` Card hand recipe: `graphics(color, width){...}` block form doesn't exist (invalid `.manim`);
+- [x] `DOC-4` Card hand recipe: `graphics(color, width){...}` block form doesn't exist (invalid `.manim`);
   undefined curve refs; missing `returnPath`/`rearrangePath` → ctor throws; `layoutMode: PathLayout`
   never set (path config inert); `drawCard` missing required `buildName`; auto-wiring claim false
   for `new UICardHandHelper(...)` (only `addCardHand()` registers).
-- [ ] `DOC-5` Dropdown recipes: panel contract is `width/height/topClearance` + placeholder key `"mask"`;
+- [x] `DOC-5` Dropdown recipes: panel contract is `width/height/topClearance` + placeholder key `"mask"`;
   item contract is `itemWidth/index/title/status/selected/disabled` + required `settings{height}`.
-- [ ] `DOC-6` Slider recipe: `grid: $ref/100` unparseable (integer literals only); missing `#start`/`#end`
+- [x] `DOC-6` Slider recipe: `grid: $ref/100` unparseable (integer literals only); missing `#start`/`#end`
   points + `size` param; `scrollSpeed` is a list setting, not slider.
-- [ ] `DOC-7` Button recipe passes `font`/`fontColor` its own `#button` doesn't declare; tab param is
+- [x] `DOC-7` Button recipe passes `font`/`fontColor` its own `#button` doesn't declare; tab param is
   `buttonText` not `tabText`; dropdown/tabs items must be `[{name: ...}]` not plain strings;
   `autoConfirm` needs `minCount == maxCount`; `shakeWithCurve` takes `Float->Float` not `ICurve`
   (use `curve.getValue`); one TOC anchor broken; `.manim` block in a haxe fence.
 
 ### docs/manim.md
-- [ ] `DOC-8` Particles `relative` default is **true** (doc says false); sub-emitter table missing `burstCount`;
+- [x] `DOC-8` Particles `relative` default is **true** (doc says false); sub-emitter table missing `burstCount`;
   `emit`/`tiles` not actually required.
-- [ ] `DOC-9` Stale runtime APIs: `getPath("name", start, end)` → `getPath(name, Stretch(a,b))`;
+- [x] `DOC-9` Stale runtime APIs: `getPath("name", start, end)` → `getPath(name, Stretch(a,b))`;
   `createAnimatedPath_name(start, end)` → `(?normalization)` (animpaths.md is current — fix manim.md).
-- [ ] `DOC-10` richText sizing options listed are flow params; placeholder signature wrong; layouts keyword is
+- [x] `DOC-10` richText sizing options listed are flow params; placeholder signature wrong; layouts keyword is
   `hexgrid:` not `hex:`; array iterator needs 2 args; broken examples `grid(10*$i,10)` and
   `palette(2d, 4)`; UI helper samples missing `settings` arg (same class as README).
-- [ ] `DOC-11` Curve segments: omitted values auto-chain to `(i/n, (i+1)/n)` not `(0,1)`; overlap blending is
+- [x] `DOC-11` Curve segments: omitted values auto-chain to `(i/n, (i+1)/n)` not `(0,1)`; overlap blending is
   triangular-weighted; `pingPong` does NOT require `loop`; `$ctx.width` is scene width, not element;
   arc/turn "counter-clockwise" is y-up convention (visually clockwise in Heaps); `cycleStart` not
   fired on first cycle; tilegroup child list incomplete; font list is app-registered, not a library fact.
-- [ ] `DOC-12` `step(repeatCount, dx, dy)` positional form doesn't parse — dx/dy must be named
+- [x] `DOC-12` `step(repeatCount, dx, dy)` positional form doesn't parse — dx/dy must be named
   (`step(count, dx: N, dy: N)`, MacroManimParser.hx:4041-4060); transitions example uses one-arg
   `sheet("ui")` 4× (needs `sheet("ui", "tileName")`, :1613-1625); `apply` documents `rotation:` but
   the keyword is `rotate:` (:5193-5202); repeatable example `'Index: $i'` needs `'Index: ${$i}'`
@@ -229,7 +231,7 @@ before assigning a new ID.
   need manual removal — false, non-looping groups auto-remove via default `onEnd` (Particles.hx:1604-1609).
 
 ### docs/manim-reference.md
-- [ ] `DOC-13` Filter semantics rows (brightness/saturate/hue — `DEC-2` resolved as fix-code 2026-07-12:
+- [x] `DOC-13` Filter semantics rows (brightness/saturate/hue — `DEC-2` resolved as fix-code 2026-07-12:
   verify the rows now match the multiplier/degrees semantics); layout `align:`
   `left`/`top` are not accepted tokens and the doc's own example fails to parse; `palette(2d, width)`
   → `palette(2d: width)`; `palette(external)` misplaced; ~~autotile `source` row totally wrong shape~~ (fixed 2026-09-23);
@@ -241,48 +243,51 @@ before assigning a new ID.
   `(app:hxd.App, ?loader, ?config)`; `CellHoverEnter` → `CellTargetEnter`.
 
 ### docs/anim-reference.md + docs/anim.md
-- [ ] `DOC-14` **`event <name> trigger` does not parse** — no `trigger` keyword; anim.md's complete example
+- [x] `DOC-14` **`event <name> trigger` does not parse** — no `trigger` keyword; anim.md's complete example
   (L554) won't parse. Also documented in hx-multianim CLAUDE.md. Fix docs (bare form is canonical)
   or add a no-op keyword + test.
 - [x] `DOC-15` ~~Per-animation `center:` override doesn't exist (parse error).~~ (**DONE 2026-11-03**:
   `animation x { center: x, y … }` parses; frames, extra points, events and flip are about it.)
-- [ ] `DOC-16` Playlist per-frame filters **replace**, don't accumulate (pinned by AnimFilterRuntimeTest).
-- [ ] `DOC-17` `$$state$$` "migration hint error" doesn't exist; ~~`LoadedAnimation` in example is dead code~~
+- [x] `DOC-16` Playlist per-frame filters **replace**, don't accumulate (pinned by AnimFilterRuntimeTest).
+- [x] `DOC-17` `$$state$$` "migration hint error" doesn't exist; ~~`LoadedAnimation` in example is dead code~~
   (**DONE 2026-09-30**: `AnimParserResult.loaded()` returns it, and the example calls it);
   color metadata alpha semantics (`VFX-2` fixed 2026-07-12: short forms bake 0xFF — update the text
   to the new semantics); flipX/flipY size check is load-time not parse-time.
-- [ ] `DOC-18` Structural: anim.md and anim-reference.md share the same H1 title; anim.md + animpaths.md are
+- [x] `DOC-18` Structural: anim.md and anim-reference.md share the same H1 title; anim.md + animpaths.md are
   README-linked but missing from the CLAUDE.md doc index (the drift source). Adopt into the index
   (or fold) + retitle.
-- [ ] `DOC-19` Worth documenting: keywords case-insensitive but filter names case-sensitive; `frames: 1..5`
+- [x] `DOC-19` Worth documenting: keywords case-insensitive but filter names case-sensitive; `frames: 1..5`
   are 0-based inclusive; fps is mandatory (no default); metadata conditionals not validated against
   `states:`; event-meta bools delivered as `"1"`/`"0"` strings; second `filters{}` silently replaces first.
 
 ### TECHNICAL-DOCS.md
-- [ ] `DOC-20` `InvalidSyntax extends ParseError` (no `ParserError` class); incremental-mode description stale
+- [x] `DOC-20` `InvalidSyntax extends ParseError` (no `ParserError` class); incremental-mode description stale
   (deferred materialization, not build-all-invisible); `getResult()` → `getSource()` (also in
   CLAUDE.md + rules files); ProgressBar doesn't implement `UIElementFloatValue`;
   `createWithParameters` doesn't exist; `Path.normalize` → `applyTransform(PathNormalization)`;
   ReloadSentinel is not "weak references".
 
 ### docs/devbridge.md + docs/hot-reload.md + docs/vscode-extension.md
-- [ ] `DOC-21` devbridge.md: screenshot `width`/`height` params are ignored by the handler; the
+- [x] `DOC-21` devbridge.md: screenshot `width`/`height` params are ignored by the handler; the
   "only incremental:true tracked" note (docs and the runtime `note` string of
   `list_active_programmables`) — **done 2026-10-19**, with the `LiveProgrammable` change; `x`/`y` not
   actually required on find_element_at/coordinate_transform; `wait_for_idle` also requires !paused;
   `list_interactives` button-by-text entries undocumented; `click_interactive` alias undocumented.
-- [ ] `DOC-22` hot-reload.md: ~~`reloadable=false` claim~~ (resolved with `HR-1` 2026-07-15 — behavior
+- [x] `DOC-22` hot-reload.md: ~~`reloadable=false` claim~~ (resolved with `HR-1` 2026-07-15 — behavior
   implemented + doc expanded); registration no longer gated on
   `incremental` (commit 5491588); dynamicRef snapshot is one level deep, not recursive; `adoptFrom`
   field list incomplete; missing-test premise at :540 contradicts actual (correct) behavior.
-- [ ] `DOC-23` vscode-extension.md: materially stale pre-implementation spec — in-repo location, language ids
+- [x] `DOC-23` vscode-extension.md: materially stale pre-implementation spec — in-repo location, language ids
   (`multianim`/`anim`), second `anim` language undocumented, scope names, activationEvents, deps,
   extension.ts listing. Rewrite against `vscode/` as shipped.
 - [ ] `DOC-24` CLAUDE.md: HotReload does **not** do `.anim` reload; "hxparse-based" stale (root CLAUDE.md);
   `getResult()`→`getSource()`; `.claude/rules/runtime-systems.md` has the invalid card-hand
   `graphics(color,width){}` snippet and the `ICurve`-callable shake snippet;
   `.claude/rules/ui-components.md` + CHANGELOG:473 reference `CellHoverEnter`.
-- [ ] `DOC-25` "TestApp frame count: 50 frames" note stale (now WALL_CLOCK_TIMEOUT 60s).
+- [x] `DOC-25` "TestApp frame count: 50 frames" note stale (now WALL_CLOCK_TIMEOUT 60s).
+
+### Doc pass 2026-12-06
+DOC-2..DOC-23 and DOC-25 fixed against the code (each sub-item checked; cookbook recipes now match the widget contracts). DOC-24 open only for the parent folder's `dotabota/CLAUDE.md` ("hxparse-based custom parser"), which is not in this repo; its other parts are done (CHANGELOG's old `CellHoverEnter` entries are history and stay).
 
 ---
 
@@ -331,8 +336,9 @@ before assigning a new ID.
   MultiAnimParser.hx:123.
 - [ ] `ERR-2` MacroLexer raw string throws bypass ParseError machinery (unterminated string/comment/
   interpolation) — strict mode / DevBridge / hot-reload catch sites get nothing structured.
-- [ ] `ERR-3` `ParseUtils.toInt` unpositioned throws from ordinary typos (`programmable(n:int=abc)`,
+- [x] `ERR-3` `ParseUtils.toInt` unpositioned throws from ordinary typos (`programmable(n:int=abc)`,
   `@(c=>banana)` on color params, `0x` empty hex).
+  **DONE** (found 2026-12-06): the parser no longer calls `ParseUtils.toInt`; defaults and colour conditionals go through its positioned `int32`.
 - [ ] `ERR-4` `programmable(count=5)` misleading error (silently becomes `string=""` then fails elsewhere).
 - [ ] `ERR-5` `parseParticles` silently skips unknown properties (`speeed: 50` no-ops) — shutdown block
   errors on unknown keys; align.
@@ -399,13 +405,18 @@ before assigning a new ID.
 
 - [ ] `API-1` `BuilderResult.dispose()` (cancel transitions, clear rebuild listeners, mark slots) — currently
   transition tweens + listeners leak on discard.
-- [ ] `API-2` `has*` companions: `hasLayouts/hasPaths/hasCurves/hasCurve/hasData/hasParticles` (today: try/catch).
+- [x] `API-2` `has*` companions: `hasLayouts/hasPaths/hasCurves/hasCurve/hasData/hasParticles` (today: try/catch).
+  *Done 2026-12-06* with API-4.
 - [ ] `API-3` `SlotHandle.getScreenBounds()` missing the `disposed` guard every other method has.
-- [ ] `API-4` Unify throw-vs-null lookup contracts (BuilderResult throws; SwitchArmResults/SlotHandle null;
+- [x] `API-4` Unify throw-vs-null lookup contracts (BuilderResult throws; SwitchArmResults/SlotHandle null;
   codegen getDynamicRef null).
+  *Done 2026-12-06 (decisions-pending 20):* every public `get*` throws a `BuilderError`, `has*` beside it
+  (codegen `hasName`/`hasNameByIndex`, `SlotHandle.hasUpdatable`); `SwitchArmResults` is an internal sink
+  whose lookups are now `find*` (null), asked in turn by the generated ones.
 - [ ] `API-5` `getParameterNames()` introspection on results; `#name[$i]` outside a loop silently registers
   `"name 0"` — diagnose.
-- [ ] `API-6` `modalDialog` calls `load()` without `clear()` — document the contract or add clear-if-loaded.
+- [x] `API-6` `modalDialog` calls `load()` without `clear()` — document the contract or add clear-if-loaded.
+  *Done 2026-12-06:* both open paths call `clear()` before `load()`, as a reload does.
 - [ ] `API-7` `clear()` doesn't reset `tabGroup`/`modalOverlayConfig`; TextInput never leaves its tab group;
   duplicate interactive ids silently shadow; `GridConfig.tweenManager:Dynamic` → type it;
   tooltip helper auto-registers for dispose but **not** update (manual `update(dt)` still needed);

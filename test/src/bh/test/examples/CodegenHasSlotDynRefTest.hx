@@ -58,7 +58,7 @@ class CodegenHasSlotDynRefTest extends BuilderTestBase {
 		Assert.notNull(getRef("leaf"), "precondition: getDynamicRef('leaf') resolves on a codegen instance");
 		Assert.isTrue(hasRef("leaf"), "hasDynamicRef('leaf') must be true where getDynamicRef resolves it");
 
-		Assert.isNull(getRef("missing"), "precondition: getDynamicRef('missing') is null on a codegen instance");
+		Assert.raises(() -> getRef("missing"), bh.multianim.BuilderError, "getDynamicRef('missing') throws on a codegen instance, as on a BuilderResult (API-4)");
 		Assert.isFalse(hasRef("missing"), "hasDynamicRef('missing') must be false (not throw) for an unknown name");
 	}
 

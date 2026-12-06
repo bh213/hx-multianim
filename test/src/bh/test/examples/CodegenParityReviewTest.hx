@@ -1578,6 +1578,31 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		checkAutoFitFollowsTheScale(cast inst, v -> inst.setParameter("s", v), "codegen");
 	}
 
+	// ==================== Dashed names (CG-36) ====================
+
+	@Test
+	public function testDashedNamesCompileWithUnderscores_Codegen():Void {
+		// get_health-bar was no Haxe name: the class did not compile. Typed calls, checked when compiled.
+		final inst = createMp().cpDashedNames.create();
+		Assert.notNull(inst.get_health_bar(), "a dashed #name: get_health_bar");
+		Assert.notNull(inst.get_cell_x(1), "an indexed dashed #name: get_cell_x(index)");
+		Assert.notNull(inst.getSlot_my_slot(), "a dashed slot: getSlot_my_slot");
+		Assert.notNull(inst.getSlot("my-slot"), "looked up by string, the name as written");
+		Assert.notNull(inst.getDynamicRef("ref-site"), "a dynamicRef site by its written name");
+		inst.setParameter("n", 4);
+		Assert.equals(4, inst.getDynamicRef("ref-site").getParameterValues().get("v"), "the dashed target follows the parameter");
+	}
+
+	@Test
+	public function testDashedNames_Builder():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpDashedNames", null, Incremental);
+		Assert.notNull(r.getNamedDrawn("health-bar"));
+		Assert.notNull(r.getNamedDrawn("cell-x", 1));
+		Assert.notNull(r.getSlot("my-slot"));
+		r.setParameter("n", 4);
+		Assert.equals(4, r.getDynamicRef("ref-site").getParameterValues().get("v"));
+	}
+
 	// ==================== Where pixels stand ====================
 
 	static function findPixels(root:h2d.Object):Null<bh.base.PixelLine.PixelLines> {

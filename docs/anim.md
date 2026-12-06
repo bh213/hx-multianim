@@ -1,10 +1,12 @@
-# .anim Format Reference
+# .anim Format Guide
 
 State animation is an animation that can be in different states and have different animations running based on those states.
 
 For example, an animation can have an animation named `running` with state `direction(l,r)`. When `l` is set, animation displays running to the left; when `r` is set, animation is running to the right.
 
 The `.anim` format uses **free-form layout** — newlines are whitespace, so declarations can span multiple lines or be on a single line.
+
+Keywords (`sheet`, `animation`, `playlist`, `fps`, ...) are case-insensitive. Filter names (`tint`, `pixelOutline`, `replaceColor`, ...) are not: write them as shown.
 
 ## Basic Structure
 
@@ -27,7 +29,7 @@ animation animationName {
     loop: yes | <number>
     playlist {
         sheet: "sprite_${state}_name"
-        event <name> trigger | random x,y,radius | x,y
+        event <name> | event <name> x,y | event <name> random x,y,radius
     }
     extrapoints {
         @(state=>value) pointName: x,y
@@ -121,7 +123,7 @@ animation lance_e { center: 0, 4  fps: 10  playlist { sheet: "lance_e" } }   // 
 ```
 
 ### fps (file-level default)
-Optional default frames per second. Individual animations can override this. Must be defined before animations.
+Default frames per second. Individual animations can override this. Must be defined before animations. Every animation needs an fps, its own or this default: one with neither is a parse error.
 
 ```anim
 fps: 20
@@ -144,7 +146,7 @@ allowedExtraPoints: [fire, targeting, impact]
 ```
 
 ### flipX / flipY (file-level defaults)
-Optional default horizontal/vertical flip for all animations. Frames flip *in place* — the sprite keeps the same untrimmed screen footprint regardless of where the pivot sits within it. Trim offsets and extrapoints auto-mirror. All frames within an animation must share the same untrimmed size (parse-time error otherwise). Individual animations can override.
+Optional default horizontal/vertical flip for all animations. Frames flip *in place* — the sprite keeps the same untrimmed screen footprint regardless of where the pivot sits within it. Trim offsets and extrapoints auto-mirror. All frames within an animation must share the same untrimmed size (an error when the animation is loaded, at `createAnimSM`, not when the file is parsed). Individual animations can override.
 
 ```anim
 flipX: yes
@@ -231,6 +233,8 @@ Use `@(state=>value)` to define state-specific values:
 @default damage: 30
 ```
 
+Metadata conditions are not checked against `states:`.
+
 **Accessing metadata in code:**
 ```haxe
 var loadedAnim:LoadedAnimation = AnimParser.parseFile(...).loaded();
@@ -246,8 +250,8 @@ var speed = loadedAnim.metadata.getFloatOrDefault("speed", 1.0, stateSelector);
 // String
 var desc = loadedAnim.metadata.getStringOrDefault("description", "Unknown");
 
-// Color (returns 0xRRGGBB or 0xAARRGGBB int)
-var tint = loadedAnim.metadata.getColorOrDefault("tint", 0xFFFFFF, stateSelector);
+// Color (always 0xAARRGGBB: #RGB and #RRGGBB come back opaque, alpha 0xFF)
+var tint = loadedAnim.metadata.getColorOrDefault("tint", 0xFFFFFFFF, stateSelector);
 
 // OrException variants throw if key is missing
 var dmg = loadedAnim.metadata.getIntOrException("damage", stateSelector);
@@ -357,6 +361,7 @@ sheet: "marine_${direction}_idle"
 
 * Uses default `fps` setting when duration not specified
 * Takes all frames with the name from the atlas sheet
+* `frames: a..b` takes frames `a` to `b` of the name, counted from 0, both included (`frames: 1..2` is the second and third)
 * `frames:`, `duration:` and `offset:` each at most once, in any order
 * `offset: x, y` draws the line's frames that many pixels over, a nudge of the art; it is applied
   before `flipX`/`flipY`, so a flip mirrors it with the art
@@ -375,13 +380,12 @@ Loads and plays a single frame PNG image.
 ### Events
 
 ```anim
-event <name> trigger
 event <name>
 event <name> x,y
 event <name> random x,y,radius
 ```
 
-* `trigger` - fires event with specific name. The `trigger` keyword is optional — bare `event <name>` produces the same result
+* bare `event <name>` - fires a trigger event with that name (there is no `trigger` keyword: `event <name> trigger` is a parse error)
 * `x,y` - fires point event at coordinates
 * `random x,y,radius` - fires event at random point within radius of (x,y)
 
@@ -392,7 +396,7 @@ event impact { damage:int => 50, type => "physical", color => #FF0000 }
 event spawn { count:int => 3, speed:float => 1.5 }
 ```
 
-Metadata supports typed values: `key => val` (string), `key:int => N`, `key:float => N`, `key => true`/`false` (bool), `key => #RRGGBB` (color).
+Metadata supports typed values: `key => val` (string), `key:int => N`, `key:float => N`, `key => true`/`false` (bool), `key => #RRGGBB` (color). The game receives every value as a string (`TriggerData`): a bool as `"1"` or `"0"`.
 
 ---
 
@@ -457,6 +461,8 @@ animation idle {
 }
 ```
 
+An animation has one `filters { }` block: a second replaces the first.
+
 ### Playlist-level filters (per-frame)
 
 `filter` entries inside a playlist act as state changes — they set or clear the active filter for subsequent frames.
@@ -476,7 +482,7 @@ animation hit {
 
 `filter none` reverts to the animation-level filter (or clears if none defined).
 
-Multiple per-frame filters accumulate:
+Each `filter` line replaces the one before it; they do not add up. A line sets both the filter and the tint: a `filter tint:` line keeps the animation's own filter, any other filter line keeps the animation's own tint, and `filter none` gives both back. Below, `frame_01` is drawn with the outline and the animation's tint, not red:
 
 ```anim
 playlist {
@@ -580,7 +586,7 @@ animation walk {
 When `direction` is `l`, this becomes `marine_l_walk`.
 When `direction` is `r`, this becomes `marine_r_walk`.
 
-State references are validated against defined states — using an undefined state name produces an error. The old `$$state$$` syntax is no longer supported and will produce an error with a migration hint.
+State references are validated against defined states — using an undefined state name produces an error. The old `$$state$$` syntax is not recognised: it stays in the name as written, so no frames are found for it when the animation is loaded.
 
 ---
 
@@ -620,7 +626,7 @@ animation fire-up {
     loop: 2
     playlist {
         sheet: "marine_${direction}_shooting_u"
-        event fire trigger
+        event fire
     }
     extrapoints {
         fire: 5, $FIRE_Y

@@ -61,3 +61,50 @@ DEC-8, and DEC-4 (strict `setParameter` contract, 2026-10-27; done 2026-12-05).
     importer; audio stages C and D; `.anim` per-frame points and per-layer filters;
     `todo-suggestions.md` (declarative tooltips/panels and the small panel APIs). **Not planned:** the
     rest of the asset-format proposal (AF-5, AF-7..9, AF-11..21, `export import`).
+
+## Decided 2026-12-06
+
+Behaviour choices from the open review items, each now work to do as decided.
+
+12. **UI-44 — interactives and mouse buttons** (`review-2026-09-26-whole-code.md`). **Decided (done 2026-12-06):**
+    `UIClick`/`UIPush` fire for the left button only; a new `UIClickOther(button)` reports a right or
+    middle click on an interactive (with its id and metadata, as `UIClick`). The card hand's button
+    latch goes. A switch with no `default:` needs the new case (CHANGELOG, breaking).
+13. **UI-66 — a finished controller under a dialog** (`review-2026-09-26-whole-code.md`).
+    **Decided (done 2026-12-06):** only the dialog's own controller closes it; another screen's finish leaves it open.
+14. **UI-45 — `onEnterTransition`/`onExitTransition`** (`review-2026-09-26-whole-code.md`).
+    **Decided (done 2026-12-06): wire them up:** ScreenManager runs the tween a screen returns as its enter/exit
+    animation during a transition. The other dead functions the item names (`validateSettings`,
+    `mergeExtraParams`, `AnimParser.hexToSelector`) go.
+15. **UI-61 — two settings readers** (`review-2026-09-26-whole-code.md`). **Decided (done 2026-12-06): one reader,
+    converting:** `UIScreen.get*Settings` wrap `BuilderResolvedSettings`; both convert the same way
+    (int and float either way, numbers from text) and throw `BuilderError`.
+16. **CG-39 — parameter names that clash under `@:manim`** (`review-2026-09-26-whole-code.md`).
+    **Decided (done 2026-12-06):** a clear compile error naming the parameter and what it clashes with; the builder keeps
+    accepting the name.
+17. **CG-36 — dashed element names under `@:manim`** (`review-2026-09-26-whole-code.md`).
+    **Decided (done 2026-12-06):** a dash becomes an underscore in generated names (`get_health_bar`); lookups by string
+    keep the written name; two names that then collide are a compile error.
+18. **PRS-12 — `$ctx.width-10`** (`review-2026-09-26-whole-code.md`). **Decided (done 2026-12-06):** inside a
+    `$reference` a `-` is subtraction (`$n-1`, `$ctx.width-10`); bare names (`walk-1`,
+    `peaberry-white-outline`) unchanged; a parameter can no longer have a dash in its name. Built as: a
+    `$reference` already stopped at a `-` (`$n-1` worked); the name after a `.` now stops there too
+    (`$ctx.width-10`, `.y-2`). No file in any repo had a dashed name after a dot.
+19. **PRS-25 — string escapes** (`review-2026-09-26-whole-code.md`). **Decided (done 2026-12-06):** `.manim` and `.anim`
+    both take `\"`, `\`, `\n` and `\uXXXX`.
+20. **API-4 — lookups on a missing name** (`release-1.0-audit.md`). **Decided (done 2026-12-06):** every `get*` throws
+    `BuilderError` for a missing name; `has*()` answers without throwing (add the missing ones,
+    API-2). SwitchArmResults, SlotHandle and codegen's `getDynamicRef` change from null (breaking).
+21. **API-6 — `modalDialog` reload** (`release-1.0-audit.md`). **Decided (done 2026-12-06):** `modalDialog` calls
+    `clear()` on a dialog that was loaded before, then `load()`.
+22. **Touch on screen events** (asked 2026-12-06; extends UI-44). A finger is button 0 in Heaps, so a
+    tap is already a left click (`UIPush`, `UIClick`). **Decided, all three:**
+    - **Long press** (done 2026-12-06): a finger held still on an interactive for a set time (about
+      0.5 s, configurable) fires `UIClickOther`, as a right click does; the release after it gives no
+      `UIClick`. Built as `UIInteractiveWrapper.longPressSeconds` and `longPress:float` metadata.
+    - **Say it was touch:** a game can tell whether a finger or the mouse made an interactive event
+      (shape to settle when built: a field on the event is breaking, a screen query such as
+      `lastPointer` read in the handler is not). Done 2026-12-06 as the screen query
+      `screen.lastPointerKind` (`PointerKind.Mouse`/`Touch`, `PointerEvent.last`).
+    - **Multi-touch:** each finger tracked on its own, with its own hover and capture (today one
+      `currentOver` per controller, shared by every finger). Large; after the two above.

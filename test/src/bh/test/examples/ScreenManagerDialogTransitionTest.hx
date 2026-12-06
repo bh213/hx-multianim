@@ -5,6 +5,7 @@ import bh.ui.screens.ScreenManager;
 import bh.ui.screens.ScreenTransition;
 import bh.ui.screens.UIScreen;
 import bh.ui.UIElement;
+import bh.base.TweenManager.TweenProperty;
 
 /**
  * Regression tests for ScreenManager dialog transition lifecycle.
@@ -558,6 +559,135 @@ class ScreenManagerDialogTransitionTest extends utest.Test {
 		removeRoots([a, b]);
 	}
 
+	@Test
+	public function testOnlyTheDialogsOwnControllerClosesIt():Void {
+		// UI-66: the master stays active under a dialog opened over MasterAndSingle; its finish closed
+		// the dialog and delivered its value as the dialog's result
+		var sm = newManager();
+		var master = new ProbeScreen(sm);
+		var single = new ProbeScreen(sm);
+		var d = new ProbeScreen(sm);
+		sm.updateScreenMode(MasterAndSingle(master, single));
+		sm.modalDialog(d, single, "d");
+		Assert.isTrue(sm.activeScreens.contains(master), "precondition: the master is active under the dialog");
+
+		master.setExitCode("from master");
+		var error:Null<String> = null;
+		try {
+			sm.update(1 / 60);
+		} catch (e:Dynamic) {
+			error = Std.string(e);
+		}
+		Assert.notNull(error, "the master's exit is unhandled, as it is with no dialog open");
+		Assert.isTrue(sm.isShowing(d), "the dialog stays open");
+		Assert.equals(0, single.dialogResults.length, "the master's value is no result of the dialog");
+
+		d.setExitCode("ok");
+		sm.update(1 / 60);
+		Assert.isFalse(sm.isShowing(d), "the dialog's own exit closes it");
+		Assert.equals("d", single.dialogResults.join(","), "and delivers its result once");
+
+		sm.removeModalOverlay();
+		removeRoots([master, single, d]);
+	}
+
+	@Test
+	public function testADialogOpenedAgainIsBuiltOnce():Void {
+		// API-6: modalDialog called load() on a dialog its last opening had loaded, so it was built twice
+		var sm = newManager();
+		var main = new ProbeScreen(sm);
+		var d = new BuildingScreen(sm);
+		sm.switchTo(main);
+		sm.modalDialog(d, main, "d");
+		final once = d.getSceneRoot().numChildren;
+		Assert.isTrue(once > 0, "precondition: the dialog's load builds something");
+		d.setExitCode(true);
+		sm.update(1 / 60);
+		sm.modalDialog(d, main, "d");
+		Assert.equals(once, d.getSceneRoot().numChildren, "modalDialog: opened again, built once");
+		sm.closeDialogWithTransition(null);
+		sm.modalDialogWithTransition(d, main, "d", null, Fade(0.2));
+		sm.finalizeTransition();
+		Assert.equals(once, d.getSceneRoot().numChildren, "modalDialogWithTransition: built once too");
+		Assert.equals(3, d.loads, "loaded once per opening");
+
+		sm.removeModalOverlay();
+		removeRoots([main, d]);
+	}
+
+	// ==================== A screen's own enter and exit tweens (UI-45) ====================
+
+	@Test
+	public function testAScreensOwnTweensRunInPlaceOfTheTransitions():Void {
+		var sm = newManager();
+		var a = new HookScreen(sm);
+		var b = new HookScreen(sm);
+		sm.switchTo(a);
+		a.exit = (tweens) -> tweens.tween(a.getSceneRoot(), 0.1, [Rotation(1.0)]);
+		b.enter = (tweens) -> tweens.tween(b.getSceneRoot(), 1.0, [ScaleX(2.0)]);
+		sm.switchScreen(Single(b), Fade(0.2));
+		Assert.equals(1.0, b.getSceneRoot().alpha, "the fade's own start (alpha 0) is not applied to a screen with its own tween");
+		for (_ in 0...5)
+			sm.update(0.1);
+		Assert.isTrue(sm.isTransitioning, "the transition lasts as long as its longest tween (b's, 1 s)");
+		Assert.notNull(a.getSceneRoot().parent, "a stays in the scene until the transition ends");
+		for (_ in 0...7)
+			sm.update(0.1);
+		Assert.isFalse(sm.isTransitioning, "ended after b's tween");
+		Assert.isNull(a.getSceneRoot().parent, "a has left");
+		Assert.floatEquals(0.0, a.getSceneRoot().rotation, "a's root is as before its exit tween");
+		Assert.floatEquals(2.0, b.getSceneRoot().scaleX, "b's enter tween ran to its end");
+		Assert.equals(1, a.exitCalls, "the exit hook is asked once");
+		Assert.equals(1, b.enterCalls, "the enter hook is asked once");
+		removeRoots([a, b]);
+	}
+
+	@Test
+	public function testFinalizingJumpsAScreensOwnTweenToItsEnd():Void {
+		var sm = newManager();
+		var a = new HookScreen(sm);
+		var b = new HookScreen(sm);
+		sm.switchTo(a);
+		var ownCompleted = 0;
+		b.enter = (tweens) -> tweens.tween(b.getSceneRoot(), 1.0, [ScaleX(2.0)]).setOnComplete(() -> ownCompleted++);
+		sm.switchScreen(Single(b), SlideLeft(0.2));
+		sm.update(0.1);
+		sm.finalizeTransition();
+		Assert.isFalse(sm.isTransitioning);
+		Assert.floatEquals(2.0, b.getSceneRoot().scaleX, "finalized at its end");
+		Assert.isNull(a.getSceneRoot().parent, "a has left");
+		for (_ in 0...20)
+			sm.update(0.1);
+		Assert.floatEquals(2.0, b.getSceneRoot().scaleX, "and it runs no more");
+		removeRoots([a, b]);
+	}
+
+	@Test
+	public function testADialogsOwnExitTweenRunsOnItsAnimatedClose():Void {
+		var sm = newManager();
+		var main = new ProbeScreen(sm);
+		var d = new HookScreen(sm);
+		sm.switchTo(main);
+		sm.modalDialog(d, main, "d");
+		var ownCompleted = 0;
+		d.exit = (tweens) -> tweens.tween(d.getSceneRoot(), 0.5, [ScaleY(0.0)]).setOnComplete(() -> ownCompleted++);
+		d.setExitCode(true);
+		sm.closeDialogWithTransition(Fade(0.1));
+		Assert.equals(1.0, d.getSceneRoot().alpha, "the dialog's own tween in place of the fade");
+		for (_ in 0...3)
+			sm.update(0.1);
+		Assert.isTrue(sm.isTransitioning, "the close lasts as long as the dialog's tween");
+		Assert.equals(0, main.dialogResults.length, "the result comes when the close ends");
+		for (_ in 0...4)
+			sm.update(0.1);
+		Assert.isFalse(sm.isTransitioning);
+		Assert.equals(1, ownCompleted, "the tween's own onComplete ran");
+		Assert.equals("d", main.dialogResults.join(","), "delivered once");
+		Assert.floatEquals(1.0, d.getSceneRoot().scaleY, "the dialog's root is as before its exit tween");
+		sm.removeModalOverlay();
+		removeRoots([main, d]);
+	}
+
 	static function removeRoots(screens:Array<UIScreen>):Void {
 		for (s in screens)
 			s.getSceneRoot().remove();
@@ -594,4 +724,34 @@ private class ProbeScreen extends UIScreenBase {
 	}
 
 	override public function update(dt:Float):Void {}
+}
+
+/** A dialog whose load builds an object, to count what an opening builds. */
+private class BuildingScreen extends ProbeScreen {
+	public var loads = 0;
+
+	override public function load():Void {
+		loads++;
+		addObjectToLayer(new h2d.Object());
+	}
+}
+
+/** A screen with its own enter and exit tweens, set by the test. */
+private class HookScreen extends ProbeScreen {
+	public var enter:Null<bh.base.TweenManager -> bh.base.TweenManager.Tween> = null;
+	public var exit:Null<bh.base.TweenManager -> bh.base.TweenManager.Tween> = null;
+	public var enterCalls = 0;
+	public var exitCalls = 0;
+
+	override public function onEnterTransition(tweens:bh.base.TweenManager):Null<bh.base.TweenManager.Tween> {
+		enterCalls++;
+		final f = enter;
+		return f == null ? null : f(tweens);
+	}
+
+	override public function onExitTransition(tweens:bh.base.TweenManager):Null<bh.base.TweenManager.Tween> {
+		exitCalls++;
+		final f = exit;
+		return f == null ? null : f(tweens);
+	}
 }

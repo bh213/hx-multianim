@@ -11,7 +11,7 @@
 }
 ```
 
-**Parameter types**: `uint`, `int`, `float`, `bool`, `string`, `color`, `tile`, enum (`[val1,val2]`), range (`1..5`), flags
+**Parameter types**: `uint`, `int`, `float`, `bool`, `string`, `color`, `tile`, enum (`[val1,val2]`), range (`1..5`), flags (`flags(N)`, N bits; a bare `flags` is a parse error)
 
 **Values from code** (`bh.multianim.ParamValues`, DEC-4, builder and codegen alike): an enum by name or checked index; a number as a number or its text, a range within its bounds and a `uint` not below 0 (a default outside is a parse error); a bool as a Bool, 0/1 or its words; a string as any value, made text. Anything else is `BuilderError` `invalid_param_value`, nothing changed; codegen's refusals carry the builder's codes (`unknown_param`, `untracked_param`).
 

@@ -44,7 +44,26 @@ interface UIController {
 	function clearState():Void;
 }
 
+/** What made a pointer event. */
+enum PointerKind {
+	Mouse;
+	Touch;
+}
+
 class PointerEvent {
+	/** What made the last press, move or release the UI handled, read in a handler to tell a finger
+	 *  from the mouse (`UIScreenBase.lastPointerKind`). One for the game: there is one pointer stream. */
+	public static var last(default, null):PointerKind = Mouse;
+
+	@:allow(bh.ui.ControllerEventHandler)
+	static function note(event:hxd.Event):Void {
+		switch event.kind {
+			case EPush | ERelease | EMove:
+				last = isTouch(event) ? Touch : Mouse;
+			default:
+		}
+	}
+
 	/**
 		Whether a finger made this event. Heaps sets `touchId` on a touch alone, but a mouse event's
 		is undefined on JS and 0 on HashLink, where the first finger may be 0 too: there every pointer

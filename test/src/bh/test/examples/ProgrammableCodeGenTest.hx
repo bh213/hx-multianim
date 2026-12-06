@@ -3140,11 +3140,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 	}
 
 	@Test
-	public function testDynamicRefCodegenNotFoundReturnsNull():Void {
+	public function testDynamicRefCodegenNotFoundThrows():Void {
+		// API-4: every get* throws a BuilderError for a missing name, as BuilderResult's do
 		final mp = createMp();
 		final instance = mp.dynamicRefs.create();
-		final dynRef = instance.getDynamicRef("nonexistent");
-		Assert.isNull(dynRef, "getDynamicRef with unknown name should return null");
+		Assert.raises(() -> instance.getDynamicRef("nonexistent"), bh.multianim.BuilderError, "getDynamicRef with an unknown name throws");
+		Assert.isFalse(instance.hasDynamicRef("nonexistent"), "hasDynamicRef answers without throwing");
 	}
 
 	@Test
@@ -5585,16 +5586,18 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		Assert.notNull(gridCell21, "gridCell[2,1] should be addressable after initial build");
 
 		// listItem belongs to the other arm — should not be present now.
-		Assert.isNull(instance.getUpdatableByIndex("listItem", 0),
-			"listItem[0] must be null before arm swap — only grid arm is active");
+		Assert.isFalse(instance.hasNameByIndex("listItem", 0),
+			"listItem[0] must be absent before arm swap — only grid arm is active");
+		Assert.raises(() -> instance.getUpdatableByIndex("listItem", 0), bh.multianim.BuilderError,
+			"getUpdatableByIndex of an absent name throws (API-4)");
 
 		// Flip to arm `list`. Old gridCell entries must be evicted; listItem entries present.
 		instance.setLayout(1);
 
-		Assert.isNull(instance.getUpdatable2D("gridCell", 0, 0),
-			"gridCell[0,0] should be evicted after swap to list arm");
-		Assert.isNull(instance.getUpdatable2D("gridCell", 2, 1),
-			"gridCell[2,1] should be evicted after swap to list arm");
+		Assert.isFalse(instance.hasName("gridCell 0 0"), "gridCell[0,0] should be evicted after swap to list arm");
+		Assert.isFalse(instance.hasName("gridCell 2 1"), "gridCell[2,1] should be evicted after swap to list arm");
+		Assert.raises(() -> instance.getUpdatable2D("gridCell", 0, 0), bh.multianim.BuilderError,
+			"getUpdatable2D of an evicted name throws");
 		final listItem0:Null<h2d.Object> = instance.getUpdatableByIndex("listItem", 0);
 		Assert.notNull(listItem0, "listItem[0] should be addressable after arm swap to list");
 		final listItem3:Null<h2d.Object> = instance.getUpdatableByIndex("listItem", 3);
@@ -5604,7 +5607,7 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		instance.setLayout(0);
 		final gridCell00again:Null<h2d.Object> = instance.getUpdatable2D("gridCell", 0, 0);
 		Assert.notNull(gridCell00again, "gridCell[0,0] should reappear after swap back to grid arm");
-		Assert.isNull(instance.getUpdatableByIndex("listItem", 0),
+		Assert.isFalse(instance.hasNameByIndex("listItem", 0),
 			"listItem[0] should be evicted after swap back to grid");
 	}
 

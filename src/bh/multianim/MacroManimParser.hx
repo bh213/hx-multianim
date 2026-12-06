@@ -130,8 +130,14 @@ private class MacroLexer {
 		final t = scanToken();
 		tokenCount++;
 		lastTokenEndLine = line;
+		afterDot = t.type.match(TDot);
 		return t;
 	}
+
+	/** The last token returned was a `.`: the name after it (a property, `$ctx.width`, `.y`) stops
+	 *  at a `-`, so `$ctx.width-10` is a subtraction. Elsewhere a name keeps its dashes (asset names
+	 *  like `peaberry-white-outline`). */
+	var afterDot = false;
 
 	/** A `///` comment's text: the space or tab after `///` and trailing whitespace (a CRLF
 	 *  file's `\r`) taken off. */
@@ -298,10 +304,9 @@ private class MacroLexer {
 				while (pos < len) {
 					final sc = src.charCodeAt(pos);
 					if (sc == '\\'.code && pos + 1 < len) {
-						final sc2 = src.charCodeAt(pos + 1);
-						if (sc2 == '"'.code) { buf.addChar('"'.code); pos += 2; continue; }
-						if (sc2 == '\\'.code) { buf.addChar('\\'.code); pos += 2; continue; }
-						if (sc2 == 'n'.code) { buf.addChar('\n'.code); pos += 2; continue; }
+						// \\, \n, the quote and \uXXXX, as in .anim (ParseUtils.stringEscape)
+						final esc = ParseUtils.stringEscape(src, pos + 1, '"'.code);
+						if (esc != null) { buf.add(esc.text); pos += 1 + esc.length; continue; }
 						buf.addChar('\\'.code);
 						pos++;
 						continue;
@@ -331,10 +336,9 @@ private class MacroLexer {
 				while (pos < len) {
 					final sc = src.charCodeAt(pos);
 					if (sc == '\\'.code && pos + 1 < len) {
-						final sc2 = src.charCodeAt(pos + 1);
-						if (sc2 == "'".code) { buf.addChar("'".code); pos += 2; continue; }
-						if (sc2 == '\\'.code) { buf.addChar('\\'.code); pos += 2; continue; }
-						if (sc2 == 'n'.code) { buf.addChar('\n'.code); pos += 2; continue; }
+						// \\, \n, the quote and \uXXXX, as in .anim (ParseUtils.stringEscape)
+						final esc = ParseUtils.stringEscape(src, pos + 1, "'".code);
+						if (esc != null) { buf.add(esc.text); pos += 1 + esc.length; continue; }
 						buf.addChar('\\'.code);
 						pos++;
 						continue;
@@ -480,10 +484,11 @@ private class MacroLexer {
 			// Identifier
 			if ((c >= 'a'.code && c <= 'z'.code) || (c >= 'A'.code && c <= 'Z'.code) || c == '_'.code) {
 				final idStart = pos;
+				final dashes = !afterDot;
 				pos++;
 				while (pos < len) {
 					final ic = src.charCodeAt(pos);
-					if ((ic >= 'a'.code && ic <= 'z'.code) || (ic >= 'A'.code && ic <= 'Z'.code) || (ic >= '0'.code && ic <= '9'.code) || ic == '_'.code || ic == '-'.code) {
+					if ((ic >= 'a'.code && ic <= 'z'.code) || (ic >= 'A'.code && ic <= 'Z'.code) || (ic >= '0'.code && ic <= '9'.code) || ic == '_'.code || (dashes && ic == '-'.code)) {
 						pos++;
 					} else break;
 				}

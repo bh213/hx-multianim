@@ -256,16 +256,19 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 
 	public function onClear() {}
 
-	/** Override to provide a custom enter transition animation.
-	 *  Return a Tween that controls the enter animation, or null to use the default.
-	 *  The screen root is already in the scene when this is called. */
+	/** Override to give this screen its own enter animation in a built-in transition (`Fade`, `Slide*`):
+	 *  a Tween made with `tweens`, run in place of the transition's for this screen's root, or null for
+	 *  the transition's. Called as the transition starts, the root already in the scene (set its start
+	 *  state here). The transition ends when the last of its tweens does. Not asked for `None` or
+	 *  `Custom`, which own both roots. */
 	public function onEnterTransition(tweens:TweenManager):Null<Tween> {
 		return null;
 	}
 
-	/** Override to provide a custom exit transition animation.
-	 *  Return a Tween that controls the exit animation, or null to use the default.
-	 *  The returned Tween's onComplete should NOT be set — the ScreenManager handles cleanup. */
+	/** Override to give this screen its own exit animation in a built-in transition (a screen switch or
+	 *  a dialog's animated close), as `onEnterTransition`. Its `onComplete`, if set, runs before the
+	 *  ScreenManager's. Once the screen has left, its root's alpha, position, scale and rotation are as
+	 *  before the transition. */
 	public function onExitTransition(tweens:TweenManager):Null<Tween> {
 		return null;
 	}
@@ -336,6 +339,15 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 		if (track == "none" || track == "")
 			return;
 		screenManager.audio.toggleMusic(track);
+	}
+
+	/** What made the pointer event being handled (read in `onScreenEvent`): `Touch` for a finger,
+	 *  `Mouse` for the mouse; to make targets bigger or skip hover effects for touch. A long press
+	 *  reads `Touch`. */
+	public var lastPointerKind(get, never):PointerKind;
+
+	function get_lastPointerKind():PointerKind {
+		return PointerEvent.last;
 	}
 
 	/** Whether an interactive is held pressed now: a jukebox's key (`music.click` with an
@@ -538,87 +550,31 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
         return settings.exists(settingName);
     }
 
+	// A settings map read as `BuilderResolvedSettings` reads it: one conversion for both (UI-61)
+
 	function getSettings(settings:ResolvedSettings, settingName:String, defaultValue:String) {
-		if (settings == null)
-			return defaultValue;
-		final val = settings.get(settingName);
-		if (val == null)
-			return defaultValue;
-		return switch (val) {
-			case RSVString(s): s;
-			case RSVInt(i): '$i';
-			case RSVColor(c): '$c';
-			case RSVFloat(f): '$f';
-			case RSVBool(b): b ? "true" : "false";
-		};
+		final val = settings == null ? null : settings.get(settingName);
+		return val == null ? defaultValue : BuilderResolvedSettings.stringOf(val);
 	}
 
 	function getIntSettings(settings:ResolvedSettings, settingName:String, defaultValue:Int) {
-		if (settings == null)
-			return defaultValue;
-		final val = settings.get(settingName);
-		if (val == null)
-			return defaultValue;
-		return switch (val) {
-			case RSVInt(i): i;
-			case RSVColor(c): c;
-			case RSVFloat(f): Std.int(f);
-			case RSVBool(b): b ? 1 : 0;
-			case RSVString(s):
-				var intVal = Std.parseInt(s);
-				if (intVal == null)
-					throw 'could not parse setting "$s" as integer';
-				intVal;
-		};
+		final val = settings == null ? null : settings.get(settingName);
+		return val == null ? defaultValue : BuilderResolvedSettings.intOf(settingName, val);
 	}
 
 	function getFloatSettings(settings:ResolvedSettings, settingName:String, defaultValue:Float) {
-		if (settings == null)
-			return defaultValue;
-		final val = settings.get(settingName);
-		if (val == null)
-			return defaultValue;
-		return switch (val) {
-			case RSVFloat(f): f;
-			case RSVInt(i): i * 1.0;
-			case RSVColor(c): c * 1.0;
-			case RSVBool(b): b ? 1.0 : 0.0;
-			case RSVString(s):
-				var floatVal = Std.parseFloat(s);
-				if (Math.isNaN(floatVal))
-					throw 'could not parse setting "$s" as float';
-				floatVal;
-		};
+		final val = settings == null ? null : settings.get(settingName);
+		return val == null ? defaultValue : BuilderResolvedSettings.floatOf(settingName, val);
+	}
+
+	function getColorSettings(settings:ResolvedSettings, settingName:String, defaultValue:Int) {
+		final val = settings == null ? null : settings.get(settingName);
+		return val == null ? defaultValue : BuilderResolvedSettings.colorOf(settingName, val);
 	}
 
 	function getBoolSettings(settings:ResolvedSettings, settingName:String, defaultValue:Bool) {
-		if (settings == null)
-			return defaultValue;
-		final val = settings.get(settingName);
-		if (val == null)
-			return defaultValue;
-		return switch (val) {
-			case RSVBool(b): b;
-			case RSVString(s):
-				switch (s.toLowerCase()) {
-					case "true" | "1" | "yes": true;
-					case "false" | "0" | "no": false;
-					default: throw 'could not parse setting "$s" as bool';
-				};
-			case RSVInt(i): i != 0;
-			case RSVColor(c): c != 0;
-			case RSVFloat(f): f != 0;
-		};
-	}
-
-	function validateSettings(settings:ResolvedSettings, allowedSettings:Array<String>, elementName:String) {
-		if (settings == null)
-			return;
-		for (key in settings.keys()) {
-			if (!allowedSettings.contains(key)) {
-				throw 'Unknown setting "$key" for $elementName';
-			}
-		}
+		final val = settings == null ? null : settings.get(settingName);
+		return val == null ? defaultValue : BuilderResolvedSettings.boolOf(settingName, val);
 	}
 
 	/** Parse modal overlay settings from a BuilderResult's root settings.
@@ -725,16 +681,6 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 		return {main: main, prefixed: prefixed};
 	}
 
-	function mergeExtraParams(existing:Null<Map<String, Dynamic>>, additional:Null<Map<String, Dynamic>>):Null<Map<String, Dynamic>> {
-		if (additional == null)
-			return existing;
-		if (existing == null)
-			return additional;
-		for (key => value in additional)
-			existing.set(key, value);
-		return existing;
-	}
-
 	function addButtonWithSingleBuilder(builder:MultiAnimBuilder, buttonBuilderName:String, settings:ResolvedSettings, text:String):UIStandardMultiAnimButton {
 		return addButton(builder.createElementBuilder(buttonBuilderName), text, settings);
 	}
@@ -839,9 +785,9 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 		final text = getSettings(settings, "text", initialText ?? "");
 		final placeholderText = getSettings(settings, "placeholder", "");
 		final fontName = getSettings(settings, "font", "");
-		final fontColor = getIntSettings(settings, "fontColor", 0xFFFFFF);
-		final cursorColor = getIntSettings(settings, "cursorColor", 0xFFFFFF);
-		final selectionColor = getIntSettings(settings, "selectionColor", 0x3399FF);
+		final fontColor = getColorSettings(settings, "fontColor", 0xFFFFFF);
+		final cursorColor = getColorSettings(settings, "cursorColor", 0xFFFFFF);
+		final selectionColor = getColorSettings(settings, "selectionColor", 0x3399FF);
 
 		final split = splitSettings(settings, ["buildName", "text", "placeholder", "font", "fontColor", "cursorColor", "selectionColor"],
 			["maxLength", "multiline", "readOnly", "disabled", "filter", "tabIndex", "inputWidth"], [], [], "textInput");

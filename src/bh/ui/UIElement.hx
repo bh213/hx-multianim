@@ -216,8 +216,13 @@ enum ControllerEvents {
  * Used for communication between UI controls and the screen logic.
  */
 enum UIScreenEvent {
+	/** A left click (or a finger's tap). From an interactive: a left release on it. */
 	UIClick;
+	/** A left press (or a finger's). */
 	UIPush;
+	/** A click of another button on an interactive (1 right, 2 middle), or a finger held on it for
+	 *  `UIInteractiveWrapper.longPressSeconds` (button 1, as a right click; its lift gives no `UIClick`). */
+	UIClickOther(button:Int);
 	/** The pointer came over the element (true) or left it (false). A button sends it; a disabled one does not. */
 	UIHover(over:Bool);
 	/** A dropdown's panel started to open. */

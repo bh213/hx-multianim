@@ -247,10 +247,6 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	var cards:Array<CardEntry> = [];
 	var isDragging:Bool = false;
 	var isTargeting:Bool = false;
-	// Button of the latest push, from onMouseClick (which the screen dispatches before the
-	// interactive's UIPush). Drags are left-button only; right-click is the controllers' cancel.
-	// Cleared on release: the latch is only meant for the UIPush that follows its own press.
-	var pushButton:Int = 0;
 	var hoveredEntry:Null<CardEntry> = null;
 	var draggedEntry:Null<CardEntry> = null;
 	var dragOffsetX:Float = 0;
@@ -696,7 +692,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 				switch innerEvent {
 					case UIPush:
-						if (!isDragging && pushButton == 0) {
+						if (!isDragging) { // UIPush is the left button's alone (UI-44)
 							// Hover hit-test (getCardAtBasePosition) uses the base layout to
 							// avoid the popped card masking neighbors. Heaps routes UIPush to
 							// whichever Interactive physically contains the cursor — i.e.
@@ -747,10 +743,6 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	/** Handle mouse release for ending drags. Call from screen's mouse handling.
 	 *  `button` (null = left): a drag is a left-button drag, so other buttons don't end it. */
 	public function onMouseRelease(screenX:Float, screenY:Float, ?button:Int):Bool {
-		// Clear the button latched by onMouseClick on any release, so a right press does not keep
-		// refusing later pushes that arrive without a raw click in front of them (a DevBridge
-		// send_event, or a hand-wired screen that forwards only the release).
-		pushButton = 0;
 		if (button != null && button != 0)
 			return false;
 		sceneCursorX = screenX;
@@ -767,10 +759,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		return false;
 	}
 
-	/** Route mouse click events. Card hand does not consume raw click events; it only notes the
-	 *  button, so the UIPush that follows starts a drag for the left button only. */
+	/** Route mouse click events. Card hand does not consume raw click events: a drag starts from a
+	 *  card's UIPush, which only the left button sends. Kept for `UIHigherOrderComponent`. */
 	public function onMouseClick(sceneX:Float, sceneY:Float, button:Int):Bool {
-		pushButton = button;
 		return false;
 	}
 

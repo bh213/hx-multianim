@@ -164,124 +164,138 @@ class BuilderResolvedSettings {
 		return settings.exists(key);
 	}
 
-	public function getStringOrDefault(settingName:String, defaultString:String):String {
-		if (settings == null)
-			return defaultString;
-		final r = settings[settingName];
-		if (r == null)
-			return defaultString;
-		return switch r {
+	/** The one way a setting is read, by these readers and by `UIScreenBase.get*Settings` (UI-61). */
+	public static function stringOf(value:SettingValue):String {
+		return switch value {
 			case RSVString(s): s;
 			case RSVInt(i): '$i';
 			case RSVColor(c): '$c';
 			case RSVFloat(f): '$f';
 			case RSVBool(b): b ? "true" : "false";
 		};
+	}
+
+	/** An int from an int, a float (truncated), a bool (1/0) or a number written as text; a colour is
+	 *  refused (read it as a colour). */
+	public static function intOf(settingName:String, value:SettingValue):Int {
+		return switch value {
+			case RSVInt(i): i;
+			case RSVFloat(f): Std.int(f);
+			case RSVBool(b): b ? 1 : 0;
+			case RSVString(s):
+				final hex = hexOf(s);
+				if (hex != null)
+					hex;
+				else
+					Std.int(numberOf(settingName, s));
+			case RSVColor(c): throw BuilderError.of('setting "$settingName" is a colour, not a number: read it as a colour', "invalid_setting");
+		};
+	}
+
+	/** The whole text as a decimal number (`12`, `-3`, `2.5`, `.5`, `1e3`), or a BuilderError. */
+	static function numberOf(settingName:String, s:String):Float {
+		final t = StringTools.trim(s);
+		if (!~/^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$/.match(t))
+			throw BuilderError.of('setting "$settingName" is "$s", not a number', "invalid_setting");
+		return Std.parseFloat(t);
+	}
+
+	/** The text as `0x…` hex, or null when it is not that. */
+	static function hexOf(s:String):Null<Int> {
+		final t = StringTools.trim(s);
+		return ~/^0[xX][0-9a-fA-F]{1,8}$/.match(t) ? Std.parseInt(t) : null;
+	}
+
+	/** A float from a float, an int, a bool (1/0) or a number written as text; a colour is refused. */
+	public static function floatOf(settingName:String, value:SettingValue):Float {
+		return switch value {
+			case RSVFloat(f): f;
+			case RSVInt(i): i * 1.0;
+			case RSVBool(b): b ? 1.0 : 0.0;
+			case RSVString(s): numberOf(settingName, s);
+			case RSVColor(c): throw BuilderError.of('setting "$settingName" is a colour, not a number: read it as a colour', "invalid_setting");
+		};
+	}
+
+	/** A colour (`0xAARRGGBB`) from a colour, an int, or an integer written as text (`0xFF336699`). */
+	public static function colorOf(settingName:String, value:SettingValue):Int {
+		return switch value {
+			case RSVColor(c): c;
+			case RSVInt(i): i;
+			case RSVString(s):
+				final t = StringTools.trim(s);
+				final i:Null<Int> = ~/^(0[xX][0-9a-fA-F]{1,8}|[0-9]+)$/.match(t) ? Std.parseInt(t) : null;
+				if (i == null)
+					throw BuilderError.of('setting "$settingName" is "$s", not a colour', "invalid_setting");
+				i;
+			case RSVFloat(f): throw BuilderError.of('setting "$settingName" is the float $f, not a colour', "invalid_setting");
+			case RSVBool(b): throw BuilderError.of('setting "$settingName" is the bool $b, not a colour', "invalid_setting");
+		};
+	}
+
+	/** A bool from a bool, a number (not 0) or `true`/`false`, `yes`/`no`, `1`/`0` as text. */
+	public static function boolOf(settingName:String, value:SettingValue):Bool {
+		return switch value {
+			case RSVBool(b): b;
+			case RSVInt(i): i != 0;
+			case RSVColor(c): c != 0;
+			case RSVFloat(f): f != 0;
+			case RSVString(s):
+				switch (StringTools.trim(s).toLowerCase()) {
+					case "true" | "1" | "yes": true;
+					case "false" | "0" | "no": false;
+					default: throw BuilderError.of('setting "$settingName" is "$s", not a bool', "invalid_setting");
+				};
+		};
+	}
+
+	function present(settingName:String, kind:String):SettingValue {
+		if (settings == null)
+			throw BuilderError.of('settings not found, was looking for $settingName');
+		final r = settings[settingName];
+		if (r == null)
+			throw BuilderError.of('expected $kind setting $settingName to be present but was not');
+		return r;
+	}
+
+	function valueOf(settingName:String):Null<SettingValue> {
+		return settings == null ? null : settings[settingName];
+	}
+
+	public function getStringOrDefault(settingName:String, defaultString:String):String {
+		final r = valueOf(settingName);
+		return r == null ? defaultString : stringOf(r);
 	}
 
 	public function getStringOrException(settingName:String):String {
-		if (settings == null)
-			throw BuilderError.of('settings not found, was looking for $settingName');
-		final r = settings[settingName];
-		if (r == null)
-			throw BuilderError.of('expected string setting $settingName to be present but was not');
-		return switch r {
-			case RSVString(s): s;
-			case RSVInt(i): '$i';
-			case RSVColor(c): '$c';
-			case RSVFloat(f): '$f';
-			case RSVBool(b): b ? "true" : "false";
-		};
+		return stringOf(present(settingName, "string"));
 	}
 
 	public function getIntOrException(settingName:String):Int {
-		if (settings == null)
-			throw BuilderError.of('settings not found, was looking for $settingName');
-		var r = settings[settingName];
-		if (r == null)
-			throw BuilderError.of('expected int setting $settingName to be present but was not');
-		return switch r {
-			case RSVInt(i): i;
-			case RSVColor(c): throw BuilderError.of('expected int setting $settingName but was color $c — use getColorOrException for color settings');
-			case RSVFloat(f): throw BuilderError.of('expected int setting $settingName to valid int number but was float $f');
-			case RSVString(s): throw BuilderError.of('expected int setting $settingName to valid int number but was string $s');
-			case RSVBool(b): b ? 1 : 0;
-		};
+		return intOf(settingName, present(settingName, "int"));
 	}
 
 	public function getIntOrDefault(settingName:String, defaultValue:Int):Int {
-		if (settings == null)
-			return defaultValue;
-		var r = settings[settingName];
-		if (r == null)
-			return defaultValue;
-		return switch r {
-			case RSVInt(i): i;
-			case RSVColor(c): throw BuilderError.of('expected int setting $settingName but was color $c — use getColorOrDefault for color settings');
-			case RSVFloat(f): throw BuilderError.of('expected int setting $settingName to valid int number but was float $f');
-			case RSVString(s): throw BuilderError.of('expected int setting $settingName to valid int number but was string $s');
-			case RSVBool(b): b ? 1 : 0;
-		};
+		final r = valueOf(settingName);
+		return r == null ? defaultValue : intOf(settingName, r);
 	}
 
 	public function getFloatOrException(settingName:String):Float {
-		if (settings == null)
-			throw BuilderError.of('settings not found, was looking for $settingName');
-		var r = settings[settingName];
-		if (r == null)
-			throw BuilderError.of('expected float setting $settingName to be present but was not');
-		return switch r {
-			case RSVFloat(f): f;
-			case RSVInt(i): cast i;
-			case RSVColor(c): throw BuilderError.of('expected float setting $settingName but was color $c — use getColorOrException for color settings');
-			case RSVString(s): throw BuilderError.of('expected float setting $settingName to valid float number but was string $s');
-			case RSVBool(b): b ? 1.0 : 0.0;
-		};
+		return floatOf(settingName, present(settingName, "float"));
 	}
 
 	public function getFloatOrDefault(settingName:String, defaultValue:Float):Float {
-		if (settings == null)
-			return defaultValue;
-		var r = settings[settingName];
-		if (r == null)
-			return defaultValue;
-		return switch r {
-			case RSVFloat(f): f;
-			case RSVInt(i): cast i;
-			case RSVColor(c): throw BuilderError.of('expected float setting $settingName but was color $c — use getColorOrDefault for color settings');
-			case RSVString(s): throw BuilderError.of('expected float setting $settingName to valid float number but was string $s');
-			case RSVBool(b): b ? 1.0 : 0.0;
-		};
+		final r = valueOf(settingName);
+		return r == null ? defaultValue : floatOf(settingName, r);
 	}
 
 	public function getColorOrException(settingName:String):Int {
-		if (settings == null)
-			throw BuilderError.of('settings not found, was looking for $settingName');
-		var r = settings[settingName];
-		if (r == null)
-			throw BuilderError.of('expected color setting $settingName to be present but was not');
-		return switch r {
-			case RSVColor(c): c;
-			case RSVInt(i): i;
-			case RSVFloat(f): throw BuilderError.of('expected color setting $settingName but was float $f');
-			case RSVString(s): throw BuilderError.of('expected color setting $settingName but was string $s');
-			case RSVBool(b): throw BuilderError.of('expected color setting $settingName but was bool $b');
-		};
+		return colorOf(settingName, present(settingName, "color"));
 	}
 
 	public function getColorOrDefault(settingName:String, defaultValue:Int):Int {
-		if (settings == null)
-			return defaultValue;
-		var r = settings[settingName];
-		if (r == null)
-			return defaultValue;
-		return switch r {
-			case RSVColor(c): c;
-			case RSVInt(i): i;
-			case RSVFloat(f): throw BuilderError.of('expected color setting $settingName but was float $f');
-			case RSVString(s): throw BuilderError.of('expected color setting $settingName but was string $s');
-			case RSVBool(b): throw BuilderError.of('expected color setting $settingName but was bool $b');
-		};
+		final r = valueOf(settingName);
+		return r == null ? defaultValue : colorOf(settingName, r);
 	}
 
 	public function keys():Iterator<String> {
@@ -291,23 +305,8 @@ class BuilderResolvedSettings {
 	}
 
 	public function getBoolOrDefault(settingName:String, defaultValue:Bool):Bool {
-		if (settings == null)
-			return defaultValue;
-		var r = settings[settingName];
-		if (r == null)
-			return defaultValue;
-		return switch r {
-			case RSVBool(b): b;
-			case RSVInt(i): i != 0;
-			case RSVColor(c): c != 0;
-			case RSVFloat(f): f != 0;
-			case RSVString(s):
-				switch (s.toLowerCase()) {
-					case "true" | "1" | "yes": true;
-					case "false" | "0" | "no": false;
-					default: throw BuilderError.of('could not parse setting "$s" as bool');
-				};
-		};
+		final r = valueOf(settingName);
+		return r == null ? defaultValue : boolOf(settingName, r);
 	}
 }
 
@@ -2849,15 +2848,28 @@ class SlotHandle {
 		return ir.interactives.copy();
 	}
 
-	/** Named element declared inside the parameterized slot's decoration body — symmetric with
-	 *  `BuilderResult.getUpdatable` and `SwitchArmResults.getUpdatable`. Returns null when the
-	 *  name is absent or when the slot has no per-slot IR (runtime BuilderResult path). */
-	public function getUpdatable(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Null<h2d.Object> {
+	/** Named element declared inside the parameterized slot's decoration body, as
+	 *  `BuilderResult.getUpdatable` finds one: a `BuilderError` when there is none (API-4; `hasUpdatable`
+	 *  asks), and on a slot with no per-slot names (the runtime BuilderResult path). */
+	public function getUpdatable(name:String, ?index:Null<Int>, ?indexY:Null<Int>):h2d.Object {
+		final found = findUpdatable(name, index, indexY);
+		if (found == null)
+			throw BuilderError.of('Name "' + slotNameKey(name, index, indexY) + '" not found in the slot');
+		return found;
+	}
+
+	/** Whether `getUpdatable` finds the name; never throws. */
+	public function hasUpdatable(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Bool {
+		return findUpdatable(name, index, indexY) != null;
+	}
+
+	static function slotNameKey(name:String, index:Null<Int>, indexY:Null<Int>):String {
+		return if (indexY != null) '$name $index $indexY' else if (index != null) '$name $index' else name;
+	}
+
+	function findUpdatable(name:String, index:Null<Int>, indexY:Null<Int>):Null<h2d.Object> {
 		if (ir == null) return null;
-		final key = if (indexY != null) '$name $index $indexY'
-			else if (index != null) '$name $index'
-			else name;
-		final arr = ir.names.get(key);
+		final arr = ir.names.get(slotNameKey(name, index, indexY));
 		if (arr == null || arr.length == 0) return null;
 		return MultiAnimParser.toh2dObject(arr[0].object);
 	}
@@ -3476,18 +3488,21 @@ class SwitchArmResults {
 		return arm != null && arm.params.indexOf(param) >= 0;
 	}
 
-	public function getUpdatable(name:String):Null<h2d.Object> {
+	// The find* lookups answer null for a name this sink does not hold: the generated instance asks
+	// its sinks in turn, and its own get* throws when none has it (API-4)
+
+	public function findUpdatable(name:String):Null<h2d.Object> {
 		final arr = ir.names.get(name);
 		if (arr == null || arr.length == 0) return null;
 		return MultiAnimParser.toh2dObject(arr[0].object);
 	}
 
-	public function getUpdatableByIndex(name:String, index:Int):Null<h2d.Object> {
-		return getUpdatable('$name $index');
+	public function findUpdatableByIndex(name:String, index:Int):Null<h2d.Object> {
+		return findUpdatable('$name $index');
 	}
 
-	public function getUpdatable2D(name:String, x:Int, y:Int):Null<h2d.Object> {
-		return getUpdatable('$name $x $y');
+	public function findUpdatable2D(name:String, x:Int, y:Int):Null<h2d.Object> {
+		return findUpdatable('$name $x $y');
 	}
 
 	/** Every object built under a names-map key (one per `@()` arm that declares the name), for
@@ -3499,7 +3514,7 @@ class SwitchArmResults {
 		return [for (n in arr) { final o = MultiAnimParser.toh2dObject(n.object); if (o != null) o; }];
 	}
 
-	public function getSlot(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Null<SlotHandle> {
+	public function findSlot(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Null<SlotHandle> {
 		for (entry in ir.slots) {
 			final match = switch entry.key {
 				case Named(n): index == null && indexY == null && n == name;
@@ -3511,7 +3526,7 @@ class SwitchArmResults {
 		return null;
 	}
 
-	/** Existence companion to `getSlot` — never throws. Mirrors BuilderResult.hasSlot so the
+	/** Existence companion to `findSlot` — never throws. Mirrors BuilderResult.hasSlot so the
 	 *  codegen instance dispatcher can consult this sink without risking a throw on a miss. */
 	public function hasSlot(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Bool {
 		for (entry in ir.slots) {
@@ -3529,7 +3544,7 @@ class SwitchArmResults {
 	 *  sites), or null when no such writer exists in this sink. Throws when multiple unnamed sites
 	 *  collide on the key — mirrors BuilderResult.getDynamicRef so the disambiguation contract is
 	 *  identical whether the dynamicRef lives at the programmable root or inside a runtime-built body. */
-	public function getDynamicRef(name:String):Null<BuilderResult> {
+	public function findDynamicRef(name:String):Null<BuilderResult> {
 		final arr = ir.dynamicRefs.get(name);
 		if (arr == null || arr.length == 0) return null;
 		if (arr.length > 1)
@@ -3537,7 +3552,7 @@ class SwitchArmResults {
 		return arr[0];
 	}
 
-	/** Presence-only companion to `getDynamicRef` — never throws (unlike `getDynamicRef`, which
+	/** Presence-only companion to `findDynamicRef` — never throws (unlike `findDynamicRef`, which
 	 *  throws on an unnamed-collision key). Lets the codegen instance hasDynamicRef dispatcher
 	 *  consult this sink without risking a throw, matching BuilderResult.hasDynamicRef. */
 	public function hasDynamicRef(name:String):Bool {
@@ -10045,6 +10060,51 @@ class MultiAnimBuilder {
 	 *  from startPoint to endPoint using Stretch normalization. */
 	public function createProjectilePath(name:String, startPoint:bh.base.FPoint, endPoint:bh.base.FPoint):bh.paths.AnimatedPath {
 		return createAnimatedPath(name, bh.paths.MultiAnimPaths.PathNormalization.Stretch(startPoint, endPoint));
+	}
+
+	// Companions of the lookups below that throw on a missing block (API-2): they answer, never throw
+
+	/** Whether the file has a `layouts { }` block (`getLayouts`). */
+	public function hasLayouts():Bool {
+		return blockIs(MultiAnimParser.defaultLayoutNodeName, n -> n.type.match(RELATIVE_LAYOUTS(_)));
+	}
+
+	/** Whether the file has a `paths { }` block (`getPaths`). */
+	public function hasPaths():Bool {
+		return blockIs(MultiAnimParser.defaultPathNodeName, n -> n.type.match(PATHS(_)));
+	}
+
+	/** Whether the file has a `curves { }` block (`getCurves`). */
+	public function hasCurves():Bool {
+		return blockIs(MultiAnimParser.defaultCurveNodeName, n -> n.type.match(CURVES(_)));
+	}
+
+	/** Whether `getCurve(name)` finds a curve: one of the `curves { }` block's, or an easing's name. */
+	public function hasCurve(name:String):Bool {
+		if (MacroManimParser.tryMatchEasingName(name) != null)
+			return true;
+		final node = multiParserResult.nodes?.get(MultiAnimParser.defaultCurveNodeName);
+		if (node == null)
+			return false;
+		return switch node.type {
+			case CURVES(curvesDef): curvesDef.exists(name);
+			default: false;
+		};
+	}
+
+	/** Whether `#name` is a `data { }` block (`getData`). */
+	public function hasData(name:String):Bool {
+		return blockIs(name, n -> n.type.match(DATA(_)));
+	}
+
+	/** Whether `#name` is a `particles { }` block (`createParticles`). */
+	public function hasParticles(name:String):Bool {
+		return blockIs(name, n -> n.type.match(PARTICLES(_)));
+	}
+
+	function blockIs(name:String, is:Node -> Bool):Bool {
+		final node = multiParserResult.nodes?.get(name);
+		return node != null && is(node);
 	}
 
 	public function getLayouts(?builderParams:BuilderParameters):MultiAnimLayouts {

@@ -63,6 +63,7 @@ class ControllerEventHandler {
 	}
 
 	public function handleEvents(event:hxd.Event):Void {
+		PointerEvent.note(event);
 		final mousePoint = isFingerOnScreen(event) ? scenePointOf(event) : new h2d.col.Point(scene.mouseX, scene.mouseY);
 		final eventWrapper:EventWrapper = {
 			sourceEvent: event,

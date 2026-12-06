@@ -639,3 +639,16 @@ layouts {
   bitmap(generated(color(?($word == yes) 11 : 5, 4, #FFFFFF))): 0, 40
   bitmap(generated(color(?(no != $word) 13 : 9, 4, #FFFFFF))): 0, 50
 }
+// CG-36: dashed names of every kind compile under @:manim; a dash is an underscore in generated names
+#cp-dash-panel programmable(v:int=1) {
+  bitmap(generated(color(4, 4, #00FF00))): 0, 0
+}
+#cpDashedNames programmable(n:int=2) {
+  #health-bar bitmap(generated(color(10, 2, #FF0000))): 0, 0
+  #my-slot slot: 0, 10
+  repeatable($i, step(2, dx: 5)) {
+    #cell-x[$i] bitmap(generated(color(2, 2, #0000FF))): 0, 20
+  }
+  #ref-site dynamicRef(cp-dash-panel, v => $n): 0, 30
+  dynamicRef(cp-dash-panel, v => 3): 20, 30
+}

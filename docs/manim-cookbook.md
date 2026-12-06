@@ -28,7 +28,7 @@ A pattern-based guide for building UIs and game elements. Always start with `.ma
 - [Tile Maps: Edges Between Terrains](#tile-maps)
 - [Standard Widget Library](#standard-widget-library)
 - [Common Visual Patterns](#common-patterns)
-- [Wiring .manim to Haxe Code](#wiring-to-code)
+- [Wiring .manim to Haxe Code](#wiring-manim-to-haxe-code)
 
 ---
 
@@ -74,10 +74,13 @@ A pattern-based guide for building UIs and game elements. Always start with `.ma
 #myScreen programmable() {
     placeholder(generated(cross(200, 30, #FF0000)), builderParameter("startBtn")) {
         pos: 100, 400
-        settings{width:int=>200, height:int=>30, font=>"dd", fontColor=>#FFFFFF}
+        settings{width:int=>200, height:int=>30}
     }
 }
 ```
+
+Every setting that is not the button's own (`buildName`, `text`) goes to `#button` as a parameter, so
+`#button` must declare it (`width`, `height` above); an undeclared one throws.
 
 ### Haxe Wiring
 
@@ -157,16 +160,21 @@ case UIToggle(pressed):
 
 ```manim
 #slider programmable(status:[hover,pressed,normal]=normal,
-    disabled:[true,false]=false, value:0..100=50, sliderWidth:uint=200) {
-    grid: $sliderWidth / 100, 1
+    disabled:[true,false]=false, value:0..100=50, size:uint=200) {
     // Track
-    ninepatch("ui", "slider-track", $sliderWidth, 8): 0, 4
-    // Thumb positioned by grid
-    @(status=>normal) #slider(updatable) bitmap(sheet("ui", "thumb-idle")): $grid.pos($value, -1)
-    @(status=>hover)  #slider(updatable) bitmap(sheet("ui", "thumb-hover")): $grid.pos($value, -1)
-    settings { scrollSpeed:int => 1 }
+    ninepatch("ui", "slider-track", $size, 8): 0, 4
+    // The line a push or a drag is read along (required)
+    #start point: 0, 8
+    #end point: $size, 8
+    // Thumb placed along the track by value (always 0..100)
+    @(status=>normal) bitmap(sheet("ui", "thumb-idle")): $size * $value / 100, 0
+    @else             bitmap(sheet("ui", "thumb-hover")): $size * $value / 100, 0
 }
 ```
+
+The slider passes `status`, `size` (the `size` setting, default 200) and `value` (0..100 whatever
+`min`/`max` are), and `disabled` when the design declares it. A design without `#start` and `#end`
+throws when the slider is made.
 
 ### Haxe Wiring
 
@@ -204,38 +212,51 @@ case UIChangeFloatValue(value):
 ### List Panel
 
 ```manim
-#list-panel programmable(panelWidth:uint=200, panelHeight:uint=200) {
-    ninepatch("ui", "Window_3x3_idle", $panelWidth, $panelHeight): 0, 0
-    placeholder(nothing, builderParameter("maskPlaceholder")): 4, 4
-    #scrollbar point: $panelWidth - 10, 4
+#list-panel programmable(width:uint=200, height:uint=200, topClearance:uint=0) {
+    ninepatch("ui", "Window_3x3_idle", $width, $height): 0, 0
+    // The items are drawn in this placeholder (required)
+    placeholder(nothing, builderParameter("mask")): 4, 4
+    #scrollbar point: $width - 10, 4
 }
 ```
+
+The list passes `width`, `height` and `topClearance` to the panel.
 
 ### List Item
 
 ```manim
-#list-item-120 programmable(status:[normal,selected,hover,pressed,disabled]=normal,
-    itemWidth:uint=120) {
-    @(status=>normal)   bitmap(generated(color($itemWidth, 20, #222233))): 0, 0
-    @(status=>selected) bitmap(generated(color($itemWidth, 20, #334455))): 0, 0
-    @(status=>hover)    bitmap(generated(color($itemWidth, 20, #2a2a44))): 0, 0
-    #text(updatable) text(dd, "", white): 4, 2
+#list-item-120 programmable(status:[normal,hover,pressed,disabled]=normal,
+    selected:[true,false]=false, images:[none,tile]=none, tile:tile,
+    itemWidth:uint=120, index:uint=0, title:string="") {
+    @(status=>hover) bitmap(generated(color($itemWidth, 20, #2a2a44))): 0, 0
+    @else            bitmap(generated(color($itemWidth, 20, #222233))): 0, 0
+    @(selected=>true) bitmap(generated(color($itemWidth, 20, #334455))): 0, 0
+    text(dd, $title, white): 4, 2
+    interactive($itemWidth, 20, $index)
+    settings { height:int => 20 }
 }
 ```
 
-### Haxe Usage
+Each item gets `itemWidth`, `index`, `title` (the item's `name`), `status`, `selected` and `images`
+(plus `tile` when the item has one, and `disabled` when the design declares it). The root setting
+`height` is how far down the next item goes. An interactive in an item must have the item's index as
+its id.
 
-```haxe
+### Usage
+
+```manim
 placeholder(generated(cross(200, 24, #FF0000)), builderParameter("myDropdown")) {
     pos: 50, 100
     settings{panelBuildName=>list-panel, itemBuildName=>list-item-120,
              panelMode=>scalable, height:int=>200}
 }
+```
 
+```haxe
 // In macro:
 myDropdown => addDropdownWithSingleBuilder(stdBuilder, "dropdown",
     "list-panel", "list-item-120", "scrollbar", "scrollbar",
-    ["Option A", "Option B", "Option C"], 0),
+    [{name: "Option A"}, {name: "Option B"}, {name: "Option C"}], 0),
 
 // In onScreenEvent:
 case UIChangeItem(index, items):
@@ -285,11 +306,11 @@ enableTabNavigation(Autowire);  // auto-discovers tabIndex order
 
 ```manim
 #tab programmable(status:[hover,pressed,normal]=normal,
-    checked:[true,false]=false, disabled:[true,false]=false, tabText:string="Tab") {
+    checked:[true,false]=false, disabled:[true,false]=false, buttonText:string="Tab") {
     @(checked=>true)  ninepatch("ui", "tab-active", 100, 28): 0, 0
     @(checked=>false, status=>normal) ninepatch("ui", "tab-idle", 100, 28): 0, 0
     @(checked=>false, status=>hover)  ninepatch("ui", "tab-hover", 100, 28): 0, 0
-    text(dd, $tabText, ?($checked) white : #888888, center, 100): 0, 6
+    text(dd, $buttonText, ?($checked) white : #888888, center, 100): 0, 6
 }
 ```
 
@@ -308,7 +329,7 @@ placeholder(generated(cross(800, 40, #FF0000)), builderParameter("myTabs")) {
 
 ```haxe
 var ui = MacroUtils.macroBuildWithParameters(builder, "myScreen", [], [
-    myTabs => addTabs(stdBuilder, ["Inventory", "Stats", "Map"]),
+    myTabs => addTabs(stdBuilder, [{name: "Inventory"}, {name: "Stats"}, {name: "Map"}]),
 ]);
 
 // Add content per tab
@@ -623,11 +644,14 @@ curves {
     #fadeOut curve { easing: easeInQuad }
     #growIn curve { points: [(0, 0), (1, 1)] }
     #scaleBounce curve { points: [(0, 0.4), (0.5, 1.2), (0.7, 0.9), (1, 1.0)] }
+    #quickFadeIn curve { points: [(0, 0), (0.3, 1), (1, 1)] }
+    #shrinkOut curve { points: [(0, 1), (1, 0.3)] }
 }
 
 paths {
     #cardArc path { bezier(0, -60, 50, -80) }
-    #handCurve path { bezier(0, 0, 300, -40, 600, 0) }
+    // bezier(endX, endY, controlX, controlY)
+    #handCurve path { bezier(600, 0, 300, -80) }
 }
 
 #drawPath animatedPath {
@@ -644,6 +668,20 @@ paths {
     0.0: progressCurve: easeInQuad, scaleCurve: shrinkOut, alphaCurve: fadeOut
 }
 
+#returnPath animatedPath {
+    path: cardArc
+    type: time
+    duration: 0.2
+    easing: easeOutCubic
+}
+
+#rearrangePath animatedPath {
+    path: cardArc
+    type: time
+    duration: 0.15
+    easing: easeInOutCubic
+}
+
 #card programmable(status:[normal,hover,pressed,disabled]=normal,
     cardName:string="Card", cost:uint=1, cardColor:color=#3366AA) {
     interactive(140, 200, "card", bind => "status", events: [hover, click, push])
@@ -658,10 +696,12 @@ paths {
 // Targeting arrow — chain of segment programmables + head at endpoint
 // Both receive valid:bool for valid/invalid target visual state
 #arrowSegment programmable(valid:bool=false) {
-    graphics(?($valid) #44FF44 : #FF4444, 2.0) { line(0, 0, 12, 0) }
+    @(valid=>true) graphics(line(#44FF44, 2.0, 0, 0, 12, 0)): 0, 0
+    @else graphics(line(#FF4444, 2.0, 0, 0, 12, 0)): 0, 0
 }
 #arrowHead programmable(valid:bool=false) {
-    graphics(?($valid) #44FF44 : #FF4444, 2.0) { line(0, -4, 8, 0), line(0, 4, 8, 0) }
+    @(valid=>true) graphics(line(#44FF44, 2.0, 0, -4, 8, 0); line(#44FF44, 2.0, 0, 4, 8, 0)): 0, 0
+    @else graphics(line(#FF4444, 2.0, 0, -4, 8, 0); line(#FF4444, 2.0, 0, 4, 8, 0)): 0, 0
 }
 
 #targetZone programmable(highlighted:bool=false) {
@@ -673,7 +713,7 @@ paths {
 ### Haxe Setup
 
 ```haxe
-cardHand = new UICardHandHelper(this, builder, {
+cardHand = addCardHand(builder, {
     drawPathName: "drawPath",
     discardPathName: "discardPath",
     returnPathName: "returnPath",
@@ -681,6 +721,8 @@ cardHand = new UICardHandHelper(this, builder, {
     arrowSegmentName: "arrowSegment",
     arrowHeadName: "arrowHead",
     arrowSegmentSpacing: 20.0,   // px between segments (default: 25)
+    cardWidth: 140, cardHeight: 200,
+    layoutMode: PathLayout,      // the default is Fan; layoutPathName needs PathLayout
     layoutPathName: "handCurve",
     pathDistribution: EvenArcLength,
     interactivePrefix: "card",
@@ -697,13 +739,13 @@ cardHand.onCardEvent = onCardEvent;
 cardHand.canPlayCard = (id, target) -> true;
 
 // Draw cards
-cardHand.drawCard({id: "card1", params: ["cardName" => "Fireball", "cost" => 3]});
+cardHand.drawCard({id: "card1", buildName: "card", params: ["cardName" => "Fireball", "cost" => 3]});
 
-// Auto-wired via addCardHand() — no manual event routing needed.
-// Or with manual wiring (if not using addCardHand):
+// addCardHand() registers the hand with the screen — no manual event routing needed.
+// With new UICardHandHelper(this, builder, config) instead, wire it by hand:
 // onScreenEvent -> cardHand.handleScreenEvent(event)
 // onMouseMove -> cardHand.onMouseMove(x, y)
-// onMouseClick (push) -> cardHand.onMouseClick(x, y, button)   // before the UIPush: drags start for the left button only
+// onMouseClick (push) -> cardHand.onMouseClick(x, y, button)   // takes nothing: a drag starts from a card's UIPush, the left button's alone
 // onMouseClick (release) -> cardHand.onMouseRelease(x, y, button)
 // update(dt) -> cardHand.update(dt)
 // onClear -> cardHand.dispose()
@@ -725,7 +767,8 @@ UISelectFromHandController.start(this, cardHand, {maxCount: 1, selectedParam: "s
 });
 
 // "Discard 2 cards" — auto-confirms when 2 cards clicked
-UISelectFromHandController.start(this, cardHand, {maxCount: 2}, (result) -> {
+// (autoConfirm defaults to minCount == maxCount, and minCount defaults to 1)
+UISelectFromHandController.start(this, cardHand, {minCount: 2, maxCount: 2}, (result) -> {
     if (result != null) for (id in result.cards) discardCard(id);
 });
 
@@ -791,18 +834,18 @@ UISelectFromHandController.start(this, cardHand, {maxCount: 1}, (sel) -> {
 
 ```manim
 // Rect grid cell
-#rectCell programmable(col:int=0, row:int=0, status:[normal,hover]=normal, highlight:bool=false) {
-    @(highlight=>true)  bitmap(generated(color(52, 52, #2a3a2a))): 0, 0
-    @(highlight=>false)  bitmap(generated(color(52, 52, #1a1a2e))): 0, 0
+#rectCell programmable(col:int=0, row:int=0, status:[normal,hover]=normal, highlight:[none,accept,reject]=none) {
+    @(highlight=>accept) bitmap(generated(color(52, 52, #2a3a2a))): 0, 0
+    @else                bitmap(generated(color(52, 52, #1a1a2e))): 0, 0
     @(status=>hover) apply { filter: glow(#FFFF00, 0.3, 4) }
     graphics(rect(#333355, 1.0, 52, 52)): 0, 0
 }
 
 // Hex grid cell
-#hexCell programmable(col:int=0, row:int=0, status:[normal,hover]=normal, highlight:bool=false,
+#hexCell programmable(col:int=0, row:int=0, status:[normal,hover]=normal, highlight:[none,accept,reject]=none,
                       occupied:bool=false, cellColor:color=#222244) {
-    @(highlight=>true)  graphics(polygon(#2a3a2a, filled, 24, 0, 45, 12, 45, 36, 24, 48, 3, 36, 3, 12)): -24, -24
-    @(highlight=>false) graphics(polygon(#1a1a2e, filled, 24, 0, 45, 12, 45, 36, 24, 48, 3, 36, 3, 12)): -24, -24
+    @(highlight=>accept) graphics(polygon(#2a3a2a, filled, 24, 0, 45, 12, 45, 36, 24, 48, 3, 36, 3, 12)): -24, -24
+    @else graphics(polygon(#1a1a2e, filled, 24, 0, 45, 12, 45, 36, 24, 48, 3, 36, 3, 12)): -24, -24
     @(occupied=>true)   graphics(polygon($cellColor, filled, 24, 6, 39, 15, 39, 33, 24, 42, 9, 33, 9, 15)): -24, -24
     @(status=>hover) apply { filter: glow(#44FFFF, 0.3, 4) }
     graphics(polygon(#334466, 1.0, 24, 0, 45, 12, 45, 36, 24, 48, 3, 36, 3, 12)): -24, -24
@@ -812,7 +855,7 @@ UISelectFromHandController.start(this, cardHand, {maxCount: 1}, (sel) -> {
 **Key patterns:**
 - `col:int=0, row:int=0` — auto-set by grid, useful for per-cell customization
 - `status:[normal,hover]=normal` — driven by `onMouseMove` hover detection
-- `highlight:bool=false` — driven by drag-drop zone highlight system
+- `highlight:[none,accept,reject]=none` — set by the drag-drop and card-targeting highlight (`none` when idle, `accept`/`reject` while something is over the cell)
 - Extra params like `occupied`, `cellColor` — game-specific, set via `set()` with params
 
 ### Basic Rect Grid
@@ -820,12 +863,12 @@ UISelectFromHandController.start(this, cardHand, {maxCount: 1}, (sel) -> {
 ```haxe
 var grid = new UIMultiAnimGrid(builder, {
     gridType: Rect(52, 52, 4),
-    cellBuildName: "rectCell",
+    cellVisualFactory: new DefaultCellVisualFactory(builder, {cellBuildName: "rectCell"}),
 });
 grid.addRectRegion(5, 4);  // 5 columns × 4 rows
 grid.onGridEvent = (event) -> switch event {
     case CellClick(cell, _): trace('Clicked (${cell.col}, ${cell.row})');
-    case CellHoverEnter(cell): trace('Hover ${cell.col}, ${cell.row}');
+    case CellTargetEnter(cell, Mouse): trace('Hover ${cell.col}, ${cell.row}');  // source: Mouse | Drag(d) | Card(id)
     default:
 };
 grid.getObject().setPosition(100, 100);
@@ -847,7 +890,7 @@ override public function onMouseClick(pos:Point, button:Int, release:Bool):Bool 
 ```haxe
 var hexGrid = new UIMultiAnimGrid(builder, {
     gridType: Hex(POINTY, 30, 30),
-    cellBuildName: "hexCell",
+    cellVisualFactory: new DefaultCellVisualFactory(builder, {cellBuildName: "hexCell"}),
 });
 hexGrid.addHexRegion(0, 0, 2);  // radius 2 = 19 cells
 
@@ -857,7 +900,7 @@ hexGrid.set(0, 0, {color: 0xFF0000},
 
 // Clear cell
 hexGrid.clear(0, 0);
-hexGrid.getCellResult(0, 0).setParameter("occupied", false);
+hexGrid.getCellVisual(0, 0).getResult().setParameter("occupied", false);
 ```
 
 ### Internal Drag-Drop (within one grid)
@@ -886,7 +929,7 @@ grid.forEach((col, row, data) -> {
 
 // Handle drop event
 grid.onGridEvent = (event) -> switch event {
-    case CellDrop(cell, _, _, _):
+    case CellDrop(cell, _, _, _, _):
         grid.set(cell.col, cell.row, dragSourceData);
         rebuildDraggables();  // rebuild after state change
     default:
@@ -918,7 +961,7 @@ override public function onMouseMove(pos:Point):Bool {
 
 // Handle card play in onCardEvent
 case CardPlayed(cardId, TargetZone(targetId)):
-    // targetId format: "gridN_col_row"
+    // targetId format: "grid{gridId}ch{n}_{col}_{row}" (or handle CellCardPlayed on the grid)
     var parts = targetId.split("_");
     var col = Std.parseInt(parts[parts.length - 2]);
     var row = Std.parseInt(parts[parts.length - 1]);
@@ -1130,8 +1173,8 @@ particles.setPosition(x, y);
 var burst = builder.createParticles("explosionBurst");
 container.addChild(burst);
 burst.setPosition(hitX, hitY);
-// burst auto-removes after maxLife when loop:false? No — remove manually:
-// schedule removal after maxLife duration
+// A one-shot effect (count > 0, loop: false) removes itself when its last particle dies:
+// particles.onEnd() defaults to remove(). Replace onEnd to keep it or to be told.
 ```
 
 ---
@@ -1208,7 +1251,7 @@ shake.shakeDirectional(4.0, 0.15, 0.0, 1.0);
 
 // With .manim curve for custom decay feel
 var curve = builder.getCurve("heavyImpact");
-shake.shakeWithCurve(10.0, 0.5, curve);
+shake.shakeWithCurve(10.0, 0.5, curve.getValue);  // takes a Float -> Float
 
 // In update(dt):
 shake.update(dt);
@@ -1315,14 +1358,17 @@ shake.update(dt);
 ### Haxe Access
 
 ```haxe
-var data = builder.getDataBlock("gameData");
-var maxLevel = data.getInt("maxLevel");
-var units = data.getRecordArray("units");
-for (unit in units) {
-    var name = unit.getString("name");
-    var hp = unit.getInt("hp");
+var data:Dynamic = builder.getData("gameData");
+var maxLevel:Int = data.maxLevel;
+for (unit in (data.units : Array<Dynamic>)) {
+    var name:String = unit.name;
+    var hp:Int = unit.hp;
 }
 ```
+
+`getData` gives the block as a plain object: fields by name, records as anonymous objects. A list of
+a record that has a key is a `DataTable` (rows by id), and a pick is a `DataPick`. For typed access
+use a `@:data` class.
 
 ---
 

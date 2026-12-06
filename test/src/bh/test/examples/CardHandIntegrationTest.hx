@@ -1458,37 +1458,38 @@ class CardHandIntegrationTest extends BuilderTestBase {
 	}
 
 	@Test
-	public function testRightButtonPushDoesNotStartDrag():Void {
+	public function testRightPressOnACardSendsNoUIPushSoNoDrag():Void {
+		// UIPush is the left button's alone (UI-44): a right press on a card's interactive sends
+		// UIClickOther(1) on its release and nothing on its press, so the hand never sees a push
 		var h = createHelper();
 		h.helper.setHand([desc("a")]);
 		final entryA = h.helper.cards[0];
-
-		// Components get the raw push (with its button) before the interactive's UIPush
-		h.helper.onMouseClick(400, 680, 1);
-		Assert.isFalse(pushOn(h, entryA), "a right-button push is not taken as a drag");
-		Assert.isFalse(h.helper.isDragging, "a right-button push must not start a drag");
-
-		h.helper.onMouseClick(400, 680, 0);
-		Assert.isTrue(pushOn(h, entryA), "a left-button push still drags");
-		Assert.isTrue(h.helper.isDragging);
+		final wrapper = new bh.ui.UIInteractiveWrapper(entryA.result.interactives[0], entryA.interactiveId); // as the hand registers it
+		final mock = new bh.test.UITestHarness.MockControllable();
+		wrapper.onEvent(bh.test.UITestHarness.createEventWrapper(OnPush(1), mock));
+		wrapper.onEvent(bh.test.UITestHarness.createEventWrapper(OnRelease(1), mock));
+		for (e in mock.recordedEvents)
+			h.helper.handleScreenEvent(e.event);
+		Assert.isFalse(mock.hasInteractiveEvent(UIPush), "a right press sends no UIPush");
+		Assert.isTrue(mock.hasInteractiveEvent(UIClickOther(1)), "a right click is UIClickOther(1)");
+		Assert.isFalse(h.helper.isDragging, "a right press must not start a drag");
+		// the same path with the left button drags: the ids match
+		mock.clearEvents();
+		wrapper.onEvent(bh.test.UITestHarness.createEventWrapper(OnPush(0), mock));
+		for (e in mock.recordedEvents)
+			h.helper.handleScreenEvent(e.event);
+		Assert.isTrue(h.helper.isDragging, "a left press through the same interactive drags");
 	}
 
 	@Test
-	public function testRightButtonReleaseClearsTheLatchedButtonSoALaterBareUIPushDrags():Void {
-		// A UIPush that arrives without a raw push in front of it (a screen wired by hand that
-		// forwards only the release, or a DevBridge send_event) is a left-button push by default.
-		// A right press latches its button; releasing that button must clear the latch again,
-		// otherwise every later bare UIPush is refused and the hand can no longer be dragged.
+	public function testARawRightPressDoesNotRefuseALaterUIPush():Void {
+		// The hand no longer latches the raw press's button: a UIPush that follows it (any UIPush is
+		// a left press) drags
 		var h = createHelper();
 		h.helper.setHand([desc("a")]);
-		final entryA = h.helper.cards[0];
-
 		h.helper.onMouseClick(400, 680, 1);
-		Assert.isFalse(pushOn(h, entryA), "precondition: a right-button push is not taken as a drag");
-		h.helper.onMouseRelease(400, 680, 1);
-
-		Assert.isTrue(pushOn(h, entryA), "once the right button is released, a bare UIPush starts a drag again");
-		Assert.isTrue(h.helper.isDragging, "the hand is dragging after the bare UIPush");
+		Assert.isTrue(pushOn(h, h.helper.cards[0]), "a UIPush drags whatever raw press came before it");
+		Assert.isTrue(h.helper.isDragging);
 	}
 
 	@Test

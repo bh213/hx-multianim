@@ -184,17 +184,21 @@ paths/curves/layouts), `PRS-13` (method calls in X), `DEC-9` (contradictory stri
   Related: `isTransitioning` mirrors `transitionCleanup != null` except inside `closeDialogWithTransition`
   (:895-934), where a revived dialog's `UIEntering` code runs with the flag set and no cleanup; a
   `finalizeTransition()` there desyncs the two.
-- [ ] `UI-45` **P2** **`onEnterTransition`/`onExitTransition` overrides are silently ignored** — the hooks
+- [x] `UI-45` **P2** **`onEnterTransition`/`onExitTransition` overrides are silently ignored** — the hooks
   are documented as ScreenManager-integrated (UIScreen.hx:214-226) but nothing calls them anywhere in
   this repo or the sibling repos. Also dead: `UIScreen.validateSettings` (:431), `mergeExtraParams`
   (:541), `AnimParser.hexToSelector` (:2190).
-- [ ] `UI-61` **P2** **The two settings readers disagree on coercion** — `UIScreen.get{Int,Float,Bool}Settings`
+  *Done 2026-12-06 (decisions-pending 14):* the hooks run in built-in transitions, a screen's tween in
+  place of the transition's; the three dead functions are gone.
+- [x] `UI-61` **P2** **The two settings readers disagree on coercion** — `UIScreen.get{Int,Float,Bool}Settings`
   (81 call sites) coerce colour, float and string values and throw plain strings (UIScreen.hx:373-429);
   `BuilderResolvedSettings.get*OrDefault` (22 call sites) throw `BuilderError` for the same values
   (MultiAnimBuilder.hx:199-296). The same key is read by both: dropdown `transitionTimer => $t` with a
   float param works in a placeholder's `settings {}` (UIScreen.hx:969) and throws in `#dropdown`'s root
   settings (UIMultiAnimDropdown.hx:67); same split for `scrollSpeed`. `AnimMetadata` is a third
   near-copy. Make UIScreen wrap `BuilderResolvedSettings`.
+  *Done 2026-12-06 (decisions-pending 15):* both read through `BuilderResolvedSettings.intOf`/`floatOf`/
+  `colorOf`/`boolOf`/`stringOf`, refusals a `BuilderError`. `AnimMetadata` (typed `.anim` values) left as is.
 - [x] `UI-51` **P1** **Opening the next dialog from `OnDialogResult` delivers the result twice and loses the
   new dialog** — the result is delivered while `mode` is still `Dialog(A)` (ScreenManager.hx:297-300,
   :885-889), so `modalDialog(B)` inside the handler takes the dialog-over-dialog branch, which delivers
@@ -254,11 +258,13 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   transition, or a direct `updateScreenMode`, from `Dialog` mode closes the dialog without delivering
   `OnDialogResult`; the animated switch delivers it (through `closeDialogWithTransition`). Since
   `c388b14` the stale value no longer replays on the next opening, but the result is lost.
-- [ ] `UI-66` **P2** **Any finished controller closes the open dialog with its own value** —
+- [x] `UI-66` **P2** **Any finished controller closes the open dialog with its own value** —
   `ScreenManager.update()` handles `UIControllerFinished(result)` from every active screen by switching
   on `mode`, so under `Dialog(...)` it closes the dialog and delivers `result` as the dialog's
   `OnDialogResult` even when the finished controller is the master's (the master stays active under a
   dialog opened over `MasterAndSingle`, see UI-4).
+  *Done 2026-12-06 (decisions-pending 13):* only the dialog's own controller closes it; another's finish
+  is an unhandled exit, as with no dialog open.
 - [ ] `UI-67` **P2** **A rejected switch from a dialog still closes the dialog** — `switchScreen(…,
   transition)` from `Dialog` mode closes the dialog before `computeScreenDiff` validates the target mode
   (the role-change guards added for UI-47), so a rejected switch throws with the dialog already gone.
@@ -450,7 +456,7 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
 - [ ] `UI-42` **P2** **ScrollableList: disabled rows highlight on hover and are born "normal"** —
   `OnMouseMove` lacks the disabled gate `OnPush` has (:356-359 vs :320-321), and `buildItem` sets
   `status` from `baseStatus`/"normal" ignoring `disabled` (UIElementBuilder.hx:45).
-- [ ] `UI-44` **P2** **Interactive events carry no mouse button: `UIClick` and `UIPush` fire for right and
+- [x] `UI-44` **P2** **Interactive events carry no mouse button: `UIClick` and `UIPush` fire for right and
   middle clicks** — `UIInteractiveWrapper` matches `OnPush(_)`/`OnRelease(_)` and drops the button
   (UIInteractiveWrapper.hx:121-129), so a game handling `UIClick` acts on a right-click, and
   `UIRichInteractiveHelper` shows "pressed" for any button (:234-238). The card hand works around it
@@ -459,6 +465,9 @@ Found 2026-09-28 while fixing the dialog items (`c388b14`):
   release cannot end. The runtime-systems.md card-hand API list omits `onMouseClick`, and the cookbook
   hex-grid snippet (:910-916) forwards only `onMouseMove`. Carrying the button in the event removes the
   latch.
+  *Done 2026-12-06 (decisions-pending 12):* `UIPush`/`UIClick` are the left button's; another button's
+  release is `UIClickOther(button)`; the card hand's latch is gone (`onMouseClick` takes nothing), so
+  the helper's "pressed" follows the left button alone too.
 - [x] `UI-50` **P3** **Card hand: a stale target id reaches `canPlayCard` after card-to-card hover** — the
   card-to-card branch exits targeting without clearing `currentTargetId` (UICardHandHelper.hx:
   1193-1200), so leaving the card for a spot outside every zone calls `canPlayCard(id,
@@ -699,14 +708,16 @@ small HashLink programs that build the same programmable through both backends.
   emits nothing at all when any coordinate uses the loop variable or a param (:3428-3505).
 - [ ] `CG-34` **P2** **Fractional `interactive` sizes and `:int` metadata do not compile** — width, height
   and `key:int =>` go through `rvToExpr` (:4266-4284); even a plain float param fails.
-- [ ] `CG-39` **P2** **Parameters named `scale`, `position`, `pb`, `parameter`, `root` … break the generated
+- [x] `CG-39` **P2** **Parameters named `scale`, `position`, `pb`, `parameter`, `root` … break the generated
   class** — setters `set<Param>` and fields `_<param>` collide with `h2d.Object` members or generated
   internals (:514-545, :971). `inc_game/res/manim/shipclass.manim:17` already declares `scale` and would
   break under `@:manim`. Reserve or mangle these names.
-- [ ] `CG-36` **P3** **Dashed element names produce invalid Haxe field names** — `#health-bar`, `#my-slot`,
+  **DONE** 2026-12-06: a clashing name is a compile error naming the clash (`checkParameterNamesFit`); the builder takes any name.
+- [x] `CG-36` **P3** **Dashed element names produce invalid Haxe field names** — `#health-bar`, `#my-slot`,
   `#cell-x[$i]` and a dashed `dynamicRef` target become `get_health-bar` etc. (:663, :1219, :1315, :2035);
   `sanitizeIdentifier` is used only for path/curve names. No shipped file uses a dashed element name
   (dashed programmable names are fine).
+  **DONE** 2026-12-06: a dash is an underscore in generated names (`identPart`: accessors, slot getters, `_comp_` fields, style setters; path getters through `sanitizeIdentifier`), two names that then collide a compile error (`CodegenParityReviewTest.testDashedNamesCompileWithUnderscores_Codegen`).
 - [x] `BLD-32` **P2** **`repeatable` inside a `flow` lays out differently in the three build modes** — the full
   builder gives the flow one child per iteration; the incremental builder wraps the whole repeat when a
   child conditional references a param (MultiAnimBuilder.hx:6209-6215) and codegen wraps a
@@ -784,12 +795,14 @@ small HashLink programs that build the same programmable through both backends.
   (manim-language.md:162) fails; only newline/`;` works (:6425-6475). One-line fix.
   **FIXED 2026-09-27** (`7d43afd`): `eatComma()` after each segment.
   `ParserErrorTest.testCommaSeparatedCurveSegmentsParse`.
-- [ ] `PRS-11` **P2** **`uint` and range defaults are not bounds-checked** — `u:uint=-1`, `r:1..5=9`
+- [x] `PRS-11` **P2** **`uint` and range defaults are not bounds-checked** — `u:uint=-1`, `r:1..5=9`
   accepted (:1912-1915).
-- [ ] `PRS-12` **P2** 🤖 **`$ctx.width-10` lexes as one identifier** — `-` is allowed inside identifiers
+  **DONE** (found 2026-12-06, fixed with DEC-4 2026-12-05): `dynamicValueToIndex` refuses an out-of-range default (`ReviewP1BatchTest.testRangeAndUintDefaultsChecked`).
+- [x] `PRS-12` **P2** 🤖 **`$ctx.width-10` lexes as one identifier** — `-` is allowed inside identifiers
   (:425) because real asset names use it (`peaberry-white-outline`), so unspaced minus after a property
   fails at build with "not a known context property". Scope the fix (e.g. `-` before a digit), do not
   drop `-`.
+  **DONE** 2026-12-06: a name after a `.` stops at a `-` (`MacroLexer.afterDot`); bare names keep their dashes (`BuilderUnitTest.testAMinusAfterAPropertyIsASubtraction`).
 - [ ] `ERR-9` **P2** 🤖 **Semantic errors are reported at the next token** — `error()` uses `peekToken()`
   after the offending token was consumed (:574-577 with :693-694, :1754, :1911): an unknown `$missing`
   at the end of a line is reported on the next line, in the next element. LSP squiggles and hot-reload
@@ -798,12 +811,14 @@ small HashLink programs that build the same programmable through both backends.
   throws reach `ManimAnalyzer`'s catch-all, which pins them to 0:0 (lsp/src/manim/lsp/ManimAnalyzer.hx:
   44-50). A stray character on line 4 is reported on line 1.
 - [ ] `PRS-15` **P3** **Duplicate `@final K` in one scope is accepted** — last one wins (:3075-3081).
-- [ ] `PRS-17` **P3** **`#n[$K]` with a `@final` index outside a repeatable is accepted** — scope check
+- [x] `PRS-17` **P3** **`#n[$K]` with a `@final` index outside a repeatable is accepted** — scope check
   treats finals as loop variables (:3155-3158, :3078).
-- [ ] `PRS-25` **P3** **`.manim` and `.anim` string escapes differ** — `.manim` handles `\"`, `\\`, `\n`;
+  **STALE** (checked 2026-12-06): an `@final` index is expanded to its value (`walkNameIndex`), so `#n[$K]` is `#n[3]`, as documented; whether any indexed name outside a repeatable should be an error is a separate question.
+- [x] `PRS-25` **P3** **`.manim` and `.anim` string escapes differ** — `.manim` handles `\"`, `\\`, `\n`;
   `.anim` handles only `\"` and `\uXXXX`, so `\n` and `\\` stay literal there and `\\` before a closing
   quote swallows the quote (MacroManimParser.hx:240-247, :273-280; AnimParser.hx:328-336). A lone `\r`
   is a newline in `.anim` but not in `.manim`'s line counter. (A UTF-8 BOM parses in both; add a test.)
+  **DONE** 2026-12-06: both take `\`, `\n`, the quote and `\uXXXX` (`ParseUtils.stringEscape`), a BOM tested in both. Left: a lone `\r` is a newline in `.anim`'s line counter and not in `.manim`'s (old Mac line ends only).
 - [ ] `LSP-7` **P3** 🤖 **Keyword table drift** — `AUTOTILE` and `PARTICLES` are offered as child elements
   only (parser: autotile root-only, particles root allowed), path commands lack the `*Abs` variants, and
   the LSP completion hard-codes `rotation:` (parser: `rotate:`) (ManimKeywordInfo.hx:90-101, :293-332;

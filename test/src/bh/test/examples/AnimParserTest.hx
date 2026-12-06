@@ -1160,6 +1160,46 @@ animation {
 	}
 
 	@Test
+	public function testStringEscapesAreTheSameAsInManim() {
+		// \\, \n, \" and \uXXXX, as .manim takes them (PRS-25); a \\ before the closing quote is a
+		// backslash and the quote still closes the string
+		var meta = parseAnimWithMetadata('
+sheet: testSheet
+metadata {
+    label: "a\\nb \\"q\\" back\\\\slash \\u0041 \\t"
+    path: "dir\\\\"
+    after: 7
+}
+animation {
+    name: idle
+    fps: 4
+    loop: yes
+    playlist {
+        sheet: "test_idle"
+    }
+}
+');
+		Assert.equals("a\nb \"q\" back\\slash A \\t", meta.getStringOrDefault("label", ""));
+		Assert.equals("dir\\", meta.getStringOrDefault("path", ""));
+		Assert.equals(7, meta.getIntOrDefault("after", 0), "the string closed at its quote");
+	}
+
+	@Test
+	public function testAFileStartingWithAByteOrderMarkParses() {
+		final result = parseAnimExpectingSuccess(String.fromCharCode(0xFEFF) + '
+sheet: testSheet
+animation {
+    name: idle
+    fps: 4
+    playlist {
+        sheet: "test_idle"
+    }
+}
+');
+		Assert.notNull(result);
+	}
+
+	@Test
 	public function testMetadataGetStringOrException() {
 		var meta = parseAnimWithMetadata('
 sheet: testSheet

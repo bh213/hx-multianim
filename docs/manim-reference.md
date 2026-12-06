@@ -83,7 +83,7 @@ Every root element has a `#name` but `curves`, `paths` and `layouts`, which take
 **Arguments** — a ref gives every parameter of its target that has no default (a `tile` apart, which has none and may be left out) and none the target has not: `staticRef(card)` to `#card programmable(n:int)` is a `BuilderError` at the ref, `card's parameter "n" has no default and is not given`, and `n => 1, x => 2` is `card has no parameter "x" (its parameters: n)` (code `ref_argument`, builder and codegen alike). Each argument is worked out by the target parameter's type, at the build and on every forwarded change: a string or an enum (by its value's name) as text, a number, a color (`c => #FFF4D6`, or a palette's as every other colour: `c => palette(look, 5)`, `c => palette(external(pal), look, 5)`), a bool (`on => ?($n > 2) true : false`), flags, an array (`items => $items`) and a tile (`icon => $icon`, the tile the parameter holds) as what they are. Codegen reads the type at compile time for a target of the file named literally, and asks the target's file at runtime for an imported one or one a parameter names.
 
 **Builder API:**
-- `result.getDynamicRef("name")` — returns the `BuilderResult` for the named site; throws if the name is unknown or multiple unnamed sites collide on the key
+- `result.getDynamicRef("name")` — returns the `BuilderResult` for the named site; throws if the name is unknown or multiple unnamed sites collide on the key. A `@:manim` instance's `getDynamicRef` throws for an unknown name too (it returned null)
 - `result.hasDynamicRef("name")` — existence check that never throws; returns true when at least one site is registered under the key. Reports presence only — does not detect colliding unnamed sites (a subsequent `getDynamicRef` may still throw). Also generated on `@:manim` codegen instances (`instance.hasDynamicRef(name)`) — consults the same sources as the codegen `getDynamicRef` dispatcher, including dynamicRefs declared inside `@switch` arms
 - `result.getDynamicRefByIndex("name", index)` — convenience for indexed `#name[$i] dynamicRef(...)`; resolves the `"name idx"` key the builder stores per `repeatable` iteration. Also generated on codegen instances (`instance.getDynamicRefByIndex(name, index)`); works for both static-count (unrolled at macro time) and param-dependent repeats
 - `result.getInteractives()` — every interactive drawn now under the result's root (an `@()`/`@else`/`@switch` arm not shown is left out, a fading-out arm until its fade ends; the same in codegen), those declared in a programmable placed by `staticRef` or `dynamicRef` included (a `dynamicRef`'s are read from its own result, so they follow its rebuilds and template swaps); what `screen.addInteractives(result)` registers. An interactive inside a placed programmable that carries `autoStatus`/`bind` drives the parameter it names on the `dynamicRef` result that placed it (a button placed by `dynamicRef` has its own `status`), else on the enclosing result (a `staticRef` target follows the enclosing programmable's parameters, so the parameter must be the enclosing one's). A rebuild inside a `dynamicRef` child or a parameterized slot resyncs the screen's registrations
@@ -121,10 +121,10 @@ Every root element has a `#name` but `curves`, `paths` and `layouts`, which take
 | `range(start, end [, step])` | Numeric range (exclusive end), optional step. A negative step counts down; a literal step of `0` is a parse error (a step expression or `$param` that evaluates to 0 fails the build) |
 | `range(from: X, to: Y [, step: S])` | Named range (inclusive end: `to: 5` includes 5, counting down too: `range(from: 5, to: 1, step: -1)` is 5,4,3,2,1) |
 | `range(from: X, until: Y [, step: S])` | Named range (exclusive end: `until: 5` excludes 5) |
-| `stateanim($bitmapVar, "file.anim", "animName", key=>value)` | Iterate animation frames; exposes `$bitmapVar` and `$index` |
-| `tiles($bitmapVar, $tilenameVar, "sheetName")` | Iterate all tiles from sheet; exposes `$bitmapVar`, `$tilenameVar`, and `$index` |
-| `tiles($bitmapVar, "sheetName", "exactTile")` | Iterate frames of a specific tile; exposes `$bitmapVar` and `$index` |
-| `tiles($bitmapVar, "sheetName")` | Iterate all tiles (without tilename var); exposes `$bitmapVar` and `$index` |
+| `stateanim($bitmapVar, "file.anim", "animName", key=>value)` | Iterate animation frames; exposes `$bitmapVar` (the repeatable's own `$var` is the index) |
+| `tiles($bitmapVar, $tilenameVar, "sheetName")` | Iterate all tiles from sheet; exposes `$bitmapVar` and `$tilenameVar` (the repeatable's `$var` is the index) |
+| `tiles($bitmapVar, "sheetName", "exactTile")` | Iterate frames of a specific tile; exposes `$bitmapVar` (the repeatable's `$var` is the index) |
+| `tiles($bitmapVar, "sheetName")` | Iterate all tiles (without tilename var); exposes `$bitmapVar` (the repeatable's `$var` is the index) |
 
 ---
 
@@ -506,7 +506,7 @@ Works with `@()`, `@if()`, `@any()`, `@all()`, `@else`, `@else(cond)`, `@default
 | `tile` | Tile reference (no default allowed) |
 | `[val1,val2,val3]` | Enum — one of listed values |
 | `start..end` | Integer range, both ends included: a value outside is refused |
-| `flags` | Bit flags |
+| `flags(N)` | Bit flags, `N` bits (a bare `flags` is a parse error) |
 | `hexdirection` | Hex direction flags (0-5) |
 | `griddirection` | Grid direction flags (0-7) |
 | `array` | Array type |
@@ -560,13 +560,15 @@ All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - 
 | Reference | Description |
 |-----------|-------------|
 | `$paramName` | Parameter reference |
-| `$index` | Loop iteration index (repeatable) |
-| `$indexX`, `$indexY` | Grid iteration indices (repeatable2d) |
-| `$bitmap`, `$tilename` | Iterator-provided tile variables |
+| `$i` (any name) | A loop variable: the name the author gives in `repeatable($i, …)`, `repeatable2d($x, $y, …)`, or an iterator's outputs (`tiles($b, $t, …)`, `stateanim($b, …)`, `array($v, …)`). There are no built-in loop names such as `$index` or `$bitmap` |
 | `callback("name")` | Runtime callback reference |
 | `callback("name", $index)` | Callback with index argument |
 | `[val1, val2, ...]` | Array literal |
 | `$ref[index]` | Array element access |
+
+A name after a `.` stops at a `-`: `$ctx.width-10` and `$grid.width-5` subtract (a property is never dashed). Elsewhere a name keeps its dashes (`peaberry-white-outline`, `#health-bar`), so a `-` between two bare names needs spaces.
+
+**Strings** — `"…"` and `'…'` (the second with `${…}` interpolation) take the same escapes as `.anim`: `\\` a backslash, `\n` a newline, `\"` (or `\'`) the quote, `\uXXXX` the character with those four hex digits. A backslash before anything else stays as written (`\t` is two characters). A UTF-8 byte-order mark at the start of a file is skipped.
 
 A `$name` stands for a value. Where the syntax wants a name itself (`layout(name)`, `palette(name, i)`, the name an `@final` declares), a reference is a parse error, since a parameter cannot choose it there: write the name (`layout(top)`). Inside a `${…}` interpolation a bare name is a reference, as before.
 
@@ -701,6 +703,8 @@ Applied to any element via long-form body or inline syntax.
 - `result.getUpdatable("name")` / `result.getUpdatableByIndex("name", index)`
 - `result.hasName("name")` / `result.hasNameByIndex("name", index)` — check existence without throwing
 
+**Names in a `@:manim` class.** A name becomes part of generated identifiers: `#health-bar` gives `get_health_bar()`, `#my-slot slot` gives `getSlot_my_slot()`, `#cell-x[$i]` gives `get_cell_x(i)` (a dash is an underscore there); a lookup by string keeps the name as written (`getSlot("my-slot")`, `getDynamicRef("ref-site")`). Two names that then meet (`#a-b` and `#a_b`) are a compile error. A parameter gets a field `_name` and a setter `setName`: a name whose setter the base class has (`scale` is `h2d.Object.setScale`) or that the class needs for something else (`parameter` is `setParameter`, `root` is `_root` when the root has its own `pos:`/`scale:`…) is a compile error naming the clash. The builder takes any of these names.
+
 **Indexed names must resolve to a unique index.** A 1-D `#name[$i]` whose index recurs — e.g. `#tile[$j]` inside `repeatable($i) { repeatable($j) { … } }` (the inner index repeats once per outer iteration), or a duplicate-value array iterator — collides on the `"name idx"` key. This is rejected loudly on both backends: the builder throws `BuilderError` (`code="indexed_name_collision"`); codegen fails at macro time with a clear `Context.error`. Give the inner loop a unique index, number the elements as one list (`#tile[$i * 3 + $j]` with 3 per row), or use a 2-D indexed name `#name[$x, $y]`. The same applies to indexed slots (`#name[$i] slot`, `code="indexed_slot_collision"`), to an index that is an expression (the message names it as written), and to indexed dynamicRefs (a duplicate key). The same index in mutually exclusive `@()`/`@else`/`@default` arms is no collision: the shown arm's element answers.
 
 **An index can be an expression.** `#name[...]` takes a whole-number expression where it takes `$i`: two nested repeatables, 3 per row, read back as one list:
@@ -757,13 +761,13 @@ Slots with parameters support visual states via conditionals. `slotContent` mark
 | Filter | Description |
 |--------|-------------|
 | `outline(size, color)` | Stroke outline around edges |
-| `glow(color, alpha, radius, gain, quality, smoothColor, knockout)` | Glow round the outline of what it is on, filled shapes included. Without `smoothColor` it is hard: every pixel the blur reaches, however faint, glows at full `alpha`, so content with faint alpha over its bounds (a near-transparent shape, a soft shadow) glows as a box; `glow(color: #FFF4D6, alpha: 0.6, radius: 4, smoothColor: true)` fades out |
+| `glow(color, alpha, radius [, gain, quality])` | Positional form stops at `quality`; `smoothColor: bool` and `knockout: bool` only in the named form (`glow(color: …, alpha: …, smoothColor: true, knockout: true)`). Glow round the outline of what it is on, filled shapes included. Without `smoothColor` it is hard: every pixel the blur reaches, however faint, glows at full `alpha`, so content with faint alpha over its bounds (a near-transparent shape, a soft shadow) glows as a box; `glow(color: #FFF4D6, alpha: 0.6, radius: 4, smoothColor: true)` fades out |
 | `blur(radius, gain, quality, linear)` | Gaussian blur |
 | `saturate(value)` | Color saturation (0=gray, 1=normal) |
 | `brightness(value)` | Brightness multiplier (0=black, 1=normal) |
 | `grayscale(value)` | Grayscale conversion (0=none, 1=full) |
 | `hue(value)` | Hue rotation in degrees |
-| `dropShadow(distance, angle, color, alpha, radius, gain, quality, smoothColor)` | Drop shadow |
+| `dropShadow(distance, angle, color, alpha [, radius, gain, quality])` | Drop shadow. Positional form stops at `quality`; `smoothColor: bool` only in the named form (`dropShadow(distance: 2, color: #000000, smoothColor: true)`) |
 | `pixelOutline(knockout, color, knockoutStrength [, smoothColor])` | Pixel-level knockout outline. Mode keyword `knockout` is followed by the outline color and a float strength. Optional trailing `smoothColor` keyword enables smoothed edge blending. |
 | `pixelOutline(inlineColor, outlineColor, fillColor [, smoothColor])` | Pixel-level inline-color outline. Mode keyword `inlineColor` is followed by the outline color and the inner fill color drawn over the source. Optional trailing `smoothColor` keyword enables smoothed edge blending. |
 | `replacePalette([external(alias),] palette, sourceRow, replacementRow)` | Swap palette rows; `external(alias)`: a palette of an imported file |
@@ -983,9 +987,8 @@ Read color settings with `BuilderResolvedSettings.getColorOrDefault(key, default
 | `palette { colors... }` | Indexed color list |
 | `palette(2d: width) { colors... }` | 2D color grid (`width` colors per row; the colors must fill whole rows) |
 | `palette(file: "image.png")` | Colors from image file |
-| `palette(external)` | External palette reference |
 
-Access: `palette(name, index)` or `palette(name, x, y)` for 2D.
+Access: `palette(name, index)` or `palette(name, x, y)` for 2D. A palette of an imported file is reached the same way with `external(alias)` first: `palette(external(alias), name, index)` (or `…, x, y)`); `external` is not a declaration form.
 
 ---
 
@@ -1219,7 +1222,7 @@ Enums generate Haxe `enum` types at compile time (via `@:data`). Runtime builder
 | `checkpoint(name)` | Named position marker |
 | `close` | Close path back to start |
 
-Bezier smoothing options: `auto`, `distance(value)`, or none.
+Bezier smoothing is the named last argument `smoothing: auto | none | <number or $ref>` (a number is the smoothing distance), e.g. `bezier(100, 0, 50, -60, smoothing: auto)`; leave it out for none.
 
 ---
 
@@ -1266,7 +1269,8 @@ A path of length 0 — `Stretch(p, p)` / `createProjectilePath(name, p, p)`, or 
 | `easing: easingName` | Single easing function |
 | `points: [(t,v), ...]` | Linear interpolation between control points |
 | `[start..end] easing` | Segmented easing (optionally with explicit value range) |
-| `cubicBezier(x1, y1, x2, y2)` | Custom cubic bezier curve |
+
+`cubicBezier(x1, y1, x2, y2)` is an easing, not a curve style of its own: it goes where an easing is written (`easing: cubicBezier(…)`, a segment's easing, an animated path's `easing:`, a transition's easing). A curve slot (`0.0: alphaCurve: …`) takes a curve name or a plain easing name only, not `cubicBezier(…)`.
 
 ### Curve Operations
 
@@ -1558,18 +1562,16 @@ Per-layout trailing modifier that changes the coordinate origin edge. Coordinate
 
 | Value | Axis | Meaning |
 |-------|------|---------|
-| `left` | X | Default — x measured from left edge |
 | `right` | X | x measured from right edge (`screenWidth - x`) |
 | `centerX` | X | x measured from horizontal center (`screenWidth/2 + x`) |
-| `top` | Y | Default — y measured from top edge |
 | `bottom` | Y | y measured from bottom edge (`screenHeight - y`) |
 | `centerY` | Y | y measured from vertical center (`screenHeight/2 + y`) |
 | `center` | X+Y | Shorthand for `centerX, centerY` |
 
-Only one value per axis is allowed. Mixing two X values (e.g. `right, centerX`) or two Y values is an error. `center` cannot be combined with any other value (ambiguity error).
+These five are the only values. Left and top are the defaults when an axis is not named, and are not written: `left` or `top` in an `align:` is a parse error (`align: right, top` fails). Only one value per axis is allowed. Mixing two X values (e.g. `right, centerX`) or two Y values is an error. `center` cannot be combined with any other value (ambiguity error).
 
 ```manim
-#hud point: 10, 10 align: right, top           # 10px from right edge, 10px from top
+#hud point: 10, 10 align: right                # 10px from right edge, 10px from top
 #status point: 0, 20 align: center             # centered on screen, 20px below center
 #invGrid cells(...) align: right, bottom        # grid anchored from bottom-right
 ```
@@ -1689,7 +1691,7 @@ When `tabPanel.contentRoot` is set, tab content coordinates are relative to the 
 
 **Cell programmable contract:** Must have `col:int`, `row:int`, plus matching `highlightParam` (enum with "none"/"accept"/"reject") and `statusParam` (enum with `normal`/`hover`). Custom highlight values supported via `highlightDelegate` on factory config.
 
-**Events** (`GridEvent` enum via `onGridEvent`): `CellClick`, `CellHoverEnter`, `CellHoverLeave`, `CellDrop(cell, draggable, sourceGrid, sourceCell, ctx)`, `CellSwap(source, target, draggable, ctx)`, `CellDragStart(cell, draggable)`, `CellDragEnd(cell)`, `CellCardPlayed`, `CellDataChanged`. `CellDrop` includes `DropContext`: `ctx.accept()` / `ctx.reject()` controls snap vs return animation; `ctx.onComplete(cb)` fires after animation; `ctx.acceptWithPath(name)` / `ctx.rejectWithPath(name)` for custom paths. `CellSwap` includes `SwapContext`: `ctx.accept()` / `ctx.reject()`, `ctx.acceptWithSwapPath(name)` / `ctx.acceptWithPaths(snap, swap)` for custom paths, `ctx.onComplete(cb)` / `ctx.onSnapComplete(cb)`, `ctx.programmatic` flag (true for `swapCells()`, false for drag-drop). `CellDragStart`/`CellDragEnd` emitted by built-in cell drag (`cellDragEnabled`).
+**Events** (`GridEvent` enum via `onGridEvent`): `CellClick`, `CellTargetEnter(cell, source)`, `CellTargetLeave(cell, source)` (`source` a `CellTargetSource`: `Mouse` for a plain hover, `Drag(draggable)` while a draggable is over the cell, `Card(cardId)` while a card's targeting arrow is), `CellDrop(cell, draggable, sourceGrid, sourceCell, ctx)`, `CellSwap(source, target, draggable, ctx)`, `CellDragStart(cell, draggable)`, `CellDragEnd(cell)`, `CellCardPlayed`, `CellDataChanged`. `CellDrop` includes `DropContext`: `ctx.accept()` / `ctx.reject()` controls snap vs return animation; `ctx.onComplete(cb)` fires after animation; `ctx.acceptWithPath(name)` / `ctx.rejectWithPath(name)` for custom paths. `CellSwap` includes `SwapContext`: `ctx.accept()` / `ctx.reject()`, `ctx.acceptWithSwapPath(name)` / `ctx.acceptWithPaths(snap, swap)` for custom paths, `ctx.onComplete(cb)` / `ctx.onSnapComplete(cb)`, `ctx.programmatic` flag (true for `swapCells()`, false for drag-drop). `CellDragStart`/`CellDragEnd` emitted by built-in cell drag (`cellDragEnabled`).
 
 **Key API:** `addRectRegion(cols, rows)`, `addHexRegion(center, radius)`, `set(col, row, data, ?params)`, `get()`, `clear()`, `isOccupied()`, `forEach()`, `cellAtPoint(sceneX, sceneY)`, `sceneToHex(sceneX, sceneY)`, `cellPosition(col, row)`, `neighbors()`, `distance()`, `acceptDrops(draggable, ?filter)`, `registerAsCardTarget(cardHand, ?filter)`, `makeDraggableFromCell(col, row, ?visual)`, `linkDropTarget(target, ?accepts)`, `unlinkDropTarget(target)`, `UIMultiAnimGrid.linkGrids(a, b, ?accepts)`, `dispose()`.
 
@@ -1843,10 +1845,17 @@ interactive(200, 30, "tooltip-trigger", events: [hover])
 | Flag | Events controlled |
 |------|-------------------|
 | `hover` | `UIEntering(?data)` + `UILeaving` |
-| `click` | `UIClick` |
+| `click` | `UIClick` + `UIClickOther(button)` |
 | `push` | `UIPush` + `UIClickOutside` + outside-click tracking |
 
 Default: all events enabled. Omitting `events:` emits all event types.
+
+**Buttons and fingers.** `UIPush` and `UIClick` are the left button's (a finger is the left button). A
+release of another button on the interactive is `UIClickOther(button)` (1 right, 2 middle); its press
+sends nothing. A finger held on an interactive for `UIInteractiveWrapper.longPressSeconds` (0.5 s) is a
+long press: `UIClickOther(1)`, as a right click, and its lift gives no `UIClick`; a finger that slides off
+first makes none, and the mouse never does. `longPress:float => s` in the interactive's metadata sets its
+own (0: none). `screen.lastPointerKind` (`Mouse` / `Touch`) says what made the last press, move or release.
 
 ### autoStatus Metadata (Screen Auto-Wiring)
 
@@ -2150,7 +2159,7 @@ Segments are placed at evenly-spaced rates along the path, rotated to follow the
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `interactivePrefix` | String | Prefix for card interactive IDs (default: `"card"`) |
+| `interactivePrefix` | String | Prefix for card interactive IDs (default: `"card"` plus a number counted across every card hand made in the process: `card0`, `card1`, …; each card is `<prefix>_<n>`) |
 | `onCardBuilt` | `(CardId, BuilderResult, h2d.Object) -> Void` | Callback after each card is built — customize via `result.getSlot()`, `result.setParameter()` |
 
 ---
@@ -2159,7 +2168,7 @@ Segments are placed at evenly-spaced rates along the path, rotated to follow the
 
 ### `SceneLayerConfig`
 
-Configures scene layer ordering for `ScreenManager`. All fields optional. Passed to `new ScreenManager(s2d, ?sceneLayerConfig)`.
+Configures scene layer ordering for `ScreenManager`. All fields optional. Passed to `new ScreenManager(app:hxd.App, ?loader, ?sceneLayerConfig)`.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -2200,7 +2209,7 @@ Additive screen shake for impact feedback. File: `src/bh/ui/ScreenShakeHelper.hx
 | `stop()` | Cancel and remove residual offset |
 | `isShaking` | Query active state |
 
-Concurrent shakes stack additively (explosion + hit). Applies per-frame offsets as *deltas* so gameplay movement (camera, layout, animation) is not fought back to a captured baseline. Uniform jitter via `hxd.Rand`. No per-frame allocations. Works with curves loaded from `.manim` `curves {}` via `builder.getCurve("name")`.
+Concurrent shakes stack additively (explosion + hit). Applies per-frame offsets as *deltas* so gameplay movement (camera, layout, animation) is not fought back to a captured baseline. Uniform jitter via `hxd.Rand`. No per-frame allocations. Works with curves loaded from `.manim` `curves {}`: pass `builder.getCurve("name").getValue`.
 
 ## FloatingTextHelper
 

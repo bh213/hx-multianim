@@ -226,12 +226,9 @@ Scene graph tree with object types, positions, visibility, names.
 Returns: recursive node tree — `type`, `name`, `x`, `y`, `visible`, optional `alpha`/`scaleX`/`scaleY`/`text`/`tileW`/`tileH`, `children[]`.
 
 #### `screenshot`
-Capture current frame as PNG.
+Capture current frame as PNG, at the engine's size (the window's physical pixels).
 
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `width` | number | engine width | Output width in pixels |
-| `height` | number | engine height | Output height in pixels |
+No parameters (a `width` or `height` given is ignored).
 
 Returns: `base64` (PNG data), `width`, `height`.
 
@@ -283,7 +280,7 @@ All registered interactive hit-test regions with IDs, positions, and metadata.
 |-------|------|----------|-------------|
 | `screen` | string | no | Screen name (omit to aggregate all active screens) |
 
-Returns: `interactives[]` — each with `id`, `x`, `y`, `disabled`, optional `screen`/`metadata`.
+Returns: `interactives[]` — each with `id`, `x`, `y`, `disabled`, optional `screen`/`metadata`. The screen's elements with a text (`UIElementText`, such as buttons) are listed too, as `{id: <their text>, type: "button", x, y, width, height}` from their bounds, with `disabled` when they can be disabled and `screen` as above.
 
 #### `list_slots`
 All slots on a programmable with occupied/empty status.
@@ -310,8 +307,8 @@ Hit-test a position to find all scene objects at those coordinates (front-to-bac
 
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `x` | float | yes | X in scene space |
-| `y` | float | yes | Y in scene space |
+| `x` | float | no (0) | X in scene space |
+| `y` | float | no (0) | Y in scene space |
 | `relative_to` | string | no | Element name for relative coordinates |
 
 Returns: `elements[]` — each with `type`, `depth`, `x`, `y`, optional `name`/`text`/`isInteractive`/`interactiveId`/`disabled`.
@@ -565,7 +562,7 @@ Returns: `mode`, `base`, `master`, `dialog`, `dialogName`, `isTransitioning`, `p
 `base`, `master` and `dialog` name the screens `ScreenManager.showing()` reports (the screen name given to `addScreen`, `"unknown"` for a screen that was not added by name); each is `null` when that part is not showing. `base` and `master` are the screens under an open dialog; `dialog` is the top dialog and `dialogName` its name as passed to `modalDialog`. `mode` is the same string as before (`"none"`, `"single"`, `"masterAndSingle"`, `"dialog:<name>"`).
 
 #### `wait_for_idle`
-Check if system is idle (no active tweens, no transitions). Non-blocking.
+Check if system is idle (no active tweens, no transition, not paused). Non-blocking.
 
 No parameters.
 
@@ -577,8 +574,8 @@ Transform coordinates between local and global space.
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | `element` | string | yes | Element name |
-| `x` | float | yes | X coordinate |
-| `y` | float | yes | Y coordinate |
+| `x` | float | no (0) | X coordinate |
+| `y` | float | no (0) | Y coordinate |
 | `direction` | string | yes | `"to_local"` (scene→element) or `"to_global"` (element→scene) |
 | `screen` | string | no | Scope element search to specific screen |
 

@@ -33,7 +33,7 @@
 | `src/bh/base/Clock.hx` | `ScreenManager.clock`: `paused`/`scale` with listeners, set by the DevBridge's pause or the game; a signal services (sound) follow, not a brake |
 | `src/bh/multianim/dev/DevBridge.hx` | Dev JSON-RPC bridge for runtime inspection/manipulation (`-D MULTIANIM_DEV`): every op, game ops, the game's data, event buffers |
 | `src/bh/multianim/dev/transport/` | How the DevBridge is reached: `HttpServerTransport` (HashLink HTTP + SSE), `PageTransport` (`window.hxDevBridge`), `WebSocketTransport` (browser → relay) |
-| `src/bh/multianim/dev/HotReload.hx` | Live `.manim`/`.anim` reload (`-D MULTIANIM_DEV`) |
+| `src/bh/multianim/dev/HotReload.hx` | Live `.manim` reload types (`-D MULTIANIM_DEV`): `FileChangeDetector`, reload events and reports; the reload itself is `ScreenManager.hotReload`. Only loaded `.manim` files are reloaded: an `.anim` is not (`ReloadFileType.Anim` is never produced) |
 | `src/bh/stateanim/AnimParser.hx` | Parser for `.anim` state animation files: `AnimFileParser` (the parse, `loaded()`, the static finders; no Heaps, so the LSP and `ManimNeeds` use it; `parseLoaded(text, name)`) and `AnimParser extends AnimFileParser` (frames, cache, `createAnimSM`) |
 | `src/bh/multianim/ManimKeywordInfo.hx` | Keyword metadata for LSP/tooling (exhaustive switch on parser enums) |
 | `src/bh/base/TweenManager.hx` | Tween/animation system (owned by ScreenManager) |
@@ -109,7 +109,7 @@ animation animationName {
     loop: yes | <number>
     playlist {
         sheet: "sprite_${state}_name"
-        event <name> trigger | random x,y,radius | x,y
+        event <name>    # or: event <name> x,y | event <name> random x,y,radius | event <name> { key:type => value }
         filter tint: #FF0000
         filter none
     }
@@ -168,11 +168,13 @@ animation animationName {
 ## Documentation References
 
 - **`docs/manim.md`**: Full language documentation for `.manim` and `.anim` formats, particles, animated paths, UI components.
+- **`docs/anim.md`**: The `.anim` guide, with worked examples (`docs/anim-reference.md` is the quick lookup). Keep the two in step when `.anim` changes.
+- **`docs/animpaths.md`**: The animated paths guide: curves, timing, events, looping, colour (the reference rows are in `manim-reference.md`).
 - **`docs/manim-reference.md`**: Comprehensive quick-lookup reference of ALL `.manim` elements, properties, and operations. **Always update this file** when adding/changing parser elements, builder features, filters, blend modes, coordinate systems, particle properties, path commands, or any other `.manim` language construct.
 - **`docs/anim-reference.md`**: Quick-lookup reference for the `.anim` state animation format — declarations, conditionals, filters, metadata API, and `AnimationSM` Haxe API. **Always update this file** when adding/changing `.anim` parser features.
 - **`docs/manim-cookbook.md`**: Practical pattern-based guide — buttons, tooltips, sidebars, panels, health bars, inventory grids, drag-drop, card hand, dialogue, skill trees, particles, animated paths, character sheets, status effects, data blocks, and Haxe wiring. **Consult this first** when building new screens or UI features.
 - **`docs/devbridge.md`**: DevBridge MCP server — 47 JSON-RPC methods for runtime inspection, manipulation, input injection, hot-reload, game-registered custom ops (queries/commands/events), the game's data (`data_list`/`data_get`/`data_pick`: tables, picks and trees from `DataRegistry`), its tile maps (`map_list`/`map_get`), and its sound (`audio_state`/`audio_log`/`audio_set`). SSE streaming for lifecycle events (screen changes, hot reload, parameter changes, custom events, game events, audio history lines). `pause` sets `ScreenManager.clock.paused` too. Only compiles with `-D MULTIANIM_DEV`. Default port 9001, configurable via `HX_DEV_PORT` env var; bind address defaults to `0.0.0.0`, configurable via `HX_DEV_BIND`. `HX_DEV_TOKEN` requires a token on every request (no auth without it) and `HX_DEV_ORIGIN` sets the CORS origin. Browser (JS) builds with `-D MULTIANIM_DEV` are reached through `window.hxDevBridge` or a WebSocket relay (`?devbridge=ws://127.0.0.1:9010`, the MCP server's `--listen` mode); `test/devbridge-page.md` has the checks.
-- **`docs/hot-reload.md`**: Hot reload subsystem — `FileChangeDetector`, `ReloadableRegistry`, `SignatureChecker`, state snapshot/restore across `.manim`/`.anim` reloads. `-D MULTIANIM_DEV` only.
+- **`docs/hot-reload.md`**: Hot reload subsystem — `FileChangeDetector`, `ReloadableRegistry`, `SignatureChecker`, state snapshot/restore across `.manim` reloads (`.anim` files are not reloaded). `-D MULTIANIM_DEV` only.
 - **`docs/vscode-extension.md`**: VS Code extension — syntax highlighting, LSP client, language config, grammar maintenance.
 - **`TECHNICAL-DOCS.md`**: Architecture overview — parser, builder, macro codegen, incremental mode, UI layer, runtime systems.
 - **`CHANGELOG.md`**: Running log of Added/Changed/Fixed entries. Append to the top section when introducing user-visible changes.

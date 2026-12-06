@@ -1085,6 +1085,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutoFitScaled")
 	public var cpAutoFitScaled;
 
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpDashedNames")
+	public var cpDashedNames;
+
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpPixelsPos")
 	public var cpPixelsPos;
 

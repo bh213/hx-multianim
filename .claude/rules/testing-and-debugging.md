@@ -41,7 +41,7 @@ To add a new visual test:
 - **Visual test scale**: Default scale is 4.0x. Pass explicit `1.0` for `.manim` files designed at native resolution (e.g., 1280x720).
 - **Custom test macro phase**: When using custom `waitForUpdate` logic instead of `builderAndMacroScreenshotAndCompare`, must call `addTitleOverlay()` after `clearScene()` + adding macro root to scene. Otherwise macro screenshot lacks the title.
 - **Macro mismatch vs visual pass**: test output reports `macro_mismatches` for tests where builder OR macro similarity != 1.0 exactly. Both can individually "pass" their threshold but still be flagged as a mismatch.
-- **TestApp frame count**: Currently set to 50 frames. Increase if adding many more visual tests.
+- **When the run ends**: no frame count. `TestApp` runs the tests on the first frame, waits until `VisualTestBase.pendingVisualTests` reaches 0, processes the captured images, and exits a few frames later. A 60 s wall-clock timeout (`WALL_CLOCK_TIMEOUT_SEC`) ends the run with `TIMEOUT`, reporting what was captured; raise it if the visual tests outgrow it.
 
 ## Allocation Watchdog (`-D MULTIANIM_ALLOC_TRACK`)
 
