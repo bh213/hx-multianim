@@ -35,53 +35,100 @@ private class CaptureEventsImpl implements CaptureEventsControl {
 	}
 }
 
+/**
+	A controller's outside-click subscriptions (`Controllable.trackOutsideClick`), shared by its
+	pointers' controls. A subscription made in a press belongs to the pointer pressing, so another
+	finger's release elsewhere does not end it (one finger holds a button while another taps); one
+	made with no pointer down, or whose pointer has lifted, answers any pointer's release.
+**/
+@:nullSafety
+private class OutsideClicks {
+	final elements:Array<UIElement> = [];
+	final owners:Array<Null<Pointer>> = [];
+
+	public function new() {}
+
+	public function track(element:UIElement, owner:Null<Pointer>, enabled:Bool) {
+		final i = elements.indexOf(element);
+		if (enabled) {
+			if (i < 0) {
+				elements.push(element);
+				owners.push(owner);
+			} else
+				owners[i] = owner;
+		} else if (i >= 0) {
+			elements.splice(i, 1);
+			owners.splice(i, 1);
+		}
+	}
+
+	/** The elements a release by `pointer` was outside of: its subscriptions and those of no pointer,
+	 *  taken off; `top`, the element released over, stays subscribed, no pointer's now. */
+	public function release(pointer:Pointer, top:Null<UIElement>):Array<UIElement> {
+		final outside:Array<UIElement> = [];
+		var i = 0;
+		while (i < elements.length) {
+			final owner = owners[i];
+			if (owner != null && owner != pointer) {
+				i++;
+			} else if (elements[i] == top) {
+				owners[i] = null;
+				i++;
+			} else {
+				outside.push(elements[i]);
+				elements.splice(i, 1);
+				owners.splice(i, 1);
+			}
+		}
+		return outside;
+	}
+
+	/** A pointer gone: what it subscribed answers any pointer's release from now on. */
+	public function forget(pointer:Pointer) {
+		for (i in 0...owners.length)
+			if (owners[i] == pointer)
+				owners[i] = null;
+	}
+}
+
+/** One pointer's control: what it is over, what it captured; the `control` of its events. */
 @:nullSafety
 private class ControllableImpl implements Controllable {
+	public var pointer(default, null):Pointer;
 	public var captureEvents(default, null):CaptureEventsImpl;
 
-	final controller:UIController;
+	/** The element this pointer is over: the mouse's until it moves off, a finger's from its press to its lift. */
+	public var over:Null<UIElement> = null;
 
-	// Outside-click subscriber tracking (inlined from former OutsideClickImpl)
-	var subscribers:Array<UIElement> = [];
+	final controller:UIController;
+	final outside:OutsideClicks;
 	// Set by controller before dispatching onEvent, cleared after.
 	var currentElement:Null<UIElement> = null;
+	// The event being dispatched is this pointer's press
+	var pressing = false;
 
-	public function new(controller:UIController) {
+	public function new(controller:UIController, outside:OutsideClicks, pointer:Pointer) {
 		this.controller = controller;
+		this.outside = outside;
+		this.pointer = pointer;
 		this.captureEvents = new CaptureEventsImpl();
 	}
 
 	public function trackOutsideClick(enabled:Bool) {
-		if (currentElement == null)
+		final element = currentElement;
+		if (element == null)
 			return;
-		if (enabled && !subscribers.contains(currentElement))
-			subscribers.push(currentElement);
-		else if (!enabled)
-			subscribers.remove(currentElement);
+		outside.track(element, pressing ? pointer : null, enabled);
 	}
 
-	public function setContext(element:UIElement) {
+	public function setContext(element:UIElement, pressing:Bool) {
 		currentElement = element;
+		this.pressing = pressing;
 	}
 
 	public function clearContext() {
 		currentElement = null;
-	}
-
-	public function triggerOutsideEvents(notThisElement:Null<UIElement>) {
-		if (notThisElement == null) {
-			final ret = subscribers;
-			subscribers = [];
-			return ret;
-		} else if (subscribers.remove(notThisElement)) {
-			final ret = subscribers;
-			subscribers = [notThisElement];
-			return ret;
-		} else {
-			final ret = subscribers;
-			subscribers = [];
-			return ret;
-		}
+		pressing = false;
 	}
 
 	public function pushEvent(event:UIScreenEvent, source:UIElement) {
@@ -99,13 +146,17 @@ class UIDefaultController implements UIController {
 	public static var hitsCreationCount:Int = 0;
 	#end
 
-	var currentOver:Null<UIElement> = null;
+	// The subscriptions every pointer's control shares
+	final outside = new OutsideClicks();
+	/** The mouse's control: keys and the wheel go through it too. */
+	final mouseControl:ControllableImpl;
+	/** A control for each finger on the screen, made at its first event and dropped at its lift. */
+	final fingerControls:Array<ControllableImpl> = [];
 	// The cursor updateCursor last set, and CursorManager's override version then: as a new
 	// controller starts, the default with no override changed, so it sets nothing until the
 	// mouse moves onto something with a cursor of its own (or an override comes or goes)
 	var lastCursor:hxd.Cursor = CursorManager.getDefaultCursor();
 	var lastOverrideVersion:Int = CursorManager.getOverrideVersion();
-	final controllable:ControllableImpl;
 	final integration:bh.ui.controllers.UIController.UIControllerScreenIntegration;
 
 	public var exitResponse:Null<Dynamic> = null;
@@ -183,7 +234,7 @@ class UIDefaultController implements UIController {
 		this._hitsCallback = function(element:UIElement):Void {
 			@:nullSafety(Off) if (isShown(element.getObject()) && element.containsPoint(_hitsPos)) _hits.push(element);
 		};
-		this.controllable = new ControllableImpl(this);
+		this.mouseControl = new ControllableImpl(this, outside, Pointer.mouse);
 		#if MULTIANIM_ALLOC_TRACK
 		hitsCreationCount++;
 		#end
@@ -211,26 +262,28 @@ class UIDefaultController implements UIController {
 	}
 
 	/** Returns true if the event was consumed (default), false if it should bubble. */
-	function handleEvent(element:UIElement, event, eventPos:Point):Bool {
+	function handleEvent(element:UIElement, event, eventPos:Point, control:ControllableImpl):Bool {
 		if (element == null)
 			return false;
 		if (Std.isOfType(element, StandardUIElementEvents)) {
 			final wrapper:UIElementEventWrapper = {
 				event: event,
 				eventPos: eventPos,
-				control: controllable,
+				control: control,
 				consumed: true
 			};
 
-			final captureEvents = controllable.captureEvents;
-			// Set context so trackOutsideClick() knows which element is calling
+			final captureEvents = control.captureEvents;
+			// Set context so trackOutsideClick() knows which element is calling, and in whose press
 			switch (event) {
-				case OnPush(_), OnRelease(_), OnReleaseOutside(_):
-					controllable.setContext(element);
+				case OnPush(_):
+					control.setContext(element, true);
+				case OnRelease(_), OnReleaseOutside(_):
+					control.setContext(element, false);
 				default:
 			}
 			cast(element, StandardUIElementEvents).onEvent(wrapper);
-			controllable.clearContext();
+			control.clearContext();
 			if (captureEvents.start == false && captureEvents.stop == false)
 				return wrapper.consumed;
 			if (captureEvents.start && captureEvents.target == null)
@@ -244,64 +297,100 @@ class UIDefaultController implements UIController {
 		return false;
 	}
 
+	/** The pointer's control, made for a finger at its first event. */
+	function controlOf(pointer:Pointer):ControllableImpl {
+		if (pointer.kind == Mouse)
+			return mouseControl;
+		for (control in fingerControls)
+			if (control.pointer == pointer)
+				return control;
+		final control = new ControllableImpl(this, outside, pointer);
+		fingerControls.push(control);
+		return control;
+	}
+
 	public function handleClick(mousePoint:Point, button:Int, release:Bool, eventWrapper:EventWrapper) {
-		final touch = PointerEvent.isTouch(eventWrapper.sourceEvent);
+		final control = controlOf(eventWrapper.pointer);
+		final touch = control.pointer.isTouch();
 		// A finger arrives with its press: no move brought it over the control, as a mouse's does
 		if (touch && !release)
 			handleMove(mousePoint, eventWrapper);
-		final elements = getEventElements(mousePoint);
+		final elements = getEventElements(mousePoint, control);
 		final topElement = elements.length > 0 ? elements[0] : null;
 		if (integration.dispatchMouseClick(mousePoint, button, release) == false) {
 			// Consumed by a component (e.g. card hand drag release).
 			// Still process outside-click so panels/dropdowns close correctly.
 			if (release) {
-				final triggeredElements = controllable.triggerOutsideEvents(topElement);
-				for (value in triggeredElements)
-					handleEvent(value, OnReleaseOutside(button), mousePoint);
+				for (value in outside.release(control.pointer, topElement))
+					handleEvent(value, OnReleaseOutside(button), mousePoint, control);
 			}
 			if (touch && release)
-				endHover(mousePoint);
+				lift(control, mousePoint);
 			return;
 		}
 		if (release) {
-			final triggeredElements = controllable.triggerOutsideEvents(topElement);
-			for (value in triggeredElements) {
-				handleEvent(value, OnReleaseOutside(button), mousePoint);
-			}
+			for (value in outside.release(control.pointer, topElement))
+				handleEvent(value, OnReleaseOutside(button), mousePoint, control);
 		}
 		for (element in elements) {
-			if (handleEvent(element, release ? OnRelease(button) : OnPush(button), mousePoint))
+			if (handleEvent(element, release ? OnRelease(button) : OnPush(button), mousePoint, control))
 				break;
 		}
 		if (touch && release)
-			endHover(mousePoint);
+			lift(control, mousePoint);
 	}
 
-	/** A lifted finger is nowhere: unlike a mouse it will not move off what it was over. */
-	function endHover(pos:Point) {
-		final over = currentOver;
-		if (over == null)
-			return;
-		currentOver = null;
-		handleEvent(over, OnLeave, pos);
+	/** A lifted finger is nowhere: unlike a mouse it will not move off what it was over. Its control
+	 *  goes, its capture with it. */
+	function lift(control:ControllableImpl, pos:Point) {
+		final over = control.over;
+		control.over = null;
+		if (over != null)
+			leave(over, control, pos);
+		control.captureEvents.target = null;
+		control.captureEvents.reset();
+		fingerControls.remove(control);
+		outside.forget(control.pointer);
+	}
+
+	/** Whether a pointer other than `control`'s is over `element`. */
+	function overByAnother(element:UIElement, control:ControllableImpl):Bool {
+		if (mouseControl != control && mouseControl.over == element)
+			return true;
+		for (other in fingerControls)
+			if (other != control && other.over == element)
+				return true;
+		return false;
+	}
+
+	/** `OnEnter` when the first pointer comes over an element; one already there has had it. */
+	function enter(element:UIElement, control:ControllableImpl, pos:Point) {
+		if (!overByAnother(element, control))
+			handleEvent(element, OnEnter, pos, control);
+	}
+
+	/** `OnLeave` when the last pointer over an element leaves it. */
+	function leave(element:UIElement, control:ControllableImpl, pos:Point) {
+		if (!overByAnother(element, control))
+			handleEvent(element, OnLeave, pos, control);
 	}
 
 	public function handleMouseWheel(mousePoint:Point, wheelDelta:Float, eventWrapper:EventWrapper) {
 		if (integration.onMouseWheel(mousePoint, wheelDelta) == false) return;
-		for (element in getEventElements(mousePoint)) {
-			if (handleEvent(element, OnWheel(wheelDelta), mousePoint))
+		for (element in getEventElements(mousePoint, mouseControl)) {
+			if (handleEvent(element, OnWheel(wheelDelta), mousePoint, mouseControl))
 				break;
 		}
 	}
 
-	function getEventElements(pos:Point):Array<UIElement> {
+	function getEventElements(pos:Point, control:ControllableImpl):Array<UIElement> {
 		_hits.resize(0);
-		final captured = controllable.captureEvents.target;
+		final captured = control.captureEvents.target;
 		if (captured != null) {
-			// A widget disabled while it held the mouse ignores every event, so it never hears the
+			// A widget disabled while it held the pointer ignores every event, so it never hears the
 			// release that would end its capture: the capture ends with it
 			if (Std.isOfType(captured, UIElementDisablable) && cast(captured, UIElementDisablable).disabled)
-				controllable.captureEvents.target = null;
+				control.captureEvents.target = null;
 			else {
 				_hits.push(captured);
 				return _hits;
@@ -317,21 +406,20 @@ class UIDefaultController implements UIController {
 	}
 
 	public function handleMove(mousePoint:Point, eventWrapper:EventWrapper) {
+		final control = controlOf(eventWrapper.pointer);
 		if (integration.dispatchMouseMove(mousePoint) == false) return;
-		final elements = getEventElements(mousePoint);
+		final elements = getEventElements(mousePoint, control);
 		final element = elements.length > 0 ? elements[0] : null;
 
 		if (element != null)
-			handleEvent(element, OnMouseMove, mousePoint);
-		if (element == null && currentOver != null) {
-			handleEvent(currentOver, OnLeave, mousePoint);
-			currentOver = null;
-		} else if (element != null && element != currentOver) {
-			if (currentOver != null) {
-				handleEvent(currentOver, OnLeave, mousePoint);
-			}
-			handleEvent(element, OnEnter, mousePoint);
-			currentOver = element;
+			handleEvent(element, OnMouseMove, mousePoint, control);
+		final over = control.over;
+		if (element != over) {
+			control.over = element;
+			if (over != null)
+				leave(over, control, mousePoint);
+			if (element != null)
+				enter(element, control, mousePoint);
 		}
 		// on every move, not only when the hovered element changes: its cursor may follow its state
 		updateCursor();
@@ -344,8 +432,10 @@ class UIDefaultController implements UIController {
 	**/
 	function updateCursor() {
 		final overrideCursor = CursorManager.getOverrideCursor();
-		final cursor = if (overrideCursor != null) overrideCursor else if (currentOver != null && Std.isOfType(currentOver, UIElementCursor))
-			(cast(currentOver, UIElementCursor)).getCursor() else CursorManager.getDefaultCursor();
+		// The mouse's: a finger shows no cursor
+		final over = mouseControl.over;
+		final cursor = if (overrideCursor != null) overrideCursor else if (over != null && Std.isOfType(over, UIElementCursor))
+			(cast(over, UIElementCursor)).getCursor() else CursorManager.getDefaultCursor();
 		final version = CursorManager.getOverrideVersion();
 		if (version == lastOverrideVersion && Type.enumEq(cursor, lastCursor))
 			return;
@@ -380,9 +470,12 @@ class UIDefaultController implements UIController {
 	}
 
 	public function clearState() {
-		currentOver = null;
-		controllable.captureEvents.target = null;
-		controllable.captureEvents.reset();
+		mouseControl.over = null;
+		mouseControl.captureEvents.target = null;
+		mouseControl.captureEvents.reset();
+		for (control in fingerControls)
+			outside.forget(control.pointer);
+		fingerControls.resize(0);
 	}
 
 	public function lifecycleEvent(event:UIControllerLifecycleEvent) {
@@ -394,10 +487,10 @@ class UIDefaultController implements UIController {
 
 	public function handleKey(keyCode:Int, release:Bool, mousePoint:Point, eventWrapper:EventWrapper) {
 		if (integration.onKey(keyCode, release) == false) return;
-		final elements = getEventElements(mousePoint);
+		final elements = getEventElements(mousePoint, mouseControl);
 		onScreenEvent(UIKeyPress(keyCode, release), null);
 		for (element in elements) {
-			if (handleEvent(element, OnKey(keyCode, release), mousePoint))
+			if (handleEvent(element, OnKey(keyCode, release), mousePoint, mouseControl))
 				break;
 		}
 	}

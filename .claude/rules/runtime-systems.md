@@ -359,7 +359,7 @@ var panel = new UIPanelHelper(screen, builder, {fadeIn: 0.2, fadeOut: 0.15}, scr
 panelHelper = createPanelHelper(builder, {fadeIn: 0.2});
 
 // In onScreenEvent — just handle clicks, no handleOutsideClick() needed:
-case UIInteractiveEvent(UIClick, id, _): panelHelper.open(id, "panel");
+case UIInteractiveEvent(UIClick, id, _, _): panelHelper.open(id, "panel");
 
 // No checkPendingClose() in update() needed — super.update(dt) handles it.
 ```

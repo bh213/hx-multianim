@@ -7,6 +7,7 @@ import bh.multianim.MultiAnimParser.ResolvedIndexParameters;
 import bh.multianim.MultiAnimParser.TileSource;
 import bh.multianim.MultiAnimParser.GeneratedTileType;
 import bh.ui.UIMultiAnimDropdown;
+import bh.ui.controllers.UIController.Pointer;
 import h2d.col.Point;
 import h2d.Object;
 import h2d.col.Bounds;
@@ -145,9 +146,13 @@ interface UIElementListValue {
 
 /**
  * Interface for UI elements that can be controlled (dragged, receive outside clicks, etc).
- * Used by UI controllers to manage user interaction.
+ * Used by UI controllers to manage user interaction. There is one per pointer: an event's
+ * `control` is its pointer's, so a capture or an outside click it starts is that pointer's alone.
  */
 interface Controllable {
+	/** The pointer whose events this control carries (`Pointer.mouse` for keys and the wheel too). */
+	public var pointer(default, null):Pointer;
+	/** This pointer's capture: while on, every event of the pointer goes to the element that started it. */
 	public var captureEvents(default, null):CaptureEventsControl;
 	public function trackOutsideClick(enabled:Bool):Void;
 	public function pushEvent(event:UIScreenEvent, source:UIElement):Void;
@@ -241,7 +246,10 @@ enum UIScreenEvent {
 	UIEntering(?data:Dynamic);
 	UILeaving;
 	UIClickOutside;
-	UIInteractiveEvent(event:UIScreenEvent, id:String, metadata:BuilderResolvedSettings);
+	/** An `interactive()`'s event, with the pointer that made it: `pointer.kind` tells a finger from
+	 *  the mouse, `==` two fingers apart. A hover's is the first pointer over it (enter) or the last to
+	 *  leave; `Pointer.mouse` for one made in code. */
+	UIInteractiveEvent(event:UIScreenEvent, id:String, metadata:BuilderResolvedSettings, pointer:Pointer);
 	UITextChange(text:String);
 	UITextSubmit(text:String);
 	UIFocusChange(focused:Bool);

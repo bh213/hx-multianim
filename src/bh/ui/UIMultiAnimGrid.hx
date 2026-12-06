@@ -24,6 +24,8 @@ import bh.ui.UIMultiAnimDraggable.DropZoneId;
 import bh.ui.UIMultiAnimGridTypes;
 import h2d.col.Bounds;
 import h2d.col.Point;
+import bh.ui.controllers.UIController.Pointer;
+import bh.ui.controllers.UIController.PointerEvent;
 
 using bh.base.HeapsUtils;
 
@@ -232,6 +234,8 @@ class UIMultiAnimGrid<T> implements UIHigherOrderComponent {
 
 	// --- Cell drag (internal, no UIMultiAnimDraggable dependency) ---
 	var cellDragObj:Null<h2d.Object> = null;
+	/** The pointer that started the cell drag: only its moves and release move and drop it. */
+	var cellDragPointer:Pointer = Pointer.mouse;
 	var cellDragParent:Null<h2d.Object> = null;
 	var cellDragOffsetX:Float = 0;
 	var cellDragOffsetY:Float = 0;
@@ -1074,6 +1078,9 @@ class UIMultiAnimGrid<T> implements UIHigherOrderComponent {
 	public function onMouseMove(sceneX:Float, sceneY:Float):Bool {
 		// Cell drag in progress — update position and hover tracking
 		if (cellDragObj != null && !cellDragSettling) {
+			// One drag at a time, the pointer that started it its owner: another finger moves nothing
+			if (PointerEvent.current != cellDragPointer)
+				return false;
 			cellDragUpdateMove(sceneX, sceneY);
 			return true;
 		}
@@ -1132,7 +1139,7 @@ class UIMultiAnimGrid<T> implements UIHigherOrderComponent {
 	/** Route mouse release events. Returns true if consumed (cell drag drop).
 	 *  `button` (null = left) — a cell drag is a left-button drag, so other buttons don't drop it. */
 	public function onMouseRelease(sceneX:Float, sceneY:Float, ?button:Int):Bool {
-		if (cellDragObj != null && !cellDragSettling && (button == null || button == 0)) {
+		if (cellDragObj != null && !cellDragSettling && (button == null || button == 0) && PointerEvent.current == cellDragPointer) {
 			cellDragRelease(sceneX, sceneY);
 			return true;
 		}
@@ -1158,6 +1165,7 @@ class UIMultiAnimGrid<T> implements UIHigherOrderComponent {
 			return;
 
 		cellDragSourceCoord = {col: coord.col, row: coord.row};
+		cellDragPointer = PointerEvent.current;
 		cellDragSourceData = entry.data;
 		// Rebuild with null data to show empty slot visual, then restore data
 		// so game handlers can still read the source cell's original value

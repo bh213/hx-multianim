@@ -258,8 +258,8 @@ class UIComponentTest extends BuilderTestBase {
 		screen.addInteractives(result);
 		final helper = new bh.ui.UIRichInteractiveHelper(screen);
 		helper.register(result);
-		helper.handleEvent(UIInteractiveEvent(UIEntering(), "b", null));
-		helper.handleEvent(UIInteractiveEvent(UIPush, "b", null));
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "b", null, bh.ui.controllers.UIController.Pointer.mouse));
+		helper.handleEvent(UIInteractiveEvent(UIPush, "b", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.equals("hover", getStatusParam(result), "no `pressed` in the enum: a press keeps hover");
 		helper.setDisabled("b", true);
 		Assert.equals("normal", getStatusParam(result), "no `disabled` in the enum: normal");
@@ -648,6 +648,26 @@ class UIComponentTest extends BuilderTestBase {
 		slider.disabled = true;
 		Assert.isTrue(slider.disabled);
 		Assert.isTrue(slider.requestRedraw);
+	}
+
+	@Test
+	public function testASliderHeldByOneFingerIgnoresAnother():Void {
+		var builder = BuilderTestBase.builderFromSource(SLIDER_MANIM);
+		var slider = UIStandardMultiAnimSlider.create(builder, "slider", 200, 0.0);
+		final first = bh.test.UITestHarness.fingerControl(41);
+		final second = bh.test.UITestHarness.fingerControl(42);
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnPush(0), first, new h2d.col.Point(0, 5)));
+		final held = slider.getFloatValue();
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnPush(0), second, new h2d.col.Point(190, 5)));
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnMouseMove, second, new h2d.col.Point(190, 5)));
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnRelease(0), second, new h2d.col.Point(190, 5)));
+		Assert.floatEquals(held, slider.getFloatValue(), "another finger's press, move and lift leave the held slider alone");
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnMouseMove, first, new h2d.col.Point(190, 5)));
+		Assert.isTrue(slider.getFloatValue() != held, "the holding finger still moves it");
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnRelease(0), first, new h2d.col.Point(190, 5)));
+		final after = slider.getFloatValue();
+		slider.onEvent(bh.test.UITestHarness.createEventWrapper(OnPush(0), second, new h2d.col.Point(0, 5)));
+		Assert.isTrue(slider.getFloatValue() != after, "once let go, any finger takes it");
 	}
 
 	@Test

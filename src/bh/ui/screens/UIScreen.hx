@@ -308,7 +308,7 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 		var settings:Null<BuilderResolvedSettings> = null;
 		var inner = event;
 		switch event {
-			case UIInteractiveEvent(e, _, metadata):
+			case UIInteractiveEvent(e, _, metadata, _):
 				inner = e;
 				settings = metadata;
 			default:
@@ -1248,7 +1248,7 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 		return r;
 	}
 
-	/** Wraps a single interactive MAObject as a UIElement. Events arrive in `onScreenEvent` as `UIInteractiveEvent(event, id, metadata)`.
+	/** Wraps a single interactive MAObject as a UIElement. Events arrive in `onScreenEvent` as `UIInteractiveEvent(event, id, metadata, pointer)`.
 	 *  The object is not added to the scene (it already sits in its builder's tree); `source` is the
 	 *  result it came from, which scopes the rebuild sync of `addInteractives`. */
 	public function addInteractive(obj:MAObject, ?prefix:String, ?source:bh.ui.UIInteractiveSource):UIInteractiveWrapper {
@@ -1297,7 +1297,7 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 	}
 
 	/** Registers all `interactive()` elements from a source for event dispatch. Events arrive in
-	 *  `onScreenEvent` as `UIInteractiveEvent(event, id, metadata)`. Accepts either a runtime
+	 *  `onScreenEvent` as `UIInteractiveEvent(event, id, metadata, pointer)`. Accepts either a runtime
 	 *  `BuilderResult` or a codegen programmable instance — both implement `UIInteractiveSource`.
 	 *
 	 *  Interactives with `autoStatus` metadata are automatically wired for Normal→Hover→Pressed
@@ -1393,7 +1393,7 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 	}
 
 	/** Wires hyperlink events from rich text `[link:id]` markup to UIInteractiveEvent.
-	 *  Events arrive in `onScreenEvent` as `UIInteractiveEvent(UIClick/UIEntering/UILeaving, "link:<id>", emptyMeta)`.
+	 *  Events arrive in `onScreenEvent` as `UIInteractiveEvent(UIClick/UIEntering/UILeaving, "link:<id>", emptyMeta, pointer)` (the pointer of the event being handled, `PointerEvent.current`).
 	 *  Cursor is already handled at builder level; this method adds UIInteractiveEvent emission for screen integration. */
 	public function enableLinkEvents(r:BuilderResult, ?prefix:String):Void {
 		final links = r.htmlTextsWithLinks;
@@ -1404,19 +1404,19 @@ abstract class UIScreenBase implements UIScreen implements UIControllerScreenInt
 			ht.onHyperlink = (url) -> {
 				if (prevClick != null) prevClick(url);
 				final id = prefix != null ? prefix + ".link:" + url : "link:" + url;
-				getController().onScreenEvent(UIInteractiveEvent(UIClick, id, emptyMeta), null);
+				getController().onScreenEvent(UIInteractiveEvent(UIClick, id, emptyMeta, PointerEvent.current), null);
 			};
 			final prevOver = ht.onOverHyperlink;
 			ht.onOverHyperlink = (url) -> {
 				if (prevOver != null) prevOver(url);
 				final id = prefix != null ? prefix + ".link:" + url : "link:" + url;
-				getController().onScreenEvent(UIInteractiveEvent(UIEntering(), id, emptyMeta), null);
+				getController().onScreenEvent(UIInteractiveEvent(UIEntering(), id, emptyMeta, PointerEvent.current), null);
 			};
 			final prevOut = ht.onOutHyperlink;
 			ht.onOutHyperlink = (url) -> {
 				if (prevOut != null) prevOut(url);
 				final id = prefix != null ? prefix + ".link:" + url : "link:" + url;
-				getController().onScreenEvent(UIInteractiveEvent(UILeaving, id, emptyMeta), null);
+				getController().onScreenEvent(UIInteractiveEvent(UILeaving, id, emptyMeta, PointerEvent.current), null);
 			};
 		}
 	}

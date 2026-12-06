@@ -41,11 +41,14 @@ class MockCaptureEvents implements CaptureEventsControl {
  * Mock Controllable that records pushed events for assertion.
  */
 class MockControllable implements Controllable {
+	public var pointer(default, null):bh.ui.controllers.UIController.Pointer;
 	public var captureEvents(default, null):CaptureEventsControl;
 	public var outsideClickTracking:Bool = false;
 	public var recordedEvents:Array<{event:UIScreenEvent, source:UIElement}> = [];
 
-	public function new() {
+	/** `pointer`: whose events this control carries, the mouse when left out. */
+	public function new(?pointer:bh.ui.controllers.UIController.Pointer) {
+		this.pointer = pointer ?? bh.ui.controllers.UIController.Pointer.mouse;
 		captureEvents = new MockCaptureEvents();
 	}
 
@@ -76,7 +79,7 @@ class MockControllable implements Controllable {
 	public function hasInteractiveEvent(innerEvent:UIScreenEvent):Bool {
 		for (e in recordedEvents) {
 			switch e.event {
-				case UIInteractiveEvent(evt, _, _):
+				case UIInteractiveEvent(evt, _, _, _):
 					if (Type.enumEq(evt, innerEvent))
 						return true;
 				default:
@@ -275,6 +278,27 @@ class MockSelectableElement implements UIElement implements UIElementSelectable 
  * Provides helpers to construct event wrappers and simulate common interactions.
  */
 class UITestHarness {
+	/** A finger's pointer (touch id `id`), the one the UI finds for that finger's events. */
+	public static function finger(id:Int):bh.ui.controllers.UIController.Pointer {
+		final e = new hxd.Event(EPush);
+		e.touchId = id;
+		return bh.ui.controllers.UIController.PointerEvent.pointerOf(e);
+	}
+
+	/** A control carrying the finger `id`'s events. */
+	public static function fingerControl(id:Int):MockControllable {
+		return new MockControllable(finger(id));
+	}
+
+	/** Makes `PointerEvent.current` (what a component's `onMouseMove` reads) the finger `id`, or the
+	 *  mouse when left out. A test that names a finger ends by calling it with none. */
+	public static function currentPointerIs(?fingerId:Int):Void {
+		final e = new hxd.Event(EMove);
+		if (fingerId != null)
+			e.touchId = fingerId;
+		@:privateAccess bh.ui.controllers.UIController.PointerEvent.note(e);
+	}
+
 	/**
 	 * Creates a UIElementEventWrapper for simulating UI events on components.
 	 */

@@ -2088,6 +2088,35 @@ class UIMultiAnimGridTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testACellDragIsTheFirstFingersAlone():Void {
+		var grid = createCellDragGrid(3, 1);
+		grid.set(1, 0, "item");
+		try {
+			bh.test.UITestHarness.currentPointerIs(51);
+			grid.onMouseClick(52, 25, 0);
+			grid.onMouseMove(60, 30);
+			final obj = @:privateAccess grid.cellDragObj;
+			Assert.notNull(obj, "the first finger drags the cell");
+			final x = obj.x;
+			bh.test.UITestHarness.currentPointerIs(52);
+			Assert.isFalse(grid.onMouseMove(130, 30), "another finger's move is not the drag's");
+			Assert.floatEquals(x, obj.x, "the dragged cell stays with the first finger");
+			Assert.isFalse(grid.onMouseRelease(130, 30, 0), "another finger's lift drops nothing");
+			Assert.notNull(@:privateAccess grid.cellDragObj, "still dragged");
+			bh.test.UITestHarness.currentPointerIs(51);
+			grid.onMouseMove(130, 30);
+			Assert.isTrue(obj.x != x, "the first finger still moves it");
+			Assert.isTrue(grid.onMouseRelease(130, 30, 0), "the first finger's lift drops it");
+		} catch (e) {
+			bh.test.UITestHarness.currentPointerIs();
+			grid.dispose();
+			throw e;
+		}
+		bh.test.UITestHarness.currentPointerIs();
+		grid.dispose();
+	}
+
+	@Test
 	public function testCellDragNoStartOnEmptyCell():Void {
 		var grid = createCellDragGrid(3, 1);
 		// No data on any cell

@@ -542,6 +542,11 @@ class UIMultiAnimDraggable implements UIElement implements StandardUIElementEven
 			return;
 		if (state == Animating)
 			return;
+		// One drag at a time, the pointer that started it its owner: another finger's press, move
+		// or release over the draggable does nothing to it
+		final owner = activeWrapper;
+		if (state == Dragging && owner != null && owner.control != wrapper.control)
+			return;
 
 		switch wrapper.event {
 			case OnPush(button):

@@ -68,7 +68,8 @@ class ControllerEventHandler {
 		final eventWrapper:EventWrapper = {
 			sourceEvent: event,
 			mousePoint: mousePoint,
-			scene: scene
+			scene: scene,
+			pointer: PointerEvent.pointerOf(event)
 		}
 
 		final controllers:Array<UIController> = controllerList ?? newControllerList();
@@ -97,5 +98,6 @@ class ControllerEventHandler {
 
 		controllers.resize(0);
 		controllerList = controllers;
+		PointerEvent.lifted(event);
 	}
 }

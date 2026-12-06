@@ -45,6 +45,8 @@ class UIStandardMultiAnimSlider implements UIElement implements UIElementDisabla
 	// so we copy eventPos into this Point to keep the caller's eventPos intact
 	// without allocating per event.
 	final tmpPoint:Point = new Point();
+	/** The control of the pointer dragging the thumb, null when none is. */
+	var dragControl:Null<Controllable> = null;
 
 	/** Built at once, so a design that does not fit fails here, not at the first frame; the first
 	 *  update draws it again, with the `min`/`max`/`step` set after this. */
@@ -64,6 +66,7 @@ class UIStandardMultiAnimSlider implements UIElement implements UIElementDisabla
 	public function clear() {
 		this.currentResult = null;
 		this.builder = null;
+		this.dragControl = null;
 	}
 
 	public function getCursor():hxd.Cursor {
@@ -76,6 +79,8 @@ class UIStandardMultiAnimSlider implements UIElement implements UIElementDisabla
 		if (this.disabled != value) {
 			this.disabled = value;
 			this.requestRedraw = true;
+			if (value)
+				dragControl = null; // its capture ends with it (the controller drops it)
 		}
 		return value;
 	}
@@ -187,21 +192,28 @@ class UIStandardMultiAnimSlider implements UIElement implements UIElementDisabla
 	public function onEvent(wrapper:UIElementEventWrapper) {
 		if (this.disabled)
 			return;
+		// One drag at a time: while one pointer holds the slider, another's events pass it by
+		final holder = dragControl;
+		if (holder != null && holder != wrapper.control)
+			return;
 		final isDragging = wrapper.control.captureEvents.isCapturing();
 		switch wrapper.event {
 			case OnPush(button):
 				currentValue = calculatePos(wrapper.eventPos);
 				triggerOnChange(currentValue, wrapper);
 				this.status = SUIPressed;
+				dragControl = wrapper.control;
 				if (!isDragging)
 					wrapper.control.captureEvents.startCapture();
 
 			case OnRelease(button):
 				this.status = SUINormal;
+				dragControl = null;
 				if (isDragging)
 					wrapper.control.captureEvents.stopCapture();
 			case OnReleaseOutside(_) | OnPushOutside(_):
 				this.status = SUINormal;
+				dragControl = null;
 				if (isDragging)
 					wrapper.control.captureEvents.stopCapture();
 			case OnEnter:

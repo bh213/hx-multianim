@@ -102,8 +102,8 @@ class UIScreenInteractiveSyncTest extends BuilderTestBase {
 		final result = BuilderTestBase.buildFromSource(AUTO_STATUS_ARM_MANIM, "autoArm", null, Incremental);
 		screen.addInteractives(result);
 
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "hitA", null), null);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UILeaving, "hitA", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "hitA", null, bh.ui.controllers.UIController.Pointer.mouse), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UILeaving, "hitA", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 
 		Assert.isTrue(isLive(screen.getInteractive("hitA"), result),
 			"after hover rebuilds the arm, the wrapper must point at the live object");

@@ -19,6 +19,8 @@ import bh.ui.UIInteractiveWrapper;
 import bh.ui.UIComponentHost;
 import bh.ui.UIRichInteractiveHelper;
 import bh.ui.screens.UIScreen.LayersEnum;
+import bh.ui.controllers.UIController.Pointer;
+import bh.ui.controllers.UIController.PointerEvent;
 
 private class CardEntry {
 	public var descriptor:CardDescriptor;
@@ -246,6 +248,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	// after array mutations (splice/insert)
 	var cards:Array<CardEntry> = [];
 	var isDragging:Bool = false;
+	/** The pointer that started the drag: only its moves and release move and end it. */
+	var dragPointer:Pointer = Pointer.mouse;
 	var isTargeting:Bool = false;
 	var hoveredEntry:Null<CardEntry> = null;
 	var draggedEntry:Null<CardEntry> = null;
@@ -685,7 +689,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  when the hovered card is brought to the top layer for rendering. */
 	public function handleScreenEvent(event:UIScreenEvent):Bool {
 		switch event {
-			case UIInteractiveEvent(innerEvent, id, meta):
+			case UIInteractiveEvent(innerEvent, id, meta, pointer):
 				var entry = findCardByInteractiveId(id);
 				if (entry == null)
 					return false;
@@ -703,7 +707,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 							// as hover; fall back to the routed entry when nothing is
 							// hovered.
 							var dragEntry = hoveredEntry != null ? hoveredEntry : entry;
-							return startDragFromInteractive(dragEntry);
+							return startDragFromInteractive(dragEntry, pointer);
 						}
 					default:
 				}
@@ -718,6 +722,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  so targeting, drag offsets, and bounds checks work correctly when the hand is inside
 	 *  a tab panel or other offset container. */
 	public function onMouseMove(screenX:Float, screenY:Float):Bool {
+		// One drag at a time, the pointer that started it its owner: another finger moves nothing
+		if (isDragging && PointerEvent.current != dragPointer)
+			return false;
 		sceneCursorX = screenX;
 		sceneCursorY = screenY;
 		scratchPoint.x = screenX;
@@ -744,6 +751,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  `button` (null = left): a drag is a left-button drag, so other buttons don't end it. */
 	public function onMouseRelease(screenX:Float, screenY:Float, ?button:Int):Bool {
 		if (button != null && button != 0)
+			return false;
+		if (isDragging && PointerEvent.current != dragPointer)
 			return false;
 		sceneCursorX = screenX;
 		sceneCursorY = screenY;
@@ -1121,7 +1130,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 	// === Internal: Drag ===
 
-	function startDragFromInteractive(entry:CardEntry):Bool {
+	/** `pointer`: the drag's owner, the pointer of the event being handled when left out. */
+	function startDragFromInteractive(entry:CardEntry, ?pointer:Pointer):Bool {
 		if (isDragging)
 			return false;
 
@@ -1146,6 +1156,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		dragContainer.addChild(entry.container);
 
 		isDragging = true;
+		dragPointer = pointer != null ? pointer : PointerEvent.current;
 		hoveredEntry = null;
 		if (wasHovered)
 			emitEvent(CardHoverEnd(entry.descriptor.id));

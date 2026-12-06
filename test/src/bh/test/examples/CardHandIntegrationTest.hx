@@ -1274,7 +1274,7 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		// post-pop positions disagrees with the base-layout hover hit-test.
 		final emptyMeta = new BuilderResolvedSettings(null);
 		final consumed = h.helper.handleScreenEvent(
-			UIInteractiveEvent(UIPush, entryB.interactiveId, emptyMeta));
+			UIInteractiveEvent(UIPush, entryB.interactiveId, emptyMeta, bh.ui.controllers.UIController.Pointer.mouse));
 
 		Assert.isTrue(consumed,
 			"UIPush on a card interactive must be consumed (drag started)");
@@ -1299,7 +1299,7 @@ class CardHandIntegrationTest extends BuilderTestBase {
 
 		final emptyMeta = new BuilderResolvedSettings(null);
 		final consumed = h.helper.handleScreenEvent(
-			UIInteractiveEvent(UIPush, entryB.interactiveId, emptyMeta));
+			UIInteractiveEvent(UIPush, entryB.interactiveId, emptyMeta, bh.ui.controllers.UIController.Pointer.mouse));
 
 		Assert.isTrue(consumed);
 		Assert.equals(entryB, h.helper.draggedEntry,
@@ -1391,7 +1391,7 @@ class CardHandIntegrationTest extends BuilderTestBase {
 	}
 
 	static function pushOn(h:{helper:UICardHandHelper, screen:UITestScreen}, entry:Dynamic):Bool {
-		return h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, entry.interactiveId, new BuilderResolvedSettings(null)));
+		return h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, entry.interactiveId, new BuilderResolvedSettings(null), bh.ui.controllers.UIController.Pointer.mouse));
 	}
 
 	@Test
@@ -1490,6 +1490,39 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		h.helper.onMouseClick(400, 680, 1);
 		Assert.isTrue(pushOn(h, h.helper.cards[0]), "a UIPush drags whatever raw press came before it");
 		Assert.isTrue(h.helper.isDragging);
+	}
+
+	@Test
+	public function testTheFingerThatStartsADragOwnsIt():Void {
+		// One drag per component: a second finger's moves and lift do nothing to the first's drag
+		var h = createHelper();
+		h.helper.setHand([desc("a"), desc("b")]);
+		try {
+			bh.test.UITestHarness.currentPointerIs(21);
+			Assert.isTrue(h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, h.helper.cards[0].interactiveId, new BuilderResolvedSettings(null),
+				bh.test.UITestHarness.finger(21))), "the first finger's push drags");
+			final entry = @:privateAccess h.helper.draggedEntry;
+			h.helper.onMouseMove(420, 600);
+			final x = entry.container.x;
+			final y = entry.container.y;
+			bh.test.UITestHarness.currentPointerIs(22);
+			Assert.isFalse(h.helper.onMouseMove(100, 300), "another finger's move is not the hand's");
+			Assert.floatEquals(x, entry.container.x, "the card stays with the first finger");
+			Assert.floatEquals(y, entry.container.y);
+			Assert.isFalse(h.helper.onMouseRelease(100, 300, 0), "another finger's lift ends nothing");
+			Assert.isTrue(h.helper.isDragging, "still dragging");
+			Assert.isFalse(h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, h.helper.cards[1].interactiveId,
+				new BuilderResolvedSettings(null), bh.test.UITestHarness.finger(22))), "a second drag does not start");
+			bh.test.UITestHarness.currentPointerIs(21);
+			h.helper.onMouseMove(440, 600);
+			Assert.isTrue(entry.container.x != x || entry.container.y != y, "the first finger still moves its card");
+			h.helper.onMouseRelease(440, 680, 0);
+			Assert.isFalse(h.helper.isDragging, "and its lift ends the drag");
+		} catch (e) {
+			bh.test.UITestHarness.currentPointerIs();
+			throw e;
+		}
+		bh.test.UITestHarness.currentPointerIs();
 	}
 
 	@Test
@@ -1881,7 +1914,7 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		inline function last():String
 			return applied.length == 0 ? "none" : Std.string(applied[applied.length - 1]);
 		inline function move(x:Float):Void
-			controller.handleMove(new h2d.col.Point(x, 50), {sourceEvent: new hxd.Event(EMove), mousePoint: new h2d.col.Point(x, 50), scene: null});
+			controller.handleMove(new h2d.col.Point(x, 50), {sourceEvent: new hxd.Event(EMove), mousePoint: new h2d.col.Point(x, 50), scene: null, pointer: bh.ui.controllers.UIController.Pointer.mouse});
 		try {
 			final entry = h.helper.cards[0];
 			h.helper.startDragFromInteractive(entry);

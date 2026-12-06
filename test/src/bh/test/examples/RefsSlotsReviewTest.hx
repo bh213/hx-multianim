@@ -743,7 +743,7 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		screen.addInteractives(result);
 		Assert.notNull(screen.getInteractive("b"), "precondition: the dynamicRef's interactive is registered");
 
-		final err = errorOf(() -> screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "b", null), null));
+		final err = errorOf(() -> screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "b", null, bh.ui.controllers.UIController.Pointer.mouse), null));
 		Assert.isNull(err, 'hover must set status on the programmable that declares it, not on the host: $err');
 		if (err != null)
 			return;
@@ -765,7 +765,7 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		helper.register(result);
 		Assert.isTrue(helper.hasBinding("bb"), "precondition: the dynamicRef's interactive is bound");
 
-		final err = errorOf(() -> helper.handleEvent(UIInteractiveEvent(UIEntering(), "bb", null)));
+		final err = errorOf(() -> helper.handleEvent(UIInteractiveEvent(UIEntering(), "bb", null, bh.ui.controllers.UIController.Pointer.mouse)));
 		Assert.isNull(err, 'hover must set status on the programmable that declares it, not on the host: $err');
 		if (err != null)
 			return;
@@ -799,7 +799,7 @@ class RefsSlotsReviewTest extends BuilderTestBase {
 		helper.resync(result);
 
 		Assert.equals((after : bh.ui.UIInteractiveSource), helper.getSource("sb"), "resync binds the id to the child that holds it now");
-		helper.handleEvent(UIInteractiveEvent(UIEntering(), "sb", null));
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "sb", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.equals("hover", after.getParameterValues().get("status"), "a hover drives the child that is shown");
 	}
 

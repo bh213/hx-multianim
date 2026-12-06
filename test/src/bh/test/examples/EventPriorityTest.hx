@@ -19,6 +19,12 @@ private class MockInteractive implements UIElement implements StandardUIElementE
 	public var eventPriority(default, null):Int;
 	public var consumeEvents:Bool;
 	public var receivedEvents:Array<UIElementEvents> = [];
+	/** The pointer of each received event. */
+	public var receivedPointers:Array<bh.ui.controllers.UIController.Pointer> = [];
+	/** Subscribes to outside clicks on a press, as a button does. */
+	public var trackOutside = false;
+	/** Captures its pointer from a press to its release, as a slider does. */
+	public var captureOnPush = false;
 
 	final x:Float;
 	final y:Float;
@@ -45,11 +51,24 @@ private class MockInteractive implements UIElement implements StandardUIElementE
 
 	public function onEvent(wrapper:UIElementEventWrapper):Void {
 		receivedEvents.push(wrapper.event);
+		receivedPointers.push(wrapper.control.pointer);
 		wrapper.consumed = consumeEvents;
+		switch wrapper.event {
+			case OnPush(_):
+				if (trackOutside)
+					wrapper.control.trackOutsideClick(true);
+				if (captureOnPush)
+					wrapper.control.captureEvents.startCapture();
+			case OnRelease(_):
+				if (captureOnPush)
+					wrapper.control.captureEvents.stopCapture();
+			default:
+		}
 	}
 
 	public function clearReceived():Void {
 		receivedEvents = [];
+		receivedPointers = [];
 	}
 }
 
@@ -278,20 +297,23 @@ class EventPriorityTest extends utest.Test {
 		for (dispose in disposals)
 			dispose();
 		disposals.resize(0);
+		// A finger's event leaves PointerEvent.current a finger: give the next test the mouse
+		@:privateAccess bh.ui.controllers.UIController.PointerEvent.note(new hxd.Event(EMove));
 	}
 
 	static function eventWrapper():EventWrapper {
 		return {
 			sourceEvent: new hxd.Event(hxd.Event.EventKind.EPush),
 			mousePoint: new Point(0, 0),
-			scene: null
+			scene: null,
+			pointer: bh.ui.controllers.UIController.Pointer.mouse
 		};
 	}
 
 	static function touchWrapper(kind:EventKind):EventWrapper {
 		final event = new hxd.Event(kind);
 		event.touchId = 1;
-		return {sourceEvent: event, mousePoint: new Point(0, 0), scene: null};
+		return {sourceEvent: event, mousePoint: new Point(0, 0), scene: null, pointer: bh.ui.controllers.UIController.PointerEvent.pointerOf(event)};
 	}
 
 	static function eventNames(element:MockInteractive):Array<String> {
@@ -410,7 +432,7 @@ class EventPriorityTest extends utest.Test {
 		final pushed:Array<String> = [];
 		for (e in integration.dispatchedEvents)
 			switch e {
-				case UIInteractiveEvent(UIPush, id, _): pushed.push(id);
+				case UIInteractiveEvent(UIPush, id, _, _): pushed.push(id);
 				default:
 			}
 		Assert.same(["begin"], pushed, "the button declared after the full-screen blocker is drawn on it and takes the press");
@@ -696,6 +718,117 @@ class EventPriorityTest extends utest.Test {
 			"a mouse is still there after its click, and so is its hover");
 	}
 
+	// ==================== Multi-touch: each finger its own pointer ====================
+
+	static function fingerWrapper(kind:EventKind, id:Int):EventWrapper {
+		final event = new hxd.Event(kind);
+		event.touchId = id;
+		return {sourceEvent: event, mousePoint: new Point(0, 0), scene: null, pointer: bh.ui.controllers.UIController.PointerEvent.pointerOf(event)};
+	}
+
+	function fingerDown(id:Int, x:Float, y:Float):Void {
+		controller.handleClick(new Point(x, y), 0, false, fingerWrapper(EPush, id));
+	}
+
+	function fingerMove(id:Int, x:Float, y:Float):Void {
+		controller.handleMove(new Point(x, y), fingerWrapper(EMove, id));
+	}
+
+	function fingerUp(id:Int, x:Float, y:Float):Void {
+		final wrapper = fingerWrapper(ERelease, id);
+		controller.handleClick(new Point(x, y), 0, true, wrapper);
+		@:privateAccess bh.ui.controllers.UIController.PointerEvent.lifted(wrapper.sourceEvent);
+	}
+
+	@Test
+	public function testTwoFingersPressTwoButtons():Void {
+		final a = new MockInteractive("a", 0, 0, 100, 100);
+		final b = new MockInteractive("b", 200, 0, 100, 100);
+		a.trackOutside = true;
+		b.trackOutside = true;
+		integration.elements = [a, b];
+
+		fingerDown(11, 50, 50);
+		fingerDown(12, 250, 50);
+		fingerUp(12, 250, 50);
+
+		Assert.same(["OnMouseMove", "OnEnter", "OnPush"], eventNames(a),
+			"the second finger's tap elsewhere is not outside the first finger's press: it is still held");
+		Assert.same(["OnMouseMove", "OnEnter", "OnPush", "OnRelease", "OnLeave"], eventNames(b));
+
+		fingerUp(11, 50, 50);
+		Assert.same(["OnMouseMove", "OnEnter", "OnPush", "OnRelease", "OnLeave"], eventNames(a), "the first finger's lift is its click");
+		Assert.isTrue(a.receivedPointers[0] != b.receivedPointers[0], "each button heard its own finger");
+	}
+
+	@Test
+	public function testAPressSubscribedByALiftedFingerAnswersAnyRelease():Void {
+		final dropdown = new MockInteractive("dropdown", 0, 0, 100, 100);
+		final other = new MockInteractive("other", 200, 0, 100, 100);
+		dropdown.trackOutside = true;
+		integration.elements = [dropdown, other];
+
+		fingerDown(11, 50, 50);
+		fingerUp(11, 50, 50);
+		dropdown.clearReceived();
+		fingerDown(12, 250, 50);
+		fingerUp(12, 250, 50);
+
+		Assert.same(["OnReleaseOutside"], eventNames(dropdown),
+			"opened by a tap, it closes on another finger's tap elsewhere, as on the mouse's next click");
+	}
+
+	@Test
+	public function testHoverIsPerFingerEnterFirstLeaveLast():Void {
+		final button = new MockInteractive("button", 0, 0, 100, 100);
+		final elsewhere = new MockInteractive("elsewhere", 200, 0, 100, 100);
+		integration.elements = [button, elsewhere];
+
+		fingerDown(11, 50, 50);
+		fingerDown(12, 60, 50);
+		Assert.equals(1, eventNames(button).filter(n -> n == "OnEnter").length, "the second finger over it sends no second OnEnter");
+		fingerMove(11, 250, 50);
+		Assert.equals(0, eventNames(button).filter(n -> n == "OnLeave").length, "one finger slides off, one is still on it: no OnLeave");
+		Assert.same(["OnMouseMove", "OnEnter"], eventNames(elsewhere), "the finger that slid off entered the other");
+		fingerUp(12, 60, 50);
+		Assert.equals("OnLeave", eventNames(button).pop(), "the last finger on it lifts: OnLeave");
+		fingerUp(11, 250, 50);
+		Assert.equals("OnLeave", eventNames(elsewhere).pop());
+	}
+
+	@Test
+	public function testACaptureIsItsFingersAlone():Void {
+		final slider = new MockInteractive("slider", 0, 0, 100, 100);
+		final button = new MockInteractive("button", 200, 0, 100, 100);
+		slider.captureOnPush = true;
+		integration.elements = [slider, button];
+
+		fingerDown(11, 50, 50);
+		fingerDown(12, 250, 50);
+		Assert.equals("OnPush", eventNames(button).pop(), "another finger presses the button while the slider is held");
+		slider.clearReceived();
+		fingerMove(12, 260, 50);
+		Assert.equals(0, slider.receivedEvents.length, "the other finger's moves are not the slider's");
+		fingerMove(11, 250, 50);
+		Assert.same(["OnMouseMove"], eventNames(slider), "the holding finger's move goes to the slider, wherever it is");
+		fingerUp(11, 250, 50);
+		Assert.same(["OnMouseMove", "OnRelease", "OnLeave"], eventNames(slider), "and its lift, which leaves what the finger was over");
+		fingerUp(12, 260, 50);
+		Assert.same(["OnRelease", "OnLeave"], eventNames(button).slice(-2));
+	}
+
+	@Test
+	public function testAFingerLeavesNoControlBehind():Void {
+		final button = new MockInteractive("button", 0, 0, 100, 100);
+		button.captureOnPush = true;
+		button.trackOutside = true;
+		integration.elements = [button];
+		fingerDown(11, 50, 50);
+		fingerUp(11, 50, 50);
+		Assert.equals(0, @:privateAccess controller.fingerControls.length, "a lifted finger's control is dropped");
+		Assert.isNull(@:privateAccess controller.mouseControl.over, "a finger's hover is not the mouse's");
+	}
+
 	@Test
 	public function testATouchTakesItsOwnPlaceThroughTheScene():Void {
 		final zoomed = handlerOverZoomedScene();
@@ -863,7 +996,7 @@ class EventPriorityTest extends utest.Test {
 		// Simulate a drag-like sequence: push, then move with target captured.
 		controller.handleClick(new Point(50, 50), 0, false, eventWrapper());
 		// Manually set capture target so the short-circuit branch is exercised.
-		@:privateAccess controller.controllable.captureEvents.target = a;
+		@:privateAccess controller.mouseControl.captureEvents.target = a;
 
 		controller.handleMove(new Point(60, 50), eventWrapper());
 

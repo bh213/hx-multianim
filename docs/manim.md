@@ -911,15 +911,16 @@ has taken is an error until `unregisterCursor`; an OS cursor's may be replaced o
 **UI integration:**
 * `UIInteractiveWrapper` wraps the interactive as a `UIElement` with `UIElementIdentifiable`
 * Screen methods: `addInteractive(obj, prefix)`, `addInteractives(result, prefix)`, `removeInteractives(prefix)`
-* Emits `UIInteractiveEvent(event, id, metadata)` — pattern match in `onScreenEvent`:
+* Emits `UIInteractiveEvent(event, id, metadata, pointer)` — pattern match in `onScreenEvent`. `pointer` is the `Pointer` that made it (`Pointer.mouse`, or a finger: `pointer.kind == Touch`, two fingers told apart with `==`):
   ```haxe
-  case UIInteractiveEvent(UIClick, id, meta): // left click (or a finger's tap)
-  case UIInteractiveEvent(UIEntering(_), id, meta): // hover enter
-  case UIInteractiveEvent(UILeaving, id, meta): // hover leave
-  case UIInteractiveEvent(UIPush, id, meta): // left button down
-  case UIInteractiveEvent(UIClickOther(button), id, meta): // right (1) / middle (2) click, or a finger held (1)
+  case UIInteractiveEvent(UIClick, id, meta, pointer): // left click (or a finger's tap)
+  case UIInteractiveEvent(UIEntering(_), id, meta, pointer): // hover enter
+  case UIInteractiveEvent(UILeaving, id, meta, pointer): // hover leave
+  case UIInteractiveEvent(UIPush, id, meta, pointer): // left button down
+  case UIInteractiveEvent(UIClickOther(button), id, meta, pointer): // right (1) / middle (2) click, or a finger held (1)
   ```
 * `UIPush`/`UIClick` are the left button's; another button's press sends nothing and its release `UIClickOther(button)`. A finger held `UIInteractiveWrapper.longPressSeconds` (0.5 s; `longPress:float => s` in the metadata, 0 none) is `UIClickOther(1)` and its lift no `UIClick`. `screen.lastPointerKind` (`Mouse`/`Touch`) says what made the last press, move or release
+* Each finger is its own pointer, with its own hover, capture and press (one finger holds a button while another drags a slider). An element is entered by the first pointer over it and left by the last. A press's outside click is its finger's alone while that finger is down. The finger that starts a card hand's, a grid cell's, a draggable's, a slider's or a scrollbar's drag owns it until it ends; `PointerEvent.current` is the pointer of the event being handled
 
 ### settings
 Emits setting values to the build.

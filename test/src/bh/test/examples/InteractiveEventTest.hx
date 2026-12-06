@@ -571,40 +571,43 @@ class InteractiveEventTest extends BuilderTestBase {
 		Assert.equals(0, mock.eventCount(), "an interactive that takes no click sends no UIClickOther");
 	}
 
+	/** A finger's pointer (touch id `id`), as the UI finds it for that finger's events. */
+	static function finger(id:Int = 1):bh.ui.controllers.UIController.Pointer {
+		final e = new hxd.Event(EPush);
+		e.touchId = id;
+		return bh.ui.controllers.UIController.PointerEvent.pointerOf(e);
+	}
+
+	static function fingerControl(id:Int = 1):bh.test.UITestHarness.MockControllable {
+		return new bh.test.UITestHarness.MockControllable(finger(id));
+	}
+
 	@Test
 	public function testAFingerHeldIsALongPress():Void {
-		pointerIs(true);
-		try {
-			final w = clickWrapper();
-			final mock = new bh.test.UITestHarness.MockControllable();
-			press(w, mock, OnPush(0));
-			Assert.isTrue(mock.hasInteractiveEvent(UIPush), "the finger's press is a UIPush");
-			w.update(0.3);
-			Assert.isFalse(mock.hasInteractiveEvent(UIClickOther(1)), "not yet a long press at 0.3 s");
-			w.update(0.3);
-			Assert.isTrue(mock.hasInteractiveEvent(UIClickOther(1)), "held past 0.5 s: UIClickOther(1)");
-			mock.clearEvents();
-			w.update(1.0);
-			Assert.equals(0, mock.eventCount(), "a long press fires once");
-			press(w, mock, OnRelease(0));
-			Assert.isFalse(mock.hasInteractiveEvent(UIClick), "the lift after a long press is no UIClick");
-			// the next tap is a tap again
-			press(w, mock, OnPush(0));
-			w.update(0.1);
-			press(w, mock, OnRelease(0));
-			Assert.isTrue(mock.hasInteractiveEvent(UIClick), "a short tap after a long press is a UIClick");
-		} catch (e) {
-			pointerIs(false);
-			throw e;
-		}
-		pointerIs(false);
+		final w = clickWrapper();
+		final mock = fingerControl();
+		press(w, mock, OnPush(0));
+		Assert.isTrue(mock.hasInteractiveEvent(UIPush), "the finger's press is a UIPush");
+		w.update(0.3);
+		Assert.isFalse(mock.hasInteractiveEvent(UIClickOther(1)), "not yet a long press at 0.3 s");
+		w.update(0.3);
+		Assert.isTrue(mock.hasInteractiveEvent(UIClickOther(1)), "held past 0.5 s: UIClickOther(1)");
+		mock.clearEvents();
+		w.update(1.0);
+		Assert.equals(0, mock.eventCount(), "a long press fires once");
+		press(w, mock, OnRelease(0));
+		Assert.isFalse(mock.hasInteractiveEvent(UIClick), "the lift after a long press is no UIClick");
+		// the next tap is a tap again
+		press(w, mock, OnPush(0));
+		w.update(0.1);
+		press(w, mock, OnRelease(0));
+		Assert.isTrue(mock.hasInteractiveEvent(UIClick), "a short tap after a long press is a UIClick");
 	}
 
 	@Test
 	public function testATapIsNoLongPressAndTheMouseMakesNone():Void {
-		pointerIs(true);
 		final w = clickWrapper();
-		final mock = new bh.test.UITestHarness.MockControllable();
+		final mock = fingerControl();
 		press(w, mock, OnPush(0));
 		w.update(0.2);
 		press(w, mock, OnRelease(0));
@@ -617,20 +620,18 @@ class InteractiveEventTest extends BuilderTestBase {
 		press(w, mock, OnLeave);
 		w.update(1.0);
 		Assert.isFalse(mock.hasInteractiveEvent(UIClickOther(1)), "a finger that slid off makes no long press");
-		pointerIs(false);
-		mock.clearEvents();
-		press(w, mock, OnPush(0));
+		final mouse = new bh.test.UITestHarness.MockControllable();
+		press(w, mouse, OnPush(0));
 		w.update(1.0);
-		Assert.isFalse(mock.hasInteractiveEvent(UIClickOther(1)), "the mouse held makes no long press");
-		press(w, mock, OnRelease(0));
-		Assert.isTrue(mock.hasInteractiveEvent(UIClick), "the mouse held still clicks");
+		Assert.isFalse(mouse.hasInteractiveEvent(UIClickOther(1)), "the mouse held makes no long press");
+		press(w, mouse, OnRelease(0));
+		Assert.isTrue(mouse.hasInteractiveEvent(UIClick), "the mouse held still clicks");
 	}
 
 	@Test
 	public function testLongPressMetadataWins():Void {
-		pointerIs(true);
 		final quick = clickWrapper("longPress:float => 0.1");
-		final mock = new bh.test.UITestHarness.MockControllable();
+		final mock = fingerControl();
 		press(quick, mock, OnPush(0));
 		quick.update(0.15);
 		Assert.isTrue(mock.hasInteractiveEvent(UIClickOther(1)), "longPress => 0.1: a long press at 0.15 s");
@@ -642,7 +643,59 @@ class InteractiveEventTest extends BuilderTestBase {
 		press(none, mock, OnRelease(0));
 		Assert.isFalse(mock.hasInteractiveEvent(UIClickOther(1)), "longPress => 0: none");
 		Assert.isTrue(mock.hasInteractiveEvent(UIClick), "longPress => 0: the lift clicks");
-		pointerIs(false);
+	}
+
+	@Test
+	public function testAnInteractiveEventCarriesItsPointer():Void {
+		final w = clickWrapper();
+		final first = fingerControl(1);
+		final second = fingerControl(2);
+		press(w, first, OnPush(0));
+		press(w, first, OnRelease(0));
+		final pointerOf = (mock:bh.test.UITestHarness.MockControllable) -> switch mock.recordedEvents[mock.recordedEvents.length - 1].event {
+			case UIInteractiveEvent(_, _, _, pointer): pointer;
+			default: null;
+		};
+		Assert.equals(first.pointer, pointerOf(first), "the first finger's click carries the first finger");
+		Assert.equals(bh.ui.controllers.UIController.PointerKind.Touch, pointerOf(first).kind, "a finger's kind is Touch");
+		press(w, second, OnPush(0));
+		Assert.equals(second.pointer, pointerOf(second), "the second finger's press carries the second finger");
+		Assert.isTrue(first.pointer != second.pointer, "two fingers are two pointers");
+		final mouse = new bh.test.UITestHarness.MockControllable();
+		press(w, mouse, OnEnter);
+		Assert.equals(bh.ui.controllers.UIController.Pointer.mouse, pointerOf(mouse), "the mouse's hover carries the mouse");
+	}
+
+	@Test
+	public function testAnotherFingersLiftLeavesALongPressAlone():Void {
+		final w = clickWrapper();
+		final holding = fingerControl(1);
+		final other = fingerControl(2);
+		press(w, holding, OnPush(0));
+		w.update(0.3);
+		press(w, other, OnPush(0));
+		press(w, other, OnRelease(0));
+		Assert.isTrue(other.hasInteractiveEvent(UIClick), "another finger's tap is its own click");
+		holding.clearEvents();
+		w.update(0.3);
+		Assert.isTrue(holding.hasInteractiveEvent(UIClickOther(1)), "the held finger still makes its long press");
+		press(w, holding, OnRelease(0));
+		Assert.isFalse(holding.hasInteractiveEvent(UIClick), "the long-pressing finger's lift is no click");
+	}
+
+	@Test
+	public function testAFingerPressedAgainIsANewPointer():Void {
+		final first = finger(7);
+		Assert.equals(first, finger(7), "every event of a finger on the screen carries one pointer");
+		final lift = new hxd.Event(ERelease);
+		lift.touchId = 7;
+		@:privateAccess bh.ui.controllers.UIController.PointerEvent.lifted(lift);
+		Assert.isTrue(first != finger(7), "pressed again after its lift, a finger is a new pointer");
+		final mouseEvent = new hxd.Event(EPush);
+		final key = new hxd.Event(EKeyDown);
+		key.touchId = 3;
+		Assert.equals(bh.ui.controllers.UIController.Pointer.mouse, bh.ui.controllers.UIController.PointerEvent.pointerOf(key), "a key is the mouse's");
+		Assert.equals(bh.ui.controllers.UIController.Pointer.mouse, bh.ui.controllers.UIController.PointerEvent.pointerOf(mouseEvent), "the mouse is one pointer");
 	}
 
 	@Test

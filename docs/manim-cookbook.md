@@ -378,10 +378,10 @@ tooltipHelper = new UITooltipHelper(this, builder,
 tooltipHelper.setPosition("hlpItem", Above);
 
 // In onScreenEvent:
-case UIInteractiveEvent(UIEntering(_), id, meta):
+case UIInteractiveEvent(UIEntering(_), id, meta, _):
     var data = getTooltipData(id);
     if (data != null) tooltipHelper.startHover(id, "myTooltip", data);
-case UIInteractiveEvent(UILeaving, id, _):
+case UIInteractiveEvent(UILeaving, id, _, _):
     tooltipHelper.cancelHover(id);
 
 // In update(dt):
@@ -422,7 +422,7 @@ tooltipHelper.update(dt);
 panelHelper = createPanelHelper(builder, {fadeIn: 0.2, fadeOut: 0.15});
 
 // Open panel on interactive click:
-case UIInteractiveEvent(UIClick, id, _):
+case UIInteractiveEvent(UIClick, id, _, _):
     panelHelper.open(id, "infoPanel", ["title" => "Item Details"]);
 
 // Close programmatically:
@@ -1070,7 +1070,7 @@ interactive(36, 36, "1"): 160, 65
 ### Haxe Node Click
 
 ```haxe
-case UIInteractiveEvent(UIClick, id, _):
+case UIInteractiveEvent(UIClick, id, _, _):
     final nodeIdx = Std.parseInt(id);
     if (nodeIdx != null) onNodeClick(nodeIdx);
 
@@ -1570,11 +1570,11 @@ class MyScreen extends UIScreenBase {
         switch event {
             case UIClick:
                 if (source == startButton) onStart();
-            case UIInteractiveEvent(UIEntering(_), id, meta):
+            case UIInteractiveEvent(UIEntering(_), id, meta, _):
                 tooltipHelper.startHover(id, "tooltip", getTooltipParams(id));
-            case UIInteractiveEvent(UILeaving, id, _):
+            case UIInteractiveEvent(UILeaving, id, _, _):
                 tooltipHelper.cancelHover(id);
-            case UIInteractiveEvent(UIClick, id, meta):
+            case UIInteractiveEvent(UIClick, id, meta, _):
                 onInteractiveClick(id, meta);
             default:
         }

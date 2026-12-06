@@ -6,7 +6,6 @@ import bh.base.MAObject.MultiAnimObjectData;
 import bh.multianim.MultiAnimBuilder.BuilderResolvedSettings;
 import bh.base.CursorManager;
 import bh.ui.UIElement;
-import bh.ui.controllers.UIController.PointerEvent;
 
 @:nullSafety
 class UIInteractiveWrapper implements UIElement implements StandardUIElementEvents implements UIElementIdentifiable implements UIElementDisablable implements UIElementCursor implements UIElementPriority implements UIElementUpdatable {
@@ -165,45 +164,55 @@ class UIInteractiveWrapper implements UIElement implements StandardUIElementEven
 				// UIPush and UIClick are the left button's (a finger is button 0); another button's
 				// click is UIClickOther(button), on its release (UI-44)
 				if (button == 0) {
-					if (PointerEvent.last == Touch && longPressLimit() > 0) {
+					// A finger held times a long press; the first finger on the interactive keeps it
+					final timesLongPress = wrapper.control.pointer.isTouch() && longPressLimit() > 0 && pressControl == null;
+					if (timesLongPress) {
 						pressHeld = 0;
 						pressControl = wrapper.control;
 					}
-					longPressFired = false;
-					if (eventFlags & EVENT_PUSH != 0) {
+					if (longPressControl == wrapper.control)
+						longPressControl = null;
+					// The release outside ends a long press too, so a press timing one hears it
+					if (eventFlags & EVENT_PUSH != 0 || timesLongPress)
 						wrapper.control.trackOutsideClick(true);
-						wrapper.control.pushEvent(UIInteractiveEvent(UIPush, this.id, this.metadata), this);
-					}
+					if (eventFlags & EVENT_PUSH != 0)
+						wrapper.control.pushEvent(UIInteractiveEvent(UIPush, this.id, this.metadata, wrapper.control.pointer), this);
 				}
 			case OnRelease(button):
 				if (button == 0) {
-					pressHeld = -1;
-					pressControl = null;
-					if (longPressFired) {
-						longPressFired = false; // the long press was this press's click
+					// Another finger's lift leaves this one's press (and its long press) as it is
+					if (pressControl == wrapper.control) {
+						pressHeld = -1;
+						pressControl = null;
+					}
+					if (longPressControl == wrapper.control) {
+						longPressControl = null; // the long press was this press's click
 						return;
 					}
 					if (eventFlags & EVENT_CLICK != 0)
-						wrapper.control.pushEvent(UIInteractiveEvent(UIClick, this.id, this.metadata), this);
+						wrapper.control.pushEvent(UIInteractiveEvent(UIClick, this.id, this.metadata, wrapper.control.pointer), this);
 				} else if (eventFlags & EVENT_CLICK != 0)
-					wrapper.control.pushEvent(UIInteractiveEvent(UIClickOther(button), this.id, this.metadata), this);
+					wrapper.control.pushEvent(UIInteractiveEvent(UIClickOther(button), this.id, this.metadata, wrapper.control.pointer), this);
 			case OnReleaseOutside(_):
-				pressHeld = -1;
-				pressControl = null;
-				longPressFired = false;
+				if (pressControl == wrapper.control) {
+					pressHeld = -1;
+					pressControl = null;
+				}
+				if (longPressControl == wrapper.control)
+					longPressControl = null;
 				if (eventFlags & EVENT_PUSH != 0)
-					wrapper.control.pushEvent(UIInteractiveEvent(UIClickOutside, this.id, this.metadata), this);
+					wrapper.control.pushEvent(UIInteractiveEvent(UIClickOutside, this.id, this.metadata, wrapper.control.pointer), this);
 			case OnEnter:
 				if (eventFlags & EVENT_HOVER != 0) {
 					hovered = true;
-					wrapper.control.pushEvent(UIInteractiveEvent(UIEntering(), this.id, this.metadata), this);
+					wrapper.control.pushEvent(UIInteractiveEvent(UIEntering(), this.id, this.metadata, wrapper.control.pointer), this);
 				}
 			case OnLeave:
 				pressHeld = -1; // a finger that slides off is no long press
 				pressControl = null;
 				if (eventFlags & EVENT_HOVER != 0) {
 					hovered = false;
-					wrapper.control.pushEvent(UIInteractiveEvent(UILeaving, this.id, this.metadata), this);
+					wrapper.control.pushEvent(UIInteractiveEvent(UILeaving, this.id, this.metadata, wrapper.control.pointer), this);
 				}
 			default:
 		}
@@ -218,8 +227,8 @@ class UIInteractiveWrapper implements UIElement implements StandardUIElementEven
 	var pressHeld:Float = -1;
 	/** Where the press was dispatched: the long press is told there. */
 	var pressControl:Null<Controllable> = null;
-	/** This press already gave a long press. */
-	var longPressFired = false;
+	/** The control whose press already gave a long press: its lift gives no `UIClick`. */
+	var longPressControl:Null<Controllable> = null;
 
 	function longPressLimit():Float {
 		return metadata.getFloatOrDefault("longPress", longPressSeconds);
@@ -237,8 +246,8 @@ class UIInteractiveWrapper implements UIElement implements StandardUIElementEven
 		if (pressHeld < longPressLimit()) return;
 		pressHeld = -1;
 		pressControl = null;
-		longPressFired = true;
+		longPressControl = control;
 		if (eventFlags & EVENT_CLICK != 0)
-			control.pushEvent(UIInteractiveEvent(UIClickOther(1), this.id, this.metadata), this);
+			control.pushEvent(UIInteractiveEvent(UIClickOther(1), this.id, this.metadata, control.pointer), this);
 	}
 }

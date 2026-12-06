@@ -1857,6 +1857,17 @@ long press: `UIClickOther(1)`, as a right click, and its lift gives no `UIClick`
 first makes none, and the mouse never does. `longPress:float => s` in the interactive's metadata sets its
 own (0: none). `screen.lastPointerKind` (`Mouse` / `Touch`) says what made the last press, move or release.
 
+**Each finger is its own pointer** — `UIInteractiveEvent(event, id, metadata, pointer)`: `pointer` is a
+`Pointer` (`bh.ui.controllers.UIController`): `Pointer.mouse`, or a finger from its press to its lift
+(`pointer.kind == Touch`, `pointer.id` the touch id; one object per finger on the screen, so `==` tells
+two fingers apart). Every pointer has its own hover, capture and press: one finger holds a button while
+another drags a slider. An element hears `OnEnter` when the first pointer comes over it and `OnLeave`
+when the last leaves; the cursor follows the mouse. A press's outside click is its finger's: another
+finger's tap elsewhere does not release it (once its finger has lifted, any release does). One drag per
+component: the finger that starts a card hand's, a grid cell's, a draggable's, a slider's or a scrollbar
+thumb's drag owns it; other pointers are ignored by that component until it ends.
+`PointerEvent.current` is the pointer of the event being handled (for a component's `onMouseMove(x, y)`).
+
 ### autoStatus Metadata (Screen Auto-Wiring)
 
 Auto-wire Normal→Hover→Pressed state management at screen level — no manual `UIRichInteractiveHelper` needed:
@@ -1917,7 +1928,7 @@ interactive(200, 30, "background", eventPriority:int => 0)
 
 When multiple interactives overlap at the cursor position, `UIDefaultController` sorts by `eventPriority` (descending); among equal priorities the one drawn on top comes first (the later in the scene's draw order: a higher layer of an `h2d.Layers`, a later sibling, a child over its parent), wherever it is declared, and registration order decides only for two with no draw order between them. By default, the first element consumes the event (no bubbling). So a full-screen blocker declared before the buttons drawn over it does not take their clicks, and an interactive meant to catch what the others miss is declared first or given a lower `eventPriority`.
 
-**A finger is a pointer at its own place** — a touch's press, move and release are placed where the finger is (`hxd.Event.relX`/`relY` through the scene), not where the mouse last was. A press arrives first (`OnEnter`, so a hover state and a `#ui` hover sound come with a tap) and a lift leaves (`OnLeave`), so nothing stays lit after the finger is gone. One hover per controller: several fingers share it.
+**A finger is a pointer at its own place** — a touch's press, move and release are placed where the finger is (`hxd.Event.relX`/`relY` through the scene), not where the mouse last was. A press arrives first (`OnEnter`, so a hover state and a `#ui` hover sound come with a tap) and a lift leaves (`OnLeave`), so nothing stays lit after the finger is gone. Each finger has its own hover: an element is entered by the first pointer over it and left by the last.
 
 **Only what shows takes the pointer** — an element (a widget or an interactive) whose object or any parent of it is not visible is not under the pointer: a click, a move, the wheel and a key pass to the next one there (`UIDefaultController.isShown(object)`). So two controls swapped in one place (Deal and Hit, Play and Pause, one hidden with `getObject().visible = false`) need no check of which sent the click, and an interactive in an `@()` arm that is not shown takes none. A widget that holds the mouse (a slider dragged) keeps it until its release, as before.
 

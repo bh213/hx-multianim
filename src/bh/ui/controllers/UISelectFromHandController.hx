@@ -107,13 +107,13 @@ class UISelectFromHandController extends UIInteractionController {
 	/** Intercept card interactive events for selection behavior. */
 	override public function onScreenEvent(event:UIScreenEvent, source:Null<UIElement>):Void {
 		switch event {
-			case UIInteractiveEvent(UIClick, id, _):
+			case UIInteractiveEvent(UIClick, id, _, _):
 				final cardId = cardHand.findCardIdByInteractiveId(id);
 				if (cardId != null && cardHand.isCardInHand(cardId)) {
 					toggleCard(cardId);
 					return; // consumed — don't dispatch to screen
 				}
-			case UIInteractiveEvent(UIPush, id, _):
+			case UIInteractiveEvent(UIPush, id, _, _):
 				// Suppress card drag initiation
 				final cardId = cardHand.findCardIdByInteractiveId(id);
 				if (cardId != null)

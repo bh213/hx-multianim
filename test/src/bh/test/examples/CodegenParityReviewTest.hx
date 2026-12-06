@@ -1358,7 +1358,7 @@ class CodegenParityReviewTest extends BuilderTestBase {
 			Assert.notNull(owner, '$label: button $id is bound');
 			Assert.isFalse(owner == source, '$label: button $id is driven through its own child');
 		}
-		Assert.isNull(errorOf(() -> helper.handleEvent(UIInteractiveEvent(UIEntering(), "1", null))), '$label: hovering a button sets its child\'s status');
+		Assert.isNull(errorOf(() -> helper.handleEvent(UIInteractiveEvent(UIEntering(), "1", null, bh.ui.controllers.UIController.Pointer.mouse))), '$label: hovering a button sets its child\'s status');
 	}
 
 	@Test

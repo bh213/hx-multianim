@@ -56,6 +56,8 @@ class UIMultiAnimScrollbar implements UIElement implements UIElementDisablable i
 	public var isDragging(default, null):Bool = false;
 
 	var dragOffset:Float = 0;
+	/** The control of the pointer dragging the thumb, null when none is. */
+	var dragControl:Null<Controllable> = null;
 	var hoverThumb:Bool = false;
 
 	/** Called with the new position after a drag, a page or an arrow step (not after `position = `). */
@@ -122,6 +124,7 @@ class UIMultiAnimScrollbar implements UIElement implements UIElementDisablable i
 
 	public function clear() {
 		isDragging = false;
+		dragControl = null;
 	}
 
 	public function getObject():Object {
@@ -143,6 +146,7 @@ class UIMultiAnimScrollbar implements UIElement implements UIElementDisablable i
 			this.disabled = value;
 			if (value) {
 				isDragging = false;
+				dragControl = null;
 				hoverThumb = false;
 				status = SUINormal;
 			}
@@ -253,12 +257,17 @@ class UIMultiAnimScrollbar implements UIElement implements UIElementDisablable i
 		final thumb = thumbBounds();
 		final overThumb = thumb != null && thumb.contains(pos);
 		final capturing = wrapper.control.captureEvents.isCapturing();
+		// One drag at a time: while one pointer holds the thumb, another's events pass it by
+		final holder = dragControl;
+		if (isDragging && holder != null && holder != wrapper.control)
+			return;
 		switch wrapper.event {
 			case OnPush(button):
 				if (button != 0)
 					return;
 				if (overThumb) {
 					isDragging = true;
+					dragControl = wrapper.control;
 					dragOffset = coord(pos) - along(thumb);
 					status = SUIPressed;
 					if (!capturing)
@@ -276,6 +285,7 @@ class UIMultiAnimScrollbar implements UIElement implements UIElementDisablable i
 			case OnRelease(_) | OnReleaseOutside(_) | OnPushOutside(_):
 				if (isDragging) {
 					isDragging = false;
+					dragControl = null;
 					if (capturing)
 						wrapper.control.captureEvents.stopCapture();
 				}

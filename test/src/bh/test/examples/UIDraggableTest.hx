@@ -63,6 +63,27 @@ class UIDraggableTest extends BuilderTestBase {
 		drag.onEvent(bh.test.UITestHarness.createEventWrapper(OnRelease(button != null ? button : 0), control, pos));
 	}
 
+	// ============== Multi-touch: the first finger owns the drag ==============
+
+	@Test
+	public function testAnotherFingerDoesNothingToADrag():Void {
+		final drag = createDraggable();
+		final first = bh.test.UITestHarness.fingerControl(31);
+		final second = bh.test.UITestHarness.fingerControl(32);
+		bh.test.UITestHarness.simulatePush(drag, first, new Point(10, 10));
+		simulateMove(drag, first, new Point(30, 10));
+		final x = drag.getObject().x;
+		bh.test.UITestHarness.simulatePush(drag, second, new Point(80, 80));
+		simulateMove(drag, second, new Point(90, 90));
+		Assert.floatEquals(x, drag.getObject().x, "another finger's press and move leave the drag where the first finger put it");
+		simulateRelease(drag, second, new Point(90, 90));
+		Assert.isTrue(@:privateAccess drag.activeWrapper != null, "another finger's lift does not drop it");
+		simulateMove(drag, first, new Point(50, 10));
+		Assert.isTrue(drag.getObject().x > x, "the first finger still drags it");
+		simulateRelease(drag, first, new Point(50, 10));
+		Assert.isTrue(@:privateAccess drag.activeWrapper == null, "the first finger's lift drops it");
+	}
+
 	// ============== Bug 1.15: swap mode sourceSlot validation ==============
 
 	@Test

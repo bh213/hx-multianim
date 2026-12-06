@@ -255,7 +255,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Outside click on the trigger interactive should set pending close
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isTrue(closed);
 		Assert.isFalse(ctx.helper.isOpen());
@@ -267,7 +267,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Outside click should NOT close in Manual mode
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		ctx.helper.checkPendingClose();
 		Assert.isTrue(ctx.helper.isOpen());
 	}
@@ -288,7 +288,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		// But open with Manual override
 		ctx.helper.open("btn1", "panel", null, Manual);
 
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		ctx.helper.checkPendingClose();
 		Assert.isTrue(ctx.helper.isOpen()); // Should stay open because of Manual override
 	}
@@ -301,7 +301,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// UIClickOutside sets pending
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(ctx.helper.isOpen()); // Still open — deferred
 
 		// checkPendingClose resolves it
@@ -316,10 +316,10 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Outside click sets pending
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Click on the trigger interactive cancels pending close
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -333,10 +333,10 @@ class UIPanelHelperTest extends BuilderTestBase {
 		var prefix = ctx.helper.getActivePrefix();
 
 		// Outside click sets pending
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Click on a panel interactive (matching prefix) cancels pending close
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, prefix + ".child", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, prefix + ".child", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -349,7 +349,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Click on a different interactive — immediate close
-		var closed = ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn2", null));
+		var closed = ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn2", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(closed);
 		Assert.isFalse(ctx.helper.isOpen());
 	}
@@ -376,7 +376,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 	public function testHandleOutsideClickWhenNoPanelOpen():Void {
 		var ctx = createHelper();
 		// Should not throw
-		var closed = ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		var closed = ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isFalse(closed);
 	}
 
@@ -516,7 +516,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		var ctx = createHelper();
 		ctx.helper.openNamed("slot1", "btn1", "panel");
 
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(ctx.helper.isOpenNamed("slot1")); // Deferred
 
 		var closed = ctx.helper.checkPendingClose();
@@ -529,7 +529,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		var ctx = createHelper();
 		ctx.helper.openNamed("slot1", "btn1", "panel", null, Manual);
 
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		ctx.helper.checkPendingClose();
 		Assert.isTrue(ctx.helper.isOpenNamed("slot1"));
 	}
@@ -539,9 +539,9 @@ class UIPanelHelperTest extends BuilderTestBase {
 		var ctx = createHelper();
 		ctx.helper.openNamed("slot1", "btn1", "panel");
 
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		// Click on the trigger interactive cancels
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -610,12 +610,12 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.openNamed("slot2", "btn2", "panel");
 
 		// Outside-click fires for btn1 (its panel is open, so controller sends UIClickOutside)
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Then UIClick fires for btn2 — user clicked btn2's trigger.
 		// btn2 is another named panel's trigger, NOT an unrelated interactive.
 		// slot1 should NOT be marked for close.
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn2", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn2", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -632,10 +632,10 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.openNamed("slot2", "btn2", "panel");
 
 		// Outside-click fires for btn1
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Click on slot2's panel content — prefix is "slot2.btn2.panel"
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "slot2.btn2.panel.child", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "slot2.btn2.panel.child", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -651,11 +651,11 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.openNamed("slot2", "btn2", "panel");
 
 		// Outside-click fires for both triggers
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn2", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn2", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Click on btn3 — truly unrelated
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn3", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, "btn3", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isTrue(closed);
@@ -673,10 +673,10 @@ class UIPanelHelperTest extends BuilderTestBase {
 		var singlePrefix = ctx.helper.getActivePrefix();
 
 		// Outside-click fires for btn2
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn2", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn2", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		// Click on single panel's content
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, singlePrefix + ".child", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClick, singlePrefix + ".child", null, bh.ui.controllers.UIController.Pointer.mouse));
 
 		var closed = ctx.helper.checkPendingClose();
 		Assert.isFalse(closed);
@@ -929,7 +929,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// dispatchScreenEvent should auto-call handleOutsideClick
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		// Pending close set by auto-wiring — resolve via update
 		ctx.screen.update(0.016);
 		Assert.isFalse(ctx.helper.isOpen());
@@ -941,9 +941,9 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// UIClickOutside sets pending
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		// UIClick on trigger cancels pending
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 
 		ctx.screen.update(0.016);
 		Assert.isTrue(ctx.helper.isOpen());
@@ -955,7 +955,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Click on a different interactive — immediate close in handleOutsideClick
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn2", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn2", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		Assert.isFalse(ctx.helper.isOpen());
 	}
 
@@ -965,7 +965,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Set pending via direct call (simulating controller path)
-		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		ctx.helper.handleOutsideClick(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(ctx.helper.isOpen()); // Still open — deferred
 
 		// update() should resolve the pending close
@@ -979,9 +979,9 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 		ctx.screen.clearEvents();
 
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		// Event should still reach screen's onScreenEvent
-		Assert.isTrue(ctx.screen.hasEvent(UIInteractiveEvent(UIClickOutside, "btn1", null)));
+		Assert.isTrue(ctx.screen.hasEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
@@ -991,7 +991,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 
 		ctx.helper.open("btn1", "panel");
 		// dispatchScreenEvent should NOT auto-call handleOutsideClick
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		ctx.screen.update(0.016);
 		// Panel should still be open — no auto-wiring
 		Assert.isTrue(ctx.helper.isOpen());
@@ -1012,7 +1012,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		manualHelper.open("btn1", "panel");
 
 		// dispatchScreenEvent should not call handleOutsideClick on any helper
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		ctx.screen.update(0.016);
 		Assert.isTrue(manualHelper.isOpen());
 	}
@@ -1023,7 +1023,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.helper.open("btn1", "panel");
 
 		// Outside click should NOT close in Manual mode even with auto-wiring
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		ctx.screen.update(0.016);
 		Assert.isTrue(ctx.helper.isOpen());
 	}
@@ -1040,7 +1040,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		screen.testRegisterPanelHelper(helper);
 
 		helper.open("btn1", "panel");
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		screen.update(0.016);
 		Assert.isFalse(helper.isOpen());
 	}
@@ -1052,7 +1052,7 @@ class UIPanelHelperTest extends BuilderTestBase {
 		ctx.screen.testRegisterPanelHelper(ctx.helper);
 
 		ctx.helper.open("btn1", "panel");
-		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null), null);
+		ctx.screen.dispatchScreenEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		ctx.screen.update(0.016);
 		Assert.isFalse(ctx.helper.isOpen());
 	}

@@ -2043,7 +2043,7 @@ class DevBridge implements IDevBridgeHost {
 			if (wrapper != null) {
 				if (wrapper.disabled)
 					return {success: false, error: 'Interactive "$id" is disabled', id: id, screen: entry.name};
-				sb.dispatchScreenEvent(UIInteractiveEvent(UIClick, id, wrapper.metadata), wrapper);
+				sb.dispatchScreenEvent(UIInteractiveEvent(UIClick, id, wrapper.metadata, bh.ui.controllers.UIController.Pointer.mouse), wrapper);
 				return {success: true, id: id, screen: entry.name};
 			}
 

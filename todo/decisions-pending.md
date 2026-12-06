@@ -108,7 +108,8 @@ Behaviour choices from the open review items, each now work to do as decided.
       `screen.lastPointerKind` (`PointerKind.Mouse`/`Touch`, `PointerEvent.last`).
     - **Multi-touch:** each finger tracked on its own, with its own hover and capture (today one
       `currentOver` per controller, shared by every finger). Large; after the two above.
-      **Decided 2026-12-06 (asked again, four parts):**
+      **Decided 2026-12-06 (asked again, four parts; done 2026-12-06 on feature/multi-touch-2026-12-06:
+      `Pointer`, a control per pointer in `UIDefaultController`, `UIInteractiveEvent(…, pointer)`):**
       - *Scope:* each finger its own control: its own press, capture and release, so one finger holds
         a button while another drags a slider, two buttons pressed together. No gestures (no pinch/pan).
       - *Which finger:* on the event (breaking): `UIInteractiveEvent` carries the pointer, its id and

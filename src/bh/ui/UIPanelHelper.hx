@@ -376,10 +376,10 @@ class UIPanelHelper {
 		// Handle single-panel
 		if (isOpen() && activeCloseMode == OutsideClick) {
 			switch event {
-				case UIInteractiveEvent(UIClickOutside, id, _):
+				case UIInteractiveEvent(UIClickOutside, id, _, _):
 					if (id == activeInteractiveId)
 						_pendingClose = true;
-				case UIInteractiveEvent(UIClick, id, _):
+				case UIInteractiveEvent(UIClick, id, _, _):
 					if (id == activeInteractiveId || (activePanelPrefix != null && StringTools.startsWith(id, activePanelPrefix))) {
 						_pendingClose = false;
 					} else if (!isNamedPanelInteractive(id)) {
@@ -395,10 +395,10 @@ class UIPanelHelper {
 			if (panel.closeMode != OutsideClick)
 				continue;
 			switch event {
-				case UIInteractiveEvent(UIClickOutside, id, _):
+				case UIInteractiveEvent(UIClickOutside, id, _, _):
 					if (id == panel.interactiveId)
 						panel.pendingClose = true;
-				case UIInteractiveEvent(UIClick, id, _):
+				case UIInteractiveEvent(UIClick, id, _, _):
 					if (id == panel.interactiveId || StringTools.startsWith(id, panel.prefix)
 						|| isOwnInteractive(id) || isNamedPanelTrigger(id)) {
 						panel.pendingClose = false;

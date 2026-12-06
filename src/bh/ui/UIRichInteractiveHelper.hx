@@ -295,7 +295,7 @@ class UIRichInteractiveHelper {
 	 */
 	public function handleEvent(event:UIScreenEvent):Bool {
 		switch event {
-			case UIInteractiveEvent(innerEvent, id, _):
+			case UIInteractiveEvent(innerEvent, id, _, _):
 				final binding = bindings.get(id);
 				if (binding == null) return false;
 				if (binding.currentState == Disabled) return true;

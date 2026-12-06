@@ -93,7 +93,7 @@ class LifecycleReviewTest extends BuilderTestBase {
 	}
 
 	static function pushOn(h:{helper:UICardHandHelper, screen:UITestScreen}, entry:Dynamic):Bool {
-		return h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, entry.interactiveId, new BuilderResolvedSettings(null)));
+		return h.helper.handleScreenEvent(UIInteractiveEvent(UIPush, entry.interactiveId, new BuilderResolvedSettings(null), bh.ui.controllers.UIController.Pointer.mouse));
 	}
 
 	/** Drags the card `dx`, `dy` away from where it rests and lets go below the hand, out of every

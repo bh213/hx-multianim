@@ -202,7 +202,7 @@ Screen methods for managing interactives:
 - `getInteractive(id)` — O(1) map lookup by id
 - `getInteractivesByPrefix(prefix)` — All wrappers with a given prefix
 
-Events: `UIInteractiveEvent(event, id, metadata)` where event is `UIClick`, `UIEntering`, `UILeaving`, `UIPush`, `UIClickOutside`.
+Events: `UIInteractiveEvent(event, id, metadata, pointer)` (`pointer`: the `Pointer` that made it, the mouse or a finger) where event is `UIClick`, `UIEntering`, `UILeaving`, `UIPush`, `UIClickOutside`.
 
 ### Dropdown
 
