@@ -110,7 +110,8 @@ before assigning a new ID.
 - [ ] `UI-7` `UIScreenBase.clear()` remove-during-iteration skips ~half the elements' `clear()`
   (UIScreen.hx:171-173 + :1329).
 - [ ] `UI-8` Outside-click subscribers survive `clear()` → ghost `OnReleaseOutside`/`UIClickOutside` to
-  disposed wrappers after clear/load (UIDefaultController.hx:44, :288-292).
+  disposed wrappers after clear/load. Still so after multi-touch (e9275b6): `UIDefaultController.clearState()`
+  drops the finger controls but keeps `OutsideClicks`' subscriptions.
 - [x] `UI-9` **Interactives in hidden conditional arms are still clickable** — `containsPoint` never checks
   the `visible` chain (UIInteractiveWrapper.hx:96-107); the 569bba4 ghost fix filters only *detached*
   arms; incremental hides via `visible=false`. (Related: `getInteractives()` semantics differ
@@ -342,7 +343,8 @@ DOC-2..DOC-23 and DOC-25 fixed against the code (each sub-item checked; cookbook
 - [ ] `ERR-4` `programmable(count=5)` misleading error (silently becomes `string=""` then fails elsewhere).
 - [ ] `ERR-5` `parseParticles` silently skips unknown properties (`speeed: 50` no-ops) — shutdown block
   errors on unknown keys; align.
-- [ ] `ERR-6` Codegen: generated `getSlot`/dispatchers throw bare Strings (breaks `catch (e:BuilderError)`);
+- [ ] `ERR-6` Codegen: ~~generated `getSlot`/dispatchers throw bare Strings (breaks `catch (e:BuilderError)`)~~ (done
+  with API-4, a70dd21: `BuilderError`);
   TSReference fallback silently loads `"placeholder.png"` (error points at a file the user never
   wrote); `getUpdatable` generated only-when-sinks-exist returns null for static names while
   `get_name()` works.
