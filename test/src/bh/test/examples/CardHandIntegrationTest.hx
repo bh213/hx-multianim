@@ -1871,6 +1871,33 @@ class CardHandIntegrationTest extends BuilderTestBase {
 			Assert.isFalse(target.match(TargetZone(_)), "canPlayCard heard of a target the arrow left: " + target);
 	}
 
+	// With the arrow off a plain drag highlights the target under the cursor; hovering another card
+	// then takes the highlight off it and forgets its id, as with the arrow on.
+	@Test
+	public function testCardToCardHoverWithTheArrowOffUnhighlightsTheTarget():Void {
+		var h = createHelper({allowCardToCard: true});
+		h.helper.setHand([desc("a"), desc("b"), desc("c")]);
+		h.helper.setArrowVisible(false);
+		var foe = new MAObject(MAInteractive(50, 50, "foe", null), false);
+		foe.setPosition(620, 80);
+		h.helper.registerTargetInteractive(new UIInteractiveWrapper(foe, null));
+		var highlighted = false;
+		h.helper.setTargetHighlightCallback((targetId, highlight, metadata) -> if (targetId == "foe") highlighted = highlight);
+
+		Assert.isTrue(h.helper.startDragFromInteractive(h.helper.cards[0]));
+		h.helper.onMouseMove(640, 100); // over the foe, no arrow
+		Assert.isFalse(h.helper.isTargeting, "precondition: no arrow");
+		Assert.equals("foe", h.helper.currentTargetId, "precondition: over the foe");
+		Assert.isTrue(highlighted, "precondition: the foe is highlighted");
+
+		final card = h.helper.cards[2];
+		final at = h.helper.handContainer.localToGlobal(new h2d.col.Point(card.layoutPos.x, card.layoutPos.y));
+		h.helper.onMouseMove(at.x, at.y);
+		Assert.isTrue(h.helper.cardToCardTarget == card, "precondition: card a is dragged over card c");
+		Assert.isNull(h.helper.currentTargetId, "over a card no board target is current");
+		Assert.isFalse(highlighted, "over a card the foe is no longer highlighted");
+	}
+
 	// ==================== A new hand during a drag ====================
 
 	@Test

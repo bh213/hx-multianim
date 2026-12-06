@@ -300,7 +300,7 @@ richText(fontname, text, textcolor[, align, maxWidth], options)
 `maxHeight`, `minWidth`, `minHeight`, `lineHeight` and `colWidth` are `flow()` parameters, not text options: `richText` refuses them.
 
 **Rich text markup:** Text strings support `[tag]...[/]` BBCode-style markup. Markup is always processed via `TextMarkupConverter`.
-* `[styleName]...[/]` — apply named style (defined in `styles:`)
+* `[styleName]...[/]` — apply named style (defined in `styles:`); a `[word]` that is none of the declared styles is text, so `'[gold]Press [A] to jump[/]'` from a parameter keeps `[A]` as written and `[/]` closes `[gold]`
 * `[br]` — line break (self-closing)
 * `[img:name]` — inline image (self-closing, defined in `images:`)
 * `[align:center]...[/]` — paragraph alignment (`left`, `center`, `right`)

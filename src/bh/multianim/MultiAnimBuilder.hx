@@ -2735,6 +2735,32 @@ class SlotHandle {
 		return out;
 	}
 
+	/** The dynamicRef keys of the slot's own registry (`dynamicRefResults`), for a codegen instance's
+	 *  `getDynamicRefKeys`; empty for a builder slot. */
+	public function dynamicRefKeys():Array<String> {
+		final reg = ir;
+		return reg == null ? [] : [for (key => arr in reg.dynamicRefs) if (arr.length > 0) key];
+	}
+
+	/** The slot's own dynamicRef under `key` (null when none), for a codegen instance's
+	 *  `getDynamicRef`/`hasDynamicRef`; throws when unnamed sites collide on it, as the builder does. */
+	public function findDynamicRef(key:String):Null<BuilderResult> {
+		final reg = ir;
+		if (reg == null) return null;
+		final arr = reg.dynamicRefs.get(key);
+		if (arr == null || arr.length == 0) return null;
+		if (arr.length > 1)
+			throw BuilderError.of("getDynamicRef(\"" + key + "\"): " + arr.length + " unnamed dynamicRef sites collide on this key — use #name dynamicRef(...) or #name[$i] dynamicRef(...) to disambiguate.");
+		return arr[0];
+	}
+
+	public function hasDynamicRef(key:String):Bool {
+		final reg = ir;
+		if (reg == null) return false;
+		final arr = reg.dynamicRefs.get(key);
+		return arr != null && arr.length > 0;
+	}
+
 	public function new(container:h2d.Object, ?incrementalContext:IncrementalUpdateContext, ?contentTarget:h2d.Object) {
 		this.container = container;
 		this.contentTarget = contentTarget;
@@ -4277,7 +4303,14 @@ class MultiAnimBuilder {
 				final pt = resolveRVMethodCallToPoint(ref, method, args);
 				return if (property == "x") pt.x else pt.y;
 			default:
-				throw builderError('unsupported base expression for .$property extraction');
+				// A longer chain ($hex.cube(…).hexCorner(…), $grid.pos(…).offset(…)): the point the
+				// coordinate path places an element at
+				final coord = bh.multianim.CoordinateSystems.CoordinateChains.ofChain(base);
+				final node = currentNode;
+				if (coord == null || node == null)
+					throw builderError('unsupported base expression for .$property extraction');
+				final pt = calculatePosition(coord, MultiAnimParser.getGridCoordinateSystem(node), MultiAnimParser.getHexCoordinateSystem(node));
+				return if (property == "x") pt.x else pt.y;
 		}
 	}
 
@@ -4318,6 +4351,10 @@ class MultiAnimBuilder {
 		// errors (missing refs, division by zero) re-throw instead of being
 		// swallowed by an unrelated string comparison.
 		inline function compareNumericOrString(e1, e2, numCmp:(Float, Float) -> Bool, strCmp:(String, String) -> Bool):Bool {
+			// Text against text as text, even text that looks like a number ("10" < "9"), as codegen
+			// compares its String fields
+			if (isTextOperand(e1) && isTextOperand(e2))
+				return strCmp(resolveAsString(e1), resolveAsString(e2));
 			try {
 				return numCmp(resolveAsNumber(e1), resolveAsNumber(e2));
 			} catch (err:BuilderError) {
@@ -4472,7 +4509,9 @@ class MultiAnimBuilder {
 					case Flag(val): return val;
 					case ExpressionAlias(expr): resolveAsNumber(expr);
 					// Text and enum values are no numbers, coded `not_a_number` as a text literal is, so
-					// `${$a + " " + $b}` joins and `$a < $b` compares as text (the fallbacks filter on it)
+					// `${$a + " " + $b}` joins (the fallbacks filter on it). Text that looks like a number
+					// is one against a number (`${$n + 2}` with "40" is 42); text against text is joined and
+					// compared as text whatever it looks like (EBinop below, resolveAsBool's comparisons)
 					case StringValue(s):
 						final f = Std.parseFloat(s);
 						if (Math.isNaN(f)) throw builderError("$" + ref + ' is the text "' + s + '", not a number', "not_a_number");
@@ -4513,6 +4552,9 @@ class MultiAnimBuilder {
 
 			case EBinop(op, e1, e2):
 				switch op {
+					// Text and text are joined, never added ("10" + "9" is "109", as codegen's String fields)
+					case OpAdd if (isTextOperand(e1) && isTextOperand(e2)):
+						throw builderError("text and text are joined, not added", "not_a_number");
 					case OpAdd: resolveAsNumber(e1) + resolveAsNumber(e2);
 					case OpMul: resolveAsNumber(e1) * resolveAsNumber(e2);
 					case OpSub: resolveAsNumber(e1) - resolveAsNumber(e2);
@@ -5823,10 +5865,11 @@ class MultiAnimBuilder {
 					if (t != null) {
 						final textDefCapture = textDef;
 						final nodeCapture = node;
+						final styleNames = TextMarkupConverter.styleNamesOf(textDef.styles);
 						ctx.trackExpression(() -> {
 							applyTextAlignWidth(t, textDefCapture, nodeCapture, MultiAnimParser.getGridCoordinateSystem(nodeCapture));
 							final rawText = resolveAsString(textDefCapture.text);
-							t.text = TextMarkupConverter.convert(rawText);
+							t.text = TextMarkupConverter.convert(rawText, styleNames);
 							bh.base.HeapsUtils.setTextColor(t, resolveAsColorInteger(textDefCapture.color));
 							if (textDefCapture.styles != null) {
 								final ht:HtmlText = cast t;
@@ -7645,7 +7688,7 @@ class MultiAnimBuilder {
 
 				bh.base.HeapsUtils.setTextColor(ht, resolveAsColorInteger(textDef.color));
 				final rawText = resolveAsString(textDef.text);
-				ht.text = TextMarkupConverter.convert(rawText);
+				ht.text = TextMarkupConverter.convert(rawText, TextMarkupConverter.styleNamesOf(textDef.styles));
 				if (textDef.autoFitFonts != null)
 					applyAutoFit(ht, textDef, node);
 

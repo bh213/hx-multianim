@@ -5667,6 +5667,53 @@ class ParserErrorTest extends utest.Test {
 		"));
 	}
 
+	// A @switch's key is a parameter: `@switch($state)` names it, as `@($state => …)` does
+	@Test
+	public function testSwitchOnAReferenceParsesAndSwitches() {
+		final src = "
+			#test programmable(state:[idle, busy]=idle) {
+				@switch($state) {
+					idle: #idleMark bitmap(generated(color(1, 1, #f00))): 0, 0;
+					busy: #busyMark bitmap(generated(color(1, 1, #0f0))): 0, 0;
+				}
+			}
+		";
+		final err = parseExpectingError(src);
+		Assert.isNull(err, "@switch($state) must parse: " + err);
+		if (err != null)
+			return;
+		final r = BuilderTestBase.buildFromSource(src, "test", null, bh.test.BuilderTestBase.BuildMode.Incremental);
+		Assert.notNull(r.getNamedDrawn("idleMark"), "idle shown first");
+		r.setParameter("state", "busy");
+		Assert.notNull(r.getNamedDrawn("busyMark"), "busy shown after setParameter");
+		Assert.isNull(r.getNamedDrawn("idleMark"), "idle no longer drawn");
+	}
+
+	// A hex cell chain ending in `.x` is a scalar in the X position, as it is in the Y position
+	@Test
+	public function testHexCellChainWithAnAxisInTheXPosition() {
+		final src = "
+			#test programmable() {
+				hex: pointy(16, 16)
+				#inX bitmap(generated(color(1, 1, #f00))): $hex.cube(1, -1, 0).hexCorner(0, 1.0).x, 0
+				#inY bitmap(generated(color(1, 1, #f00))): 0, $hex.cube(1, -1, 0).hexCorner(0, 1.0).x
+			}
+		";
+		final err = parseExpectingError(src);
+		Assert.isNull(err, "a chain ending in .x must parse in the X position: " + err);
+		if (err != null)
+			return;
+		final r = BuilderTestBase.buildFromSource(src, "test");
+		final inX = r.getNamedDrawn("inX");
+		final inY = r.getNamedDrawn("inY");
+		Assert.notNull(inX);
+		Assert.notNull(inY);
+		if (inX != null && inY != null) {
+			Assert.notEquals(0.0, inY.y, "precondition: the corner's x is not 0");
+			Assert.equals(inY.y, inX.x, "the same value in either position");
+		}
+	}
+
 	// ===== The documented comma-separated subEmitters form parses =====
 
 	@Test

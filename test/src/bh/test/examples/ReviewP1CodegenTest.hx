@@ -164,4 +164,103 @@ class ReviewP1CodegenTest extends BuilderTestBase {
 		Assert.equals("invalid_param_value", outcome(() -> createMp().rpContract.create(7)), "codegen too");
 		Assert.equals("invalid_param_value", outcome(() -> createMp().rpContract.create(2, -3)), "and a uint below 0");
 	}
+
+	// ==================== Text that looks like a number ====================
+
+	static function widthOf(live:LiveProgrammable, name:String):Float {
+		final bmp = Std.downcast(live.getNamedDrawn(name), h2d.Bitmap);
+		return bmp == null || bmp.tile == null ? -1 : bmp.tile.width;
+	}
+
+	static function namedText(live:LiveProgrammable, name:String):String {
+		final t = Std.downcast(live.getNamedDrawn(name), h2d.Text);
+		return t == null ? "<no text>" : t.text;
+	}
+
+	// a:string="10", b:string="9": "10" < "9" as text, and "10" + "9" joined, in both backends
+	@Test
+	public function testTextThatLooksLikeANumberIsComparedAndJoinedAsText():Void {
+		final built = builderOf("rpTextNumbers");
+		final inst:LiveProgrammable = cast createMp().rpTextNumbers.create();
+		Assert.equals(7.0, widthOf(inst, "lt"), "codegen: \"10\" < \"9\" as text");
+		Assert.equals(7.0, widthOf(built, "lt"), "builder: \"10\" < \"9\" as text, as codegen");
+		Assert.equals("109", namedText(inst, "sum"), "codegen: joined");
+		Assert.equals("109", namedText(built, "sum"), "builder: joined, as codegen");
+		built.setParameter("b", "11");
+		inst.setParameter("b", "11");
+		Assert.equals(widthOf(inst, "lt"), widthOf(built, "lt"), "after setParameter");
+		Assert.equals(namedText(inst, "sum"), namedText(built, "sum"), "after setParameter");
+	}
+
+	@Test
+	public function testTextThatReadsAsANumberIsAddedToANumberInBothBackends():Void {
+		final built = builderOf("rpTextPlusNumber");
+		final inst:LiveProgrammable = cast createMp().rpTextPlusNumber.create();
+		for (live in [built, inst]) {
+			final which = live == built ? "builder: " : "codegen: ";
+			Assert.equals("42", namedText(live, "num"), which + "\"40\" + 2");
+			Assert.equals("45", namedText(live, "chain"), which + "\"40\" + 2 + 3");
+			Assert.equals("abc2", namedText(live, "word"), which + "\"abc\" + 2 is joined");
+			Assert.equals("40abc", namedText(live, "both"), which + "text and text are joined");
+			Assert.equals("-39", namedText(live, "neg"), which + "-\"40\" + 1");
+			Assert.equals("-abc1", namedText(live, "negWord"), which + "-\"abc\" + 1 is joined");
+			Assert.equals("high1", namedText(live, "enumPlus"), which + "an enum value is no number: joined");
+			live.setParameter("n", "7.5");
+			Assert.equals("9.5", namedText(live, "num"), which + "\"7.5\" + 2 after setParameter");
+			Assert.equals("12.5", namedText(live, "chain"), which + "\"7.5\" + 2 + 3 after setParameter");
+		}
+	}
+
+	// ==================== A [name] the styles do not declare ====================
+
+	@Test
+	public function testUndeclaredTagInRichTextIsTextAndTheStyleAroundItCloses():Void {
+		final built = builderOf("rpRichParam");
+		final inst:LiveProgrammable = cast createMp().rpRichParam.create();
+		for (live in [built, inst]) {
+			final which = live == built ? "builder: " : "codegen: ";
+			live.setParameter("t", "[gold]Press [A] to jump[/]");
+			Assert.equals("<gold>Press [A] to jump</gold>", namedText(live, "rt"), which + "[A] is text, [/] closes [gold]");
+		}
+	}
+
+	// ==================== .x / .y of a hex cell chain ====================
+
+	static function posOf(live:LiveProgrammable, name:String):String {
+		final obj = live.getNamedDrawn(name);
+		return obj == null ? "<none>" : obj.x + "," + obj.y;
+	}
+
+	@Test
+	public function testHexCellChainAxisInEitherPosition():Void {
+		final built = builderOf("rpHexChainAxis");
+		final inst:LiveProgrammable = cast createMp().rpHexChainAxis.create();
+		final inX = built.getNamedDrawn("inX");
+		final inY = built.getNamedDrawn("inY");
+		Assert.notNull(inX);
+		Assert.notNull(inY);
+		if (inX != null && inY != null)
+			Assert.notEquals(0.0, inX.x, "precondition: the corner is off the origin");
+		for (name in ["inX", "inY", "off", "dyn"])
+			Assert.equals(posOf(built, name), posOf(inst, name), name + ": codegen places it as the builder");
+		built.setParameter("k", 3);
+		inst.setParameter("k", 3);
+		Assert.equals(posOf(built, "dyn"), posOf(inst, "dyn"), "dyn after setParameter");
+		Assert.notEquals("<none>", posOf(inst, "dyn"));
+	}
+
+	// ==================== NaN and infinities ====================
+
+	@Test
+	public function testNaNAndInfinityAreNoWholeNumbers():Void {
+		final built = builderOf("rpIntParam");
+		final inst:LiveProgrammable = cast createMp().rpIntParam.create();
+		for (live in [built, inst]) {
+			final which = live == built ? "builder: " : "codegen: ";
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("n", Math.NaN)), which + "NaN");
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("n", Math.POSITIVE_INFINITY)), which + "+infinity");
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("n", Math.NEGATIVE_INFINITY)), which + "-infinity");
+			Assert.equals("0", namedText(live, "lbl"), which + "nothing changed");
+		}
+	}
 }

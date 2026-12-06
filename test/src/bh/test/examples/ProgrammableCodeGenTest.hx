@@ -3969,6 +3969,31 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		Assert.equals("10x10", iconSize(r.object), "an h2d.Tile still");
 	}
 
+	// The same file name again is no change: nothing rebuilt, no rebuild listener fired, in codegen
+	// as in the builder
+	@Test
+	public function testTileParamSameFileNameAgainIsNoChange():Void {
+		final inst:Dynamic = createMp().tileParamDemo.create("main-palette.png", "test");
+		var codegenRebuilds = 0;
+		(cast inst : bh.ui.UIInteractiveSource).addRebuildListener(() -> codegenRebuilds++);
+		inst.setIcon("demo-0.png");
+		Assert.equals(1, codegenRebuilds, "precondition (codegen): a new file name rebuilds");
+		final tileBefore = findVisibleBitmapDescendants(cast inst)[0].tile;
+		inst.setIcon("demo-0.png");
+		inst.setParameter("icon", "demo-0.png");
+		Assert.equals(1, codegenRebuilds, "codegen: the same file name again is no change");
+		Assert.isTrue(findVisibleBitmapDescendants(cast inst)[0].tile == tileBefore, "codegen: the tile is not loaded again");
+
+		final r = bh.test.BuilderTestBase.buildFromFile("test/examples/79-tileParamDemo/tileParamDemo.manim", "tileParamDemo",
+			["icon" => "main-palette.png"], bh.test.BuilderTestBase.BuildMode.Incremental);
+		var builderRebuilds = 0;
+		r.addRebuildListener(() -> builderRebuilds++);
+		r.setParameter("icon", "demo-0.png");
+		Assert.equals(1, builderRebuilds, "precondition (builder): a new file name rebuilds");
+		r.setParameter("icon", "demo-0.png");
+		Assert.equals(1, builderRebuilds, "builder: the same file name again is no change");
+	}
+
 	// PPTArray has the same raw-cast shape as PPTTile in the codegen setParameter dispatcher
 	// — `case PPTArray: macro $p{["this", setterName]}(cast _value);`. A non-Array value
 	// silently slips into the Dynamic dispatcher, the unchecked cast becomes a no-op at

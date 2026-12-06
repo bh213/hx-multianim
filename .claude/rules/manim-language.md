@@ -140,7 +140,7 @@ Works on discrete param types — `enum`, `int`, `uint`, `range`, `string` (quot
 - Hex offset/doubled: `$hex.offset(col, row, even|odd)` (pointy shoves rows, odd-r / even-r; flat shoves columns, odd-q / even-q), `$hex.doubled(col, row)` (pointy double-width, flat double-height)
 - Hex properties: `$hex.width`, `$hex.height`
 - Named systems: `grid: #name spacingX, spacingY`, `hex: #name flat(w, h)` / `hex: #name pointy(w, h)`
-- Value extraction: `$grid.pos(x, y).x`, `$hex.corner(0, 1.0).y`
+- Value extraction: `$grid.pos(x, y).x`, `$hex.corner(0, 1.0).y`, a chain `$hex.cube(q, r, s).hexCorner(i, f).x` / `.hexEdge(…)` / `.offset(x, y).y` (`CoordinateChains.ofChain`: the coordinate the position parser makes of it), in either position, both backends
 - Offset suffix: `.offset(x, y)` on any coordinate expression adds a pixel offset (e.g., `layout(name).offset(5, 10)`, `$grid.pos(1, 2).offset(3, 4)`)
 - Context: `$ctx.width`, `$ctx.height`, `$ctx.random(min, max)`, `$ctx.font("name").lineHeight`, `$ctx.font("name").baseLine`, `$ctx.font("name").capTop`, `$ctx.font("name").capHeight` (the 'H' glyph box; centre text in a box with `($h - capHeight) div 2 - capTop`)
 - Layout: `layout(layoutName [, index])` — legacy two-arg `layout("group", "name")` is rejected at parse time; the group identifier was removed

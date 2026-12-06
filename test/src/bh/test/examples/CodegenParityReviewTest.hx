@@ -1814,6 +1814,26 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		checkSlotRefGetsTheManager(cast inst, tm -> inst.setTweenManager(tm), "codegen");
 	}
 
+	// The dynamicRef inside a parameterized slot is a key of the instance, found by getDynamicRef,
+	// as the builder keeps it with the result's refs (getDynamicRefResults already lists it)
+	@Test
+	public function testARefInsideAParameterizedSlotIsAKeyInBothBackends():Void {
+		final r = BuilderTestBase.buildFromFile(FIXTURE, "cpTweenSlotRef", null, Incremental);
+		final inst:bh.multianim.LiveProgrammable = cast createMp().cpTweenSlotRef.create();
+		Assert.isTrue(r.getDynamicRefKeys().indexOf("d") >= 0, "precondition: the builder lists d");
+		Assert.equals(1, inst.getDynamicRefResults().length, "precondition: codegen built the slot's ref");
+		Assert.isTrue(inst.getDynamicRefKeys().indexOf("d") >= 0, "codegen lists d as the builder does");
+		final dyn:Dynamic = inst;
+		Assert.isTrue(dyn.hasDynamicRef("d"), "codegen: hasDynamicRef(\"d\")");
+		var found:Null<bh.multianim.MultiAnimBuilder.BuilderResult> = null;
+		try {
+			found = dyn.getDynamicRef("d");
+		} catch (e:Dynamic) {
+			Assert.fail("codegen getDynamicRef(\"d\") threw: " + e);
+		}
+		Assert.isTrue(found != null && found == inst.getDynamicRefResults()[0], "codegen: getDynamicRef(\"d\") is the slot's ref");
+	}
+
 	/** After every child of cpTweenLate is built with `tm`, `setTweenManager(null)` takes it off every
 	 *  one, and a ref built after that has none. */
 	static function checkNullTweenManagerClearsEveryChild(live:bh.multianim.LiveProgrammable, setTweens:Null<bh.base.TweenManager> -> Void, label:String):Void {

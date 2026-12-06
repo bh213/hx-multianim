@@ -1262,6 +1262,10 @@ class UICardHandHelper implements UIHigherOrderComponent {
 					// The arrow's target goes with it: left set, canPlayCard heard of it on every
 					// move outside the zones after this card (no arrow there to show it).
 					currentTargetId = null;
+				} else if (currentTargetId != null) {
+					// A plain drag's highlight (the arrow off, or a card that does not target) goes too
+					targeting.clearLine();
+					currentTargetId = null;
 				}
 				return;
 			}

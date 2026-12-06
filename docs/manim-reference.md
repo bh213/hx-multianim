@@ -246,7 +246,7 @@ Text strings support `[tag]...[/]` BBCode-style markup. Unlike `${expr}` interpo
 | `[/]` | Close most recently opened tag |
 | `[[` | Literal `[` (escape sequence) |
 
-Each tag is paired with the `[/]` that closes it. A `[word]` nothing closes is text as written (`"Press [A] to jump"` shows `[A]`); an `[align:…]` or `[link:…]` left open is closed at the end of the text; a `[/]` with nothing open is dropped.
+Each tag is paired with the `[/]` that closes it. A `[word]` nothing closes is text as written (`"Press [A] to jump"` shows `[A]`); an `[align:…]` or `[link:…]` left open is closed at the end of the text; a `[/]` with nothing open is dropped. In a `richText` with `styles:`, a `[word]` that is none of its styles is text too, so `[/]` closes the style around it: `[gold]Press [A] to jump[/]` from a parameter is gold, `[A]` shown as written (literal text naming an undeclared style is a parse error).
 
 **Style definitions:** Each style needs at least `color()` or `font()`. Both accept `$param` references for incremental updates.
 ```manim
@@ -422,7 +422,7 @@ Works with `@()`, `@if()`, `@any()`, `@all()`, `@else`, `@else(cond)`, `@default
 
 ### @switch Block
 
-`@switch(param) { }` groups multiple conditions on a single parameter into a block, avoiding repetition:
+`@switch(param) { }` (or `@switch($param)`) groups multiple conditions on a single parameter into a block, avoiding repetition:
 
 ```manim
 @switch(status) {
@@ -551,7 +551,7 @@ All binary operators are **left-associative** (`a - b - c` parses as `(a - b) - 
 
 `==` and `!=` compare text when a side is a string (a literal, a word, a `string` parameter) or an enum parameter (by its value's name: `?($status == hover)`), and numbers otherwise: `?($i + 1 == $n)` adds, `?($f * 2 == 3)` holds for `f = 1.5`. The words `true`/`yes` and `false`/`no` against a number (a `bool` parameter, which holds 1 or 0) count as 1 and 0, on either side: `?($flag == true)`, `?(no == $flag)`. The same in the builder and codegen.
 
-**Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen. A text or enum parameter where a number is tried (`'${first + " " + last}'`, `?($mode < $other)`) is taken as text, as a string literal is: `+` joins, the comparison is on text; a text that holds a number (`"40"`) still adds as one.
+**Arithmetic where a string is wanted** (a text's content, an untyped metadata value): `+` joins the two sides as text, and `-` `*` `/` `%` `div` are worked out as an integer, each operand truncated first — `$a / 2` with `a` 5 is `2`, `$f * 2` with `f` 2.5 is `4`. Put the expression in parentheses for the number: `($a / 2)` is `2.5`, `($a + 1)` adds. The same in the builder and in codegen. A text or enum parameter where a number is tried (`'${first + " " + last}'`, `?($mode < $other)`) is taken as text, as a string literal is: `+` joins, the comparison is on text; text against text is text whatever it holds (`"10"` and `"9"`: `$a < $b` is true, `'${$a + $b}'` is "109"), in both backends. In parentheses (`${…}`) a text that holds a number is one against a number, and one that does not is joined: `'${$n + 2}'` with `"40"` is 42, with `"abc"` "abc2"; an enum value is never a number (`'${$k + 1}'` is "high1"), in both backends.
 
 ### Ternary
 `?(condition) trueValue : falseValue`
@@ -615,7 +615,7 @@ All hex coordinate types support param-dependent values in both builder and code
 Works with all coordinate types: `layout(name).offset(5, 10)`, `$grid.pos(1, 2).offset(3, 4)`, `$hex.cube(q, r, s).offset(5, 5)`.
 
 ### Value Extraction
-`.x` or `.y` suffix on any coordinate method extracts a single component for use in expressions. In either coordinate: `$grid.pos(3, 2).x, $grid.pos(3, 2).y` or `$ctx.random(0, 10), 0` place by numbers; a call that ends without `.x`/`.y` (`$grid.pos(1, 1).offset(2, 3)`) is a point, the whole position.
+`.x` or `.y` suffix on any coordinate method extracts a single component for use in expressions. In either coordinate: `$grid.pos(3, 2).x, $grid.pos(3, 2).y` or `$ctx.random(0, 10), 0` place by numbers; a call that ends without `.x`/`.y` (`$grid.pos(1, 1).offset(2, 3)`) is a point, the whole position. A chain is a point too: `$hex.cube(1, -1, 0).hexCorner(0, 1.0).x`, `$hex.offset($k, 1).hexEdge(0, 1.0).y`, `$grid.pos(1, 2).offset(3, 4).x` (`.hexCorner`/`.hexEdge` after a hex cell, `.offset` after any point), in either position, parameters included, in the builder and codegen.
 
 ### Extra Point Coordinates
 Query extra points from `.anim` state animations as positioning coordinates (resolved at build time).

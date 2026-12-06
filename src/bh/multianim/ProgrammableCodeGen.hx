@@ -1169,9 +1169,19 @@ class ProgrammableCodeGen {
 			// from `tile.sub(...)`. Mirror the dispatcher's validation here so the typed and
 			// dispatcher routes throw with the same shape, sourced from the setter call itself.
 			// A file name is loaded into the Tile here, as the builder loads it (both take either).
+			// Loading makes a new Tile each time, so the file name set last is kept (`_tf_<name>`): the
+			// same name again is no change, as the builder compares the name (not reloaded, no rebuild).
+			final tileFileField = "_tf_" + name;
 			if (def.type == PPTTile) {
 				final setterNameLit = "set" + toPascalCase(name);
-				setterExprs.push(macro $i{"v"} = this._pb.tileParam($v{name}, $i{"v"}, $v{setterNameLit} + " takes an h2d.Tile or a file name"));
+				final notFailedTile:Expr = macro (this._failedParams == null || this._failedParams.indexOf($v{name}) < 0);
+				setterExprs.push(macro {
+					final _file:Null<String> = Std.isOfType($i{"v"}, String) ? (cast $i{"v"} : String) : null;
+					if (_file != null && _file == $p{["this", tileFileField]} && $notFailedTile) return;
+					$i{"v"} = this._pb.tileParam($v{name}, $i{"v"}, $v{setterNameLit} + " takes an h2d.Tile or a file name");
+					$p{["this", tileFileField]} = _file;
+				});
+				instanceFields.push(makeField(tileFileField, FVar(macro :Null<String>, macro null), [APrivate], pos));
 			}
 			// A range within its bounds, a uint not below 0 (DEC-4), as the builder checks them
 			switch (def.type) {
@@ -1185,8 +1195,8 @@ class ProgrammableCodeGen {
 			// path where IncrementalUpdateContext.applyUpdates() only fires listeners on actual
 			// rebuilds. Without this guard, repeated setParameter("status", "normal") calls thrash
 			// _fireRebuildListeners and force UIScreen.addInteractives rescans on every card hover.
-			// For Array/Tile the comparison is reference-equality (acceptable — callers pass fresh
-			// instances only when they mean to rebuild).
+			// For Array/Tile the comparison is reference-equality: a Tile loaded from a file name is new
+			// each time, so the tile setter compares the file name itself first (`_tf_<name>`, above).
 			// A value whose apply threw is let through the guard until it applies cleanly (builder
 			// parity: failedParams), so the same call again retries — and throws again while the
 			// cause stands — instead of returning as unchanged.
@@ -1949,11 +1959,14 @@ class ProgrammableCodeGen {
 			instanceFields.push(makeField("_dynref_sent_" + fn, FVar(macro :Null<Map<String, Dynamic>>, null), [APrivate], pos));
 		}
 		final hasDynamicRefs = Lambda.count(dynamicRefFields) > 0 || Lambda.count(indexedDynamicRefFields) > 0 || dynamicNameRefFields.length > 0;
+		// A parameterized slot keeps the dynamicRefs of its body in its own registry (the builder keeps
+		// them with the result's): getDynamicRef, hasDynamicRef and getDynamicRefKeys ask its handle
+		final hasParamSlots = Lambda.exists(slotEntries, e -> e.hasParams);
 		// @switch arms and param-dependent repeat bodies both register dynamicRefs into a runtime
 		// sink rather than a static field, so generate the dispatcher (with a sink fallthrough) even
 		// when there are no static refs — otherwise a programmable whose only dynamicRef lives in a
 		// switch arm has no getDynamicRef method at all.
-		if (hasDynamicRefs || sinkFields.length > 0) {
+		if (hasDynamicRefs || sinkFields.length > 0 || hasParamSlots) {
 			final getDynRefExprs:Array<Expr> = [];
 			// Static name refs + indexed "base idx" keys: direct switch. Keys are unique across both
 			// maps, so they fold into one switch on `name`.
@@ -2052,6 +2065,11 @@ class ProgrammableCodeGen {
 					if (_r != null) return _r;
 				});
 			}
+			if (hasParamSlots)
+				getDynRefExprs.push(macro for (_e in this.getSlotEntries()) {
+					final _r = _e.handle.findDynamicRef(name);
+					if (_r != null) return _r;
+				});
 			getDynRefExprs.push(macro throw new bh.multianim.BuilderError('DynamicRef "' + name + '" not found'));
 			instanceFields.push(makeMethod("getDynamicRef", getDynRefExprs, [{name: "name", type: macro :String}],
 				macro :bh.multianim.MultiAnimBuilder.BuilderResult, [APublic], pos));
@@ -2094,6 +2112,8 @@ class ProgrammableCodeGen {
 			for (sf in sinkFields) {
 				hasDynRefExprs.push(macro if ($p{["this", sf]}.hasDynamicRef(name)) return true);
 			}
+			if (hasParamSlots)
+				hasDynRefExprs.push(macro for (_e in this.getSlotEntries()) if (_e.handle.hasDynamicRef(name)) return true);
 			hasDynRefExprs.push(macro return false);
 			instanceFields.push(makeMethod("hasDynamicRef", hasDynRefExprs, [{name: "name", type: macro :String}],
 				macro :Bool, [APublic], pos));
@@ -2237,6 +2257,9 @@ class ProgrammableCodeGen {
 			}
 			for (sf in sinkFields)
 				body.push(macro for (_k in $p{["this", sf]}.dynamicRefKeys()) if (_out.indexOf(_k) < 0) _out.push(_k));
+			// a parameterized slot's own (the builder keeps those with the result's refs)
+			if (hasParamSlots)
+				body.push(macro for (_e in this.getSlotEntries()) for (_k in _e.handle.dynamicRefKeys()) if (_out.indexOf(_k) < 0) _out.push(_k));
 			body.push(macro return _out);
 			instanceFields.push(makeMethod("getDynamicRefKeys", body, [], macro :Array<String>, [APublic], pos));
 		}
@@ -4063,7 +4086,11 @@ class ProgrammableCodeGen {
 					case RVMethodCall(ref, method, args):
 						final pt = resolveMethodCallToStaticPoint(ref, method, args);
 						if (pt != null) (property == "x" ? pt.x : pt.y) else null;
-					default: null;
+					default:
+						// A longer chain ($hex.cube(…).hexCorner(…)): the coordinate path's point
+						final coord = bh.multianim.CoordinateSystems.CoordinateChains.ofChain(base);
+						final pt = coord == null ? null : coordsToStaticXY(coord, Context.currentPos(), currentProcessingNode);
+						if (pt != null) (property == "x" ? pt.x : pt.y) else null;
 				}
 			default: null;
 		};
@@ -4502,7 +4529,8 @@ class ProgrammableCodeGen {
 
 				final textExpr = rvToExpr(textDef.text, true);
 				if (isRichText) {
-					stmts.push(macro _rt_txt.text = bh.multianim.TextMarkupConverter.convert(Std.string($textExpr)));
+					final styleNames = TextMarkupConverter.styleNamesOf(textDef.styles);
+					stmts.push(macro _rt_txt.text = bh.multianim.TextMarkupConverter.convert(Std.string($textExpr), $v{styleNames}));
 				} else {
 					stmts.push(macro _rt_txt.text = Std.string($textExpr));
 				}
@@ -8591,16 +8619,18 @@ class ProgrammableCodeGen {
 		final textExpr = rvToExpr(textDef.text, true);
 		final rawTextExpr = isStringRV(textDef.text) ? textExpr : macro Std.string($textExpr);
 
-		// Text assignment — with markup conversion if rich text
+		// Text assignment — with markup conversion if rich text (the declared style names baked in,
+		// one string literal: a [name] none of them is text)
+		final styleNames = TextMarkupConverter.styleNamesOf(textDef.styles);
 		final textAssign = if (isRichText) {
 			// For static text, pre-convert at macro time
 			switch (textDef.text) {
 				case RVString(s):
-					final converted = TextMarkupConverter.convert(s);
+					final converted = TextMarkupConverter.convert(s, styleNames);
 					macro $fieldRef.text = $v{converted};
 				default:
 					// Runtime conversion for dynamic text
-					macro $fieldRef.text = bh.multianim.TextMarkupConverter.convert($rawTextExpr);
+					macro $fieldRef.text = bh.multianim.TextMarkupConverter.convert($rawTextExpr, $v{styleNames});
 			}
 		} else {
 			isStringRV(textDef.text) ? macro $fieldRef.text = $textExpr : macro $fieldRef.text = Std.string($textExpr);
@@ -8702,7 +8732,7 @@ class ProgrammableCodeGen {
 		if (textParamRefs.length > 0) {
 			// For incremental updates, always use runtime conversion for rich text
 			final assignExpr = if (isRichText) {
-				macro $fieldRef.text = bh.multianim.TextMarkupConverter.convert($rawTextExpr);
+				macro $fieldRef.text = bh.multianim.TextMarkupConverter.convert($rawTextExpr, $v{styleNames});
 			} else {
 				textAssign;
 			}
@@ -9537,11 +9567,24 @@ class ProgrammableCodeGen {
 					};
 					forString ? macro Std.string($result) : result;
 				}
+			case EUnaryOp(_, inner) if (forString && isTextOperandRV(inner)):
+				// Minus before text, where text is wanted: written before it (builder resolveAsString)
+				macro "-" + ${rvToExpr(inner, true)};
 			case EUnaryOp(_op, inner):
 				// Unary minus is arithmetic — compute numerically, then stringify if needed.
 				final innerExpr = rvToExpr(inner, false);
 				final result = macro -($innerExpr);
 				forString ? macro Std.string($result) : result;
+			case RVParenthesis(e) if (forString && textMeetsNumber(e)):
+				// Text in arithmetic with numbers (`${$n + 2}`, n a string): the builder works it out as
+				// a number, the text read as one ("40" + 2 is 42), and joins it when that fails ("abc" +
+				// 2 is "abc2"; resolveAsString's RVParenthesis on not_a_number). NaN stands for that.
+				final num = textNumberExpr(e);
+				final joined = rvToExpr(e, true);
+				macro {
+					final __textNum:Float = $num;
+					Math.isNaN(__textNum) ? $joined : bh.multianim.ProgrammableBuilder.numberText(__textNum);
+				};
 			case RVParenthesis(e):
 				// Parentheses force arithmetic evaluation (mirrors runtime RVParenthesis case:
 				// "${value + 10} produces 87 not 7710"). Recurse with forString=false so inner
@@ -9686,8 +9729,15 @@ class ProgrammableCodeGen {
 							case RVMethodCall(ref, method, args):
 								resolveMethodCallToRuntimeComponentExpr(ref, method, args, property);
 							default:
-								Context.error('Unsupported base expression for .$property extraction', Context.currentPos());
-								macro 0;
+								// A longer chain ($hex.cube(…).hexCorner(…)): the coordinate path's point
+								final coord = bh.multianim.CoordinateSystems.CoordinateChains.ofChain(base);
+								if (coord == null) {
+									Context.error('Unsupported base expression for .$property extraction', Context.currentPos());
+									macro 0;
+								} else {
+									final xy = coordsToXYExprs(coord, Context.currentPos(), currentProcessingNode);
+									property == "x" ? xy.x : xy.y;
+								}
 						}
 					}
 				}
@@ -10687,6 +10737,11 @@ class ProgrammableCodeGen {
 		if (coords == null)
 			return;
 		switch (coords) {
+			case OFFSET(x, y):
+				// `.x`/`.y` of a hex point in either value ($hex.offset($k, 1).hexEdge(0, 1.0).x, …)
+				ensureHexLayoutForExprRV(x, node, fields, ctorExprs, pos);
+				ensureHexLayoutForExprRV(y, node, fields, ctorExprs, pos);
+				return;
 			case WITH_OFFSET(base, _, _):
 				ensureHexLayoutIfNeeded(base, node, fields, ctorExprs, pos, layoutOverride);
 				return;
@@ -10737,6 +10792,20 @@ class ProgrammableCodeGen {
 						}
 					}
 				}
+			case RVChainedMethodCall(base, property, _) if (property == "x" || property == "y"):
+				// A longer chain ($hex.offset($k, 1).hexEdge(0, 1.0).x): what its coordinates need
+				final coord = bh.multianim.CoordinateSystems.CoordinateChains.ofChain(base);
+				if (coord != null && resolveRVStatic(rv) == null)
+					ensureHexLayoutIfNeeded(coord, node, fields, ctorExprs, pos);
+			case EBinop(_, e1, e2):
+				ensureHexLayoutForExprRV(e1, node, fields, ctorExprs, pos);
+				ensureHexLayoutForExprRV(e2, node, fields, ctorExprs, pos);
+			case EUnaryOp(_, e) | RVParenthesis(e):
+				ensureHexLayoutForExprRV(e, node, fields, ctorExprs, pos);
+			case RVTernary(c, a, b):
+				ensureHexLayoutForExprRV(c, node, fields, ctorExprs, pos);
+				ensureHexLayoutForExprRV(a, node, fields, ctorExprs, pos);
+				ensureHexLayoutForExprRV(b, node, fields, ctorExprs, pos);
 			default:
 		}
 	}
@@ -11540,6 +11609,69 @@ class ProgrammableCodeGen {
 				else if (finalVarExprs.exists(ref)) isTextOperandRV(finalVarExprs.get(ref));
 				else false;
 			default: false;
+		};
+	}
+
+	/** A `${…}` that puts text in arithmetic beside a number: only literals, references, unary
+	 *  minus and `+ - * / %` in it, with a text operand and an operand that is not text. Text and
+	 *  text alone is joined as before; a callback, a comparison or anything else is left to
+	 *  rvToExpr as before. */
+	static function textMeetsNumber(rv:ReferenceableValue):Bool {
+		final seen = {text: false, other: false};
+		return textArithmeticWalk(rv, seen) && seen.text && seen.other;
+	}
+
+	/** textMeetsNumber's walk: false on anything but literals, references, unary minus and
+	 *  `+ - * / %`; notes in `seen` whether a text operand and another operand were met. */
+	static function textArithmeticWalk(v:ReferenceableValue, seen:{text:Bool, other:Bool}):Bool {
+		return switch v {
+			case RVInteger(_) | RVFloat(_):
+				seen.other = true;
+				true;
+			case RVString(_):
+				seen.text = true;
+				true;
+			case RVReference(ref) if (!loopVarSubstitutions.exists(ref) && !runtimeLoopVars.exists(ref) && finalVarExprs.exists(ref)):
+				textArithmeticWalk(finalVarExprs.get(ref), seen);
+			case RVReference(_):
+				if (isTextOperandRV(v)) seen.text = true else seen.other = true;
+				true;
+			case RVParenthesis(e) | EUnaryOp(_, e): textArithmeticWalk(e, seen);
+			case EBinop(OpAdd | OpSub | OpMul | OpDiv | OpMod, a, b): textArithmeticWalk(a, seen) && textArithmeticWalk(b, seen);
+			default: false;
+		};
+	}
+
+	/** A `${…}` that textMeetsNumber accepts, worked out as the builder's resolveAsNumber does: text
+	 *  read by Std.parseFloat, an enum's value and text + text not numbers (NaN, as not_a_number). */
+	static function textNumberExpr(rv:ReferenceableValue):Expr {
+		return switch rv {
+			case RVInteger(i): macro($v{i} : Float);
+			case RVFloat(f): macro($v{f} : Float);
+			case RVString(s):
+				final f = Std.parseFloat(s);
+				Math.isNaN(f) ? macro Math.NaN : macro($v{f} : Float);
+			case RVReference(ref) if (!loopVarSubstitutions.exists(ref) && !runtimeLoopVars.exists(ref) && finalVarExprs.exists(ref)):
+				textNumberExpr(finalVarExprs.get(ref));
+			case RVReference(ref) if (isTextOperandRV(rv)):
+				final def = paramDefs.get(ref);
+				final isEnum = def != null && !runtimeLoopVars.exists(ref) && (switch (def.type) { case PPTEnum(_): true; default: false; });
+				isEnum ? macro Math.NaN : macro Std.parseFloat(${rvToExpr(rv, true)});
+			case RVParenthesis(e): textNumberExpr(e);
+			case EUnaryOp(_, e): macro -(${textNumberExpr(e)});
+			case EBinop(OpAdd, a, b) if (isTextOperandRV(a) && isTextOperandRV(b)): macro Math.NaN;
+			case EBinop(op, a, b):
+				final l = textNumberExpr(a);
+				final r = textNumberExpr(b);
+				switch op {
+					case OpAdd: macro($l + $r);
+					case OpSub: macro($l - $r);
+					case OpMul: macro($l * $r);
+					case OpDiv: macro($l / $r);
+					case OpMod: macro($l % $r);
+					default: throw "textNumberExpr: textMeetsNumber lets no " + op + " in";
+				}
+			default: macro(${rvToExpr(rv, false)} : Float);
 		};
 	}
 

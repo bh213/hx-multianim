@@ -9,7 +9,8 @@ package bh.multianim;
  *   [img:name]                   → <img src="name"/>               (self-closing)
  *   [align:left|center|right]...[/] → <p align="...">...</p>
  *   [link:id]...[/]              → <a href="id">...</a>
- *   [/]                          → closes most recently opened tag (stack-based)
+ *   [/]                          → closes most recently opened tag (stack-based); given the declared
+ *                                  style names, a [name] that is none of them is text, not a tag
  *   [[                           → literal [ (escape sequence)
  *
  * Colors and fonts are set via named styles (styles: {name: color(...) font(...)}).
@@ -37,11 +38,32 @@ private typedef MarkupPiece = {
 }
 
 class TextMarkupConverter {
+	/** The style names a richText declares (`styles: {gold: …, dmg: …}`), as `convert` takes them:
+	 *  joined with commas ("gold,dmg"). Null when it declares none. */
+	public static function styleNamesOf(styles:Null<Array<MultiAnimParser.TextStyleDef>>):Null<String> {
+		return styles == null ? null : [for (s in styles) s.name].join(",");
+	}
+
+	/** Whether `name` is one of the comma-joined `names`, without allocating. */
+	static function listsName(names:String, name:String):Bool {
+		var at = names.indexOf(name);
+		while (at >= 0) {
+			final end = at + name.length;
+			if ((at == 0 || names.charCodeAt(at - 1) == ",".code) && (end == names.length || names.charCodeAt(end) == ",".code))
+				return true;
+			at = names.indexOf(name, at + 1);
+		}
+		return false;
+	}
+
 	/**
 	 * Convert [tag]...[/] markup to HTML.
 	 * If no markup found, returns input unchanged.
+	 * `styleNames`, the declared styles joined with commas (`styleNamesOf`): a `[name]` that is none
+	 * of them is text ("[gold]Press [A] to jump[/]": `[A]` stays, `[/]` closes `[gold]`). Null: any
+	 * `[name]` is a style.
 	 */
-	public static function convert(text:String):String {
+	public static function convert(text:String, ?styleNames:String):String {
 		if (text == null || text.length == 0) return text;
 
 		// Escape XML special characters before markup conversion.
@@ -96,7 +118,7 @@ class TextMarkupConverter {
 				{kind: MPOpen, text: '<p align="' + tag.substring(6) + '">', tag: "p", matched: false, source: source, autoClose: true};
 			} else if (StringTools.startsWith(tag, "link:")) {
 				{kind: MPOpen, text: '<a href="' + tag.substring(5) + '">', tag: "a", matched: false, source: source, autoClose: true};
-			} else if (isValidStyleName(tag)) {
+			} else if (isValidStyleName(tag) && (styleNames == null || listsName(styleNames, tag))) {
 				// Named style: [damage] → <damage>, [b] → <_s_b> (escape HTML built-ins)
 				final safeTag = escapeStyleName(tag);
 				{kind: MPOpen, text: "<" + safeTag + ">", tag: safeTag, matched: false, source: source, autoClose: false};

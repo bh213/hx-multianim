@@ -1723,7 +1723,7 @@ class MacroManimParser {
 	}
 
 	/** Looking ahead from `from` (the name after `$ref.`): names and dots up to the first argument
-	 *  list, past its closing parenthesis, then `.x` or `.y` — a point's coordinate, a scalar. */
+	 *  list, past it and every further `.method(args)`, then `.x` or `.y` — a point's coordinate, a scalar. */
 	function chainEndsInAxis(from:Int):Bool {
 		var i = from;
 		while (i < tokens.length) {
@@ -1733,24 +1733,29 @@ class MacroManimParser {
 				default: return false;
 			}
 		}
-		var depth = 0;
-		while (i < tokens.length) {
-			switch tokens[i].type {
-				case TOpen: depth++;
-				case TClosed:
-					depth--;
-					if (depth == 0) break;
-				case TEof: return false;
-				default:
+		// Every `.method(args)` of the chain ($hex.cube(…).hexCorner(…).x), then `.x` / `.y`
+		while (true) {
+			var depth = 0;
+			while (i < tokens.length) {
+				switch tokens[i].type {
+					case TOpen: depth++;
+					case TClosed:
+						depth--;
+						if (depth == 0) break;
+					case TEof: return false;
+					default:
+				}
+				i++;
 			}
-			i++;
+			if (i + 2 >= tokens.length) return false;
+			if (!Type.enumEq(tokens[i + 1].type, TDot)) return false;
+			final callsAgain = i + 3 < tokens.length && Type.enumEq(tokens[i + 3].type, TOpen);
+			switch tokens[i + 2].type {
+				case TIdentifier(axis) if (!callsAgain): return axis == "x" || axis == "y";
+				case TIdentifier(_): i += 3; // the next argument list
+				default: return false;
+			}
 		}
-		if (i + 2 >= tokens.length) return false;
-		if (!Type.enumEq(tokens[i + 1].type, TDot)) return false;
-		return switch tokens[i + 2].type {
-			case TIdentifier(axis): axis == "x" || axis == "y";
-			default: false;
-		};
 	}
 
 	function parseCoordinateMethodChain(ref:String):Coordinates {
@@ -3629,7 +3634,14 @@ class MacroManimParser {
 							error("#name cannot be applied to @switch — name the elements inside the arms instead");
 						advance();
 						expect(TOpen);
-						final switchParam = expectIdentifierOrString();
+						// The key is a parameter: `@switch($state)` as `@switch(state)`, as `@($state => …)` takes it
+						final switchParam = switch (peek()) {
+							case TReference(s):
+								advance();
+								s;
+							default:
+								expectIdentifierOrString();
+						};
 						// @final constants have no runtime value slot — matchSingleCondition has
 						// no ExpressionAlias case and codegen's condMapToExpr emits a reference
 						// to a non-existent field. Reject at parse time with a clear message

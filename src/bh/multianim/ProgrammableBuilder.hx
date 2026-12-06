@@ -80,6 +80,12 @@ class ProgrammableBuilder {
 		return array[index];
 	}
 
+	/** A `${…}` worked out as a number, as text: a whole number without a fraction, as the
+	 *  builder's resolveAsString writes an RVParenthesis. */
+	public static function numberText(n:Float):String {
+		return n == Math.ffloor(n) ? Std.string(Std.int(n)) : Std.string(n);
+	}
+
 	/** Resolve $ctx.width for a codegen instance: prefer the live scene when the
 	 *  instance is attached, else the scene injected on the factory, else fail
 	 *  structurally like the builder does when BuilderParameters.scene is missing. */

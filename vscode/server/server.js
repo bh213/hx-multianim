@@ -1600,6 +1600,164 @@ var bh_multianim_OffsetParity = $hxEnums["bh.multianim.OffsetParity"] = { __enam
 	,ODD: {_hx_name:"ODD",_hx_index:1,__enum__:"bh.multianim.OffsetParity",toString:$estr}
 };
 bh_multianim_OffsetParity.__constructs__ = [bh_multianim_OffsetParity.EVEN,bh_multianim_OffsetParity.ODD];
+var bh_multianim_CoordinateChains = function() { };
+bh_multianim_CoordinateChains.__name__ = true;
+bh_multianim_CoordinateChains.ofChain = function(rv) {
+	switch(rv._hx_index) {
+	case 8:
+		var ref = rv.ref;
+		var method = rv.method;
+		var args = rv.args;
+		return bh_multianim_CoordinateChains.ofCall(ref,method,args);
+	case 9:
+		var base = rv.base;
+		var method = rv.method;
+		var args = rv.args;
+		var inner = bh_multianim_CoordinateChains.ofChain(base);
+		if(inner == null) {
+			return null;
+		} else if(inner == null) {
+			return bh_multianim_CoordinateChains.chained(inner,method,args);
+		} else if(inner._hx_index == 12) {
+			var name = inner.name;
+			var coord = inner.coord;
+			var c = bh_multianim_CoordinateChains.chained(coord,method,args);
+			if(c == null) {
+				return null;
+			} else {
+				return bh_multianim_Coordinates.NAMED_COORD(name,c);
+			}
+		} else {
+			return bh_multianim_CoordinateChains.chained(inner,method,args);
+		}
+		break;
+	default:
+		return null;
+	}
+};
+bh_multianim_CoordinateChains.chained = function(base,method,args) {
+	switch(method) {
+	case "hexCorner":case "hexEdge":
+		if(args.length == 1 || args.length == 2) {
+			var factor = args.length == 2 ? args[1] : bh_multianim_ReferenceableValue.RVFloat(1.0);
+			switch(base._hx_index) {
+			case 6:
+				var _g = base.q;
+				var _g = base.r;
+				var _g = base.s;
+				if(method == "hexCorner") {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER(base,args[0],factor);
+				} else {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE(base,args[0],factor);
+				}
+				break;
+			case 7:
+				var _g = base.col;
+				var _g = base.row;
+				var _g = base.parity;
+				if(method == "hexCorner") {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER(base,args[0],factor);
+				} else {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE(base,args[0],factor);
+				}
+				break;
+			case 8:
+				var _g = base.col;
+				var _g = base.row;
+				if(method == "hexCorner") {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER(base,args[0],factor);
+				} else {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE(base,args[0],factor);
+				}
+				break;
+			case 9:
+				var _g = base.x;
+				var _g = base.y;
+				if(method == "hexCorner") {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER(base,args[0],factor);
+				} else {
+					return bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE(base,args[0],factor);
+				}
+				break;
+			default:
+				return null;
+			}
+		} else {
+			return null;
+		}
+		break;
+	case "offset":
+		if(args.length == 2) {
+			return bh_multianim_Coordinates.WITH_OFFSET(base,args[0],args[1]);
+		} else {
+			return null;
+		}
+		break;
+	default:
+		return null;
+	}
+};
+bh_multianim_CoordinateChains.ofCall = function(ref,method,args) {
+	var plainHex = ref == "hex" || ref == "ctx.hex";
+	var plainGrid = ref == "grid" || ref == "ctx.grid";
+	var coord;
+	if(method == "pos") {
+		coord = plainHex ? null : args.length == 4 ? bh_multianim_Coordinates.WITH_OFFSET(bh_multianim_Coordinates.SELECTED_GRID_POSITION(args[0],args[1]),args[2],args[3]) : args.length == 2 ? bh_multianim_Coordinates.SELECTED_GRID_POSITION(args[0],args[1]) : null;
+	} else if(plainGrid) {
+		coord = null;
+	} else {
+		switch(method) {
+		case "corner":
+			coord = args.length == 1 || args.length == 2 ? bh_multianim_Coordinates.SELECTED_HEX_CORNER(args[0],args.length > 1 ? args[1] : bh_multianim_ReferenceableValue.RVFloat(1.0)) : null;
+			break;
+		case "cube":
+			coord = args.length == 3 ? bh_multianim_Coordinates.SELECTED_HEX_CUBE(args[0],args[1],args[2]) : null;
+			break;
+		case "doubled":
+			coord = args.length == 2 ? bh_multianim_Coordinates.SELECTED_HEX_DOUBLED(args[0],args[1]) : null;
+			break;
+		case "edge":
+			coord = args.length == 1 || args.length == 2 ? bh_multianim_Coordinates.SELECTED_HEX_EDGE(args[0],args.length > 1 ? args[1] : bh_multianim_ReferenceableValue.RVFloat(1.0)) : null;
+			break;
+		case "offset":
+			if(args.length == 2) {
+				coord = bh_multianim_Coordinates.SELECTED_HEX_OFFSET(args[0],args[1],bh_multianim_OffsetParity.EVEN);
+			} else if(args.length == 3) {
+				var _g = args[2];
+				if(_g._hx_index == 1) {
+					switch(_g.s) {
+					case "even":
+						coord = bh_multianim_Coordinates.SELECTED_HEX_OFFSET(args[0],args[1],bh_multianim_OffsetParity.EVEN);
+						break;
+					case "odd":
+						coord = bh_multianim_Coordinates.SELECTED_HEX_OFFSET(args[0],args[1],bh_multianim_OffsetParity.ODD);
+						break;
+					default:
+						coord = null;
+					}
+				} else {
+					coord = null;
+				}
+			} else {
+				coord = null;
+			}
+			break;
+		case "pixel":
+			coord = args.length == 2 ? bh_multianim_Coordinates.SELECTED_HEX_PIXEL(args[0],args[1]) : null;
+			break;
+		default:
+			coord = null;
+		}
+	}
+	if(coord == null) {
+		return null;
+	}
+	if(plainHex || plainGrid) {
+		return coord;
+	} else {
+		return bh_multianim_Coordinates.NAMED_COORD(ref,coord);
+	}
+};
 var bh_multianim_CoordinateSystemDef = $hxEnums["bh.multianim.CoordinateSystemDef"] = { __ename__:true,__constructs__:null
 	,NamedGrid: ($_=function(system) { return {_hx_index:0,system:system,__enum__:"bh.multianim.CoordinateSystemDef",toString:$estr}; },$_._hx_name="NamedGrid",$_.__params__ = ["system"],$_)
 	,NamedHex: ($_=function(system) { return {_hx_index:1,system:system,__enum__:"bh.multianim.CoordinateSystemDef",toString:$estr}; },$_._hx_name="NamedHex",$_.__params__ = ["system"],$_)
@@ -4189,40 +4347,47 @@ bh_multianim_MacroManimParser.prototype = {
 				return false;
 			}
 		}
-		var depth = 0;
-		_hx_loop2: while(i < this.tokens.length) {
-			switch(this.tokens[i].type._hx_index) {
-			case 0:
-				return false;
-			case 1:
-				++depth;
-				break;
-			case 2:
-				--depth;
-				if(depth == 0) {
-					break _hx_loop2;
+		while(true) {
+			var depth = 0;
+			_hx_loop3: while(i < this.tokens.length) {
+				switch(this.tokens[i].type._hx_index) {
+				case 0:
+					return false;
+				case 1:
+					++depth;
+					break;
+				case 2:
+					--depth;
+					if(depth == 0) {
+						break _hx_loop3;
+					}
+					break;
+				default:
 				}
-				break;
-			default:
+				++i;
 			}
-			++i;
-		}
-		if(i + 2 >= this.tokens.length) {
-			return false;
-		}
-		if(!Type.enumEq(this.tokens[i + 1].type,bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
-			return false;
-		}
-		var _g = this.tokens[i + 2].type;
-		if(_g._hx_index == 32) {
-			var axis = _g.s;
-			if(axis != "x") {
-				return axis == "y";
+			if(i + 2 >= this.tokens.length) {
+				return false;
+			}
+			if(!Type.enumEq(this.tokens[i + 1].type,bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
+				return false;
+			}
+			var callsAgain = i + 3 < this.tokens.length && Type.enumEq(this.tokens[i + 3].type,bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+			var _g = this.tokens[i + 2].type;
+			if(_g._hx_index == 32) {
+				var axis = _g.s;
+				if(!callsAgain) {
+					if(axis != "x") {
+						return axis == "y";
+					} else {
+						return true;
+					}
+				} else {
+					i += 3;
+				}
 			} else {
-				return true;
+				return false;
 			}
-		} else {
-			return false;
 		}
 	}
 	,parseCoordinateMethodChain: function(ref) {
@@ -6835,7 +7000,15 @@ bh_multianim_MacroManimParser.prototype = {
 															}
 															this.advance();
 															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-															var switchParam = this.expectIdentifierOrString();
+															var switchParam;
+															var _g2 = this.tokens[this.tpos].type;
+															if(_g2._hx_index == 34) {
+																var s10 = _g2.s;
+																this.advance();
+																switchParam = s10;
+															} else {
+																switchParam = this.expectIdentifierOrString();
+															}
 															if(this.activeFinalNames != null && this.activeFinalNames.indexOf(switchParam) != -1) {
 																this.error("@switch key \"" + switchParam + "\" is a @final constant — @final cannot be used as a @switch key (no runtime value slot). Use a programmable parameter instead.");
 															}
@@ -6843,10 +7016,10 @@ bh_multianim_MacroManimParser.prototype = {
 															if(switchDef == null) {
 																this.error("@switch parameter \"" + switchParam + "\" does not have definition");
 															}
-															var _g2 = switchDef.type;
-															switch(_g2._hx_index) {
+															var _g3 = switchDef.type;
+															switch(_g3._hx_index) {
 															case 2:
-																var _g3 = _g2.bits;
+																var _g4 = _g3.bits;
 																this.error("@switch parameter \"" + switchParam + "\" has type Flags which is not supported by @switch — use @(param => bit[N]) instead");
 																break;
 															case 6:
@@ -6865,8 +7038,8 @@ bh_multianim_MacroManimParser.prototype = {
 															this.parseSwitchArms(parent,switchParam,currentDefs);
 															return null;
 														} else {
-															var s10 = _g1;
-															if(bh_multianim_MacroManimParser.isKeyword(s10,"flow") && this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 12) {
+															var s11 = _g1;
+															if(bh_multianim_MacroManimParser.isKeyword(s11,"flow") && this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 12) {
 																this.advance();
 																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TDot);
 																var flowProp = this.expectIdentifierOrString();
@@ -6897,8 +7070,8 @@ bh_multianim_MacroManimParser.prototype = {
 																hasFlowProps = true;
 																++atCount;
 															} else {
-																var s11 = _g1;
-																if(bh_multianim_MacroManimParser.isKeyword(s11,"final")) {
+																var s12 = _g1;
+																if(bh_multianim_MacroManimParser.isKeyword(s12,"final")) {
 																	if(atCount > 0) {
 																		this.error("@final cannot be combined with other @ modifiers or conditionals — a @final is always unconditional");
 																	}
@@ -18079,7 +18252,32 @@ var bh_multianim__$TextMarkupConverter_MarkupPieceKind = $hxEnums["bh.multianim.
 bh_multianim__$TextMarkupConverter_MarkupPieceKind.__constructs__ = [bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPText,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPRaw,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen,bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPClose];
 var bh_multianim_TextMarkupConverter = function() { };
 bh_multianim_TextMarkupConverter.__name__ = true;
-bh_multianim_TextMarkupConverter.convert = function(text) {
+bh_multianim_TextMarkupConverter.styleNamesOf = function(styles) {
+	if(styles == null) {
+		return null;
+	} else {
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < styles.length) {
+			var s = styles[_g1];
+			++_g1;
+			_g.push(s.name);
+		}
+		return _g.join(",");
+	}
+};
+bh_multianim_TextMarkupConverter.listsName = function(names,name) {
+	var at = names.indexOf(name);
+	while(at >= 0) {
+		var end = at + name.length;
+		if((at == 0 || HxOverrides.cca(names,at - 1) == 44) && (end == names.length || HxOverrides.cca(names,end) == 44)) {
+			return true;
+		}
+		at = names.indexOf(name,at + 1);
+	}
+	return false;
+};
+bh_multianim_TextMarkupConverter.convert = function(text,styleNames) {
 	if(text == null || text.length == 0) {
 		return text;
 	}
@@ -18130,7 +18328,7 @@ bh_multianim_TextMarkupConverter.convert = function(text) {
 			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<p align=\"" + tag.substring(6) + "\">", tag : "p", matched : false, source : source, autoClose : true};
 		} else if(StringTools.startsWith(tag,"link:")) {
 			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<a href=\"" + tag.substring(5) + "\">", tag : "a", matched : false, source : source, autoClose : true};
-		} else if(bh_multianim_TextMarkupConverter.isValidStyleName(tag)) {
+		} else if(bh_multianim_TextMarkupConverter.isValidStyleName(tag) && (styleNames == null || bh_multianim_TextMarkupConverter.listsName(styleNames,tag))) {
 			var safeTag = bh_multianim_TextMarkupConverter.escapeStyleName(tag);
 			piece = { kind : bh_multianim__$TextMarkupConverter_MarkupPieceKind.MPOpen, text : "<" + safeTag + ">", tag : safeTag, matched : false, source : source, autoClose : false};
 		} else {

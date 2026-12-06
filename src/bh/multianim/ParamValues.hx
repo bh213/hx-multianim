@@ -40,9 +40,12 @@ class ParamValues {
 	public static function toInt(name:String, value:Dynamic):Int {
 		if (Std.isOfType(value, Int))
 			return (cast value : Int);
-		if (Std.isOfType(value, Float))
-			return Std.int((cast value : Float));
-		if (Std.isOfType(value, String)) {
+		if (Std.isOfType(value, Float)) {
+			// NaN and the infinities are no whole number (Std.int of one depends on the platform)
+			final f:Float = cast value;
+			if (Math.isFinite(f))
+				return Std.int(f);
+		} else if (Std.isOfType(value, String)) {
 			final p:Null<Int> = Std.parseInt((cast value : String));
 			if (p != null) return p;
 		}
