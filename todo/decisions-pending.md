@@ -108,3 +108,14 @@ Behaviour choices from the open review items, each now work to do as decided.
       `screen.lastPointerKind` (`PointerKind.Mouse`/`Touch`, `PointerEvent.last`).
     - **Multi-touch:** each finger tracked on its own, with its own hover and capture (today one
       `currentOver` per controller, shared by every finger). Large; after the two above.
+      **Decided 2026-12-06 (asked again, four parts):**
+      - *Scope:* each finger its own control: its own press, capture and release, so one finger holds
+        a button while another drags a slider, two buttons pressed together. No gestures (no pinch/pan).
+      - *Which finger:* on the event (breaking): `UIInteractiveEvent` carries the pointer, its id and
+        kind (exact shape settled when built; every match on `UIInteractiveEvent(event, id, meta)`
+        changes). `lastPointerKind` stays.
+      - *Hover:* enter/leave per finger: each finger enters what it presses and leaves on lift or
+        slide-off, so hover states, tooltips and cursors keep working on touch.
+      - *Drags:* one drag per component: the first finger to start a drag in the card hand, a grid's
+        cell drag or a draggable owns it; that component ignores other fingers until it ends (they
+        still press controls elsewhere).
