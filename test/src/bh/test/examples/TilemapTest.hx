@@ -4282,4 +4282,102 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isNull(buildError(layer('legend { "w": wide flipX flipY } rows: ["w "]'), "", "wide: 0, 0, 16, 8"), "a frame of any size flipped");
 		Assert.isNull(buildError(layer('legend { "t": tree rot180 } rows: ["t "]'), "cell tree { size: 2, 1 }", ""), "a half turn is two flips: any size");
 	}
+
+	// ===== A layer's offset and parallax =====
+
+	static final ONE_COLOUR = '#solid autotile { format: corner tileSize: 8 demo: #224422, #224422 }';
+
+	@Test
+	public function testALayersOffsetMovesItsPicturesNotItsCells() {
+		function make(offset:String):TileMap {
+			return builderFromSource(source(ONE_COLOUR + ' #m tilemap { tileset: plains size: 4, 3 legend { ".": solid } terrain: ["....", "....", "...."]
+				layer marks { ' + offset + ' legend { "f": flower } rows: ["    ", " f  ", "    "] } }', 'terrain solid { autotile: solid } cell flower { collide: full }')).buildTilemap("m");
+		}
+		final plain = pixelsOf(make(""));
+		final moved = make("offset: 3, -2");
+		final pixels = pixelsOf(moved);
+		var same = true;
+		for (y in 0...8)
+			for (x in 0...8)
+				if (pixels.getPixel(8 + x + 3, 8 + y - 2) != plain.getPixel(8 + x, 8 + y)) same = false;
+		Assert.isTrue(same, "the flower drawn 3 px right and 2 px up");
+		Assert.equals(plain.getPixel(20, 12), pixels.getPixel(8, 14), "the ground where it was");
+		Assert.equals("flower", moved.cellAt("marks", 1, 1), "its cell where the rows put it");
+		Assert.equals("full", moved.collisionAt(1, 1)?.shape, "and its shape");
+		Assert.isNull(moved.collisionAt(2, 1), "none in the cell it was drawn over");
+	}
+
+	/** A map of 64 x 8 cells in chunks of 4, a layer `clouds` with one flower at (14, 0), its parallax as given. **/
+	static function parallaxMap(parallax:String):TileMap {
+		final terrain = [for (_ in 0...8) '"' + StringTools.lpad("", ".", 64) + '"'].join(", ");
+		final clouds = ['"' + StringTools.rpad("              f", " ", 64) + '"'].concat([for (_ in 1...8) '"' + StringTools.lpad("", " ", 64) + '"']).join(", ");
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 64, 8 legend { ".": grass } terrain: [' + terrain + ']
+			layer clouds { ' + parallax + ' legend { "f": flower } rows: [' + clouds + '] } }')).buildTilemap("m");
+		map.setChunkSize(4);
+		return map;
+	}
+
+	static function cloudPass(map:TileMap):h2d.Object {
+		return @:privateAccess map.passes[map.underPass];
+	}
+
+	@Test
+	public function testAParallaxLayerScrollsAtItsOwnSpeed() {
+		final map = parallaxMap("parallax: 0.5");
+		map.cull(200, 16, 64, 32);
+		Assert.equals(100.0, cloudPass(map).x, "half the view's way: the layer moved on as far as it is held back");
+		Assert.equals(8.0, cloudPass(map).y);
+		final chunks = @:privateAccess map.chunks;
+		Assert.isTrue(chunks[3].shown, "the flower at x 112 is drawn at 212, in view: its chunk is shown");
+		Assert.isFalse(chunks[0].shown, "a chunk neither the map nor the layer reaches");
+		Assert.isTrue(chunks[7].shown, "the map's own chunks in view");
+		@:privateAccess map.drawDirty(true);
+		Assert.isFalse(chunks[3].dirty, "drawn");
+		Assert.isTrue(chunks[1].dirty, "the rest wait");
+
+		// the view moved: the layer with it, at its speed
+		map.cull(0, 0, 64, 32);
+		Assert.equals(0.0, cloudPass(map).x, "at the view's start, where its rows put it");
+		Assert.isFalse(chunks[3].shown, "the flower at 112 is out of view now");
+		Assert.isTrue(chunks[0].shown);
+		map.cullNone();
+		Assert.equals(0.0, cloudPass(map).x, "no view: drawn as written");
+		Assert.equals("flower", map.cellAt("clouds", 14, 0), "its cells are read where the rows put them");
+	}
+
+	@Test
+	public function testAParallaxLayerTakesAFactorForEachWay() {
+		final map = parallaxMap("parallax: 0.5, 0");
+		map.cull(40, 24, 64, 32);
+		Assert.equals(20.0, cloudPass(map).x);
+		Assert.equals(24.0, cloudPass(map).y, "0: it stays on screen up and down");
+		final still = parallaxMap("parallax: 1");
+		still.cull(40, 24, 64, 32);
+		Assert.equals(0.0, cloudPass(still).x, "1 is the map's own speed");
+		Assert.equals(0, @:privateAccess still.parallaxLayers.length);
+	}
+
+	@Test
+	public function testOffsetAndParallaxErrors() {
+		function expect(fragment:String, layer:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."] layer p { ' + layer + ' } }'));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("layer p: offset: is given twice", 'offset: 1, 2 offset: 3, 4 legend { "f": flower } rows: ["f "]');
+		expect("layer p: parallax: is given twice", 'parallax: 0.5 parallax: 0.2 legend { "f": flower } rows: ["f "]');
+		expect("layer p: parallax: is 0 or more", 'parallax: 0.5, -1 legend { "f": flower } rows: ["f "]');
+		Assert.isNull(parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { offset: -2, 3 parallax: 0.25, 1.5 legend { "f": flower } rows: ["f "] } }')), "both, any offset and any factor from 0");
+
+		function buildError(map:String):Null<String> {
+			return builderErrorCode(() -> builderFromSource(source(map)).buildTilemap("m"));
+		}
+		Assert.equals("tilemap_layer_parallax", buildError('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { draw: sorted parallax: 0.5 legend { "f": flower } rows: ["f "] } }'), "a cell sorted among the actors stands where the map has it");
+		Assert.equals("tilemap_layer_parallax", buildError('#h tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" } }
+			#m tilemap { tileset: h size: 2, 1 legend { ".": w } terrain: [".."] layer p { parallax: 0.5 legend { "f": flower } rows: ["f "] } }'), "the square grid only");
+		Assert.isNull(buildError('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { draw: top parallax: 0 legend { "f": flower } rows: ["f "] } }'), "on top, held on screen");
+	}
 }

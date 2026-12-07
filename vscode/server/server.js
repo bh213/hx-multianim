@@ -16166,15 +16166,43 @@ bh_multianim_MacroManimParser.prototype = {
 																		layer.seed = this.parseInteger();
 																	} else {
 																		var s29 = _g8;
-																		if(bh_multianim_MacroManimParser.isKeyword(s29,"rule")) {
+																		if(bh_multianim_MacroManimParser.isKeyword(s29,"offset")) {
 																			this.advance();
-																			if(layer.rules == null) {
-																				layer.rules = [];
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																			if(layer.offsetX != null) {
+																				this.error("layer " + layerName + ": offset: is given twice");
 																			}
-																			var rules = layer.rules;
-																			rules.push(this.parseTilemapRule(layerName));
+																			layer.offsetX = this.parseInteger();
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																			layer.offsetY = this.parseInteger();
 																		} else {
-																			this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)");
+																			var s210 = _g8;
+																			if(bh_multianim_MacroManimParser.isKeyword(s210,"parallax")) {
+																				this.advance();
+																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																				if(layer.parallaxX != null) {
+																					this.error("layer " + layerName + ": parallax: is given twice");
+																				}
+																				var px = this.parseFloat_();
+																				var py = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma) ? this.parseFloat_() : px;
+																				if(px < 0 || py < 0) {
+																					this.error("layer " + layerName + ": parallax: is 0 or more (1 scrolls with the map, 0.5 at half its speed, 0 stays on screen), got " + (px < 0 ? px : py));
+																				}
+																				layer.parallaxX = px;
+																				layer.parallaxY = py;
+																			} else {
+																				var s211 = _g8;
+																				if(bh_multianim_MacroManimParser.isKeyword(s211,"rule")) {
+																					this.advance();
+																					if(layer.rules == null) {
+																						layer.rules = [];
+																					}
+																					var rules = layer.rules;
+																					rules.push(this.parseTilemapRule(layerName));
+																				} else {
+																					this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, offset:, parallax:, rule { } and seed:)");
+																				}
+																			}
 																		}
 																	}
 																}
@@ -16183,7 +16211,7 @@ bh_multianim_MacroManimParser.prototype = {
 													}
 												}
 											} else {
-												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)");
+												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, offset:, parallax:, rule { } and seed:)");
 											}
 										}
 										if(layer.on == "corners" && layer.draw == "side") {
@@ -26103,6 +26131,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**on** — In a tile map layer: `on: cells` (a character a cell, the default) or `on: corners` (a character a corner between cells, (width + 1) x (height + 1) rows: fences along the cells' edges)\n\nIn a sound's `layer`: `on: stop`, played as a held sound is stopped";
 	case "over":
 		return "**over** — `over: true` on a tileset's terrain: an overlay, drawn over its own cells alone, on their ground. A map's legend puts it after the ground (`\"=\": water + boardwalk`), several in the tileset's order; nothing is drawn under it but that ground. Listed after every ground terrain\n\n```manim\nterrain boardwalk { autotile: walk  over: true }\n```";
+	case "parallax":
+		return "**parallax** — In a tile map's layer: how fast it scrolls with the view, `parallax: 0.5` or `parallax: 0.5, 1` (x, y). 1 is the map's own speed, 0.5 half of it (far away), 0 held on screen, more than 1 faster (in front): the layer is moved by `(1 - f)` times the view's top-left (`cull`'s, or the scene's seen through the map). Its cells are read where its rows put them. Square grid; its cells drawn under, over or on top (`draw:`). With `offset: x, y` its pictures are moved by whole pixels.\n\n```manim\nlayer clouds {\n    draw: top\n    parallax: 0.5\n    offset: 0, -8\n}\n```";
 	case "ramp":
 		return "**ramp** — In a tileset (square grid): stairs or a ramp drawn in place of a rise's side, over its `span` cells. A map marks it in its levels' legend on the first cell below a higher edge; ramp cells side by side are one flight (`left`, `right` its ends, `single` one cell wide). The edge opens over it\n\n```manim\nramp stairs { piece: \"stairs\" left: \"stairsL\" right: \"stairsR\" single: \"stairs1\" }\nlevels { legend { \"/\": ramp stairs } rows: [ … ] }\n```";
 	case "record":

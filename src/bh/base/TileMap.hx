@@ -272,6 +272,8 @@ private class Chunk {
 	public var resolved = false;
 	/** In view, after culling: its parts and objects are shown. **/
 	public var shown = true;
+	/** The culling that last found it in view (`TileMap.cullStamp`). **/
+	public var stamp = 0;
 
 	/** Its place in the map's chunks, row by row: the order its parts keep in a pass off the square grid. **/
 	public var index = 0;
@@ -603,13 +605,19 @@ class TileMap extends h2d.Object {
 	var changed = false;
 	// The view `cull` was given, in the map's pixels, or null for the scene's; one rectangle, written over
 	var cullRect:Null<PixelRect> = null;
-	// The chunks shown last: every one, or the columns and rows (ends included) the view reached,
-	// so culling touches the chunks that come into or go out of view and no other
+	// The chunks shown last: every one, or those the view reached (`shownChunks`; `nextShown` the
+	// list the next culling fills, the two swapped), so culling touches the chunks that come into or
+	// go out of view and no other; each culling's number, marking the chunks it found in view
 	var shownAll = true;
-	var shownCol0 = 0;
-	var shownCol1 = -1;
-	var shownRow0 = 0;
-	var shownRow1 = -1;
+	var shownChunks:Array<Chunk> = [];
+	var nextShown:Array<Chunk> = [];
+	var cullStamp = 0;
+	// Per layer, how fast it scrolls with the view (`parallax:`, 1 for the map's own speed), and the
+	// layers that do not scroll at 1; the view a parallax layer's cells are seen through
+	var parallaxX:Array<Float> = [];
+	var parallaxY:Array<Float> = [];
+	var parallaxLayers:Array<Int> = [];
+	final parallaxView:PixelRect = {x: 0, y: 0, w: 0, h: 0};
 	// Masks of a draw pass, shared by the chunks it draws and made over `passRect` alone (the chunks
 	// and a cell around them, as far as an autotile's index looks), the rectangle's corner their
 	// `[0][0]`: per terrain, per level, per platform and level
@@ -791,6 +799,11 @@ class TileMap extends h2d.Object {
 			final names:Array<String> = [];
 			final turnOf:Array<Int> = [];
 			final legendTurns = l.turns;
+			// the layer's offset, past each cell's own
+			final ldx = l.offsetX;
+			final ldy = l.offsetY;
+			final layerDx = ldx != null ? ldx : 0;
+			final layerDy = ldy != null ? ldy : 0;
 			for (ch => name in l.legend) {
 				of.set(ch, names.length);
 				names.push(name);
@@ -837,8 +850,8 @@ class TileMap extends h2d.Object {
 					anchorY: cell != null && cell.anchorY != null ? cell.anchorY : 0,
 					cell: cell,
 					metadata: cellMetadata.get(name),
-					offsetX: cell != null && cell.offsetX != null ? cell.offsetX : 0,
-					offsetY: cell != null && cell.offsetY != null ? cell.offsetY : 0,
+					offsetX: (cell != null && cell.offsetX != null ? cell.offsetX : 0) + layerDx,
+					offsetY: (cell != null && cell.offsetY != null ? cell.offsetY : 0) + layerDy,
 					clock: cellClockOf(cell, frames, cellClocks),
 					joins: cell != null && cell.joins != null ? terrainIndexOf(cell.joins) : -1,
 					autotile: autotile,
@@ -847,6 +860,7 @@ class TileMap extends h2d.Object {
 			layerEntries.push(entries);
 			layerEntryOf.push(of);
 		}
+		readParallax();
 		hasSideCells = false;
 		// a terrain's offset reaches past its chunk too, as a cell's does
 		var cellOffset = 0;
@@ -900,6 +914,48 @@ class TileMap extends h2d.Object {
 		makePasses();
 		makeChunks();
 		readRules();
+	}
+
+	/**
+		Each layer's `parallax:` (`BuilderError` `tilemap_layer_parallax`): on the square grid, of a
+		layer whose cells are drawn under the actors, over them or on top, in its own passes; a cell
+		among the actors or in a side's place is sorted and drawn with the map, where it stands.
+	**/
+	function readParallax():Void {
+		parallaxX = [];
+		parallaxY = [];
+		parallaxLayers = [];
+		for (li in 0...def.layers.length) {
+			final l = def.layers[li];
+			final lx = l.parallaxX;
+			final ly = l.parallaxY;
+			final px:Float = lx != null ? lx : 1.0;
+			final py:Float = ly != null ? ly : px;
+			parallaxX.push(px);
+			parallaxY.push(py);
+			if (px == 1 && py == 1)
+				continue;
+			final where = 'tilemap $mapName: layer ' + l.name + ': parallax: ';
+			if (grid.kind != Orthogonal)
+				throw BuilderError.of(where + 'is on the square grid, where a layer\'s cells are drawn in its own passes', "tilemap_layer_parallax");
+			for (e in layerEntries[li])
+				if (e.draw == "actors" || e.draw == "side")
+					throw BuilderError.of(where + 'cell ' + e.name + ' is drawn ' + (e.draw == "side" ? 'in place of a side' : 'among the actors')
+						+ ', sorted with the map where it stands; a layer that scrolls at its own speed draws its cells under, over or on top: draw: on the layer, or on the cell for an object of several cells (drawn among the actors unless its cell says)',
+						"tilemap_layer_parallax");
+			parallaxLayers.push(li);
+		}
+	}
+
+	/** A layer's passes moved by `(1 - parallax)` times the view's top-left: its cells scroll at their own speed. **/
+	function placeParallax(viewX:Float, viewY:Float):Void {
+		for (li in parallaxLayers) {
+			final dx = viewX * (1 - parallaxX[li]);
+			final dy = viewY * (1 - parallaxY[li]);
+			passes[underPass + li].setPosition(dx, dy);
+			passes[overPass + li].setPosition(dx, dy);
+			passes[topPass + li].setPosition(dx, dy);
+		}
 	}
 
 	/** A layer's entry of a cell turned so (the legend's, or one a rule placed); -1 for none. **/
@@ -1739,6 +1795,7 @@ class TileMap extends h2d.Object {
 				chunks[chunks.length - 1].index = chunks.length - 1;
 			}
 		shownAll = true;
+		shownChunks.resize(0);
 		changed = true;
 	}
 
@@ -2807,12 +2864,46 @@ class TileMap extends h2d.Object {
 				view = localRectOf(scene);
 		}
 		if (view == null) {
+			// no view: the parallax layers drawn as written
+			placeParallax(0, 0);
 			if (!shownAll)
 				for (c in chunks)
 					showChunk(c, true);
 			shownAll = true;
 			return;
 		}
+		final stamp = ++cullStamp;
+		final wanted = nextShown;
+		wanted.resize(0);
+		markInView(view, stamp, wanted);
+		// a parallax layer moved by (1 - parallax) times the view's top-left shows its cells seen
+		// through the view moved back as far: the chunks it reaches there are shown too
+		placeParallax(view.x, view.y);
+		for (li in parallaxLayers) {
+			final v = parallaxView;
+			v.x = view.x * parallaxX[li];
+			v.y = view.y * parallaxY[li];
+			v.w = view.w;
+			v.h = view.h;
+			markInView(v, stamp, wanted);
+		}
+		if (shownAll) {
+			for (c in chunks)
+				showChunk(c, c.stamp == stamp);
+		} else {
+			for (c in shownChunks)
+				if (c.stamp != stamp)
+					showChunk(c, false);
+			for (c in wanted)
+				showChunk(c, true);
+		}
+		nextShown = shownChunks;
+		shownChunks = wanted;
+		shownAll = false;
+	}
+
+	/** The chunks a view reaches, not yet marked by this culling (`stamp`), marked and put in `into`. **/
+	function markInView(view:PixelRect, stamp:Int, into:Array<Chunk>):Void {
 		// the columns and rows of chunks the view may reach: a corner autotile reaches half a tile
 		// past its cells, and an object of several cells as far past its anchor as it covers or
 		// its image does, so a chunk within that of the view is shown (`cullMargin`)
@@ -2845,24 +2936,14 @@ class TileMap extends h2d.Object {
 		if (row0 < 0) row0 = 0;
 		if (col1 >= chunkCols) col1 = chunkCols - 1;
 		if (row1 >= chunkRows) row1 = chunkRows - 1;
-		if (shownAll) {
-			for (c in chunks)
-				showChunk(c, inView(c, view));
-		} else {
-			for (row in shownRow0...shownRow1 + 1)
-				for (col in shownCol0...shownCol1 + 1)
-					showChunk(chunks[row * chunkCols + col], false);
-			for (row in row0...row1 + 1)
-				for (col in col0...col1 + 1) {
-					final c = chunks[row * chunkCols + col];
-					showChunk(c, inView(c, view));
+		for (row in row0...row1 + 1)
+			for (col in col0...col1 + 1) {
+				final c = chunks[row * chunkCols + col];
+				if (c.stamp != stamp && inView(c, view)) {
+					c.stamp = stamp;
+					into.push(c);
 				}
-		}
-		shownAll = false;
-		shownCol0 = col0;
-		shownCol1 = col1;
-		shownRow0 = row0;
-		shownRow1 = row1;
+			}
 	}
 
 	/** Whether a view reaches a chunk: within `cullMargin` of its cells, as far as what it draws reaches past them. **/
@@ -2942,9 +3023,8 @@ class TileMap extends h2d.Object {
 			}
 		}
 		if (onlyVisible && !shownAll) {
-			for (row in shownRow0...shownRow1 + 1)
-				for (col in shownCol0...shownCol1 + 1)
-					check(chunks[row * chunkCols + col]);
+			for (c in shownChunks)
+				check(c);
 		} else {
 			for (c in chunks)
 				check(c);
@@ -5414,7 +5494,8 @@ class TileMap extends h2d.Object {
 			levelBridges: def.levelBridges,
 			layers: [
 				for (l in def.layers)
-					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on, rules: l.rules, seed: l.seed, turns: l.turns} : TilemapLayerDef)
+					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on, rules: l.rules, seed: l.seed, turns: l.turns, offsetX: l.offsetX, offsetY: l.offsetY,
+						parallaxX: l.parallaxX, parallaxY: l.parallaxY} : TilemapLayerDef)
 			],
 			marks: def.marks,
 			line: def.line,

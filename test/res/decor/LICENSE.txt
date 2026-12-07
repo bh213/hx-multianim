@@ -1,8 +1,10 @@
 decor.png
   16x16 pieces on a transparent ground: red, yellow and blue flowers, a grass tuft, a rock, reeds, a
-  lily pad and a sign; a tree of 2x2 cells (32x32); and pieces drawn one way for a map to flip and
-  turn: a straight track, a bend of track, an arrow sign and a log. Drawn for hx-multianim's tile map
-  tests of rules that place cells by the terrain (test/examples/200-tilemapRules) and of cells flipped
-  and turned (test/examples/201-tilemapTurns), dedicated to the public domain: CC0 1.0.
+  lily pad and a sign; a tree of 2x2 cells (32x32); pieces drawn one way for a map to flip and turn:
+  a straight track, a bend of track, an arrow sign and a log; and a cloud and its shadow (32x16).
+  Drawn for hx-multianim's tile map tests of rules that place cells by the terrain
+  (test/examples/200-tilemapRules), of cells flipped and turned (test/examples/201-tilemapTurns) and
+  of layers at their own speed (test/examples/202-tilemapParallax), dedicated to the public domain:
+  CC0 1.0.
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

@@ -9666,13 +9666,32 @@ class MacroManimParser {
 								expect(TColon);
 								if (layer.seed != null) error('layer $layerName: seed: is given twice');
 								layer.seed = parseInteger();
+							case TIdentifier(s2) if (isKeyword(s2, "offset")):
+								// pixels its pictures are moved, where its cells stay
+								advance();
+								expect(TColon);
+								if (layer.offsetX != null) error('layer $layerName: offset: is given twice');
+								layer.offsetX = parseInteger();
+								expect(TComma);
+								layer.offsetY = parseInteger();
+							case TIdentifier(s2) if (isKeyword(s2, "parallax")):
+								// how fast it scrolls with the view: one factor, or one for x and one for y
+								advance();
+								expect(TColon);
+								if (layer.parallaxX != null) error('layer $layerName: parallax: is given twice');
+								final px = parseFloat_();
+								final py = match(TComma) ? parseFloat_() : px;
+								if (px < 0 || py < 0)
+									error('layer $layerName: parallax: is 0 or more (1 scrolls with the map, 0.5 at half its speed, 0 stays on screen), got ' + (px < 0 ? px : py));
+								layer.parallaxX = px;
+								layer.parallaxY = py;
 							case TIdentifier(s2) if (isKeyword(s2, "rule")):
 								advance();
 								if (layer.rules == null) layer.rules = [];
 								final rules:Array<TilemapRuleDef> = cast layer.rules;
 								rules.push(parseTilemapRule(layerName));
 							default:
-								error('unexpected tilemap layer property: ' + peek() + ' (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)');
+								error('unexpected tilemap layer property: ' + peek() + ' (sheet:, draw:, on:, legend { }, rows:, offset:, parallax:, rule { } and seed:)');
 						}
 					}
 					if (layer.on == "corners" && layer.draw == "side")

@@ -1419,6 +1419,15 @@ typedef TilemapLayerDef = {
 	var ?rules:Array<TilemapRuleDef>;
 	/** `seed: 7`: the rules' draws, the same every build for the same seed; 0 when not given. **/
 	var ?seed:Int;
+	/** `offset: x, y`: pixels its cells' pictures are moved, past each cell's own offset; null for none. **/
+	var ?offsetX:Int;
+	var ?offsetY:Int;
+	/**
+		`parallax: 0.5` (or `0.5, 0.8` for x and y): how fast it scrolls with the view, the map's own
+		cells at 1; null for 1. A layer at 0 stays on screen, one at 0.5 moves at half the map's speed.
+	**/
+	var ?parallaxX:Float;
+	var ?parallaxY:Float;
 	/**
 		`"<": tree flipX`: how a legend character's cell is turned, as `Autotile.transform` makes it
 		(flipped, then turned a quarter clockwise as many times); only characters with a turn are in it.

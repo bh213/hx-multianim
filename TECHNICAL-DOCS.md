@@ -680,6 +680,14 @@ turn is made both flips, the flips are baked into the entry's frames (`flippedFr
 picture moved within its frame), its shape turned (`turnedCollide`), and its quarter turns (`turns`,
 1 or 3) drawn with `TileSink.addTurned`/`addFrameTurned` (`h2d.TileGroup.addTransform`, the frame
 turned in its square), on the actors' path a `TileGroup` of one.
+A layer's `offset:` is added to each of its entries' `offsetX`/`offsetY`, so every path that draws a
+cell moves it, and `cullMargin` reaches as far. A layer's `parallax:` (`readParallax`; square grid,
+no entry among the actors or in a side's place: `tilemap_layer_parallax`) moves its three passes
+(`underPass`, `overPass`, `topPass` plus its index) by `(1 - f)` times the view's top-left
+(`placeParallax`, from `applyCulling` every frame). `applyCulling` marks the chunks a view reaches
+(`markInView`, `Chunk.stamp` against `cullStamp`) for the map's view and for each parallax layer's
+(the view's top-left times its factor), keeps them as `shownChunks` (`nextShown` the list swapped
+in), hides those it no longer reaches, and `drawDirty` looks at that list alone.
 
 `drawChunk` draws a chunk from the map's own copy of the rows: the terrains (a mask per terrain of the cells
 of it and of every terrain after it; a `transition a, b` adds b's pair autotile over b's own at the

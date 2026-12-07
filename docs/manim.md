@@ -2692,6 +2692,46 @@ layer things {
 [test/examples/201-tilemapTurns/](../test/examples/201-tilemapTurns/) draws a loop of track from two
 pieces, signs, logs and trees turned.
 
+**A layer moved, and scrolled at its own speed.** A layer of cloud shadows drawn a few pixels off
+its cells, clouds and far hills that scroll slower than the ground as the camera moves:
+
+```manim
+layer shadows {
+    sheet: "decor"
+    offset: 6, 14             // every picture 6 px right, 14 px down
+    parallax: 0.5, 1          // half the map's speed across, the map's own up and down
+    legend { "c": cloudShadow }
+    rows: [ … ]
+}
+layer clouds {
+    sheet: "decor"
+    draw: top
+    parallax: 0.5             // one factor for both ways
+    legend { "c": cloud }
+    rows: [ … ]
+}
+```
+
+- `offset: x, y` moves every picture the layer draws by whole pixels, past each cell's own
+  `offset:`, on any grid and however it is drawn. Its cells are read where its rows put them:
+  `cellAt`, `objectAt`, `metadataAt` and `collisionAt` do not move.
+- `parallax: f` (or `fx, fy`) scrolls the layer at that fraction of the view's motion: 1 is the
+  map's own speed, 0.5 half of it (far away), 0 held on screen, more than 1 faster (in front). The
+  layer is moved by `(1 - f)` times the view's top-left, the view `cull` was given or, without one,
+  the scene's seen through the map: a camera that moves the map, or tells `cull` where it looks,
+  scrolls the layer as it should. With no view (`cullNone`) it is drawn as written. The view's
+  top-left at the map's top-left is where the layer stands as written.
+- A parallax layer is for looks: its cells are read where its rows put them, not where they show.
+  The chunks its view reaches are drawn and shown with the map's own.
+- A parallax layer is on the square grid, and draws its cells under the actors, over them or on top:
+  a cell sorted among the actors or drawn in a side's place stands where the map has it. An object of
+  several cells is drawn among the actors unless its cell says `draw:`, so it says it there.
+- Parse errors: either given twice, a factor below 0. Build error `tilemap_layer_parallax`: off the
+  square grid, or a cell among the actors or in a side's place.
+
+[test/examples/202-tilemapParallax/](../test/examples/202-tilemapParallax/) draws one map as it
+stands and 160 px on: the ground moves the whole way, the clouds and their shadows half as far.
+
 ### Isometric and hex grids
 
 A tileset says the grid its tiles are laid on, and a map drawn with it is laid on that grid; its rows

@@ -1720,6 +1720,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(201, "tilemapTurns", () -> createMp().tilemapTurns.create(), async, "tilemapTurns", null, 3.0);
 	}
 
+	/** Layers at their own speed (`parallax:`) and moved (`offset:`): one map drawn as it stands and 160 px on, its clouds and their shadows moved half as far. **/
+	@Test
+	public function test202_TilemapParallax(async:utest.Async):Void {
+		simpleMacroTest(202, "tilemapParallax", () -> createMp().tilemapParallax.create(), async, "tilemapParallax", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test
