@@ -110,6 +110,8 @@ private typedef LayerEntry = {
 	final offsetY:Int;
 	/** The clock its frames play by (`fps:` on its cell), an index into the map's clocks; -1: its frames are variants by position. **/
 	final clock:Int;
+	/** The terrain its cells count as for the autotiles around them (`joins:` on its cell), by index; -1 for none. **/
+	final joins:Int;
 }
 
 /**
@@ -353,6 +355,10 @@ class TileMap extends h2d.Object {
 	// (-1 for none), its level (0 without levels), and its platform's index in `platformNames` (-1
 	// for the ground); the rows are strings, and a character read from one is a string made
 	var terrainIndex:Array<Int> = [];
+	// Per cell: the highest terrain a layer cell over it joins (`joins:`), -1 for none; and whether any
+	// layer's legend has a cell that joins, so a map without one is read and drawn as it always was
+	var joinedIndex:Array<Int> = [];
+	var anyJoins = false;
 	var levelIndex:Array<Int> = [];
 	var platformIndex:Array<Int> = [];
 	// The platforms the map's levels legend names, each once
@@ -560,6 +566,7 @@ class TileMap extends h2d.Object {
 					offsetX: cell != null && cell.offsetX != null ? cell.offsetX : 0,
 					offsetY: cell != null && cell.offsetY != null ? cell.offsetY : 0,
 					clock: cellClockOf(cell, frames, cellClocks),
+					joins: cell != null && cell.joins != null ? terrainIndexOf(cell.joins) : -1,
 				});
 			}
 			layerEntries.push(entries);
@@ -580,6 +587,13 @@ class TileMap extends h2d.Object {
 		covers = [];
 		for (li in 0...this.def.layers.length)
 			readLayer(li);
+		anyJoins = false;
+		for (entries in layerEntries)
+			for (e in entries)
+				if (e.joins >= 0) anyJoins = true;
+		joinedIndex = [for (_ in 0...cells) -1];
+		if (anyJoins)
+			readJoins({x0: 0, y0: 0, x1: width, y1: height});
 		sides = [for (_ in 0...cells) 0];
 		sideRises = [for (_ in 0...cells) -1];
 		metadata = [for (_ in 0...cells) NO_METADATA];
@@ -1044,13 +1058,102 @@ class TileMap extends h2d.Object {
 		}
 		l.rows[cy] = replaceAt(l.rows[cy], cx, char);
 		at[i] = newEntry;
+		// a cell that joins a terrain changes the autotiles of the cells around it too
+		final joining = anyJoins && ((old != null && joinsAny(old)) || (newEntry >= 0 && entries[newEntry].joins >= 0));
+		if (anyJoins) {
+			if (old != null)
+				readJoins(old);
+			if (placed != null)
+				readJoins(placed);
+		}
+		final reach = joining ? 1 : 0;
 		// drawn again where the old and the new one are: their metadata is on every cell they cover
 		if (old != null)
-			touchRect(old, 0);
+			touchRect(old, reach);
 		if (placed != null)
-			touchRect(placed, 0);
+			touchRect(placed, reach);
 		if (old == null && placed == null)
-			touch(cx, cy, 0);
+			touch(cx, cy, reach);
+	}
+
+	/**
+		The terrain each cell of a rectangle joins, worked out again from every layer: the highest that
+		a layer cell covering it says (`joins:`), -1 where none does.
+	**/
+	function readJoins(r:CellRect):Void {
+		for (y in r.y0...r.y1)
+			for (x in r.x0...r.x1) {
+				final index = y * width + x;
+				var joined = -1;
+				for (li in 0...covers.length) {
+					final anchor = covers[li][index];
+					if (anchor < 0)
+						continue;
+					final j = entryAt(li, anchor).joins;
+					if (j > joined) joined = j;
+				}
+				joinedIndex[index] = joined;
+			}
+	}
+
+	/** Whether a cell of a rectangle joins a terrain, as `readJoins` last worked it out. **/
+	function joinsAny(r:CellRect):Bool {
+		for (y in r.y0...r.y1)
+			for (x in r.x0...r.x1)
+				if (joinedIndex[y * width + x] >= 0) return true;
+		return false;
+	}
+
+	/** The terrain a cell counts as for the autotiles: its own, or one a layer cell over it joins, the higher. **/
+	inline function countedAs(index:Int):Int {
+		final own = terrainIndex[index];
+		final joined = joinedIndex[index];
+		return joined > own ? joined : own;
+	}
+
+	/** Whether terrain `i` is not drawn at a cell: a layer cell over it joins `i` or a terrain above it, and the cell's own is below `i`. **/
+	inline function joinedOver(index:Int, i:Int):Bool {
+		return joinedIndex[index] >= i && terrainIndex[index] < i;
+	}
+
+	/**
+		Positions terrain `i`'s autotile draws at (`drawnPositions`) with those taken out where a
+		layer cell joins it in place of a cell of its own (`joins:`): a cell there, or for the corner
+		format a corner whose every cell of the terrain about it is such a cell. The same rows, changed.
+	**/
+	function withoutJoined(where:Null<Array<Array<Int>>>, i:Int, format:AutotileFormat, r:CellRect):Null<Array<Array<Int>>> {
+		if (where == null || !anyJoins)
+			return where;
+		final ox = passRect.x0;
+		final oy = passRect.y0;
+		var any = false;
+		for (cy in r.y0...r.y1) {
+			final row = where[cy - oy];
+			for (cx in r.x0...r.x1) {
+				if (row[cx - ox] == 0)
+					continue;
+				var hidden:Bool;
+				if (format == Corner) {
+					// the four cells about corner (cx, cy): from (cx - 1, cy - 1) to (cx, cy)
+					hidden = true;
+					for (dy in -1...1)
+						for (dx in -1...1) {
+							final x = cx + dx;
+							final y = cy + dy;
+							if (!inside(x, y))
+								continue;
+							final index = y * width + x;
+							if (terrainIndex[index] >= i) hidden = false;
+						}
+				} else
+					hidden = joinedOver(cy * width + cx, i);
+				if (hidden)
+					row[cx - ox] = 0;
+				else
+					any = true;
+			}
+		}
+		return any ? where : null;
 	}
 
 	function checkInside(cx:Int, cy:Int):Void {
@@ -1534,8 +1637,10 @@ class TileMap extends h2d.Object {
 			mask = gridOver(passRect);
 			for (cy in passRect.y0...passRect.y1) {
 				final row = mask[cy - passRect.y0];
-				for (cx in passRect.x0...passRect.x1)
-					row[cx - passRect.x0] = terrainIndex[cy * width + cx] == i ? 1 : 0;
+				for (cx in passRect.x0...passRect.x1) {
+					final index = cy * width + cx;
+					row[cx - passRect.x0] = terrainIndex[index] == i || joinedIndex[index] == i ? 1 : 0;
+				}
 			}
 			passOwnTerrainMasks[i] = mask;
 		}
@@ -1575,7 +1680,7 @@ class TileMap extends h2d.Object {
 			for (cy in passRect.y0...passRect.y1) {
 				final row = mask[cy - passRect.y0];
 				for (cx in passRect.x0...passRect.x1)
-					row[cx - passRect.x0] = terrainIndex[cy * width + cx] >= i ? 1 : 0;
+					row[cx - passRect.x0] = countedAs(cy * width + cx) >= i ? 1 : 0;
 			}
 			passTerrainMasks[i] = mask;
 		}
@@ -1737,7 +1842,7 @@ class TileMap extends h2d.Object {
 				continue;
 			final format = tiles.autotileFormat(terrain.autotiles[0]);
 			final mask = autotileMask(i, format);
-			final ownWhere = drawnPositions(mask, format, positionsOf(c, format));
+			final ownWhere = withoutJoined(drawnPositions(mask, format, positionsOf(c, format)), i, format, positionsOf(c, format));
 			if (ownWhere == null)
 				continue; // none of the terrain near this chunk
 			// The terrain's own autotile over its cells and those of the terrains above it; then,
@@ -1764,7 +1869,9 @@ class TileMap extends h2d.Object {
 					final format = tiles.autotileFormat(autotile);
 					final fi = Type.enumIndex(format);
 					if (!meetingFound[ti][fi]) {
-						meeting[ti][fi] = meetingPositions(i, transitionFrom[tIndex], format, positionsOf(c, format), transitionIgnored[tIndex]);
+						final positions = positionsOf(c, format);
+						meeting[ti][fi] = withoutJoined(meetingPositions(i, transitionFrom[tIndex], format, positions, transitionIgnored[tIndex]), i, format,
+							positions);
 						meetingFound[ti][fi] = true;
 					}
 					final where = meeting[ti][fi];
@@ -1808,7 +1915,7 @@ class TileMap extends h2d.Object {
 		final format = tiles.autotileFormat(terrain.autotiles[0]);
 		final mask = autotileMask(i, format);
 		final positions = positionsOf(c, format);
-		final ownWhere = drawnPositions(mask, format, positions);
+		final ownWhere = withoutJoined(drawnPositions(mask, format, positions), i, format, positions);
 		if (ownWhere == null)
 			return;
 		// where it meets the terrains it has a transition from, found once for the chunk as `drawTerrains` does
@@ -1816,7 +1923,8 @@ class TileMap extends h2d.Object {
 		final meeting:Array<Null<Array<Array<Int>>>> = [
 			for (ti in transitionIndices) {
 				final format = tiles.autotileFormat(tileset.transitions[ti].autotiles[0]);
-				meetingPositions(i, transitionFrom[ti], format, positionsOf(c, format), transitionIgnored[ti]);
+				final positions = positionsOf(c, format);
+				withoutJoined(meetingPositions(i, transitionFrom[ti], format, positions, transitionIgnored[ti]), i, format, positions);
 			}
 		];
 		final count = terrain.autotiles.length;
@@ -2480,8 +2588,9 @@ class TileMap extends h2d.Object {
 		it does not. Null when there is no such position.
 	**/
 	function meetingPositions(i:Int, from:Int, format:AutotileFormat, r:CellRect, ?ignored:Array<Bool>):Null<Array<Array<Int>>> {
+		// a cell a layer cell joins a terrain on counts as that terrain, so no edge is drawn facing it
 		inline function terrainAtCell(cx:Int, cy:Int):Int
-			return inside(cx, cy) ? terrainIndex[cy * width + cx] : -1;
+			return inside(cx, cy) ? countedAs(cy * width + cx) : -1;
 		final ox = passRect.x0;
 		final oy = passRect.y0;
 		final where = gridOver(r);

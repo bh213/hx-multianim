@@ -8531,6 +8531,15 @@ class MacroManimParser {
 			error("a tileset with rises needs edge: the autotile that outlines a higher level");
 		for (edgeTerrain in edges.keys())
 			if (Lambda.findIndex(terrains, x -> x.name == edgeTerrain) < 0) error('edge $edgeTerrain: tileset has no terrain $edgeTerrain');
+		for (c in cells) {
+			final joined = c.joins;
+			if (joined == null)
+				continue;
+			if (Lambda.findIndex(terrains, x -> x.name == joined) < 0)
+				error('cell ' + c.name + ': joins: tileset has no terrain $joined');
+			if (gridKind != "orthogonal")
+				error('cell ' + c.name + ': joins: is for the square grid; off it a cell is drawn back to front with the ground');
+		}
 		for (r in rises) {
 			final riseTerrain = r.terrain;
 			if (riseTerrain != null && Lambda.findIndex(terrains, x -> x.name == riseTerrain) < 0)
@@ -8743,6 +8752,7 @@ class MacroManimParser {
 		var offsetX:Null<Int> = null;
 		var offsetY:Null<Int> = null;
 		var fps:Null<Float> = null;
+		var joins:Null<String> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8750,6 +8760,12 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					draw = parseTilemapDraw('cell $name');
+				case TIdentifier(s) if (isKeyword(s, "joins")):
+					// its cells count as that terrain for the autotiles around them, which is not drawn under it
+					advance();
+					expect(TColon);
+					if (joins != null) error('cell $name: joins already set');
+					joins = expectIdentifierOrString();
 				case TIdentifier(s) if (isKeyword(s, "offset")):
 					// pixels its picture is moved, past the tileset's tileOffset
 					advance();
@@ -8816,6 +8832,7 @@ class MacroManimParser {
 			offsetX: offsetX,
 			offsetY: offsetY,
 			fps: fps,
+			joins: joins,
 			metadata: metadata
 		};
 	}

@@ -866,6 +866,89 @@ class TilemapTest extends BuilderTestBase {
 		Assert.same(["0000", "0110", "0000"], rowsOf(drawn.filter(a -> a.name == "water")[0].grid), "the water's own is its own cells");
 	}
 
+	// ===== A cell that joins a terrain (`joins:`) =====
+
+	/**
+		Ground seen from the side, stepping down a cell at column 1, with a slope piece of one cell by
+		two there when `layer` places it (`s` at its anchor, its bottom cell): the ground's top on the
+		left at row 1, on the right at row 2.
+	**/
+	static function slopeMap(cell:String, layerRow2:String):TileMap {
+		return builderFromSource(source('
+			#ground autotile { format: blob47 tileSize: 8 demo: #886644, #664422 }
+			#m tilemap { tileset: plains size: 5, 4 legend { "g": ground, " ": none } terrain: ["     ", "g    ", "ggggg", "ggggg"]
+				layer slopes { legend { "s": slope } rows: ["     ", "     ", "$layerRow2", "     "] } }
+		',
+			'terrain ground { autotile: ground }  cell slope { size: 1, 2 $cell }', 'slope: 0, 0, 8, 16')).buildTilemap("m");
+	}
+
+	@Test
+	public function testACellThatJoinsATerrainCountsAsItForTheAutotilesAround() {
+		final plain = autotilesWithMasksDrawn(slopeMap("", " s   ")).filter(a -> a.name == "ground");
+		Assert.equals(1, plain.length);
+		if (plain.length == 0)
+			return;
+		Assert.same(["00000", "10000", "11111", "11111"], rowsOf(plain[0].grid),
+			"without joins: the slope's top cell is sky to the ground beside it, which draws a corner there");
+		Assert.equals(0, Autotile.getNeighborMask8(plain[0].grid, 0, 1) & Autotile.E);
+		final joined = autotilesWithMasksDrawn(slopeMap("joins: ground", " s   ")).filter(a -> a.name == "ground");
+		Assert.equals(1, joined.length);
+		if (joined.length == 0)
+			return;
+		Assert.same(["00000", "11000", "11111", "11111"], rowsOf(joined[0].grid), "the slope's cells count as ground");
+		Assert.equals(Autotile.E | Autotile.SE | Autotile.S, Autotile.getNeighborMask8(joined[0].grid, 0, 1),
+			"so the ground beside it is a top with ground to its right, not a corner");
+		Assert.same(["00000", "10000", "11111", "11111"], rowsOf(joined[0].where),
+			"and the ground is not drawn on the slope's cell of sky: its own cell below is ground, drawn as before");
+	}
+
+	@Test
+	public function testACellThatJoinsATerrainAboveItsOwnHidesTheTerrainsBetween() {
+		// a cell joins the water (above the dirt) on a dirt cell: the water is not drawn there (but for
+		// the corner format's corners it shares with water of its own), the dirt is
+		final source2 = source('
+			#m tilemap { tileset: plains size: 3, 3 legend { ".": grass, "d": dirt, "~": water } terrain: ["...", ".d~", "..."]
+				layer things { legend { "w": wet } rows: ["   ", " w ", "   "] } }
+		',
+			'cell wet { joins: water }', 'wet: 16, 8, 8, 8');
+		final drawn = autotilesWithMasksDrawn(builderFromSource(source2).buildTilemap("m"));
+		final water = drawn.filter(a -> a.name == "water");
+		Assert.isTrue(water.length >= 1);
+		if (water.length == 0)
+			return;
+		Assert.same(["000", "011", "000"], rowsOf(water[0].grid), "the joined cell counts as water");
+		Assert.same(["0000", "0011", "0011", "0000"], rowsOf(water[0].where),
+			"the corner format: a corner is drawn where a cell of the water's own is about it, not about the joined cell alone");
+		final dirt = drawn.filter(a -> a.name == "dirt");
+		Assert.isTrue(dirt.length >= 1);
+		if (dirt.length > 0)
+			Assert.isTrue(positionsSet(dirt[0].where) > 0, "the dirt, the cell's own, is drawn under it");
+	}
+
+	@Test
+	public function testAJoiningCellPlacedOrTakenAwayDrawsTheCellsAroundItAgain() {
+		final map = slopeMap("joins: ground", "     ");
+		map.redraw();
+		Assert.equals(-1, @:privateAccess map.joinedIndex[1 * 5 + 1], "no slope, no join");
+		map.setCell("slopes", 1, 2, "s");
+		Assert.equals(3, @:privateAccess map.joinedIndex[1 * 5 + 1], "the slope's top cell joins the ground (the tileset's fourth terrain)");
+		Assert.equals(3, @:privateAccess map.joinedIndex[2 * 5 + 1]);
+		final joined = autotilesWithMasksDrawn(map).filter(a -> a.name == "ground");
+		Assert.same(["00000", "11000", "11111", "11111"], rowsOf(joined[0].grid));
+		map.setCell("slopes", 1, 2, " ");
+		Assert.equals(-1, @:privateAccess map.joinedIndex[1 * 5 + 1], "taken away, the join goes with it");
+	}
+
+	@Test
+	public function testJoinsIsCheckedWhenParsed() {
+		Assert.stringContains("joins: tileset has no terrain rock", parseExpectingError(source("", "cell slope { joins: rock }")));
+		Assert.stringContains("joins: is for the square grid", parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8 }
+			#t tileset { grid: isometric, 16, 8 atlas: "fp" terrain grass { cells: "grass" } cell slope { joins: grass } }
+		'));
+		Assert.stringContains("joins already set", parseExpectingError(source("", "cell slope { joins: dirt joins: dirt }")));
+	}
+
 	/** The coast map off the square grid: what tile an autotile puts on which cell, recorded as the map draws them back to front. **/
 	static function coastTilesOffTheSquareGrid(grid:String, format:String, size:Int, ignore:String):{map:TileMap, placed:Array<{name:String, index:Int, x:Int, y:Int}>} {
 		final map = builderFromSource('

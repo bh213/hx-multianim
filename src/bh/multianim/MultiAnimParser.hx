@@ -1150,6 +1150,12 @@ typedef TilesetCellDef = {
 	var ?offsetY:Int;
 	/** `fps: n`: its frames are an animation played in a loop, n a second, instead of variants by position. **/
 	var ?fps:Float;
+	/**
+		`joins: terrain`: the cells it covers count as that terrain for the autotiles of the cells
+		around them, and that terrain (and any between it and the cell's own) is not drawn under it: a
+		slope piece that the ground beside it runs into, with no corner or edge drawn against it.
+	**/
+	var ?joins:String;
 	var metadata:Map<String, ParsedSettingValue>;
 }
 
