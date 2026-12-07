@@ -270,10 +270,27 @@ enum GraphicsElement {
 	GELine(color:ReferenceableValue, lineWidth:ReferenceableValue, start:Coordinates, end:Coordinates);
 }
 
+/** `rough(amount, step, seed: n)` or `fringe(length, step, seed: n)` of a shape's `edge:`; `seed` 0 when not given. **/
+@:nullSafety
+typedef GraphicsEdgeStyle = {
+	var size:ReferenceableValue;
+	var step:ReferenceableValue;
+	var seed:ReferenceableValue;
+}
+
+/** A shape's `edge: rough(…) fringe(…)` (either or both): drawn by `bh.base.RoughEdge`. **/
+@:nullSafety
+typedef GraphicsEdge = {
+	var ?rough:GraphicsEdgeStyle;
+	var ?fringe:GraphicsEdgeStyle;
+}
+
 @:nullSafety
 typedef PositionedGraphicsElement = {
 	var element:GraphicsElement;
 	var pos:Coordinates;
+	/** `edge:` as a shape's last argument; null for a plain edge. **/
+	var ?edge:GraphicsEdge;
 }
 
 @:nullSafety
@@ -1060,8 +1077,32 @@ typedef TilesetTerrainDef = {
 		is hidden by it. Square grid only; after every ground terrain in the tileset.
 	**/
 	var ?sorted:Bool;
+	/**
+		`over: true`: an overlay, drawn over its own cells only (a boardwalk, a giant mushroom). It is no
+		cell's ground: a map's legend puts it on a cell after the ground (`"=": water + boardwalk`), and
+		nothing is drawn under it but that ground. Its autotile reads its own cells and those of the
+		overlays it `joins`. Listed after every ground terrain; several on one cell are drawn in the
+		tileset's order.
+	**/
+	var ?over:Bool;
+	/** `joins: a, b`: the overlays whose cells an overlay's autotile counts as its own (no edge drawn toward them); empty when none. **/
+	var ?joins:Array<String>;
 	/** What the game reads of a cell of this terrain: `metadata { cost:int => 2, swim:bool => true }`, as settings are written. **/
 	var metadata:Map<String, ParsedSettingValue>;
+}
+
+/**
+	A tile map's terrain legend value: a terrain (or `none`) and the overlays on it, as the parser keeps
+	it, `water+boardwalk` for `"=": water + boardwalk`.
+**/
+class TilemapLegendTools {
+	/** The most overlays a tileset may have: a map keeps a cell's overlays as the bits of an Int. **/
+	public static inline final MAX_OVERLAYS = 30;
+
+	/** The names of a legend value, the ground (or an overlay) first. **/
+	public static function namesOf(value:String):Array<String> {
+		return value.split("+");
+	}
 }
 
 /**
@@ -1195,7 +1236,7 @@ typedef TilesetDef = {
 	var ?edge:String;
 	/** By terrain: the outline of a higher level where that terrain is on top (`edge grass: rim`), in place of `edge`. **/
 	var edges:Map<String, String>;
-	/** Drawn in this order, bottom first; each is drawn under every terrain after it. **/
+	/** Drawn in this order, bottom first; each ground terrain is drawn under every ground terrain after it. The overlays (`over: true`) come last, each over its own cells. **/
 	var terrains:Array<TilesetTerrainDef>;
 	/** Pairs of terrains drawn with their own autotile where they meet. **/
 	var transitions:Array<TilesetTransitionDef>;
@@ -1236,7 +1277,7 @@ typedef TilemapDef = {
 	var ?tilesetImport:String;
 	var width:Int;
 	var height:Int;
-	/** Character -> terrain name, or `none`. **/
+	/** Character -> terrain name, or `none`; with the overlays on it after a `+` each (`water+boardwalk`, `TilemapLegendTools.namesOf`). **/
 	var legend:Map<String, String>;
 	var terrain:Array<String>;
 	/** One character a cell, the cell's level: a digit is itself, any other character is in `levelLegend`; empty for a flat map. **/

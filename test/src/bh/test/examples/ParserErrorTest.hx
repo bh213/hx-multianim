@@ -2798,6 +2798,46 @@ class ParserErrorTest extends utest.Test {
 		"), "Graphics arc with angle units should parse");
 	}
 
+	// ===== Graphics edge: rough, fringe =====
+
+	@Test
+	public function testGraphicsEdgeParsesOnEveryShape() {
+		Assert.isTrue(parseExpectingSuccess("
+			#test programmable(a:float=1, s:int=2) {
+				graphics(
+					rect(#ff0000, filled, 40, 20, edge: rough($a, 4, seed: $s)): 0, 0;
+					roundrect(#ff0000, 2, 40, 20, 4, edge: fringe(3, 4)): 0, 0;
+					circle(#ff0000, filled, 10, edge: rough(1, 3) fringe(2, 3, 9)): 0, 0;
+					ellipse(#ff0000, filled, 10, 6, edge: fringe(2, 3) rough(1, 3)): 0, 0;
+					arc(#ff0000, 2, 10, 0, 90, edge: rough(1, 3)): 0, 0;
+					polygon(#ff0000, filled, 0, 0, 10, 0, 5, 8, edge: fringe(2, 3)): 0, 0;
+					line(#ff0000, 1, 0, 0, 10, 0, edge: fringe(2, 3)): 0, 0
+				): 0, 0
+			}
+		"), "edge: should parse on every shape");
+	}
+
+	@Test
+	public function testGraphicsEdgeErrors() {
+		function check(shape:String, expected:String, label:String) {
+			final err = parseExpectingError("
+				#test programmable() {
+					graphics(" + shape + "): 0, 0
+				}
+			");
+			Assert.notNull(err, label + ": should fail");
+			if (err != null)
+				Assert.isTrue(err.indexOf(expected) >= 0, label + ": expected '" + expected + "' in: " + err);
+		}
+		check("rect(#ff0000, filled, 40, 20, edge: )", "needs rough(amount, step) or fringe(length, step)", "empty edge");
+		check("rect(#ff0000, filled, 40, 20, edge: rough(1, 3) rough(2, 3))", "rough is given twice", "rough twice");
+		check("circle(#ff0000, filled, 10, edge: fringe(1, 3) fringe(2, 3))", "fringe is given twice", "fringe twice");
+		check("rect(#ff0000, filled, 40, 20, edge: wobble(1, 3))", "edge: is rough(amount, step) or fringe(length, step)", "unknown style");
+		check("rect(#ff0000, filled, 40, 20, edge: rough(1, 0))", "the step is pixels between points, above 0", "zero step");
+		check("line(#ff0000, 1, 0, 0, 10, 0, edge: fringe(2, -1))", "the step is pixels between points, above 0", "negative step");
+		check("rect(#ff0000, filled, 40, 20, 7)", "expected edge: or \")\"", "an extra argument");
+	}
+
 	@Test
 	public function testDropShadowAngleUnit() {
 		Assert.isTrue(parseExpectingSuccess("

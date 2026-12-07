@@ -511,6 +511,48 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isTrue(map.getChildIndex(top) > map.getChildIndex(map.actors), "top above the actors");
 	}
 
+	/** Where an object is drawn on the map: its position through every parent up to the map. **/
+	static function placeOnMap(o:h2d.Object, map:TileMap):{x:Float, y:Float} {
+		var x = 0.0;
+		var y = 0.0;
+		var at = o;
+		while (at != null && at != map) {
+			x += at.x;
+			y += at.y;
+			at = at.parent;
+		}
+		return {x: x, y: y};
+	}
+
+	@Test
+	public function testARepeatInTheDecorPlacesEveryCopyWhereItSays() {
+		final map = build("#m tilemap {
+			tileset: plains
+			size: 4, 4
+			legend { \".\": grass }
+			terrain: [\"....\", \"....\", \"....\", \"....\"]
+			decor {
+				repeatable($i, range(0, 3)) {
+					bitmap(generated(color(4, 8, #CC3333))): 10 + $i * 8, 20 + $i * 2
+				}
+			}
+		}");
+		final bitmaps:Array<h2d.Bitmap> = [];
+		function collect(o:h2d.Object) {
+			final b = Std.downcast(o, h2d.Bitmap);
+			if (b != null)
+				bitmaps.push(b);
+			for (c in o)
+				collect(c);
+		}
+		collect(map.actors);
+		Assert.equals(3, bitmaps.length, "a bitmap for each copy");
+		final places = [for (b in bitmaps) placeOnMap(b, map)];
+		places.sort((a, b) -> Std.int(a.x - b.x));
+		Assert.equals("10,20 18,22 26,24", [for (p in places) p.x + "," + p.y].join(" "), "each copy where its line says");
+		Assert.equals(3, map.actors.numChildren, "each copy is an actor of its own, sorted by its own feet");
+	}
+
 	@Test
 	public function testDecorAndActorsAreSortedByTheirFeet() {
 		final map = build('#m tilemap {
@@ -1023,6 +1065,178 @@ class TilemapTest extends BuilderTestBase {
 		Assert.stringContains("test-input:9:", error, "line 9 (with the version line): the ignore: line");
 		// an ignored terrain written after the transition is fine
 		Assert.isTrue(parseExpectingSuccess('#t tileset { tileSize: 8 atlas: "fp" terrain g { cells: "grass" } transition g, w { autotile: b ignore: m } terrain m { cells: "grass" } terrain w { autotile: a } }'));
+	}
+
+	// ===== Overlays =====
+
+	static final OVERLAY_AUTOTILES = '
+		#walk autotile { format: blob47 tileSize: 8 demo: #A07040, #806030 }
+		#ns autotile { format: blob47 tileSize: 8 demo: #A07040, #806030 }
+		#ew autotile { format: blob47 tileSize: 8 demo: #A07040, #806030 }
+	';
+	static final OVERLAY_TERRAINS = 'terrain walk { autotile: walk over: true metadata { cost:int => 0, deck:bool => yes } }
+		terrain lamp { cells: "flower" over: true metadata { lit:bool => yes } }';
+
+	static function overlayMap(map:String, ?terrains:String):TileMap {
+		final m = builderFromSource(source(OVERLAY_AUTOTILES + map, terrains != null ? terrains : OVERLAY_TERRAINS)).buildTilemap("m");
+		m.redraw();
+		return m;
+	}
+
+	@Test
+	public function testAnOverlayIsDrawnOverItsOwnCellsAndNothingUnderItButItsGround() {
+		// water with a walk on it, a walk on no ground, the water alone
+		final map = overlayMap('#m tilemap { tileset: plains size: 5, 1 legend { ".": grass, "~": water, "=": water + walk, "w": walk } terrain: ["..=w~"] }');
+		final drawn = autotilesWithMasksDrawn(map);
+		final water = drawn.filter(a -> a.name == "water");
+		Assert.equals(1, water.length);
+		if (water.length == 1)
+			Assert.same(["00101"], rowsOf(water[0].grid), "the water under its own cells, the walk's on water among them, not under the walk alone");
+		final walk = drawn.filter(a -> a.name == "walk");
+		Assert.equals(1, walk.length);
+		if (walk.length == 1) {
+			Assert.same(["00110"], rowsOf(walk[0].grid), "the walk reads its own cells");
+			Assert.same(["00110"], rowsOf(walk[0].where), "and is drawn there alone");
+		}
+		final dirt = drawn.filter(a -> a.name == "dirt");
+		Assert.equals(1, dirt.length);
+		if (dirt.length == 1)
+			Assert.same(["00101"], rowsOf(dirt[0].grid), "the dirt under the water, as ever, and not under the walk on no ground");
+		Assert.equals("water", map.terrainAt(2, 0), "the ground under the walk");
+		Assert.same(["walk"], map.overlaysAt(2, 0));
+		Assert.isNull(map.terrainAt(3, 0), "a walk on no ground");
+		Assert.same(["walk"], map.overlaysAt(3, 0));
+		Assert.same([], map.overlaysAt(0, 0));
+		Assert.same([], map.overlaysAt(9, 0), "outside the map");
+		Assert.equals(4, groundGroup(map, 0).count(), "the grass under every cell with a ground, not under the walk on none");
+	}
+
+	@Test
+	public function testAnOverlayJoinsTheOverlaysItNamesAndNoOther() {
+		final terrains = 'terrain ns { autotile: ns over: true joins: ew } terrain ew { autotile: ew over: true }';
+		final map = overlayMap('#m tilemap { tileset: plains size: 5, 1 legend { ".": grass, "n": grass + ns, "e": grass + ew } terrain: [".nne."] }', terrains);
+		final drawn = autotilesWithMasksDrawn(map);
+		final ns = drawn.filter(a -> a.name == "ns");
+		final ew = drawn.filter(a -> a.name == "ew");
+		Assert.equals(1, ns.length);
+		Assert.equals(1, ew.length);
+		if (ns.length == 1) {
+			Assert.same(["01110"], rowsOf(ns[0].grid), "ns counts the ew cell as its own: no edge toward it");
+			Assert.same(["01100"], rowsOf(ns[0].where), "but is drawn on its own cells alone");
+		}
+		if (ew.length == 1) {
+			Assert.same(["00010"], rowsOf(ew[0].grid), "ew joins nothing: its own cell alone");
+			Assert.same(["00010"], rowsOf(ew[0].where));
+		}
+	}
+
+	@Test
+	public function testOverlaysOnOneCellAreDrawnInTheTilesetsOrder() {
+		// the legend writes the lamp first; the tileset lists the walk first, so it is drawn first
+		final map = overlayMap('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass, "x": grass + lamp + walk } terrain: [".x"] }');
+		Assert.same(["walk", "lamp"], map.overlaysAt(1, 0), "bottom first, in the tileset's order");
+		final walkIndex = Lambda.findIndex(map.tileset.terrains, t -> t.name == "walk");
+		final lampIndex = Lambda.findIndex(map.tileset.terrains, t -> t.name == "lamp");
+		final parts = @:privateAccess map.chunks[0].parts;
+		Assert.notNull(parts[walkIndex], "the walk is drawn");
+		Assert.notNull(parts[lampIndex], "the lamp is drawn");
+		Assert.isTrue(walkIndex < lampIndex, "in passes of their own, the lamp's after the walk's");
+		Assert.equals(1, piecesDrawn(map, ["flower"]).length, "the lamp on its one cell");
+		Assert.equals(2, groundGroup(map, 0).count(), "the grass under both cells");
+	}
+
+	@Test
+	public function testAnOverlaysMetadataIsOverItsGrounds() {
+		final map = overlayMap('#m tilemap { tileset: plains size: 4, 1 legend { ".": grass, "=": water + walk, "w": walk, "x": grass + walk + lamp } terrain: [".=wx"] }');
+		Assert.equals(1, map.metadataAt(0, 0).getIntOrDefault("cost", -1), "the grass alone");
+		final onWater = map.metadataAt(1, 0);
+		Assert.isTrue(onWater.getBoolOrDefault("swim", false), "the water's under the walk");
+		Assert.isTrue(onWater.getBoolOrDefault("deck", false), "the walk's");
+		Assert.equals(0, onWater.getIntOrDefault("cost", -1), "the walk's cost wins over the water's");
+		Assert.equals(0, map.metadataAt(2, 0).getIntOrDefault("cost", -1), "a walk on no ground");
+		final both = map.metadataAt(3, 0);
+		Assert.isTrue(both.getBoolOrDefault("deck", false) && both.getBoolOrDefault("lit", false), "every overlay's");
+	}
+
+	@Test
+	public function testSetTerrainChangesACellsOverlays() {
+		final map = overlayMap('#m tilemap { tileset: plains size: 3, 1 legend { ".": grass, "=": water + walk, "w": walk } terrain: ["..."] }');
+		map.setTerrain(1, 0, "=");
+		Assert.equals("water", map.terrainAt(1, 0));
+		Assert.same(["walk"], map.overlaysAt(1, 0));
+		Assert.isTrue(map.metadataAt(1, 0).getBoolOrDefault("deck", false));
+		map.setTerrain(1, 0, "w");
+		Assert.isNull(map.terrainAt(1, 0));
+		map.setTerrain(1, 0, ".");
+		Assert.same([], map.overlaysAt(1, 0));
+		Assert.isFalse(map.metadataAt(1, 0).getBoolOrDefault("deck", false), "the walk's metadata gone with it");
+		final walk = autotilesWithMasksDrawn(map).filter(a -> a.name == "walk");
+		Assert.equals(0, walk.length, "no walk drawn");
+	}
+
+	@Test
+	public function testAnOverlayOffTheSquareGridIsDrawnOnItsCellAfterItsGround() {
+		final map = builderFromSource('
+			#land autotile { format: blob47 tileSize: 32 demo: #44AA44, #44AA44 }
+			#walk autotile { format: blob47 tileSize: 32 demo: #A07040, #806030 }
+			#t tileset { grid: isometric, 32, 16 atlas: "none"
+				terrain land { autotile: land } terrain walk { autotile: walk over: true } }
+			#m tilemap { tileset: t size: 3, 1 legend { ".": land, "=": land + walk } terrain: [".=."] }
+		').buildTilemap("m");
+		final placed:Array<String> = [];
+		final tiles:TileMapTiles = @:privateAccess map.tiles;
+		final tileAt = tiles.autotileTile;
+		map.setSource(map.def, map.tileset, {
+			autotile: tiles.autotile,
+			autotileOn: tiles.autotileOn,
+			autotileTile: (name, index, x, y) -> {
+				placed.push(name + "@" + x);
+				return tileAt == null ? null : tileAt(name, index, x, y);
+			},
+			autotileFormat: tiles.autotileFormat,
+			frames: tiles.frames,
+			metadata: tiles.metadata,
+		});
+		map.redraw();
+		Assert.same(["land@0", "land@1", "walk@1", "land@2"], placed, "back to front, the walk right after its cell's land, on that cell alone");
+	}
+
+	@Test
+	public function testOverlayErrors() {
+		function expect(fragment:String, tilesetExtra:String, ?map:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source(OVERLAY_AUTOTILES + SHORES
+				+ (map != null ? map : '#m tilemap { tileset: plains size: 1, 1 legend { ".": grass } terrain: ["."] }'), tilesetExtra));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("terrain mud is a ground terrain after overlay walk: write the overlays (over: true) after every ground terrain",
+			'terrain walk { autotile: walk over: true } terrain mud { autotile: walk }');
+		expect("terrain mud: joins: is for an overlay (over: true)", 'terrain mud { autotile: walk joins: walk }');
+		expect("terrain walk: joins: walk is the terrain itself", 'terrain walk { autotile: walk over: true joins: walk }');
+		expect("terrain walk: joins: grass is no overlay of this tileset", 'terrain walk { autotile: walk over: true joins: grass }');
+		expect("joins: is given twice", 'terrain walk { autotile: walk over: true joins: a joins: b }');
+		expect("transition grass, walk: walk is an overlay (over: true)", 'terrain walk { autotile: walk over: true } transition grass, walk { autotile: shore }');
+		expect("edge walk: walk is an overlay (over: true)", 'terrain walk { autotile: walk over: true } edge walk: rim');
+		expect("rise 1 walk: walk is an overlay (over: true)", 'terrain walk { autotile: walk over: true } rise 1 walk { side: "face" span: 1 }');
+		expect("a \"+\" joins a cell's terrain and its overlays", 'terrain "a+b" { autotile: walk }');
+		expect("a layer's cell is one name", 'terrain walk { autotile: walk over: true }',
+			'#m tilemap { tileset: plains size: 1, 1 legend { ".": grass } terrain: ["."] layer l { legend { "s": stairs + roof } rows: ["s"] } }');
+		expect("\"=\": walk is given twice", 'terrain walk { autotile: walk over: true }',
+			'#m tilemap { tileset: plains size: 1, 1 legend { "=": grass + walk + walk } terrain: ["="] }');
+		expect("none is no overlay", 'terrain walk { autotile: walk over: true }',
+			'#m tilemap { tileset: plains size: 1, 1 legend { "=": walk + none } terrain: ["="] }');
+		// what the builder knows of the tileset: one ground a cell, written first
+		for (legend in ['grass + water', 'walk + grass']) {
+			final code = builderErrorCode(() -> builderFromSource(source(OVERLAY_AUTOTILES
+				+ '#m tilemap { tileset: plains size: 1, 1 legend { "=": $legend } terrain: ["="] }', 'terrain walk { autotile: walk over: true }')).buildTilemap("m"));
+			Assert.equals("tilemap_terrain", code, legend);
+		}
+		// a ground first, overlays after it, or overlays alone, or none and overlays
+		for (legend in ['grass + walk', 'walk', 'none + walk']) {
+			final map = builderFromSource(source(OVERLAY_AUTOTILES + '#m tilemap { tileset: plains size: 1, 1 legend { "=": $legend } terrain: ["="] }',
+				'terrain walk { autotile: walk over: true }')).buildTilemap("m");
+			Assert.same(["walk"], map.overlaysAt(0, 0), legend);
+		}
 	}
 
 	// ===== Objects of several cells =====

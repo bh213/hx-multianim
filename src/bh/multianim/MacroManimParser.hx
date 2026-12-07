@@ -6667,9 +6667,9 @@ class MacroManimParser {
 		final width = parseIntegerOrReference();
 		expect(TComma);
 		final height = parseIntegerOrReference();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("rect");
 		final pos = parseOptionalElementPos();
-		return {element: GERect(color, style, width, height), pos: pos};
+		return {element: GERect(color, style, width, height), pos: pos, edge: edge};
 	}
 
 	function parseGraphicsCircle():PositionedGraphicsElement {
@@ -6679,9 +6679,9 @@ class MacroManimParser {
 		final style = parseGraphicsStyle();
 		expect(TComma);
 		final radius = parseFloatOrReference();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("circle");
 		final pos = parseOptionalElementPos();
-		return {element: GECircle(color, style, radius), pos: pos};
+		return {element: GECircle(color, style, radius), pos: pos, edge: edge};
 	}
 
 	function parseGraphicsRoundRect():PositionedGraphicsElement {
@@ -6695,9 +6695,9 @@ class MacroManimParser {
 		final height = parseIntegerOrReference();
 		expect(TComma);
 		final radius = parseIntegerOrReference();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("roundrect");
 		final pos = parseOptionalElementPos();
-		return {element: GERoundRect(color, style, width, height, radius), pos: pos};
+		return {element: GERoundRect(color, style, width, height, radius), pos: pos, edge: edge};
 	}
 
 	/** `ellipse(color, style, rx, ry)`: centred on its position, as a circle is, `rx` and `ry` its radii. */
@@ -6710,9 +6710,9 @@ class MacroManimParser {
 		final radiusX = parseIntegerOrReference();
 		expect(TComma);
 		final radiusY = parseIntegerOrReference();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("ellipse");
 		final pos = parseOptionalElementPos();
-		return {element: GEEllipse(color, style, radiusX, radiusY), pos: pos};
+		return {element: GEEllipse(color, style, radiusX, radiusY), pos: pos, edge: edge};
 	}
 
 	function parseGraphicsArc():PositionedGraphicsElement {
@@ -6726,9 +6726,9 @@ class MacroManimParser {
 		final startAngle = parseAngleOrReference();
 		expect(TComma);
 		final arcAngle = parseAngleOrReference();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("arc");
 		final pos = parseOptionalElementPos();
-		return {element: GEArc(color, style, radius, startAngle, arcAngle), pos: pos};
+		return {element: GEArc(color, style, radius, startAngle, arcAngle), pos: pos, edge: edge};
 	}
 
 	function parseGraphicsLine():PositionedGraphicsElement {
@@ -6740,9 +6740,9 @@ class MacroManimParser {
 		final start = parseXY();
 		expect(TComma);
 		final end = parseXY();
-		expect(TClosed);
+		final edge = parseGraphicsEdgeAndClose("line");
 		final pos = parseOptionalElementPos();
-		return {element: GELine(color, lineWidth, start, end), pos: pos};
+		return {element: GELine(color, lineWidth, start, end), pos: pos, edge: edge};
 	}
 
 	function parseGraphicsPolygon():PositionedGraphicsElement {
@@ -6753,16 +6753,88 @@ class MacroManimParser {
 		expect(TComma);
 		// Parse comma-separated x,y pairs until )
 		final points:Array<Coordinates> = [];
+		var edge:Null<GraphicsEdge> = null;
 		while (!match(TClosed)) {
 			eatComma();
 			if (match(TClosed)) break;
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "edge")):
+					// edge: after the points, the last argument; it reads the polygon's ")"
+					edge = parseGraphicsEdgeRest("polygon");
+					break;
+				default:
+			}
 			final x = parseFloatOrReference();
 			expect(TComma);
 			final y = parseFloatOrReference();
 			points.push(OFFSET(x, y));
 		}
 		final pos = parseOptionalElementPos();
-		return {element: GEPolygon(color, style, points), pos: pos};
+		return {element: GEPolygon(color, style, points), pos: pos, edge: edge};
+	}
+
+	/** A shape's optional last argument, `, edge: rough(…) fringe(…)`, and the shape's `)`. **/
+	function parseGraphicsEdgeAndClose(shape:String):Null<GraphicsEdge> {
+		if (match(TClosed))
+			return null;
+		expect(TComma);
+		switch (peek()) {
+			case TIdentifier(s) if (isKeyword(s, "edge")):
+			default:
+				error('$shape: expected edge: or ")", got ' + peek());
+		}
+		return parseGraphicsEdgeRest(shape);
+	}
+
+	/** `edge: rough(amount, step[, seed: n]) fringe(length, step[, seed: n])`, either or both, up to and with the shape's `)`. **/
+	function parseGraphicsEdgeRest(shape:String):GraphicsEdge {
+		advance(); // edge
+		expect(TColon);
+		final edge:GraphicsEdge = {};
+		while (!match(TClosed)) {
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "rough")):
+					advance();
+					if (edge.rough != null) error('$shape: edge: rough is given twice');
+					edge.rough = parseGraphicsEdgeStyle(shape, "rough", "amount");
+				case TIdentifier(s) if (isKeyword(s, "fringe")):
+					advance();
+					if (edge.fringe != null) error('$shape: edge: fringe is given twice');
+					edge.fringe = parseGraphicsEdgeStyle(shape, "fringe", "length");
+				default:
+					error('$shape: edge: is rough(amount, step) or fringe(length, step), or both (rough(1, 5) fringe(3, 4)), got ' + peek());
+			}
+		}
+		if (edge.rough == null && edge.fringe == null)
+			error('$shape: edge: needs rough(amount, step) or fringe(length, step)');
+		return edge;
+	}
+
+	/** `(size, step[, seed: n])` of `rough` or `fringe`; a literal step at or below 0 is an error here, one from a parameter when drawn. **/
+	function parseGraphicsEdgeStyle(shape:String, kind:String, sizeName:String):GraphicsEdgeStyle {
+		expect(TOpen);
+		final size = parseFloatOrReference();
+		expect(TComma);
+		final step = parseFloatOrReference();
+		var seed:ReferenceableValue = RVInteger(0);
+		if (match(TComma)) {
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "seed")):
+					advance();
+					expect(TColon);
+				default:
+			}
+			seed = parseIntegerOrReference();
+		}
+		expect(TClosed);
+		final literal:Null<Float> = switch step {
+			case RVInteger(v): v;
+			case RVFloat(v): v;
+			default: null;
+		};
+		if (literal != null && literal <= 0)
+			error('$shape: edge: $kind($sizeName, step): the step is pixels between points, above 0, got $literal');
+		return {size: size, step: step, seed: seed};
 	}
 
 	/** Parse optional `: x, y` position after a graphics element, defaulting to ZERO */
@@ -8398,6 +8470,7 @@ class MacroManimParser {
 					advance();
 					final terrainName = expectIdentifierOrString();
 					if (terrainName == "none") error('"none" means no terrain in a legend; name the terrain otherwise');
+					if (terrainName.indexOf("+") >= 0) error('terrain $terrainName: a "+" joins a cell\'s terrain and its overlays in a legend; name the terrain otherwise');
 					for (t in terrains)
 						if (t.name == terrainName) error('terrain $terrainName is defined twice');
 					expect(TCurlyOpen);
@@ -8502,6 +8575,42 @@ class MacroManimParser {
 				error('terrain ' + t.name + ' is drawn on the ground, under the actors, so under terrain ' + firstSorted.name
 					+ ', which is sorted among them: write it before ' + firstSorted.name + ' (a tileset\'s terrains are drawn bottom first)');
 		}
+		// The overlays (over: true): after every ground terrain, which they are drawn over; each joins
+		// other overlays only; none of them a ground's edge, rise or transition
+		var firstOverlay:Null<TilesetTerrainDef> = null;
+		var overlayCount = 0;
+		final overlayNames:Array<String> = [];
+		for (t in terrains) {
+			if (t.over == true) {
+				if (firstOverlay == null) firstOverlay = t;
+				overlayCount++;
+				overlayNames.push(t.name);
+			} else if (firstOverlay != null)
+				error('terrain ' + t.name + ' is a ground terrain after overlay ' + firstOverlay.name + ': write the overlays (over: true) after every ground terrain, which they are drawn over');
+		}
+		if (overlayCount > TilemapLegendTools.MAX_OVERLAYS)
+			error('a tileset has at most ' + TilemapLegendTools.MAX_OVERLAYS + ' overlays (over: true), this one $overlayCount');
+		for (t in terrains) {
+			final joins = t.joins;
+			if (joins != null)
+				for (j in joins) {
+					if (j == t.name) error('terrain ' + t.name + ': joins: ' + j + ' is the terrain itself; joins: names other overlays');
+					if (!overlayNames.contains(j))
+						error('terrain ' + t.name + ': joins: ' + j + ' is no overlay of this tileset (' + (overlayNames.length > 1 ? overlayNames.filter(n -> n != t.name).join(", ") : "it has no other") + ')');
+				}
+		}
+		for (edgeTerrain in edges.keys())
+			if (overlayNames.contains(edgeTerrain))
+				error('edge $edgeTerrain: $edgeTerrain is an overlay (over: true); a level\'s outline is its ground terrain\'s');
+		for (r in rises) {
+			final riseTerrain = r.terrain;
+			if (riseTerrain != null && overlayNames.contains(riseTerrain))
+				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ' $riseTerrain: $riseTerrain is an overlay (over: true); a rise is for a ground terrain');
+		}
+		for (t in transitions)
+			for (name in [t.from, t.to].concat(t.ignore))
+				if (overlayNames.contains(name))
+					error('transition ' + t.from + ', ' + t.to + ': $name is an overlay (over: true), drawn over its own cells alone; a transition is between ground terrains');
 		// which way a rise's side may face depends on the grid, said anywhere in the block
 		final towards = switch gridKind {
 			case "isometric": ["down", "se", "sw"];
@@ -8636,6 +8745,8 @@ class MacroManimParser {
 		var cells:Null<String> = null;
 		var duration:Null<Int> = null;
 		var sorted = false;
+		var over = false;
+		final joins:Array<String> = [];
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8643,6 +8754,17 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					parseNameList(autotiles);
+				case TIdentifier(s) if (isKeyword(s, "over")):
+					// over: true - an overlay, drawn over its own cells only, on a cell's ground
+					advance();
+					expect(TColon);
+					over = parseBool();
+				case TIdentifier(s) if (isKeyword(s, "joins")):
+					// joins: a, b - the overlays an overlay's autotile counts as its own
+					advance();
+					expect(TColon);
+					if (joins.length > 0) error('terrain $name: joins: is given twice; name every overlay in one (joins: a, b)');
+					parseNameList(joins);
 				case TIdentifier(s) if (isKeyword(s, "draw")):
 					// ground: under every actor (the default); sorted: among them, a row of cells an object sorted by its bottom
 					advance();
@@ -8674,7 +8796,18 @@ class MacroManimParser {
 			error('terrain $name: duration: is for an animated terrain, one autotile a frame');
 		if (autotiles.length > 1 && duration == null)
 			error('terrain $name: an animated terrain needs duration: (milliseconds a frame)');
-		return {name: name, autotiles: autotiles, cells: cells, duration: duration, sorted: sorted, metadata: metadata};
+		if (joins.length > 0 && !over)
+			error('terrain $name: joins: is for an overlay (over: true); a ground terrain counts every terrain above it already');
+		return {
+			name: name,
+			autotiles: autotiles,
+			cells: cells,
+			duration: duration,
+			sorted: sorted,
+			over: over,
+			joins: joins,
+			metadata: metadata
+		};
 	}
 
 	function parseTilesetRise(riseLevels:Int, terrain:Null<String>, rise:String):TilesetRiseDef {
@@ -8957,7 +9090,7 @@ class MacroManimParser {
 					sizeSet = true;
 				case TIdentifier(s) if (isKeyword(s, "legend")):
 					advance();
-					parseTilemapLegend(def.legend);
+					parseTilemapLegend(def.legend, true);
 				case TIdentifier(s) if (isKeyword(s, "terrain")):
 					advance();
 					expect(TColon);
@@ -9062,7 +9195,12 @@ class MacroManimParser {
 		}
 	}
 
-	function parseTilemapLegend(into:Map<String, String>):Void {
+	/**
+		`{ ".": grass, "=": water + boardwalk }`. In the terrain legend (`overlays`) a value is a terrain (or
+		`none`) and the overlays on it, each after a `+`, kept as `water+boardwalk`; the builder, which
+		knows the tileset, checks which is which.
+	**/
+	function parseTilemapLegend(into:Map<String, String>, overlays = false):Void {
 		expect(TCurlyOpen);
 		while (!match(TCurlyClosed)) {
 			final key:String = switch (peek()) {
@@ -9075,7 +9213,15 @@ class MacroManimParser {
 			if (key.length != 1) error('a legend key is one character, got "$key"');
 			if (into.exists(key)) error('"$key" is in the legend twice');
 			expect(TColon);
-			into.set(key, expectIdentifierOrString());
+			final names = [expectIdentifierOrString()];
+			while (match(TPlus)) {
+				if (!overlays) error('"$key": a layer\'s cell is one name; a "+" puts overlays on a terrain in the map\'s terrain legend');
+				final name = expectIdentifierOrString();
+				if (name == "none") error('"$key": none is no overlay; it is a cell with no ground, written first (none + boardwalk)');
+				if (names.contains(name)) error('"$key": $name is given twice');
+				names.push(name);
+			}
+			into.set(key, names.join("+"));
 			eatComma();
 		}
 	}

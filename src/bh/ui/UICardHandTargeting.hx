@@ -26,7 +26,14 @@ import bh.ui.UIInteractiveWrapper;
 class UICardHandTargeting {
 	final builder:MultiAnimBuilder;
 	final arrowPathName:Null<String>;
-	final segmentSpacing:Float;
+	/** Pixels between the arrow's segments; set at any time, read on the next update. Above 0. **/
+	public var segmentSpacing(default, set):Float;
+
+	function set_segmentSpacing(v:Float):Float {
+		if (!(v > 0))
+			throw 'arrowSegmentSpacing must be above 0, got $v';
+		return segmentSpacing = v;
+	}
 
 	var arrowContainer:h2d.Object;
 

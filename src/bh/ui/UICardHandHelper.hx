@@ -190,9 +190,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	final fanMaxAngle:Float;
 	final linearSpacing:Float;
 	final linearMaxWidth:Float;
-	final hoverPopDistance:Float;
-	final hoverScale:Float;
-	final hoverNeighborSpread:Float;
+	/** Pixels the hovered card pops toward the hand's inside; set on a live hand, the hand is laid out again. **/
+	public var hoverPopDistance(default, set):Float;
+	/** The hovered card's scale; set on a live hand, the hand is laid out again. **/
+	public var hoverScale(default, set):Float;
+	/**
+		Pixels the hovered card's neighbours move apart (Fan: along the arc; Linear: sideways; PathLayout:
+		along the path with `pathSpreadInPixels`, else 0.0025 of the path a pixel); set on a live hand,
+		the hand is laid out again.
+	**/
+	public var hoverNeighborSpread(default, set):Float;
+	/** PathLayout: `hoverNeighborSpread` is pixels along the path (config `pathSpreadInPixels`). **/
+	public var pathSpreadInPixels(default, set):Bool;
+	/** Pixels between the targeting arrow's segments (config `arrowSegmentSpacing`); above 0. **/
+	public var arrowSegmentSpacing(get, set):Float;
 	final targetingThresholdY:Float;
 	var targetingZones:Array<TargetingZone>;
 	final allowCardToCard:Bool;
@@ -218,6 +229,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	final pathDistribution:PathDistribution;
 	final pathOrientation:PathOrientation;
 	var resolvedPath:Null<Path> = null;
+	// A path given by code (config `layoutPath`, `setLayoutPath`): used in place of layoutPathName's
+	var codeLayoutPath:Null<Path> = null;
 
 	// Card content customization
 	final onCardBuilt:Null<(cardId:CardId, result:BuilderResult, container:h2d.Object) -> Void>;
@@ -344,6 +357,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 		// Path layout
 		layoutPathName = config != null ? config.layoutPathName : null;
+		codeLayoutPath = config != null ? config.layoutPath : null;
+		pathSpreadInPixels = config != null && config.pathSpreadInPixels == true;
 		pathDistribution = config != null && config.pathDistribution != null ? config.pathDistribution : EvenArcLength;
 		pathOrientation = config != null && config.pathOrientation != null ? config.pathOrientation : Tangent;
 
@@ -675,9 +690,57 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		applyLayout(false);
 	}
 
-	/** Invalidate cached layout path (for hot-reload when .manim paths change). */
+	/** Invalidate cached layout path (for hot-reload when .manim paths change). A path given by code stays. */
 	public function invalidateLayoutCache():Void {
 		resolvedPath = null;
+	}
+
+	/**
+		The path a PathLayout hand lays its cards along, made in code (a design's numbers: its ends, its
+		rise), in place of `layoutPathName`'s; null goes back to that one. The hand is laid out again.
+		Path coordinates are relative to the anchor, as a `.manim` path's are.
+	**/
+	public function setLayoutPath(path:Null<Path>):Void {
+		if (layoutMode != PathLayout)
+			throw 'setLayoutPath: the hand is laid out ' + layoutMode + ', not PathLayout (config layoutMode)';
+		codeLayoutPath = path;
+		relayout();
+	}
+
+	function set_hoverPopDistance(v:Float):Float {
+		hoverPopDistance = v;
+		relayout();
+		return v;
+	}
+
+	function set_hoverScale(v:Float):Float {
+		hoverScale = v;
+		relayout();
+		return v;
+	}
+
+	function set_hoverNeighborSpread(v:Float):Float {
+		hoverNeighborSpread = v;
+		relayout();
+		return v;
+	}
+
+	function set_pathSpreadInPixels(v:Bool):Bool {
+		pathSpreadInPixels = v;
+		relayout();
+		return v;
+	}
+
+	function get_arrowSegmentSpacing():Float
+		return targeting.segmentSpacing;
+
+	function set_arrowSegmentSpacing(v:Float):Float
+		return targeting.segmentSpacing = v;
+
+	/** A setting changed on a live hand: its cards laid out again where they rest (none while it is made). */
+	function relayout():Void {
+		if (cards.length > 0)
+			applyLayout(false);
 	}
 
 	// === Event Routing ===
@@ -992,10 +1055,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				return UICardHandLayout.computeLinearLayout(cards.length, anchorX, anchorY, cardWidth, linearSpacing, linearMaxWidth, hoverIdx,
 					hoverPopDistance, hoverScale, hoverNeighborSpread);
 			case PathLayout:
-				// Convert pixel spread to rate: 20px → ~0.05 rate (path is typically ~400px)
-				var spreadRate = hoverNeighborSpread * 0.0025;
-				var positions = UICardHandLayout.computePathLayout(cards.length, getLayoutPath(), pathDistribution, pathOrientation, hoverIdx,
-					hoverPopDistance, hoverScale, spreadRate);
+				final path = getLayoutPath();
+				var positions = UICardHandLayout.computePathLayout(cards.length, path, pathDistribution, pathOrientation, hoverIdx,
+					hoverPopDistance, hoverScale, pathSpreadRate(path));
 				// Offset path-local coordinates by anchor so path (0,0) maps to (anchorX, anchorY)
 				for (pos in positions) {
 					pos.x += anchorX;
@@ -1018,9 +1080,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				UICardHandLayout.computeLinearLayoutInto(out, cards.length, anchorX, anchorY, cardWidth, linearSpacing, linearMaxWidth, hoverIdx,
 					hoverPopDistance, hoverScale, hoverNeighborSpread);
 			case PathLayout:
-				var spreadRate = hoverNeighborSpread * 0.0025;
-				UICardHandLayout.computePathLayoutInto(out, cards.length, getLayoutPath(), pathDistribution, pathOrientation, hoverIdx,
-					hoverPopDistance, hoverScale, spreadRate);
+				final path = getLayoutPath();
+				UICardHandLayout.computePathLayoutInto(out, cards.length, path, pathDistribution, pathOrientation, hoverIdx,
+					hoverPopDistance, hoverScale, pathSpreadRate(path));
 				// Offset path-local coordinates by anchor so path (0,0) maps to (anchorX, anchorY)
 				for (i in 0...out.length) {
 					out[i].x += anchorX;
@@ -1029,10 +1091,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		}
 	}
 
+	/** The neighbour spread as a share of the path: pixels along it, or the old 0.0025 of it a pixel. */
+	function pathSpreadRate(path:Path):Float {
+		if (!pathSpreadInPixels)
+			return hoverNeighborSpread * 0.0025; // 20px → 0.05 rate (a path of ~400px)
+		return path.totalLength > 0 ? hoverNeighborSpread / path.totalLength : 0.0;
+	}
+
 	function getLayoutPath():Path {
+		final fromCode = codeLayoutPath;
+		if (fromCode != null)
+			return fromCode;
 		if (resolvedPath == null) {
 			if (layoutPathName == null)
-				throw "PathLayout mode requires layoutPathName in config";
+				throw "PathLayout mode requires layoutPathName or layoutPath in config (or setLayoutPath)";
 			resolvedPath = builder.getPaths().getPath(layoutPathName);
 		}
 		return resolvedPath;

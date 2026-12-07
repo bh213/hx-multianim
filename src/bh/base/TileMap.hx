@@ -9,6 +9,7 @@ import bh.multianim.MultiAnimParser.ResolvedSettings;
 import bh.multianim.MultiAnimParser.SettingValue;
 import bh.multianim.MultiAnimParser.TilemapDef;
 import bh.multianim.MultiAnimParser.TilemapLayerDef;
+import bh.multianim.MultiAnimParser.TilemapLegendTools;
 import bh.multianim.MultiAnimParser.TilemapMarkDef;
 import bh.multianim.MultiAnimParser.TilesetCellDef;
 import bh.multianim.MultiAnimParser.TilesetDef;
@@ -192,6 +193,9 @@ private class Chunk {
 	  cells of that terrain and of the terrains after it, or the variants of an atlas name), and where
 	  two meet, the pair's `transition` autotile over the upper one's own (the terrains it says
 	  `ignore:` of counting as the upper one);
+	- the overlays (`over: true`), after the ground terrains, in the tileset's order: each over its
+	  own cells alone (the legend's `"=": water + boardwalk`), its autotile reading those cells and
+	  the ones of the overlays it `joins`; nothing is drawn under one but its cell's ground;
 	- the levels: each outlined with the tileset's `edge` (the one of the terrain on top, where the
 	  tileset has one for it), along its rim only, and beyond a higher cell, toward the lower
 	  neighbour its rise faces (`toward:`, down by default), the rise's `side` over `span` cells. On the square grid nothing is lifted (off it, see the grid docs: a raised cell is): what
@@ -223,8 +227,8 @@ private class Chunk {
 	It steps itself as it is drawn: the animated terrains and the sorting run in `sync`, with the frame's
 	time, so nothing is to be called from the game loop. `sortActors = false` turns the sorting off.
 
-	What a cell means to the game is its metadata, from the tileset: its terrain's, a rise's side over
-	it, then each layer's cell there (an object's, over every cell it covers), a later one winning,
+	What a cell means to the game is its metadata, from the tileset: its terrain's, its overlays', a
+	rise's side over it, then each layer's cell there (an object's, over every cell it covers), a later one winning,
 	read as settings are (`metadataAt(x, y).getBoolOrDefault("wall", false)`). The map says what is
 	where (`terrainAt`, `levelAt`, `cellAt`, `objectAt`, `sideAt`, `mark`) and may be changed while
 	the game runs (`setTerrain`, `setLevel`, `setCell`): however many cells change, the chunks they
@@ -355,6 +359,18 @@ class TileMap extends h2d.Object {
 	// (-1 for none), its level (0 without levels), and its platform's index in `platformNames` (-1
 	// for the ground); the rows are strings, and a character read from one is a string made
 	var terrainIndex:Array<Int> = [];
+	// Per cell, kept as `terrainIndex` is: the overlays on it, one bit an overlay (`overlayBitOf`), and
+	// which of the legend's sets of overlays that is (`overlayComboBits`, 0 for none), for its metadata
+	var overlayBits:Array<Int> = [];
+	var overlayCombo:Array<Int> = [];
+	var overlayComboBits:Array<Int> = [];
+	// Per terrain of the tileset: its bit if it is an overlay (`over: true`), 0 for a ground terrain;
+	// and the bits its autotile counts as its own, its own and those it `joins`
+	var overlayBitOf:Array<Int> = [];
+	var joinBitsOf:Array<Int> = [];
+	// Per character of the terrain legend: the ground's index (-1 for none) and the set of overlays
+	var legendGround:Map<String, Int> = [];
+	var legendOverlays:Map<String, Int> = [];
 	// Per cell: the highest terrain a layer cell over it joins (`joins:`), -1 for none; and whether any
 	// layer's legend has a cell that joins, so a map without one is read and drawn as it always was
 	var joinedIndex:Array<Int> = [];
@@ -436,8 +452,10 @@ class TileMap extends h2d.Object {
 	// `[0][0]`: per terrain, per level, per platform and level
 	var passRect:CellRect = {x0: 0, y0: 0, x1: 0, y1: 0};
 	var passTerrainMasks:Array<Null<Array<Array<Int>>>> = [];
-	/** A line terrain's (`connect16`) own cells alone, within the pass (`autotileMask`). */
+	/** A line terrain's (`connect16`) own cells alone, within the pass (`autotileMask`); an overlay's own and those of the overlays it joins. */
 	var passOwnTerrainMasks:Array<Null<Array<Array<Int>>>> = [];
+	/** An overlay's own cells alone, where it draws, within the pass (`overlayWhereMask`); its autotile mask when it joins none. */
+	var passOverlayOwnMasks:Array<Null<Array<Array<Int>>>> = [];
 	/** Per transition with `ignore:` (as `tileset.transitions`): its terrain's mask with the ignored terrains' cells, within the pass (`transitionMask`). */
 	var passTransitionMasks:Array<Null<Array<Array<Int>>>> = [];
 	var passLevelMasks:Map<Int, Array<Array<Int>>> = [];
@@ -533,7 +551,10 @@ class TileMap extends h2d.Object {
 		];
 		final cellClocks:Map<String, Int> = [];
 		final cells = width * height;
-		terrainIndex = [for (cy in 0...height) for (cx in 0...width) terrainIndexOf(this.def.legend.get(this.def.terrain[cy].charAt(cx)))];
+		readLegend();
+		terrainIndex = [for (cy in 0...height) for (cx in 0...width) groundOfChar(this.def.terrain[cy].charAt(cx))];
+		overlayCombo = [for (cy in 0...height) for (cx in 0...width) overlaysOfChar(this.def.terrain[cy].charAt(cx))];
+		overlayBits = [for (combo in overlayCombo) overlayComboBits[combo]];
 		platformNames = [];
 		for (_ => platform in this.def.levelPlatforms)
 			if (!platformNames.contains(platform)) platformNames.push(platform);
@@ -598,7 +619,7 @@ class TileMap extends h2d.Object {
 		sideRises = [for (_ in 0...cells) -1];
 		metadata = [for (_ in 0...cells) NO_METADATA];
 		// the metadata keys fit an Int while the combinations of sources do
-		var combinations = (tileset.terrains.length + 1.0) * (tileset.rises.length + 1.0);
+		var combinations = (tileset.terrains.length + 1.0) * overlayComboBits.length * (tileset.rises.length + 1.0);
 		for (entries in layerEntries)
 			combinations *= entries.length + 1.0;
 		intMetadataKeys = combinations <= 2147483647.0;
@@ -884,12 +905,20 @@ class TileMap extends h2d.Object {
 		return cx >= 0 && cy >= 0 && cx < width && cy < height;
 	}
 
-	/** The terrain's name, or null for `none` and outside the map. **/
+	/** The cell's ground terrain's name, or null for `none` (a cell of overlays alone too) and outside the map. **/
 	public function terrainAt(cx:Int, cy:Int):Null<String> {
 		if (!inside(cx, cy))
 			return null;
 		final i = terrainIndex[cy * width + cx];
 		return i < 0 ? null : tileset.terrains[i].name;
+	}
+
+	/** The overlays on a cell (`over: true` terrains, `"=": water + boardwalk`), in the order they are drawn, bottom first; empty for none and outside the map. **/
+	public function overlaysAt(cx:Int, cy:Int):Array<String> {
+		if (!inside(cx, cy))
+			return [];
+		final bits = overlayBits[cy * width + cx];
+		return bits == 0 ? [] : [for (i in 0...tileset.terrains.length) if ((overlayBitOf[i] & bits) != 0) tileset.terrains[i].name];
 	}
 
 	/** 0 where the map has no levels. **/
@@ -956,7 +985,7 @@ class TileMap extends h2d.Object {
 	}
 
 	/**
-		The cell's metadata: its terrain's, a side's over it, then each layer's cell there (an object's
+		The cell's metadata: its terrain's, its overlays', a side's over it, then each layer's cell there (an object's
 		on every cell it covers), a later one winning; read as settings are (`getBoolOrDefault`,
 		`getIntOrDefault`, `getFloatOrDefault`, `getStringOrDefault`, `has`, `keys`). Empty outside the
 		map. Worked out for the cell's chunk if it changed; nothing is drawn.
@@ -980,7 +1009,10 @@ class TileMap extends h2d.Object {
 		if (!def.legend.exists(char))
 			throw BuilderError.of('tilemap $mapName: "$char" is not in the legend', "tilemap_legend");
 		def.terrain[cy] = replaceAt(def.terrain[cy], cx, char);
-		terrainIndex[cy * width + cx] = terrainIndexOf(def.legend.get(char));
+		final i = cy * width + cx;
+		terrainIndex[i] = groundOfChar(char);
+		overlayCombo[i] = overlaysOfChar(char);
+		overlayBits[i] = overlayComboBits[overlayCombo[i]];
 		// a rise may be the terrain's own, so a terrain change reaches as far as a level's
 		if (def.levels.length > 0)
 			touchRises(cx, cy);
@@ -1596,6 +1628,7 @@ class TileMap extends h2d.Object {
 		passRect = rect;
 		passTerrainMasks = [for (_ in tileset.terrains) null];
 		passOwnTerrainMasks = [for (_ in tileset.terrains) null];
+		passOverlayOwnMasks = [for (_ in tileset.terrains) null];
 		passTransitionMasks = [for (_ in tileset.transitions) null];
 		passLevelMasks = [];
 		passPlatformMasks = [];
@@ -1605,6 +1638,7 @@ class TileMap extends h2d.Object {
 	function endPass():Void {
 		passTerrainMasks = [];
 		passOwnTerrainMasks = [];
+		passOverlayOwnMasks = [];
 		passTransitionMasks = [];
 		passLevelMasks = [];
 		passPlatformMasks = [];
@@ -1630,7 +1664,8 @@ class TileMap extends h2d.Object {
 		road) is its own cells alone, so it joins only its own and runs under nothing else.
 	**/
 	function autotileMask(i:Int, format:AutotileFormat):Array<Array<Int>> {
-		if (format != Connect16)
+		final joins = joinBitsOf[i];
+		if (format != Connect16 && joins == 0)
 			return terrainMask(i);
 		var mask = passOwnTerrainMasks[i];
 		if (mask == null) {
@@ -1639,12 +1674,35 @@ class TileMap extends h2d.Object {
 				final row = mask[cy - passRect.y0];
 				for (cx in passRect.x0...passRect.x1) {
 					final index = cy * width + cx;
-					row[cx - passRect.x0] = terrainIndex[index] == i || joinedIndex[index] == i ? 1 : 0;
+					// an overlay: its own cells and those of the overlays it joins; a line: its own cells and
+					// those a layer cell joins it on (`joins:` on a cell)
+					row[cx - passRect.x0] = (joins != 0 ? (overlayBits[index] & joins) != 0 : terrainIndex[index] == i || joinedIndex[index] == i) ? 1 : 0;
 				}
 			}
 			passOwnTerrainMasks[i] = mask;
 		}
 		return mask;
+	}
+
+	/**
+		The mask of the positions terrain `i` draws at, given the mask its autotile is indexed over: that
+		same mask, but an overlay that joins others draws on its own cells alone (`mask` counts theirs).
+	**/
+	function drawMask(i:Int, mask:Array<Array<Int>>):Array<Array<Int>> {
+		final bit = overlayBitOf[i];
+		if (bit == 0 || joinBitsOf[i] == bit)
+			return mask;
+		var own = passOverlayOwnMasks[i];
+		if (own == null) {
+			own = gridOver(passRect);
+			for (cy in passRect.y0...passRect.y1) {
+				final row = own[cy - passRect.y0];
+				for (cx in passRect.x0...passRect.x1)
+					row[cx - passRect.x0] = (overlayBits[cy * width + cx] & bit) != 0 ? 1 : 0;
+			}
+			passOverlayOwnMasks[i] = own;
+		}
+		return own;
 	}
 
 	/**
@@ -1832,7 +1890,7 @@ class TileMap extends h2d.Object {
 				final groups = new TileGroups(this, c, i);
 				for (cy in c.rect.y0...c.rect.y1)
 					for (cx in c.rect.x0...c.rect.x1)
-						if (terrainIndex[cy * width + cx] >= i) {
+						if (drawnOn(i, cy * width + cx)) {
 							final f = frames[Autotile.variantAt(cx, cy, frames.length)];
 							groups.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
 						}
@@ -1842,7 +1900,7 @@ class TileMap extends h2d.Object {
 				continue;
 			final format = tiles.autotileFormat(terrain.autotiles[0]);
 			final mask = autotileMask(i, format);
-			final ownWhere = withoutJoined(drawnPositions(mask, format, positionsOf(c, format)), i, format, positionsOf(c, format));
+			final ownWhere = withoutJoined(drawnPositions(drawMask(i, mask), format, positionsOf(c, format)), i, format, positionsOf(c, format));
 			if (ownWhere == null)
 				continue; // none of the terrain near this chunk
 			// The terrain's own autotile over its cells and those of the terrains above it; then,
@@ -1904,7 +1962,7 @@ class TileMap extends h2d.Object {
 		if (frames != null) {
 			for (cy in c.rect.y0...c.rect.y1)
 				for (cx in c.rect.x0...c.rect.x1)
-					if (terrainIndex[cy * width + cx] >= i) {
+					if (drawnOn(i, cy * width + cx)) {
 						final f = frames[Autotile.variantAt(cx, cy, frames.length)];
 						sortedRowAt(c, rows, cy, false).add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
 					}
@@ -1915,7 +1973,7 @@ class TileMap extends h2d.Object {
 		final format = tiles.autotileFormat(terrain.autotiles[0]);
 		final mask = autotileMask(i, format);
 		final positions = positionsOf(c, format);
-		final ownWhere = withoutJoined(drawnPositions(mask, format, positions), i, format, positions);
+		final ownWhere = withoutJoined(drawnPositions(drawMask(i, mask), format, positions), i, format, positions);
 		if (ownWhere == null)
 			return;
 		// where it meets the terrains it has a transition from, found once for the chunk as `drawTerrains` does
@@ -2461,7 +2519,7 @@ class TileMap extends h2d.Object {
 			if ((format == Corner || format == Connect16) && grid.kind == Hex)
 				throw BuilderError.of('tilemap $mapName: terrain ' + terrain.name + ': autotile $autotile is of the ' + (format == Corner ? "corner" : "connect16") + ' format, which has no hex form (blob47, cross or hex64 are)',
 					"tilemap_grid");
-			final where = drawnPositions(mask, format, positionsOf(c, format));
+			final where = drawnPositions(drawMask(i, mask), format, positionsOf(c, format));
 			if (where == null)
 				continue;
 			final transitions:Array<GroundTransition> = [];
@@ -2494,9 +2552,12 @@ class TileMap extends h2d.Object {
 	function emitGround(plan:GroundPlan, cx:Int, cy:Int, groups:TileSink, up:Float):Void {
 		final frames = plan.frames;
 		if (frames != null) {
-			final t = terrainIndex[cy * width + cx];
-			// under a cell of another `cells:` terrain nothing is drawn: its frame covers the cell
-			if (t < plan.terrain || (t > plan.terrain && terrainFrames[t] != null))
+			final index = cy * width + cx;
+			final bit = overlayBitOf[plan.terrain];
+			final t = terrainIndex[index];
+			// an overlay on its own cells; a ground on its own and those above it, but under a cell of
+			// another `cells:` ground nothing is drawn: its frame covers the cell
+			if (bit != 0 ? (overlayBits[index] & bit) == 0 : (t < plan.terrain || (t > plan.terrain && terrainFrames[t] != null)))
 				return;
 			final f = frames[Autotile.variantAt(cx, cy, frames.length)];
 			groups.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height) - up, f.tile);
@@ -2576,6 +2637,70 @@ class TileMap extends h2d.Object {
 		for (i in 0...tileset.terrains.length)
 			if (tileset.terrains[i].name == name) return i;
 		return -1;
+	}
+
+	/**
+		The terrain legend read once a source: each overlay's bit and the bits its autotile counts as its
+		own; each character's ground and set of overlays (`ground+overlay+…`), each set once, the
+		empty one first.
+	**/
+	function readLegend():Void {
+		overlayBitOf = [];
+		var next = 0;
+		for (t in tileset.terrains)
+			overlayBitOf.push(t.over == true ? 1 << next++ : 0);
+		joinBitsOf = [];
+		for (i in 0...tileset.terrains.length) {
+			var bits = overlayBitOf[i];
+			final joins = tileset.terrains[i].joins;
+			if (bits != 0 && joins != null)
+				for (name in joins) {
+					final j = terrainIndexOf(name);
+					if (j >= 0) bits |= overlayBitOf[j];
+				}
+			joinBitsOf.push(bits);
+		}
+		overlayComboBits = [0];
+		legendGround = [];
+		legendOverlays = [];
+		for (ch => value in def.legend) {
+			var ground = -1;
+			var bits = 0;
+			for (name in TilemapLegendTools.namesOf(value)) {
+				final i = terrainIndexOf(name);
+				if (i < 0)
+					continue;
+				if (overlayBitOf[i] != 0)
+					bits |= overlayBitOf[i];
+				else
+					ground = i;
+			}
+			var combo = overlayComboBits.indexOf(bits);
+			if (combo < 0) {
+				combo = overlayComboBits.length;
+				overlayComboBits.push(bits);
+			}
+			legendGround.set(ch, ground);
+			legendOverlays.set(ch, combo);
+		}
+	}
+
+	/** The ground a character of the terrain legend puts on its cell, -1 for none. **/
+	inline function groundOfChar(ch:String):Int {
+		final g = legendGround.get(ch);
+		return g == null ? -1 : g;
+	}
+
+	/** The set of overlays a character of the terrain legend puts on its cell (an index of `overlayComboBits`, 0 for none). **/
+	inline function overlaysOfChar(ch:String):Int {
+		final c = legendOverlays.get(ch);
+		return c == null ? 0 : c;
+	}
+
+	/** Whether terrain `i` is drawn on cell `index` (`cy * width + cx`): a ground on its cells and those of the ground terrains above it, an overlay on its own. **/
+	inline function drawnOn(i:Int, index:Int):Bool {
+		final bit = overlayBitOf[i];
+		return bit != 0 ? (overlayBits[index] & bit) != 0 : terrainIndex[index] >= i;
 	}
 
 	/**
@@ -3287,8 +3412,9 @@ class TileMap extends h2d.Object {
 			for (cx in c.rect.x0...c.rect.x1) {
 				final i = cy * width + cx;
 				final t = terrainIndex[i];
+				final o = overlayCombo[i];
 				final r = sideRises[i];
-				var more = r >= 0 && riseMetadata[r] != null;
+				var more = o > 0 || (r >= 0 && riseMetadata[r] != null);
 				for (li in 0...layers) {
 					final anchor = covers[li][i];
 					if (anchor >= 0 && entryAt(li, anchor).metadata != null)
@@ -3299,20 +3425,20 @@ class TileMap extends h2d.Object {
 					continue;
 				}
 				if (intMetadataKeys) {
-					var key = (t + 1) * (riseMetadata.length + 1) + r + 1;
+					var key = ((t + 1) * overlayComboBits.length + o) * (riseMetadata.length + 1) + r + 1;
 					for (li in 0...layers) {
 						final anchor = covers[li][i];
 						key = key * (layerEntries[li].length + 1) + (anchor >= 0 ? layerCell[li][anchor] + 1 : 0);
 					}
 					var settings = mergedByKey.get(key);
 					if (settings == null) {
-						settings = mergedOf(t, r, i);
+						settings = mergedOf(t, o, r, i);
 						mergedByKey.set(key, settings);
 					}
 					metadata[i] = settings;
 					continue;
 				}
-				var key = '$t|$r';
+				var key = '$t|$o|$r';
 				for (li in 0...layers) {
 					final anchor = covers[li][i];
 					key += '|' + (anchor >= 0 ? layerCell[li][anchor] : -1);
@@ -3322,18 +3448,23 @@ class TileMap extends h2d.Object {
 				#end
 				var settings = mergedSettings.get(key);
 				if (settings == null) {
-					settings = mergedOf(t, r, i);
+					settings = mergedOf(t, o, r, i);
 					mergedSettings.set(key, settings);
 				}
 				metadata[i] = settings;
 			}
 	}
 
-	/** A cell's metadata sources merged: its terrain's, the rise's of a side over it, then each layer's cell there, a later one winning. **/
-	function mergedOf(t:Int, r:Int, i:Int):BuilderResolvedSettings {
+	/** A cell's metadata sources merged: its terrain's, its overlays' (set `o`) in the tileset's order, the rise's of a side over it, then each layer's cell there, a later one winning. **/
+	function mergedOf(t:Int, o:Int, r:Int, i:Int):BuilderResolvedSettings {
 		final merged = new Map<String, SettingValue>();
 		if (t >= 0)
 			takeMetadata(merged, terrainMetadata[t]);
+		final bits = overlayComboBits[o];
+		if (bits != 0)
+			for (k in 0...overlayBitOf.length)
+				if ((overlayBitOf[k] & bits) != 0)
+					takeMetadata(merged, terrainMetadata[k]);
 		if (r >= 0)
 			takeMetadata(merged, riseMetadata[r]);
 		for (li in 0...def.layers.length) {

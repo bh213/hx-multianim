@@ -124,7 +124,7 @@ Codegen generates per-style setters: `setStyleColor_<name>()`, `setStyleFont_<na
 ### Graphics & Pixels
 
 Two primitive drawing elements:
-- **`graphics(color, lineWidth) { ... }`** — creates `h2d.Graphics` with shapes: `rect`, `circle`, `ellipse`, `arc`, `line`, `roundrect`, `polygon`. Supports conditional color via ternary expressions.
+- **`graphics(color, lineWidth) { ... }`** — creates `h2d.Graphics` with shapes: `rect`, `circle`, `ellipse`, `arc`, `line`, `roundrect`, `polygon`. Supports conditional color via ternary expressions. Each shape takes an optional last argument `edge: rough(amount, step[, seed: n]) fringe(length, step[, seed: n])` (either or both; `PositionedGraphicsElement.edge`, a `GraphicsEdge`). A shape with an edge is drawn by `bh.base.RoughEdge` from both backends (builder `drawRoughGraphicsElement`, codegen `roughGraphicsElementExpr`, the values resolved into a `RoughEdgeSpec`): the outline is cut into pieces (a rect's 4 sides, a curve sampled about every 1.5 px), a point every `step` px along each piece, moved along its normal by a hash of (seed, piece, index), so it draws the same every time and on every target; the fringe's tufts are triangles pointing outward (by the outline's signed area), on a line on both sides. The edge's params are tracked like the shape's own (`collectGraphicsEdgeParamRefs`).
 - **`pixels(...)`** — pixel-perfect primitives: `pixel`, `line`, `rect`, `filledRect`.
 
 ### Tilegroup
@@ -500,7 +500,8 @@ builder (`buildTilemap`, `tilemapParts`, `checkTilemap`) resolves the tileset in
 import (`importedBuilder`), checks every name the map uses, and builds `bh.base.TileMap` with
 `TileMapTiles` closures (an autotile over a grid, the frames of a name, a tileset's metadata resolved
 as settings are, `resolveSettingValue`) so the map needs no builder of its own.
-Decor is built with `buildSingleNodeWithParams`. Codegen delegates `tilemap(name)` to
+Decor is built with `buildSingleNodeWithParams` into a holder (`buildTilemapDecor`), every object a
+child makes (a `repeatable`'s copies each) an actor of its own. Codegen delegates `tilemap(name)` to
 `ProgrammableBuilder.buildTilemap`, as autotile tiles are.
 
 `tilemap(fill([external(imp),] tileset, terrain: t, cols: c, rows: r))` → `TILEMAP_FILL(extRef, tileset,
@@ -572,6 +573,23 @@ ground's and a mapping's turns still apply; its transitions likewise, from the c
 terrain adds its variants to the row as `ColumnTiles` tiles; `addObject` ends the row's groups first,
 so what is added later is drawn over it. Every sorted terrain of a row shares the object, keeping the
 tileset's order whatever the sort does with equal keys.
+
+**Overlays** (`over: true`, `TilesetTerrainDef.over`/`joins`; the parser refuses a ground terrain after
+an overlay, more than `TilemapLegendTools.MAX_OVERLAYS`, an overlay in a transition, an `edge x:` or a
+`rise n x`, and a `joins:` naming anything but another overlay). The terrain legend's value is the
+ground and the overlays on it, `water+boardwalk` (`"=": water + boardwalk`; the builder checks one
+ground, written first). `TileMap.readLegend` gives each overlay a bit (`overlayBitOf`) and the bits its
+autotile counts (`joinBitsOf`: its own and its `joins`), and each legend character its ground
+(`legendGround`, into `terrainIndex`, which so never holds an overlay) and set of overlays
+(`legendOverlays`, an index of `overlayComboBits`, into `overlayCombo`/`overlayBits`). A ground's mask
+is unchanged (`terrainIndex >= i`), so no ground is drawn under an overlay that is not its cell's
+ground. An overlay's mask is `autotileMask`'s own-cells branch over `overlayBits & joinBitsOf[i]`, and
+where it draws is `drawMask` (its own cells alone, made only when it joins another); `drawnOn` is the
+per-cell test of the `cells:` loops and `emitGround`. Being after the grounds, overlays are drawn in
+the ground's passes after them, before the levels' edges; off the square grid in `drawGroundInOrder`
+right after their cell's ground, lifted with it on a raised cell. Metadata: the key takes the
+overlay set as a radix of `overlayComboBits.length` (1 with no overlays, so a map without any keys as
+before), and `mergedOf` takes the overlays' after the ground's, in the tileset's order.
 
 **Grids** (`bh.base.TileGrid`, made by `TileGrid.of(tileset.grid, tileSize, tileOffset)`; `TilesetDef.grid` is
 the parse's `TilesetGridDef`): every place the map put a cell at `c * tileSize` asks the grid

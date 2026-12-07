@@ -1959,6 +1959,68 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		}
 		hxd.System.setCursor = was;
 	}
+
+	// ==================== Layout from code, hover settings live ====================
+
+	static function straightPath(x0:Float, y0:Float, x1:Float, y1:Float):bh.paths.MultiAnimPaths.Path
+		return new bh.paths.MultiAnimPaths.Path([new bh.paths.MultiAnimPaths.SinglePath(new FPoint(x0, y0), new FPoint(x1, y1), Line)]);
+
+	@Test
+	public function testAPathMadeInCodeLaysOutTheHandAndCanBeChangedLive():Void {
+		final h = createHelper({layoutMode: PathLayout, layoutPath: straightPath(0, 0, 400, 0), pathDistribution: EvenRate,
+			pathOrientation: Straight, anchorX: 0, anchorY: 0});
+		h.helper.setHand([desc("a"), desc("b"), desc("c")]);
+		Assert.floatEquals(0, h.helper.cards[0].layoutPos.x, 0.01, "the first card at the path's start");
+		Assert.floatEquals(400, h.helper.cards[2].layoutPos.x, 0.01, "the last at its end");
+
+		h.helper.setLayoutPath(straightPath(0, 50, 200, 50));
+		Assert.floatEquals(200, h.helper.cards[2].layoutPos.x, 0.01, "laid out again along the new path");
+		Assert.floatEquals(50, h.helper.cards[1].layoutPos.y, 0.01);
+		h.helper.invalidateLayoutCache();
+		Assert.floatEquals(200, h.helper.cards[2].layoutPos.x, 0.01, "a path given by code outlives a reload's cache drop");
+
+		Assert.raises(() -> h.helper.setLayoutPath(null), null, "no path given by code and no layoutPathName: an error at the next layout");
+		final fan = createHelper();
+		Assert.raises(() -> fan.helper.setLayoutPath(straightPath(0, 0, 10, 0)), null, "a Fan hand has no path to set");
+	}
+
+	@Test
+	public function testHoverSettingsAndArrowSpacingChangeOnALiveHand():Void {
+		final h = createHelper({layoutMode: Linear, anchorX: 400, anchorY: 600, hoverPopDistance: 20, hoverScale: 1.1,
+			hoverNeighborSpread: 10, arrowSegmentSpacing: 25});
+		h.helper.setHand([desc("a"), desc("b"), desc("c")]);
+		final base = [for (c in h.helper.cards) {x: c.layoutPos.x, y: c.layoutPos.y}];
+		h.helper.setHoveredEntry(h.helper.cards[1]);
+		h.helper.applyLayout(false);
+		Assert.floatEquals(base[1].y - 20, h.helper.cards[1].layoutPos.y, 0.01, "precondition: popped by 20");
+
+		h.helper.hoverPopDistance = 50;
+		Assert.floatEquals(base[1].y - 50, h.helper.cards[1].layoutPos.y, 0.01, "popped by the new distance at once");
+		h.helper.hoverScale = 1.5;
+		Assert.floatEquals(1.5, h.helper.cards[1].layoutPos.scale, 0.001, "scaled by the new scale");
+		final before = h.helper.cards[0].layoutPos.x;
+		h.helper.hoverNeighborSpread = 40;
+		Assert.floatEquals(before - 30, h.helper.cards[0].layoutPos.x, 0.01, "the neighbour moved 30 further aside");
+
+		h.helper.arrowSegmentSpacing = 12;
+		Assert.floatEquals(12, h.helper.getTargeting().segmentSpacing, 0.001, "the arrow's spacing set live");
+		Assert.raises(() -> h.helper.arrowSegmentSpacing = 0, null, "a spacing of 0 is refused");
+	}
+
+	@Test
+	public function testAPathHandsNeighbourSpreadInPixelsAlongThePath():Void {
+		final h = createHelper({layoutMode: PathLayout, layoutPath: straightPath(0, 0, 1000, 0), pathDistribution: EvenRate,
+			pathOrientation: Straight, anchorX: 0, anchorY: 0, hoverNeighborSpread: 40, pathSpreadInPixels: true});
+		h.helper.setHand([desc("a"), desc("b"), desc("c"), desc("d"), desc("e")]);
+		final rest = h.helper.cards[1].layoutPos.x;
+		h.helper.setHoveredEntry(h.helper.cards[2]);
+		h.helper.applyLayout(false);
+		Assert.floatEquals(rest - 40, h.helper.cards[1].layoutPos.x, 0.01, "the next card moved 40 pixels along a 1000-pixel path");
+
+		h.helper.pathSpreadInPixels = false;
+		Assert.floatEquals(rest - 40 * 0.0025 * 1000, h.helper.cards[1].layoutPos.x, 0.01, "off: the old 0.0025 of the path a pixel");
+	}
+
 }
 
 /** An element over (0, 0) to (100, 100) with the cursor it is given. **/
