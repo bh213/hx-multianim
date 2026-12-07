@@ -574,6 +574,15 @@ terrain adds its variants to the row as `ColumnTiles` tiles; `addObject` ends th
 so what is added later is drawn over it. Every sorted terrain of a row shares the object, keeping the
 tileset's order whatever the sort does with equal keys.
 
+**A cell that joins a terrain** (`cell x { joins: t }`, `TilesetCellDef.joins`, square grid only).
+`LayerEntry.joins` is the terrain's index; `readJoins` keeps, per cell, the highest terrain a layer cell
+covering it joins (`joinedIndex`, -1; read only when some layer has one, `anyJoins`). A ground's mask
+and `meetingPositions` read `countedAs` (the higher of the cell's own and the joined), a line's own
+mask counts its joined cells, and `withoutJoined` takes the joined cells out of where the terrains it
+joins over draw (for the corner format, corners with no cell of the terrain's own about them).
+`setCell` reads the joins again and draws one cell around. `drawnOn` (`cells:` terrains, animated
+frames) does not read them.
+
 **Overlays** (`over: true`, `TilesetTerrainDef.over`/`joins`; the parser refuses a ground terrain after
 an overlay, more than `TilemapLegendTools.MAX_OVERLAYS`, an overlay in a transition, an `edge x:` or a
 `rise n x`, and a `joins:` naming anything but another overlay). The terrain legend's value is the
