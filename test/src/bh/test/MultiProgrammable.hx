@@ -248,6 +248,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/200-tilemapRules/tilemapRules.manim", "tilemapRules")
 	public var tilemapRules;
 
+	@:manim("test/examples/201-tilemapTurns/tilemapTurns.manim", "tilemapTurns")
+	public var tilemapTurns;
+
 	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
 	public var drawnArms;
 

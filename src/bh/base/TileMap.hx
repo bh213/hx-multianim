@@ -99,6 +99,8 @@ typedef TilemapObject = {
 	final y:Int;
 	final width:Int;
 	final height:Int;
+	/** How its legend (or its rule) turns it, as written: `flipX`, `flipX rot90`; "" for none. **/
+	final turn:String;
 }
 
 /**
@@ -182,6 +184,12 @@ private typedef LayerEntry = {
 	final joins:Int;
 	/** The connect16 autotile it is drawn by (`autotile:` on its cell), its piece picked by the same cell beside it; null: by its frames. Its `frames` are then every piece, for how far it reaches. **/
 	final autotile:Null<String>;
+	/** Its turn as the legend or a rule writes it (`Autotile.transform`'s bits), 0 for none. **/
+	final turn:Int;
+	/** Quarter turns clockwise it is drawn with: 0, 1 or 3. Its flips (and a half turn, both of them) are in its frames. **/
+	final turns:Int;
+	/** Its cell's shape (`collide:`), turned as it is; null for none. **/
+	final collide:Null<TileCollide>;
 }
 
 /** Terrains a rule names, by index: grounds, and overlays as their bits. **/
@@ -779,21 +787,49 @@ class TileMap extends h2d.Object {
 			final ownSheet = l.sheet;
 			final entries:Array<LayerEntry> = [];
 			final of:Map<String, Int> = [];
-			// the legend's cells, then those only a rule places
+			// the legend's cells, then those only a rule places, each with its turn
 			final names:Array<String> = [];
+			final turnOf:Array<Int> = [];
+			final legendTurns = l.turns;
 			for (ch => name in l.legend) {
 				of.set(ch, names.length);
 				names.push(name);
+				turnOf.push(legendTurns != null && legendTurns.exists(ch) ? legendTurns.get(ch) : 0);
 			}
 			if (l.rules != null)
 				for (rule in l.rules)
-					for (name in rule.cells)
-						if (!names.contains(name)) names.push(name);
-			for (name in names) {
+					for (k in 0...rule.cells.length) {
+						final turn = rule.turns != null ? rule.turns[k] : 0;
+						var known = false;
+						for (n in 0...names.length)
+							if (names[n] == rule.cells[k] && turnOf[n] == turn) known = true;
+						if (!known) {
+							names.push(rule.cells[k]);
+							turnOf.push(turn);
+						}
+					}
+			for (n in 0...names.length) {
+				final name = names[n];
+				final turn = turnOf[n];
 				final cell = cellDef(name);
 				final autotile = cell != null ? cell.autotile : null;
-				final frames = autotile != null ? autotilePieces(autotile) : ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name);
+				final plain = autotile != null ? autotilePieces(autotile) : ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name);
+				// flipped, then turned: a half turn is both flips
+				var flipX = (turn & Autotile.FLIP_X) != 0;
+				var flipY = (turn & Autotile.FLIP_Y) != 0;
+				var turns = Autotile.rotationOf(turn);
+				if (turns == 2) {
+					flipX = !flipX;
+					flipY = !flipY;
+					turns = 0;
+				}
+				if (turn != 0)
+					checkTurn(l.name, name, cell, autotile, plain, turns);
+				final frames = flipX || flipY ? [for (f in plain) flippedFrame(f, flipX, flipY)] : plain;
 				entries.push({
+					turn: turn,
+					turns: turns,
+					collide: cell != null && cell.collide != null ? turnedCollide(cast cell.collide, flipX, flipY, turns, tileSize) : null,
 					name: name,
 					frames: frames,
 					draw: cell != null && cell.draw != null ? cell.draw : (l.draw != null ? l.draw : "under"),
@@ -866,6 +902,99 @@ class TileMap extends h2d.Object {
 		readRules();
 	}
 
+	/** A layer's entry of a cell turned so (the legend's, or one a rule placed); -1 for none. **/
+	function entryOf(li:Int, name:String, turn:Int):Int {
+		final entries = layerEntries[li];
+		for (e in 0...entries.length)
+			if (entries[e].name == name && entries[e].turn == turn) return e;
+		return -1;
+	}
+
+	/**
+		What a turned cell must be (`BuilderError` `tilemap_cell_turn`): not drawn by an autotile, whose
+		piece joins it to the cells beside it; turned a quarter only on the square grid, its frames and
+		its size square, so it stands where it did.
+	**/
+	function checkTurn(layer:String, name:String, cell:Null<TilesetCellDef>, autotile:Null<String>, frames:Array<MapFrame>, turns:Int):Void {
+		final where = 'tilemap $mapName: layer $layer: ';
+		if (autotile != null)
+			throw BuilderError.of(where + 'cell $name is drawn by its autotile $autotile, its piece joined to the same cell beside it: it is not flipped or turned',
+				"tilemap_cell_turn");
+		if (turns == 0)
+			return;
+		if (grid.kind != Orthogonal)
+			throw BuilderError.of(where + 'cell $name is turned a quarter (rot90, rot270), which is on the square grid; flipX, flipY and rot180 are on any', "tilemap_cell_turn");
+		for (f in frames)
+			if (f.width != f.height)
+				throw BuilderError.of(where + 'cell $name is turned a quarter, and its frames are ' + f.width + 'x' + f.height + ': a frame turned a quarter is square, to stand where it did',
+					"tilemap_cell_turn");
+		final w = cell != null && cell.width != null ? cell.width : 1;
+		final h = cell != null && cell.height != null ? cell.height : 1;
+		if (w != h)
+			throw BuilderError.of(where + 'cell $name is turned a quarter, and it covers $w x $h cells: an object turned a quarter covers as many cells each way', "tilemap_cell_turn");
+	}
+
+	/** A frame flipped in place: a trimmed picture to the other side of its frame, as an autotile's mapping flips one. **/
+	static function flippedFrame(f:MapFrame, flipX:Bool, flipY:Bool):MapFrame {
+		final tile = f.tile;
+		final placed = tile.clone();
+		// Heaps' flips mirror the tile about its origin, moving dx/dy a tile back: put it in its frame
+		if (flipX) placed.flipX();
+		if (flipY) placed.flipY();
+		placed.dx = flipX ? f.width - tile.dx - tile.width : tile.dx;
+		placed.dy = flipY ? f.height - tile.dy - tile.height : tile.dy;
+		return {tile: placed, width: f.width, height: f.height};
+	}
+
+	/** A cell's shape turned as the cell is: flipped, then turned a quarter clockwise `turns` times, in a cell of `size` pixels. **/
+	static function turnedCollide(c:TileCollide, flipX:Bool, flipY:Bool, turns:Int, size:Float):TileCollide {
+		// sides top 0, right 1, bottom 2, left 3; corners nw 0, ne 1, se 2, sw 3: both clockwise
+		inline function side(v:Int):Int {
+			if (flipX && (v == 1 || v == 3)) v = 4 - v;
+			if (flipY && (v == 0 || v == 2)) v = 2 - v;
+			return (v + turns) % 4;
+		}
+		inline function corner(v:Int):Int {
+			if (flipX) v = v == 0 ? 1 : v == 1 ? 0 : v == 2 ? 3 : 2;
+			if (flipY) v = 3 - v;
+			return (v + turns) % 4;
+		}
+		return switch c {
+			case CollideHalf(v): CollideHalf(side(v));
+			case CollideOneWay(v): CollideOneWay(side(v));
+			case CollideSlope(v): CollideSlope(corner(v));
+			case CollidePoly(points):
+				final out:Array<Float> = [];
+				var i = 0;
+				while (i + 1 < points.length) {
+					var x = points[i];
+					var y = points[i + 1];
+					if (flipX) x = size - x;
+					if (flipY) y = size - y;
+					for (_ in 0...turns) {
+						final t = x;
+						x = size - y;
+						y = t;
+					}
+					out.push(x);
+					out.push(y);
+					i += 2;
+				}
+				CollidePoly(out);
+			default: c;
+		};
+	}
+
+	/** A turn as written: `flipX`, `flipY`, `rot90`, `rot180`, `rot270`, those it has in that order; "" for none. **/
+	public static function turnWords(turn:Int):String {
+		final words:Array<String> = [];
+		if ((turn & Autotile.FLIP_X) != 0) words.push("flipX");
+		if ((turn & Autotile.FLIP_Y) != 0) words.push("flipY");
+		final q = Autotile.rotationOf(turn);
+		if (q != 0) words.push("rot" + (q * 90));
+		return words.join(" ");
+	}
+
 	/**
 		Every layer's rules read against the tileset (`BuilderError` `tilemap_rule` for a name it has not)
 		and applied to the whole map: a layer's own cells are those its rows have (a space included only
@@ -883,10 +1012,9 @@ class TileMap extends h2d.Object {
 				layerOwn.push(null);
 				continue;
 			}
-			final names = [for (e in layerEntries[li]) e.name];
 			final plans:Array<RulePlan> = [];
 			for (rule in rules) {
-				final entries = [for (name in rule.cells) names.indexOf(name)];
+				final entries = [for (k in 0...rule.cells.length) entryOf(li, rule.cells[k], rule.turns != null ? rule.turns[k] : 0)];
 				final sums:Array<Float> = [];
 				var total = 0.0;
 				for (w in rule.weights) {
@@ -1805,7 +1933,7 @@ class TileMap extends h2d.Object {
 		final ay = Std.int(anchor / width);
 		final entry = entryAt(li, anchor);
 		final r = footprintOf(entry.cell, ax, ay);
-		return {name: entry.name, anchorX: ax, anchorY: ay, x: r.x0, y: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0};
+		return {name: entry.name, anchorX: ax, anchorY: ay, x: r.x0, y: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0, turn: turnWords(entry.turn)};
 	}
 
 	/**
@@ -2059,8 +2187,7 @@ class TileMap extends h2d.Object {
 			final anchor = covers[li][i];
 			if (anchor < 0)
 				continue;
-			final cell = entryAt(li, anchor).cell;
-			final s = cell != null ? cell.collide : null;
+			final s = entryAt(li, anchor).collide;
 			if (s != null) {
 				shape = s;
 				shapeKind = 3;
@@ -4813,8 +4940,16 @@ class TileMap extends h2d.Object {
 							continue;
 						final frame = autotiled != null ? autotiled : clock >= 0 ? frames[k] : frames[Autotile.variantAt(cx, cy, frames.length)];
 						final tile = frame.tile;
+						// a quarter turn is drawn turned about the frame's corner, moved back onto its square
+						final turns = entry.turns;
+						final angle = turns * Math.PI / 2;
 						inline function put(sink:TileSink, x:Float, y:Float, tile:h2d.Tile)
-							if (clock >= 0) sink.addFrame(clock, count, k, x, y, tile) else sink.add(x, y, tile);
+							if (turns == 0) {
+								if (clock >= 0) sink.addFrame(clock, count, k, x, y, tile) else sink.add(x, y, tile);
+							} else if (clock >= 0)
+								sink.addFrameTurned(clock, count, k, turns == 1 ? x + frame.width : x, turns == 3 ? y + frame.width : y, tile, angle);
+							else
+								sink.addTurned(turns == 1 ? x + frame.width : x, turns == 3 ? y + frame.width : y, tile, angle);
 						// an object of several cells is drawn from its top-left, the layer's character at its
 						// anchor; off the square grid it stands on its footprint's box
 						var x:Float, y:Float;
@@ -4860,6 +4995,20 @@ class TileMap extends h2d.Object {
 									actors.add(standing.object, 0);
 									c.objects.push(standing.object);
 									addCut(standing, cx, cy, x, y, tile, true);
+									continue;
+								}
+								// turned a quarter (the square grid only): a group of its one tile, turned, its y its feet
+								if (turns != 0) {
+									final cells = entry.cell != null && entry.cell.height != null ? entry.cell.height : 1;
+									final picture = y - entry.offsetY + frame.height;
+									final standsOn = (cy - entry.anchorY + cells) * tileSize;
+									final feet = picture > standsOn ? picture : standsOn;
+									final g = new h2d.TileGroup(tile);
+									g.y = feet;
+									g.addTransform(turns == 1 ? x + frame.width : x, (turns == 3 ? y + frame.width : y) - feet, 1, 1, angle, tile);
+									g.visible = c.shown;
+									actors.add(g, 0);
+									c.objects.push(g);
 									continue;
 								}
 								// among the actors, standing on its feet: its y is its bottom edge, which sorts
@@ -5265,7 +5414,7 @@ class TileMap extends h2d.Object {
 			levelBridges: def.levelBridges,
 			layers: [
 				for (l in def.layers)
-					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on, rules: l.rules, seed: l.seed} : TilemapLayerDef)
+					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on, rules: l.rules, seed: l.seed, turns: l.turns} : TilemapLayerDef)
 			],
 			marks: def.marks,
 			line: def.line,
@@ -5280,6 +5429,12 @@ private interface TileSink {
 
 	/** Frame `frame` of `frames` of an animated terrain's tile (`terrain` its index): shown as its terrain's clock says. **/
 	function addFrame(terrain:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile):Void;
+
+	/** A still tile turned `angle` (radians, clockwise) about (x, y), its own origin there. **/
+	function addTurned(x:Float, y:Float, tile:h2d.Tile, angle:Float):Void;
+
+	/** `addFrame`'s tile, turned as `addTurned`'s. **/
+	function addFrameTurned(terrain:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile, angle:Float):Void;
 }
 
 /** A sink's frame `frame` of `frames` of a clock: what is added to it is that frame's (a cell that plays its frames, cut as a still one is). **/
@@ -5302,6 +5457,14 @@ private class FrameSink implements TileSink {
 
 	public function addFrame(clock:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile):Void {
 		inner.addFrame(clock, frames, frame, x, y, tile);
+	}
+
+	public function addTurned(x:Float, y:Float, tile:h2d.Tile, angle:Float):Void {
+		inner.addFrameTurned(clock, frames, frame, x, y, tile, angle);
+	}
+
+	public function addFrameTurned(clock:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile, angle:Float):Void {
+		inner.addFrameTurned(clock, frames, frame, x, y, tile, angle);
 	}
 }
 
@@ -5333,11 +5496,15 @@ private class OrderedTiles implements TileSink {
 	}
 
 	public function add(x:Float, y:Float, tile:h2d.Tile):Void {
+		addTurned(x, y, tile, 0);
+	}
+
+	public function addTurned(x:Float, y:Float, tile:h2d.Tile, angle:Float):Void {
 		final r = run;
 		if (r != null) {
 			// in the run, in every frame of it
 			for (k in 0...r.frames.length)
-				addTo(r.groups[k], r.frames[k], x, y - shiftY, tile);
+				addTo(r.groups[k], r.frames[k], x, y - shiftY, tile, angle);
 			return;
 		}
 		var groups = still;
@@ -5345,10 +5512,14 @@ private class OrderedTiles implements TileSink {
 			groups = [];
 			still = groups;
 		}
-		addTo(groups, null, x, y - shiftY, tile);
+		addTo(groups, null, x, y - shiftY, tile, angle);
 	}
 
 	public function addFrame(terrain:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile):Void {
+		addFrameTurned(terrain, frames, frame, x, y, tile, 0);
+	}
+
+	public function addFrameTurned(terrain:Int, frames:Int, frame:Int, x:Float, y:Float, tile:h2d.Tile, angle:Float):Void {
 		var r = run;
 		if (r == null || r.terrain != terrain || r.frames.length != frames) {
 			final parent = holder();
@@ -5357,20 +5528,26 @@ private class OrderedTiles implements TileSink {
 			run = r;
 			@:privateAccess map.animate(chunk, terrain, objects);
 		}
-		addTo(r.groups[frame], r.frames[frame], x, y - shiftY, tile);
+		addTo(r.groups[frame], r.frames[frame], x, y - shiftY, tile, angle);
 	}
 
-	/** Into the group of its texture under `parent` (the holder when null), made when there is none. **/
-	function addTo(groups:Array<h2d.TileGroup>, parent:Null<h2d.Object>, x:Float, y:Float, tile:h2d.Tile):Void {
+	/** Into the group of its texture under `parent` (the holder when null), made when there is none; turned `angle` when not 0. **/
+	function addTo(groups:Array<h2d.TileGroup>, parent:Null<h2d.Object>, x:Float, y:Float, tile:h2d.Tile, angle:Float):Void {
 		final texture = tile.getTexture();
+		var into:Null<h2d.TileGroup> = null;
 		for (g in groups)
 			if (g.tile.getTexture() == texture) {
-				g.add(x, y, tile);
-				return;
+				into = g;
+				break;
 			}
-		final g = new h2d.TileGroup(tile, parent != null ? parent : holder());
-		groups.push(g);
-		g.add(x, y, tile);
+		if (into == null) {
+			into = new h2d.TileGroup(tile, parent != null ? parent : holder());
+			groups.push(into);
+		}
+		if (angle == 0)
+			into.add(x, y, tile);
+		else
+			into.addTransform(x, y, 1, 1, angle, tile);
 	}
 }
 

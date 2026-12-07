@@ -1714,6 +1714,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(200, "tilemapRules", () -> createMp().tilemapRules.create(), async, "tilemapRules", null, 2.0);
 	}
 
+	/** A layer's cells flipped and turned by its legend (`"q": trackBend rot90`): a loop of track from two pieces, signs, logs and trees each turned another way. **/
+	@Test
+	public function test201_TilemapTurns(async:utest.Async):Void {
+		simpleMacroTest(201, "tilemapTurns", () -> createMp().tilemapTurns.create(), async, "tilemapTurns", null, 3.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

@@ -2652,6 +2652,46 @@ layer plants {
 [test/examples/200-tilemapRules/](../test/examples/200-tilemapRules/) scatters reeds, lilies, rocks,
 trees and flowers over an island, with CC0 art drawn for it (`test/res/decor`).
 
+**Cells flipped and turned.** A sign that points the other way, a bend of track at each corner of a
+loop, a log lying north to south: the same frame, flipped or turned. A layer's legend says so after
+the cell's name, with the words an autotile's `mapping:` takes:
+
+```manim
+layer things {
+    legend {
+        "b": trackBend,              // drawn west to south
+        "r": trackBend rot270,       // south to east
+        "h": trackBend rot180,       // north to east
+        "q": trackBend rot90,        // north to west
+        "-": track,
+        "|": track rot90,
+        ">": arrow,
+        "<": arrow flipX
+    }
+    rows: [ … ]
+    rule { on: grass  chance: 10%  cell: log | log rot90 }   // a rule's cells too
+}
+```
+
+- `flipX`, `flipY` and one of `rot90`, `rot180`, `rot270`, in any order, each once: the cell is
+  flipped, then turned a quarter clockwise as many times. `rot180` is both flips.
+- A flip draws a trimmed picture on the other side of its frame, where the untrimmed picture flipped
+  would have it. A quarter turn draws the frame turned in its own square: on the square grid only, of
+  square frames, and of an object (`size: w, h`) covering as many cells each way. A flip or a half
+  turn is on any grid and any frame.
+- The cell's shape (`collide:`) is turned with it: a `half top` turned `rot90` is `half right`, a
+  `slope ne` flipped `flipX` is `slope nw`, a polygon's points are moved in their cell.
+- Its name and metadata are the cell's (`cellAt` gives `"trackBend"`); `objectAt` says how it is
+  turned: `turn` is `"flipX rot90"`, the words it has in that order, or `""`.
+- A cell its autotile draws (`cell fence { autotile: … }`) and a post `on: corners` are joined to the
+  cells beside them by their pieces: they are not turned (`tilemap_cell_turn`; a parse error on
+  corners). A terrain in the map's legend is not turned either (a parse error).
+- `setCell` places a cell as the legend names it, so a turned cell is placed by a legend character
+  that has it.
+
+[test/examples/201-tilemapTurns/](../test/examples/201-tilemapTurns/) draws a loop of track from two
+pieces, signs, logs and trees turned.
+
 ### Isometric and hex grids
 
 A tileset says the grid its tiles are laid on, and a map drawn with it is laid on that grid; its rows
@@ -2799,7 +2839,7 @@ map.collisionAt(cx, cy, ?level);            // {shape, side, points, from} from 
 map.solidAt(x, y, ?level);                  // a point of the map in its cell's shape (never a oneway's)
 // a layer's rule { } cells are placed as the map is built, and placed again near a setTerrain / setLevel
 map.cellAt("deco", cx, cy);                 // a layer's cell name, or null (an object's on every cell it covers)
-map.objectAt("deco", cx, cy);               // {name, anchorX, anchorY, x, y, width, height} of what covers the cell, or null
+map.objectAt("deco", cx, cy);               // {name, anchorX, anchorY, x, y, width, height, turn} of what covers the cell, or null
 map.metadataAt(cx, cy).getBoolOrDefault("wall", false);  // getIntOrDefault, getStringOrDefault, has, keys…
 map.mark("exit");                           // {name, x, y, w?, h?}
 map.setTerrain(cx, cy, "~"); map.setLevel(cx, cy, 1); map.setCell("deco", cx, cy, "s");

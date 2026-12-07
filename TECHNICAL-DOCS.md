@@ -674,6 +674,12 @@ places them with `applyRules`: in row order, on a cell neither covered nor the m
 The chunks are then touched, since resolving them for `sideAt` read the layers before. `setTerrain`
 and `setLevel` call `refreshRules`: the rules' anchors within `ruleReach + 1` cells taken away and
 placed again, the joins read again there and the chunks touched.
+A layer entry is a cell turned one way (`turn`, `Autotile.transform`'s bits, from `TilemapLayerDef.turns`
+for a legend character and `TilemapRuleDef.turns` for a rule's cell; `entryOf(li, name, turn)`): a half
+turn is made both flips, the flips are baked into the entry's frames (`flippedFrame`, the trimmed
+picture moved within its frame), its shape turned (`turnedCollide`), and its quarter turns (`turns`,
+1 or 3) drawn with `TileSink.addTurned`/`addFrameTurned` (`h2d.TileGroup.addTransform`, the frame
+turned in its square), on the actors' path a `TileGroup` of one.
 
 `drawChunk` draws a chunk from the map's own copy of the rows: the terrains (a mask per terrain of the cells
 of it and of every terrain after it; a `transition a, b` adds b's pair autotile over b's own at the

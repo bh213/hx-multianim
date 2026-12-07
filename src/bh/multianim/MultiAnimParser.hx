@@ -1419,6 +1419,11 @@ typedef TilemapLayerDef = {
 	var ?rules:Array<TilemapRuleDef>;
 	/** `seed: 7`: the rules' draws, the same every build for the same seed; 0 when not given. **/
 	var ?seed:Int;
+	/**
+		`"<": tree flipX`: how a legend character's cell is turned, as `Autotile.transform` makes it
+		(flipped, then turned a quarter clockwise as many times); only characters with a turn are in it.
+	**/
+	var ?turns:Map<String, Int>;
 }
 
 /**
@@ -1441,6 +1446,8 @@ typedef TilemapRuleDef = {
 	/** The tileset's cells it places (`cell: flower 3 | mushroom`), each drawn by its weight. **/
 	var cells:Array<String>;
 	var weights:Array<Float>;
+	/** How each of `cells` is turned (`cell: tree | tree flipX`), as `TilemapLayerDef.turns`; null when none is. **/
+	var ?turns:Array<Int>;
 	/** Where it is written in its file, for the builder's errors. **/
 	var ?line:Int;
 }

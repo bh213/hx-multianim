@@ -7997,6 +7997,11 @@ class MacroManimParser {
 
 	/** After a source index: `flipX`, `flipY` and one of `rot90`, `rot180`, `rot270`, in any order, each once. **/
 	function parseAutotileTransform(key:Int):Int {
+		return parseTurnWords('autotile mapping $key');
+	}
+
+	/** `flipX`, `flipY` and one of `rot90`, `rot180`, `rot270`, in any order, each once: `Autotile.transform`'s bits, 0 for none. **/
+	function parseTurnWords(what:String):Int {
 		var flipX = false;
 		var flipY = false;
 		var turns = -1;
@@ -8004,20 +8009,28 @@ class MacroManimParser {
 			switch (peek()) {
 				case TIdentifier(s) if (isKeyword(s, "flipx")):
 					advance();
-					if (flipX) error('autotile mapping $key: flipX given twice');
+					if (flipX) error('$what: flipX given twice');
 					flipX = true;
 				case TIdentifier(s) if (isKeyword(s, "flipy")):
 					advance();
-					if (flipY) error('autotile mapping $key: flipY given twice');
+					if (flipY) error('$what: flipY given twice');
 					flipY = true;
 				case TIdentifier(s) if (isKeyword(s, "rot90") || isKeyword(s, "rot180") || isKeyword(s, "rot270")):
 					advance();
-					if (turns >= 0) error('autotile mapping $key: one rotation only (rot90, rot180 or rot270)');
+					if (turns >= 0) error('$what: one rotation only (rot90, rot180 or rot270)');
 					turns = isKeyword(s, "rot90") ? 1 : isKeyword(s, "rot180") ? 2 : 3;
 				default:
 					return bh.base.Autotile.transform(flipX, flipY, turns < 0 ? 0 : turns);
 			}
 		}
+	}
+
+	/** Whether the next token is a turn word (`flipX`, `flipY`, `rot90`, `rot180`, `rot270`). **/
+	function atTurnWord():Bool {
+		return switch (peek()) {
+			case TIdentifier(s): isKeyword(s, "flipx") || isKeyword(s, "flipy") || isKeyword(s, "rot90") || isKeyword(s, "rot180") || isKeyword(s, "rot270");
+			default: false;
+		};
 	}
 
 	// ===================== Sounds =====================
@@ -9641,7 +9654,9 @@ class MacroManimParser {
 								layer.on = on == "corners" ? "corners" : null;
 							case TIdentifier(s2) if (isKeyword(s2, "legend")):
 								advance();
-								parseTilemapLegend(layer.legend);
+								if (layer.turns == null) layer.turns = new Map();
+								parseTilemapLegend(layer.legend, false, layer.turns);
+								if (!layer.turns.iterator().hasNext()) layer.turns = null;
 							case TIdentifier(s2) if (isKeyword(s2, "rows")):
 								advance();
 								expect(TColon);
@@ -9664,6 +9679,8 @@ class MacroManimParser {
 						error('layer $layerName: on: corners draws on the corners between cells, not in place of a side (draw: side)');
 					if (layer.on == "corners" && layer.rules != null)
 						error('layer $layerName: on: corners has its posts written in its rows; a rule { } places cells on cells');
+					if (layer.on == "corners" && layer.turns != null)
+						error('layer $layerName: on: corners draws each post by its autotile, joined to the posts beside it; a post is not flipped or turned');
 					if (layer.seed != null && layer.rules == null)
 						error('layer $layerName: seed: is for its rules\' draws, and it has no rule { }');
 					def.layers.push(layer);
@@ -9782,12 +9799,19 @@ class MacroManimParser {
 					if (rule.cells.length > 0) error('$what: cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)');
 					do {
 						final name = expectIdentifierOrString();
-						if (rule.cells.contains(name)) error('$what: cell: $name is given twice');
+						final turn = parseTurnWords('$what: cell: $name');
+						for (k in 0...rule.cells.length)
+							if (rule.cells[k] == name && (rule.turns == null ? 0 : rule.turns[k]) == turn)
+								error('$what: cell: $name' + (turn != 0 ? ' turned so' : '') + ' is given twice');
 						final weight:Float = switch (peek()) {
 							case TInteger(_) | TFloat(_): parseFloat_();
 							default: 1.0;
 						};
 						if (weight <= 0) error('$what: cell: $name\'s weight is more than 0, got $weight');
+						if (turn != 0 && rule.turns == null)
+							rule.turns = [for (_ in rule.cells) 0];
+						final ruleTurns = rule.turns;
+						if (ruleTurns != null) ruleTurns.push(turn);
 						rule.cells.push(name);
 						rule.weights.push(weight);
 					} while (match(TPipe));
@@ -9817,7 +9841,7 @@ class MacroManimParser {
 		`none`) and the overlays on it, each after a `+`, kept as `water+boardwalk`; the builder, which
 		knows the tileset, checks which is which.
 	**/
-	function parseTilemapLegend(into:Map<String, String>, overlays = false):Void {
+	function parseTilemapLegend(into:Map<String, String>, overlays = false, ?turns:Map<String, Int>):Void {
 		expect(TCurlyOpen);
 		while (!match(TCurlyClosed)) {
 			final key:String = switch (peek()) {
@@ -9837,6 +9861,15 @@ class MacroManimParser {
 				if (name == "none") error('"$key": none is no overlay; it is a cell with no ground, written first (none + boardwalk)');
 				if (names.contains(name)) error('"$key": $name is given twice');
 				names.push(name);
+			}
+			if (atTurnWord()) {
+				final turnsInto = turns;
+				if (turnsInto == null)
+					error('"$key": a terrain is not flipped or turned; a layer\'s cell is ("<": tree flipX)');
+				else {
+					final turn = parseTurnWords('"$key": ' + names[0]);
+					if (turn != 0) turnsInto.set(key, turn);
+				}
 			}
 			into.set(key, names.join("+"));
 			eatComma();

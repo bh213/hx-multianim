@@ -1989,8 +1989,8 @@ class TilemapTest extends BuilderTestBase {
 		// the tree at (1, 1) covers (1, 0) to (2, 1), across the border of two chunks of 2 cells
 		final tree = map.objectAt("props", 2, 0);
 		Assert.notNull(tree);
-		Assert.same({name: "tree", anchorX: 1, anchorY: 1, x: 1, y: 0, width: 2, height: 2}, tree, "a covered cell says the object and where its anchor is");
-		Assert.same({name: "flower", anchorX: 0, anchorY: 2, x: 0, y: 2, width: 1, height: 1}, map.objectAt("props", 0, 2), "a cell of one is itself");
+		Assert.same({name: "tree", anchorX: 1, anchorY: 1, x: 1, y: 0, width: 2, height: 2, turn: ""}, tree, "a covered cell says the object and where its anchor is");
+		Assert.same({name: "flower", anchorX: 0, anchorY: 2, x: 0, y: 2, width: 1, height: 1, turn: ""}, map.objectAt("props", 0, 2), "a cell of one is itself");
 		Assert.isNull(map.objectAt("props", 3, 0));
 		Assert.isTrue(map.metadataAt(2, 0).getBoolOrDefault("wall", false), "its metadata in the other chunk too");
 		Assert.equals("tilemap_object_covered", builderErrorCode(() -> map.setCell("props", 2, 0, " ")), "a covered cell is changed at the anchor");
@@ -2088,7 +2088,7 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isFalse(map.metadataAt(2, 1).getBoolOrDefault("wall", true), "the arch's metadata wins over the rise's");
 		Assert.isTrue(map.metadataAt(3, 1).getBoolOrDefault("door", false));
 		Assert.isTrue(map.metadataAt(5, 2).getBoolOrDefault("wall", false), "the gate has none: the rise's");
-		Assert.same({name: "gate", anchorX: 4, anchorY: 2, x: 4, y: 1, width: 2, height: 2}, map.objectAt("openings", 5, 1));
+		Assert.same({name: "gate", anchorX: 4, anchorY: 2, x: 4, y: 1, width: 2, height: 2, turn: ""}, map.objectAt("openings", 5, 1));
 		// changed while the game runs: the arch taken away, its pieces drawn again; a hole at the run's left end
 		map.setCell("openings", 2, 1, " ");
 		map.redraw();
@@ -4147,5 +4147,139 @@ class TilemapTest extends BuilderTestBase {
 			"every property; a rule's layer needs no rows");
 		Assert.equals("tilemap_rule", builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
 			layer p { rule { on: lava cell: flower } } }')).buildTilemap("m")), "a terrain the tileset has not");
+	}
+
+	// ===== Flipped and turned cells =====
+
+	/**
+		Whether the cell at `cx` of the first row is the cell at 0 turned so: `flipX`, `flipY` (mirrored),
+		then `quarters` quarter turns clockwise. A frame drawn whole over its cell, so every pixel tells.
+	**/
+	static function cellIsTurned(pixels:hxd.Pixels, cx:Int, flipX:Bool, flipY:Bool, quarters:Int, size:Int):Bool {
+		for (y in 0...size)
+			for (x in 0...size) {
+				// undo the turns, then the flips: where the pixel came from in the plain cell
+				var sx = x, sy = y;
+				for (_ in 0...quarters) {
+					final t = sx;
+					sx = sy;
+					sy = size - 1 - t;
+				}
+				if (flipX) sx = size - 1 - sx;
+				if (flipY) sy = size - 1 - sy;
+				if (pixels.getPixel(cx * size + x, y) != pixels.getPixel(sx, sy)) return false;
+			}
+		return true;
+	}
+
+	@Test
+	public function testALayersCellIsDrawnFlippedAndTurnedAsItsLegendSays() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 8, 1 legend { ".": stone } terrain: ["........"]
+			layer marks { legend { "f": flower, "x": flower flipX, "y": flower flipY, "r": flower rot90, "h": flower rot180, "l": flower rot270, "d": flower rot90 flipX }
+				rows: ["fxyrhld "] } }', 'terrain stone { cells: "roof" }')).buildTilemap("m");
+		final pixels = pixelsOf(map);
+		Assert.isTrue(cellIsTurned(pixels, 1, true, false, 0, 8), "flipX: mirrored left to right");
+		Assert.isTrue(cellIsTurned(pixels, 2, false, true, 0, 8), "flipY: upside down");
+		Assert.isTrue(cellIsTurned(pixels, 3, false, false, 1, 8), "rot90: a quarter turn clockwise, in its own cell");
+		Assert.isTrue(cellIsTurned(pixels, 4, false, false, 2, 8), "rot180: a half turn");
+		Assert.isTrue(cellIsTurned(pixels, 5, false, false, 3, 8), "rot270: three quarters");
+		Assert.isTrue(cellIsTurned(pixels, 6, true, false, 1, 8), "flipped first, then turned, whatever order they are written in");
+		Assert.isFalse(cellIsTurned(pixels, 3, false, false, 3, 8), "the flower is turned the one way, not the other");
+
+		Assert.equals("flower", map.cellAt("marks", 1, 0), "a turned cell keeps its name");
+		Assert.equals("", map.objectAt("marks", 0, 0)?.turn, "the plain one");
+		Assert.equals("flipX", map.objectAt("marks", 1, 0)?.turn);
+		Assert.equals("rot180", map.objectAt("marks", 4, 0)?.turn, "a half turn as written");
+		Assert.equals("flipX rot90", map.objectAt("marks", 6, 0)?.turn, "flips first, then the turn");
+	}
+
+	@Test
+	public function testATurnedObjectOfSeveralCellsCoversWhatItDid() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 4, 2 legend { ".": grass } terrain: ["....", "...."]
+			layer props { legend { "t": tree, "u": tree rot90 } rows: ["    ", "t u "] } }', 'cell tree { size: 2, 2 }')).buildTilemap("m");
+		map.redraw();
+		Assert.same({x: 0, y: 0, width: 2, height: 2}, objectBox(map.objectAt("props", 1, 0)));
+		Assert.same({x: 2, y: 0, width: 2, height: 2}, objectBox(map.objectAt("props", 3, 0)), "turned a quarter about its own square");
+		Assert.equals("rot90", map.objectAt("props", 3, 0)?.turn);
+
+		// drawn among the actors, on a ground of one colour: the turned tree is the plain one turned in its square
+		final drawn = builderFromSource(source('#solid autotile { format: corner tileSize: 8 demo: #224422, #224422 }
+			#m tilemap { tileset: plains size: 4, 2 legend { ".": solid } terrain: ["....", "...."]
+			layer props { legend { "t": tree, "u": tree rot90 } rows: ["    ", "t u "] } }', 'cell tree { size: 2, 2 } terrain solid { autotile: solid }')).buildTilemap("m");
+		final pixels = pixelsOf(drawn);
+		Assert.isTrue(cellIsTurned(pixels, 1, false, false, 1, 16), "a quarter turn clockwise among the actors, standing where the plain one would");
+		Assert.isFalse(cellIsTurned(pixels, 1, false, false, 3, 16), "not the other way");
+	}
+
+	@Test
+	public function testATurnedCellsShapeIsTurnedWithIt() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 11, 1 legend { ".": grass } terrain: ["..........."]
+			layer things { legend { "s": slant, "1": slant flipX, "2": slant rot90, "3": slant flipY rot90, "9": slant rot180,
+				"l": ledge, "4": ledge rot90, "5": ledge flipY, "6": ledge rot270, "7": post flipX, "8": post rot90 }
+				rows: ["s1239l45678"] } }', 'cell slant { collide: slope ne } cell ledge { collide: oneway top } cell post { collide: poly(0, 0, 4, 0, 0, 2) }',
+			'slant: 16, 8, 8, 8\nledge: 16, 8, 8, 8\npost: 16, 8, 8, 8')).buildTilemap("m");
+		final side = (cx:Int) -> map.collisionAt(cx, 0)?.side;
+		Assert.equals("ne", side(0), "as written");
+		Assert.equals("nw", side(1), "flipX: the corner across");
+		Assert.equals("se", side(2), "rot90: a corner on, clockwise");
+		Assert.equals("sw", side(3), "flipY, then rot90: se, then sw");
+		Assert.equals("sw", side(4), "rot180: the corner opposite");
+		Assert.equals("top", side(5));
+		Assert.equals("right", side(6), "a one-way top turned a quarter: solid to what comes in from the right");
+		Assert.equals("bottom", side(7));
+		Assert.equals("left", side(8));
+		Assert.same([80.0, 0.0, 76.0, 0.0, 80.0, 2.0], map.collisionAt(9, 0)?.points, "a polygon mirrored in its cell");
+		Assert.same([88.0, 0.0, 88.0, 4.0, 86.0, 0.0], map.collisionAt(10, 0)?.points, "a polygon turned in its cell");
+		Assert.isTrue(map.solidAt(87.5, 0.5), "inside the turned triangle, on the right of its cell");
+		Assert.isFalse(map.solidAt(80.5, 0.5), "its left is clear now");
+	}
+
+	@Test
+	public function testARulePlacesTurnedCells() {
+		final rows = [for (_ in 0...16) '"' + StringTools.lpad("", ".", 16) + '"'].join(", ");
+		final ownRows = ['"x               "'].concat([for (_ in 1...16) '"                "']).join(", ");
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 16, 16 legend { ".": grass } terrain: [' + rows + ']
+			layer plants { legend { "x": flower flipX } rows: [' + ownRows + '] seed: 2 rule { on: grass  chance: 50%  cell: flower | flower flipX | flower rot90 } } }'))
+			.buildTilemap("m");
+		final seen = new Map<String, Int>();
+		for (cy in 0...16)
+			for (cx in 0...16) {
+				final o = map.objectAt("plants", cx, cy);
+				if (o != null) seen.set(o.turn, (seen.exists(o.turn) ? seen.get(o.turn) : 0) + 1);
+			}
+		final count = (turn:String) -> seen.exists(turn) ? seen.get(turn) : 0;
+		Assert.isTrue(count("") > 10, "plain flowers: " + count(""));
+		Assert.isTrue(count("flipX") > 10, "flipped ones, the legend's among them: " + count("flipX"));
+		Assert.isTrue(count("rot90") > 10, "turned ones: " + count("rot90"));
+		Assert.equals("flipX", map.objectAt("plants", 0, 0)?.turn, "the rows' own");
+	}
+
+	@Test
+	public function testTurnErrors() {
+		function expect(fragment:String, map:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source(map));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		final layer = (l:String) -> '#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."] layer p { ' + l + ' } }';
+		expect('".": a terrain is not flipped or turned', '#m tilemap { tileset: plains size: 2, 1 legend { ".": grass flipX } terrain: [".."] }');
+		expect('"f": flower: flipX given twice', layer('legend { "f": flower flipX flipX } rows: ["f "]'));
+		expect('"f": flower: one rotation only (rot90, rot180 or rot270)', layer('legend { "f": flower rot90 rot270 } rows: ["f "]'));
+		expect("layer p: on: corners draws each post by its autotile", layer('on: corners legend { "f": flower flipX } rows: ["   ", "   "]'));
+		expect("layer p: rule: cell: flower turned so is given twice", layer("rule { on: grass cell: flower flipX | flower flipX }"));
+		Assert.isNull(parseExpectingError(source(layer('legend { "f": flower flipY rot90, "g": flower } rows: ["fg"] rule { on: grass cell: flower | flower flipX }'))),
+			"a cell plain and turned, in the legend and in a rule");
+
+		function buildError(map:String, extraTileset:String, extraAtlas:String):Null<String> {
+			return builderErrorCode(() -> builderFromSource(source(map, extraTileset, extraAtlas)).buildTilemap("m"));
+		}
+		Assert.equals("tilemap_cell_turn", buildError(FENCE_AUTOTILE + layer('legend { "f": fence flipX } rows: ["f "]'), "cell fence { autotile: fence16 }", ""),
+			"a cell its autotile draws, joined to those beside it");
+		Assert.equals("tilemap_cell_turn", buildError(layer('legend { "w": wide rot90 } rows: ["w "]'), "", "wide: 0, 0, 16, 8"),
+			"a quarter turn of a frame not square");
+		Assert.equals("tilemap_cell_turn", buildError(layer('legend { "t": tree rot270 } rows: ["t "]'), "cell tree { size: 2, 1 }", ""),
+			"a quarter turn of an object not square");
+		Assert.isNull(buildError(layer('legend { "w": wide flipX flipY } rows: ["w "]'), "", "wide: 0, 0, 16, 8"), "a frame of any size flipped");
+		Assert.isNull(buildError(layer('legend { "t": tree rot180 } rows: ["t "]'), "cell tree { size: 2, 1 }", ""), "a half turn is two flips: any size");
 	}
 }

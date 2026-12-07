@@ -13541,6 +13541,9 @@ bh_multianim_MacroManimParser.prototype = {
 		return { mapping : map, alternates : alternates, transforms : transforms};
 	}
 	,parseAutotileTransform: function(key) {
+		return this.parseTurnWords("autotile mapping " + key);
+	}
+	,parseTurnWords: function(what) {
 		var flipX = false;
 		var flipY = false;
 		var turns = -1;
@@ -13552,7 +13555,7 @@ bh_multianim_MacroManimParser.prototype = {
 				if(bh_multianim_MacroManimParser.isKeyword(s,"flipx")) {
 					this.advance();
 					if(flipX) {
-						this.error("autotile mapping " + key + ": flipX given twice");
+						this.error("" + what + ": flipX given twice");
 					}
 					flipX = true;
 				} else {
@@ -13560,7 +13563,7 @@ bh_multianim_MacroManimParser.prototype = {
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"flipy")) {
 						this.advance();
 						if(flipY) {
-							this.error("autotile mapping " + key + ": flipY given twice");
+							this.error("" + what + ": flipY given twice");
 						}
 						flipY = true;
 					} else {
@@ -13568,7 +13571,7 @@ bh_multianim_MacroManimParser.prototype = {
 						if(bh_multianim_MacroManimParser.isKeyword(s2,"rot90") || bh_multianim_MacroManimParser.isKeyword(s2,"rot180") || bh_multianim_MacroManimParser.isKeyword(s2,"rot270")) {
 							this.advance();
 							if(turns >= 0) {
-								this.error("autotile mapping " + key + ": one rotation only (rot90, rot180 or rot270)");
+								this.error("" + what + ": one rotation only (rot90, rot180 or rot270)");
 							}
 							turns = bh_multianim_MacroManimParser.isKeyword(s2,"rot90") ? 1 : bh_multianim_MacroManimParser.isKeyword(s2,"rot180") ? 2 : 3;
 						} else {
@@ -13579,6 +13582,19 @@ bh_multianim_MacroManimParser.prototype = {
 			} else {
 				return (flipX ? 1 : 0) | (flipY ? 2 : 0) | ((turns < 0 ? 0 : turns) & 3) << 2;
 			}
+		}
+	}
+	,atTurnWord: function() {
+		var _g = this.tokens[this.tpos].type;
+		if(_g._hx_index == 32) {
+			var s = _g.s;
+			if(!(bh_multianim_MacroManimParser.isKeyword(s,"flipx") || bh_multianim_MacroManimParser.isKeyword(s,"flipy") || bh_multianim_MacroManimParser.isKeyword(s,"rot90") || bh_multianim_MacroManimParser.isKeyword(s,"rot180"))) {
+				return bh_multianim_MacroManimParser.isKeyword(s,"rot270");
+			} else {
+				return true;
+			}
+		} else {
+			return false;
 		}
 	}
 	,parseUnitNumber: function() {
@@ -16121,7 +16137,18 @@ bh_multianim_MacroManimParser.prototype = {
 															var s26 = _g8;
 															if(bh_multianim_MacroManimParser.isKeyword(s26,"legend")) {
 																this.advance();
-																this.parseTilemapLegend(layer.legend);
+																if(layer.turns == null) {
+																	layer.turns = new haxe_ds_StringMap();
+																}
+																this.parseTilemapLegend(layer.legend,false,layer.turns);
+																var h = layer.turns.h;
+																var inlStringMapValueIterator_h = h;
+																var inlStringMapValueIterator_keys = Object.keys(h);
+																var inlStringMapValueIterator_length = inlStringMapValueIterator_keys.length;
+																var inlStringMapValueIterator_current = 0;
+																if(inlStringMapValueIterator_current >= inlStringMapValueIterator_length) {
+																	layer.turns = null;
+																}
 															} else {
 																var s27 = _g8;
 																if(bh_multianim_MacroManimParser.isKeyword(s27,"rows")) {
@@ -16164,6 +16191,9 @@ bh_multianim_MacroManimParser.prototype = {
 										}
 										if(layer.on == "corners" && layer.rules != null) {
 											this.error("layer " + layerName + ": on: corners has its posts written in its rows; a rule { } places cells on cells");
+										}
+										if(layer.on == "corners" && layer.turns != null) {
+											this.error("layer " + layerName + ": on: corners draws each post by its autotile, joined to the posts beside it; a post is not flipped or turned");
 										}
 										if(layer.seed != null && layer.rules == null) {
 											this.error("layer " + layerName + ": seed: is for its rules' draws, and it has no rule { }");
@@ -16379,18 +16409,24 @@ bh_multianim_MacroManimParser.prototype = {
 										}
 										do {
 											var name = this.expectIdentifierOrString();
-											if(rule.cells.indexOf(name) != -1) {
-												this.error("" + what + ": cell: " + name + " is given twice");
+											var turn = this.parseTurnWords("" + what + ": cell: " + name);
+											var _g3 = 0;
+											var _g4 = rule.cells.length;
+											while(_g3 < _g4) {
+												var k = _g3++;
+												if(rule.cells[k] == name && (rule.turns == null ? 0 : rule.turns[k]) == turn) {
+													this.error("" + what + ": cell: " + name + (turn != 0 ? " turned so" : "") + " is given twice");
+												}
 											}
 											var weight;
-											var _g3 = this.tokens[this.tpos].type;
-											switch(_g3._hx_index) {
+											var _g5 = this.tokens[this.tpos].type;
+											switch(_g5._hx_index) {
 											case 29:
-												var _g4 = _g3.s;
+												var _g6 = _g5.s;
 												weight = this.parseFloat_();
 												break;
 											case 30:
-												var _g5 = _g3.s;
+												var _g7 = _g5.s;
 												weight = this.parseFloat_();
 												break;
 											default:
@@ -16398,6 +16434,21 @@ bh_multianim_MacroManimParser.prototype = {
 											}
 											if(weight <= 0) {
 												this.error("" + what + ": cell: " + name + "'s weight is more than 0, got " + weight);
+											}
+											if(turn != 0 && rule.turns == null) {
+												var _g8 = [];
+												var _g9 = 0;
+												var _g10 = rule.cells;
+												while(_g9 < _g10.length) {
+													var _ = _g10[_g9];
+													++_g9;
+													_g8.push(0);
+												}
+												rule.turns = _g8;
+											}
+											var ruleTurns = rule.turns;
+											if(ruleTurns != null) {
+												ruleTurns.push(turn);
 											}
 											rule.cells.push(name);
 											rule.weights.push(weight);
@@ -16434,7 +16485,7 @@ bh_multianim_MacroManimParser.prototype = {
 		}
 		return names;
 	}
-	,parseTilemapLegend: function(into,overlays) {
+	,parseTilemapLegend: function(into,overlays,turns) {
 		if(overlays == null) {
 			overlays = false;
 		}
@@ -16469,6 +16520,17 @@ bh_multianim_MacroManimParser.prototype = {
 					this.error("\"" + key + "\": " + name + " is given twice");
 				}
 				names.push(name);
+			}
+			if(this.atTurnWord()) {
+				var turnsInto = turns;
+				if(turnsInto == null) {
+					this.error("\"" + key + "\": a terrain is not flipped or turned; a layer's cell is (\"<\": tree flipX)");
+				} else {
+					var turn = this.parseTurnWords("\"" + key + "\": " + names[0]);
+					if(turn != 0) {
+						turnsInto.h[key] = turn;
+					}
+				}
 			}
 			var value = names.join("+");
 			into.h[key] = value;
@@ -26045,6 +26107,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**ramp** — In a tileset (square grid): stairs or a ramp drawn in place of a rise's side, over its `span` cells. A map marks it in its levels' legend on the first cell below a higher edge; ramp cells side by side are one flight (`left`, `right` its ends, `single` one cell wide). The edge opens over it\n\n```manim\nramp stairs { piece: \"stairs\" left: \"stairsL\" right: \"stairsR\" single: \"stairs1\" }\nlevels { legend { \"/\": ramp stairs } rows: [ … ] }\n```";
 	case "record":
 		return "**record** — Named record type in data block\n\n```manim\n#name record(field:type, ...)\n```";
+	case "rot180":case "rot270":case "rot90":
+		return "**" + word + "** — A turn clockwise (90, 180 or 270 degrees), with `flipX` / `flipY`, any order, each once: the frame flipped, then turned. In an autotile's `mapping:` after a source index; in a tile map layer's legend after a cell's name (`\"q\": trackBend rot90`) and in a rule's `cell:`: the cell drawn so, its `collide:` shape turned with it, `objectAt(...).turn` the words. A quarter turn on the square grid, of square frames.\n\n```manim\nlegend { \"<\": sign flipX, \"|\": track rot90 }\n```";
 	case "rough":
 		return "**rough** — In a graphics shape's `edge:`: `rough(amount, step[, seed: n])`, a point every `step` pixels along the outline, each moved up to `amount` pixels across it, the same every draw for one seed\n\n```manim\nrect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3))\n```";
 	case "rule":
