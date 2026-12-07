@@ -440,6 +440,333 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAWallOneCellThickIsItsLevelsEdgeAndItsFaceTheSide() {
+		// Walls one cell thick: a level whose edge is a connect16 autotile (the wall's top, drawn on
+		// every wall cell: each is on the rim) and whose side is the brick face. Two walls go down
+		// from the top one: the faces under it stop against them, as high as the top with the cell in
+		// front of them too, and take the inner ends; the face under the bottom wall runs the map's
+		// width, its own ends at the map's edge.
+		final walls = '#wallTop autotile { format: connect16 tileSize: 8 demo: #886644, #664422 }
+			#m tilemap {
+				tileset: plains
+				size: 7, 5
+				legend { ".": grass }
+				terrain: [".......", ".......", ".......", ".......", "......."]
+				levels:  ["1111111", "1001001", "1001001", "1111111", "0000000"]
+			}';
+		final rise = 'rise 1 { side: "face" left: "faceEnd" right: "stairs" single: "tree" innerLeft: "roof" innerRight: "flower" span: 1 }';
+		final map = builderFromSource(source(walls, rise).split("edge: rim").join("edge: wallTop").split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("")).buildTilemap("m");
+		map.redraw();
+		final pieces = piecesDrawn(map, ["face", "faceEnd", "stairs", "tree", "roof", "flower"]);
+		pieces.sort(Reflect.compare);
+		Assert.same(["face", "face", "face", "face", "face", "faceEnd", "flower", "flower", "roof", "roof", "stairs"], pieces,
+			"two runs of two between the walls, inner ends; a run of seven at the foot, its own ends");
+		for (x in 0...7)
+			Assert.equals(1, map.sideAt(x, 4), 'the face under the bottom wall at $x');
+		Assert.equals(1, map.sideAt(1, 1), "a face under the top wall");
+		Assert.equals(0, map.sideAt(1, 2), "one cell tall");
+		Assert.equals(0, map.sideAt(0, 1), "a wall going down shows no face beside it");
+		final top = autotilesWithMasksDrawn(map).filter(a -> a.name == "wallTop");
+		Assert.equals(1, top.length, "the edge is drawn once");
+		if (top.length == 1)
+			Assert.same(["1111111", "1001001", "1001001", "1111111", "0000000"], rowsOf(top[0].where), "on every wall cell: each is on the rim");
+	}
+
+	static final CORNERS = 'rise 2 { side: "face" span: 1 outerLeft: "stairs" outerRight: "flower" innerLeft: "roof" innerRight: "faceEnd" }';
+
+	@Test
+	public function testARunsEndsGetAWedgeRoundAnOuterCornerAndTheirOwnPieceAtAnInnerOne() {
+		// An L of level 2. The top row's run (x 3..5) starts against the L's foot, as high as its top:
+		// its first piece is innerLeft; it ends where the ground falls away: a wedge (outerRight) on
+		// the cell past it. The foot's run (x 1..2) has a wedge past each end.
+		final map = builderFromSource(source('#m tilemap {
+			tileset: plains
+			size: 7, 4
+			legend { ".": grass }
+			terrain: [".......", ".......", ".......", "......."]
+			levels:  ["0000000", "0222220", "0220000", "0000000"]
+		}', CORNERS)).buildTilemap("m");
+		map.redraw();
+		Assert.same(["roof", "face", "face", "face", "face", "flower", "stairs", "flower"],
+			piecesDrawn(map, ["roof", "face", "stairs", "flower", "faceEnd"]), "the sides, then the wedges");
+		Assert.equals(2, map.sideAt(6, 2), "the wedge past the top run's right end is part of the side");
+		Assert.equals(2, map.sideAt(0, 3), "and past the foot's left end");
+		Assert.equals(2, map.sideAt(3, 3), "and its right end");
+		Assert.equals(0, map.sideAt(0, 2), "no wedge where a run ends against higher ground");
+		Assert.equals(0, map.sideAt(6, 3), "a wedge is span cells long");
+		// a wedge lands in the chunk of the cell it covers, wherever its run is
+		final was = TileMap.defaultChunkSize;
+		for (size in [1, 2, 3]) {
+			TileMap.defaultChunkSize = size;
+			try {
+				final small = builderFromSource(source('#m tilemap {
+					tileset: plains
+					size: 7, 4
+					legend { ".": grass }
+					terrain: [".......", ".......", ".......", "......."]
+					levels:  ["0000000", "0222220", "0220000", "0000000"]
+				}', CORNERS)).buildTilemap("m");
+				small.redraw();
+				final pieces = piecesDrawn(small, ["roof", "face", "stairs", "flower"]);
+				pieces.sort(Reflect.compare);
+				Assert.same(["face", "face", "face", "face", "flower", "flower", "roof", "stairs"], pieces, 'chunks of $size');
+				Assert.equals(2, small.sideAt(6, 2));
+				Assert.equals(2, small.sideAt(3, 3));
+			} catch (e:Dynamic) {
+				TileMap.defaultChunkSize = was;
+				throw e;
+			}
+		}
+		TileMap.defaultChunkSize = was;
+	}
+
+	@Test
+	public function testAnotherSideWinsTheCellAWedgeFallsOn() {
+		// The run of level 2 ends at a cell of level 1, lower than its top: a wedge, but that cell's
+		// own side (rise 1, two cells long) covers the cell the wedge would take.
+		final map = builderFromSource(source('#m tilemap {
+			tileset: plains
+			size: 5, 4
+			legend { ".": grass }
+			terrain: [".....", ".....", ".....", "....."]
+			levels:  ["00000", "02210", "00000", "00000"]
+		}', CORNERS)).buildTilemap("m");
+		map.redraw();
+		Assert.equals(0, piecesDrawn(map, ["flower"]).length, "no right wedge drawn");
+		Assert.equals(1, map.sideAt(3, 2), "the rise 1 side's");
+		Assert.isTrue(map.metadataAt(3, 2).getBoolOrDefault("wall", false), "with its metadata");
+		Assert.equals(1, piecesDrawn(map, ["stairs"]).length, "the left end's wedge is drawn");
+		Assert.equals(2, map.sideAt(0, 2));
+	}
+
+	static final RAMP_TILESET = 'ramp steps { piece: "stairs" left: "flower" right: "roof" metadata { climb:bool => true } }';
+
+	static final RAMP_MAP = '#m tilemap {
+		tileset: plains
+		size: 5, 6
+		legend { ".": grass }
+		terrain: [".....", ".....", ".....", ".....", ".....", "....."]
+		levels { legend { "/": ramp steps } rows: ["00000", "01110", "01110", "00//0", "00000", "00000"] }
+	}';
+
+	@Test
+	public function testARampIsDrawnInPlaceOfTheSide() {
+		// Below the plateau, on the first cells beyond it, two ramp cells: the side's cells there (two,
+		// its span) are drawn with the ramp's pieces, its ends where the ramp cells end.
+		final map = builderFromSource(source(RAMP_MAP, RAMP_TILESET)).buildTilemap("m");
+		map.redraw();
+		Assert.same(["faceEnd", "flower", "flower", "roof", "roof"], piecesDrawn(map, ["faceEnd", "face", "stairs", "flower", "roof"]),
+			"the side's left end, then the ramp: its left end and its right, each over the side's two cells");
+		Assert.equals(1, map.sideAt(2, 4), "a ramp is a side for sideAt");
+		final ramp = map.rampAt(2, 4);
+		Assert.notNull(ramp);
+		if (ramp != null) {
+			Assert.equals("steps", ramp.name);
+			Assert.equals(0, ramp.low);
+			Assert.equals(1, ramp.high);
+			Assert.equals("down", ramp.toward);
+			Assert.equals(2, ramp.x);
+			Assert.equals(3, ramp.y, "its own cell, the first beyond the plateau");
+		}
+		Assert.isNull(map.rampAt(1, 3), "the side beside it is no ramp");
+		Assert.isNull(map.rampAt(2, 2), "nor the plateau");
+		Assert.isTrue(map.metadataAt(3, 4).getBoolOrDefault("climb", false), "the ramp's metadata");
+		Assert.isFalse(map.metadataAt(3, 3).getBoolOrDefault("wall", false), "in place of the rise's");
+		Assert.isTrue(map.metadataAt(1, 3).getBoolOrDefault("wall", false));
+		Assert.equals(0, map.levelAt(2, 3), "a ramp's own level, 0 when the legend gives none");
+		// a ramp one cell wide is its single piece
+		final one = builderFromSource(source('#m tilemap { tileset: plains size: 3, 4 legend { ".": grass } terrain: ["...", "...", "...", "..."] levels { legend { "/": ramp steps } rows: ["010", "0/0", "000", "000"] } }',
+			'ramp steps { piece: "stairs" left: "flower" right: "roof" single: "tree" }')).buildTilemap("m");
+		one.redraw();
+		Assert.same(["tree", "tree"], piecesDrawn(one, ["stairs", "flower", "roof", "tree"]), "its single piece over the side's two cells");
+	}
+
+	@Test
+	public function testTheEdgeIsOpenTowardARamp() {
+		// The ramp counts as the plateau's level for its rim (corner format): the plateau's lower edge
+		// is open over the ramp, the corners it shares with the plateau turn down at the ramp's sides,
+		// and the corners round the ramp's foot, which touch only ramp cells, are not drawn.
+		final rim = autotilesDrawn(builderFromSource(source(RAMP_MAP, RAMP_TILESET)).buildTilemap("m")).filter(a -> a.name == "rim");
+		Assert.equals(1, rim.length);
+		final where = rim[0].where;
+		Assert.notNull(where);
+		if (where != null) {
+			Assert.equals(9, positionsSet(where), "ten corners round the plateau, less the one over the ramp's middle");
+			Assert.equals(1, where[3][2], "the ramp's top left corner: the edge turns down beside it");
+			Assert.equals(0, where[3][3], "over the ramp, open");
+			Assert.equals(1, where[3][4], "its top right corner");
+			Assert.equals(0, where[4][2], "nor round its foot");
+			Assert.equals(0, where[4][4]);
+		}
+	}
+
+	@Test
+	public function testARampMustStandWhereASideFalls() {
+		final nowhere = builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."] levels { legend { "/": ramp steps } rows: ["/00", "000", "010"] } }',
+			RAMP_TILESET)).buildTilemap("m"));
+		Assert.equals("tilemap_ramp", nowhere, "a ramp under no higher cell");
+		final unknown = builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."] levels { legend { "/": ramp ladder } rows: ["010", "0/0", "000"] } }',
+			RAMP_TILESET)).buildTilemap("m"));
+		Assert.equals("tilemap_ramp", unknown, "a ramp the tileset has not");
+		final noPiece = parseExpectingError(source('', 'ramp steps { left: "flower" }'));
+		Assert.notNull(noPiece);
+		if (noPiece != null) Assert.stringContains("ramp steps needs piece:", noPiece);
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  ramp steps { piece: "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("ramps are for the square grid", iso);
+		// a level changed on a ramp's cell takes the ramp away
+		final map = builderFromSource(source(RAMP_MAP, RAMP_TILESET)).buildTilemap("m");
+		map.setLevel(2, 3, 0);
+		map.redraw();
+		Assert.isNull(map.rampAt(2, 3));
+		Assert.notNull(map.rampAt(3, 3), "the other ramp cell stays");
+	}
+
+	// ==================== A fence on the corners between cells ====================
+
+	static final FENCE_AUTOTILE = '#fence16 autotile { format: connect16 tileSize: 8 demo: #886644, #664422 }';
+
+	/** A 4x3 map of grass with a layer on its corners (5x4 of them), `rows` its rows. **/
+	static function fenceMap(rows:String, ?layerExtra:String = ""):String {
+		return FENCE_AUTOTILE + ' #m tilemap { tileset: plains size: 4, 3 legend { ".": grass } terrain: ["....", "....", "...."]
+			layer fences { on: corners $layerExtra legend { "+": fence } rows: $rows } }';
+	}
+
+	/**
+		The autotile pieces a map asks for as it is drawn again, `x,y:index` each, sorted: the corner or
+		cell and the connect16 index (N 1, E 2, S 4, W 8). `chunkSize` the map is drawn in.
+	**/
+	static function autotilePiecesAsked(map:TileMap, ?chunkSize:Int):Array<String> {
+		final asked:Array<String> = [];
+		final tiles:TileMapTiles = @:privateAccess map.tiles;
+		final tileAt = tiles.autotileTile;
+		var drawing = false;
+		map.setSource(map.def, map.tileset, {
+			autotile: tiles.autotile,
+			autotileTile: (name, index, x, y) -> {
+				if (drawing)
+					asked.push('$x,$y:$index');
+				return tileAt != null ? tileAt(name, index, x, y) : null;
+			},
+			autotileFormat: tiles.autotileFormat,
+			frames: tiles.frames,
+			metadata: tiles.metadata,
+		});
+		if (chunkSize != null)
+			map.setChunkSize(chunkSize);
+		drawing = true;
+		map.redraw();
+		asked.sort(Reflect.compare);
+		return asked;
+	}
+
+	@Test
+	public function testAFenceOnCornersJoinsEachPostToThePostsBesideIt() {
+		final rows = '["+++  ", "+    ", "+   +", "    +"]';
+		final expected = ["0,0:6", "0,1:5", "0,2:1", "1,0:10", "2,0:8", "4,2:4", "4,3:1"];
+		for (size in [32, 1, 2, 3]) {
+			final map = builderFromSource(source(fenceMap(rows, 'draw: under'), 'cell fence { autotile: fence16 }')).buildTilemap("m");
+			Assert.same(expected, autotilePiecesAsked(map, size),
+				'in chunks of $size: a corner, its piece joined to each side with a post (N 1, E 2, S 4, W 8), every post once');
+		}
+		final map = builderFromSource(source(fenceMap(rows), 'cell fence { autotile: fence16 }')).buildTilemap("m");
+		Assert.equals("fence", map.cornerCellAt("fences", 4, 3), "the corner at the map's bottom right");
+		Assert.isNull(map.cornerCellAt("fences", 3, 3));
+		Assert.isNull(map.cornerCellAt("fences", 5, 0), "outside the map's corners");
+		Assert.isNull(map.cellAt("fences", 0, 0), "a layer on corners covers no cell");
+	}
+
+	@Test
+	public function testAFencesPieceIsCentredOnItsCorner() {
+		final map = builderFromSource(source(fenceMap('["+    ", "     ", "     ", "     "]'), 'cell fence { autotile: fence16 }')).buildTilemap("m");
+		map.redraw();
+		// the lone post's 8x8 piece, over the corner at 0, 0: from -4, -4
+		var found = false;
+		for (thing in groundOf(map, 0)) {
+			final group = Std.downcast(thing, h2d.TileGroup);
+			if (group == null)
+				continue;
+			final buffer:hxd.FloatBuffer = @:privateAccess group.content.tmp;
+			if (buffer == null || buffer.length < 2)
+				continue;
+			for (i in 0...Std.int(buffer.length / 32))
+				if (buffer[i * 32] == -4 && buffer[i * 32 + 1] == -4)
+					found = true;
+		}
+		Assert.isTrue(found, "a vertex of a tile at -4, -4");
+	}
+
+	@Test
+	public function testSetCornerCellDrawsItsPostAndThoseBesideItAgain() {
+		final map = builderFromSource(source(fenceMap('["+ +  ", "     ", "     ", "     "]'), 'cell fence { autotile: fence16 }')).buildTilemap("m");
+		Assert.same(["0,0:0", "2,0:0"], autotilePiecesAsked(map), "two lone posts");
+		map.setCornerCell("fences", 1, 0, "+");
+		Assert.equals("fence", map.cornerCellAt("fences", 1, 0));
+		Assert.same(["0,0:2", "1,0:10", "2,0:8"], autotilePiecesAsked(map), "joined into one run");
+		map.setCornerCell("fences", 1, 0, " ");
+		Assert.isNull(map.cornerCellAt("fences", 1, 0));
+		Assert.equals("tilemap_outside", builderErrorCode(() -> map.setCornerCell("fences", 5, 0, "+")), "corners go 0 to the width");
+		Assert.equals("tilemap_legend", builderErrorCode(() -> map.setCornerCell("fences", 0, 0, "#")));
+		Assert.equals("tilemap_layer", builderErrorCode(() -> map.setCell("fences", 0, 0, "+")), "a layer on corners is changed by setCornerCell");
+		Assert.equals("tilemap_layer", builderErrorCode(() -> map.setCornerCell("nothing", 0, 0, "+")));
+	}
+
+	@Test
+	public function testACellDrawnByAnAutotileOnCellsJoinsTheSameCellBesideIt() {
+		final map = builderFromSource(source(FENCE_AUTOTILE + ' #m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."]
+			layer hedge { legend { "h": hedge, "f": flower } rows: ["hh ", "h f", "   "] } }', 'cell hedge { autotile: fence16 }')).buildTilemap("m");
+		Assert.same(["0,0:6", "0,1:1", "1,0:8"], autotilePiecesAsked(map), "N 1, E 2, S 4, W 8 by the same cell; the flower is not a hedge");
+		Assert.equals("hedge", map.cellAt("hedge", 0, 1), "on cells it is a cell as any other");
+		map.setCell("hedge", 1, 1, "h");
+		Assert.same(["0,0:6", "0,1:3", "1,0:12", "1,1:9"], autotilePiecesAsked(map), "the hedges beside a new one are joined to it");
+	}
+
+	@Test
+	public function testACornersLayerAndAnAutotileCellsErrors() {
+		final shortRows = parseExpectingError(source(fenceMap('["+++  ", "+    ", "+   +"]'), 'cell fence { autotile: fence16 }'));
+		Assert.notNull(shortRows);
+		if (shortRows != null) Assert.stringContains("so 4 (its corners, one more than its cells)", shortRows);
+		final narrow = parseExpectingError(source(fenceMap('["++++", "+   ", "+   ", "    "]'), 'cell fence { autotile: fence16 }'));
+		Assert.notNull(narrow);
+		if (narrow != null) Assert.stringContains("so 5 (its corners", narrow);
+		final on = parseExpectingError(source(fenceMap('["+    ", "     ", "     ", "     "]', 'on: edges'), ''));
+		Assert.notNull(on);
+		if (on != null) Assert.stringContains("on: is cells", on);
+		final side = parseExpectingError(source(fenceMap('["+    ", "     ", "     ", "     "]', 'draw: side'), ''));
+		Assert.notNull(side);
+		if (side != null) Assert.stringContains("not in place of a side", side);
+		for (bad in ['size: 2, 1', 'fps: 4', 'draw: side', 'joins: grass']) {
+			final e = parseExpectingError(source('', 'cell fence { autotile: fence16 $bad }'));
+			Assert.notNull(e, bad);
+			if (e != null) Assert.stringContains("autotile:", e);
+		}
+		// a cell on corners is drawn by an autotile, a connect16 one
+		Assert.equals("tilemap_cell_autotile", builderErrorCode(() -> builderFromSource(source(fenceMap('["+    ", "     ", "     ", "     "]'), 'cell fence { }'))
+			.buildTilemap("m")), "a cell drawn by frames of its name, on corners");
+		Assert.equals("tilemap_cell_autotile", builderErrorCode(() -> builderFromSource(source(fenceMap('["+    ", "     ", "     ", "     "]'), 'cell fence { autotile: dirt }'))
+			.buildTilemap("m")), "a corner autotile, not connect16");
+		Assert.equals("missing_ref", builderErrorCode(() -> builderFromSource(source(fenceMap('["+    ", "     ", "     ", "     "]'), 'cell fence { autotile: nothing }'))
+			.buildTilemap("m")), "an autotile the file has not");
+	}
+
+	@Test
+	public function testCornerPiecesAreForTheSquareGridAndInTheSheet() {
+		final missing = builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."] levels: ["000", "020", "000"] }',
+			'rise 2 { side: "face" span: 1 outerLeft: "nothing" }')).buildTilemap("m"));
+		Assert.equals("tilemap_missing_cell", missing);
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  rise 1 { side: "face" outerLeft: "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("are for the square grid", iso);
+		final twice = parseExpectingError(source('', 'rise 2 { side: "face" span: 1 innerLeft: "roof" innerLeft: "roof" }'));
+		Assert.notNull(twice);
+		if (twice != null) Assert.stringContains("innerLeft: is given twice", twice);
+	}
+
+	@Test
 	public function testAPlatformIsDrawnOverTheGroundWithItsOwnSides() {
 		final src = '
 			#top autotile { format: blob47 tileSize: 8 demo: #224422, #446644 }
@@ -824,7 +1151,7 @@ class TilemapTest extends BuilderTestBase {
 		expect("has no terrain lava", 'transition grass, lava { autotile: shore, shoreB }');
 		expect("has no terrain mud (or none)", 'transition mud, water { autotile: shore, shoreB }');
 		expect("drawn over", 'transition water, dirt { autotile: shore }');
-		expect("drawn from cells:", 'transition none, grass { autotile: shore }');
+		expect("drawn from cells:, still", 'transition none, grass { autotile: shore, shoreB }');
 		expect("2 autotile(s) for terrain dirt, which has 1", 'transition grass, dirt { autotile: shore, shoreB }');
 		expect("is defined twice", 'transition grass, water { autotile: shore, shoreB } transition grass, water { autotile: shore, shoreB }');
 		expect("needs autotile:", 'transition grass, water { }');
@@ -906,6 +1233,89 @@ class TilemapTest extends BuilderTestBase {
 		Assert.same(["0000", "0111", "0000"], rowsOf(shore[0].grid), "the dirt counts as water for the shore");
 		Assert.equals(Autotile.CORNER_SW | Autotile.CORNER_SE, Autotile.getCornerIndex(shore[0].grid, 3, 1), "an edge along the grass, none toward the dirt");
 		Assert.same(["0000", "0110", "0000"], rowsOf(drawn.filter(a -> a.name == "water")[0].grid), "the water's own is its own cells");
+	}
+
+	// ===== A cell that joins a terrain (`joins:`) =====
+
+	/**
+		Ground seen from the side, stepping down a cell at column 1, with a slope piece of one cell by
+		two there when `layer` places it (`s` at its anchor, its bottom cell): the ground's top on the
+		left at row 1, on the right at row 2.
+	**/
+	static function slopeMap(cell:String, layerRow2:String):TileMap {
+		return builderFromSource(source('
+			#ground autotile { format: blob47 tileSize: 8 demo: #886644, #664422 }
+			#m tilemap { tileset: plains size: 5, 4 legend { "g": ground, " ": none } terrain: ["     ", "g    ", "ggggg", "ggggg"]
+				layer slopes { legend { "s": slope } rows: ["     ", "     ", "$layerRow2", "     "] } }
+		',
+			'terrain ground { autotile: ground }  cell slope { size: 1, 2 $cell }', 'slope: 0, 0, 8, 16')).buildTilemap("m");
+	}
+
+	@Test
+	public function testACellThatJoinsATerrainCountsAsItForTheAutotilesAround() {
+		final plain = autotilesWithMasksDrawn(slopeMap("", " s   ")).filter(a -> a.name == "ground");
+		Assert.equals(1, plain.length);
+		if (plain.length == 0)
+			return;
+		Assert.same(["00000", "10000", "11111", "11111"], rowsOf(plain[0].grid),
+			"without joins: the slope's top cell is sky to the ground beside it, which draws a corner there");
+		Assert.equals(0, Autotile.getNeighborMask8(plain[0].grid, 0, 1) & Autotile.E);
+		final joined = autotilesWithMasksDrawn(slopeMap("joins: ground", " s   ")).filter(a -> a.name == "ground");
+		Assert.equals(1, joined.length);
+		if (joined.length == 0)
+			return;
+		Assert.same(["00000", "11000", "11111", "11111"], rowsOf(joined[0].grid), "the slope's cells count as ground");
+		Assert.equals(Autotile.E | Autotile.SE | Autotile.S, Autotile.getNeighborMask8(joined[0].grid, 0, 1),
+			"so the ground beside it is a top with ground to its right, not a corner");
+		Assert.same(["00000", "10000", "11111", "11111"], rowsOf(joined[0].where),
+			"and the ground is not drawn on the slope's cell of sky: its own cell below is ground, drawn as before");
+	}
+
+	@Test
+	public function testACellThatJoinsATerrainAboveItsOwnHidesTheTerrainsBetween() {
+		// a cell joins the water (above the dirt) on a dirt cell: the water is not drawn there (but for
+		// the corner format's corners it shares with water of its own), the dirt is
+		final source2 = source('
+			#m tilemap { tileset: plains size: 3, 3 legend { ".": grass, "d": dirt, "~": water } terrain: ["...", ".d~", "..."]
+				layer things { legend { "w": wet } rows: ["   ", " w ", "   "] } }
+		',
+			'cell wet { joins: water }', 'wet: 16, 8, 8, 8');
+		final drawn = autotilesWithMasksDrawn(builderFromSource(source2).buildTilemap("m"));
+		final water = drawn.filter(a -> a.name == "water");
+		Assert.isTrue(water.length >= 1);
+		if (water.length == 0)
+			return;
+		Assert.same(["000", "011", "000"], rowsOf(water[0].grid), "the joined cell counts as water");
+		Assert.same(["0000", "0011", "0011", "0000"], rowsOf(water[0].where),
+			"the corner format: a corner is drawn where a cell of the water's own is about it, not about the joined cell alone");
+		final dirt = drawn.filter(a -> a.name == "dirt");
+		Assert.isTrue(dirt.length >= 1);
+		if (dirt.length > 0)
+			Assert.isTrue(positionsSet(dirt[0].where) > 0, "the dirt, the cell's own, is drawn under it");
+	}
+
+	@Test
+	public function testAJoiningCellPlacedOrTakenAwayDrawsTheCellsAroundItAgain() {
+		final map = slopeMap("joins: ground", "     ");
+		map.redraw();
+		Assert.equals(-1, @:privateAccess map.joinedIndex[1 * 5 + 1], "no slope, no join");
+		map.setCell("slopes", 1, 2, "s");
+		Assert.equals(3, @:privateAccess map.joinedIndex[1 * 5 + 1], "the slope's top cell joins the ground (the tileset's fourth terrain)");
+		Assert.equals(3, @:privateAccess map.joinedIndex[2 * 5 + 1]);
+		final joined = autotilesWithMasksDrawn(map).filter(a -> a.name == "ground");
+		Assert.same(["00000", "11000", "11111", "11111"], rowsOf(joined[0].grid));
+		map.setCell("slopes", 1, 2, " ");
+		Assert.equals(-1, @:privateAccess map.joinedIndex[1 * 5 + 1], "taken away, the join goes with it");
+	}
+
+	@Test
+	public function testJoinsIsCheckedWhenParsed() {
+		Assert.stringContains("joins: tileset has no terrain rock", parseExpectingError(source("", "cell slope { joins: rock }")));
+		Assert.stringContains("joins: is for the square grid", parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8 }
+			#t tileset { grid: isometric, 16, 8 atlas: "fp" terrain grass { cells: "grass" } cell slope { joins: grass } }
+		'));
+		Assert.stringContains("joins already set", parseExpectingError(source("", "cell slope { joins: dirt joins: dirt }")));
 	}
 
 	/** The coast map off the square grid: what tile an autotile puts on which cell, recorded as the map draws them back to front. **/
@@ -2489,6 +2899,56 @@ class TilemapTest extends BuilderTestBase {
 		Assert.notNull(offsetDifference(plain, moved, 0, 0), "and not where it was");
 	}
 
+	// ===== a terrain's own offset =====
+
+	/** A map of one terrain, drawn with `terrainBody` (its tileset `tilesetBody`): 6 by 6, the terrain on the cells marked `x`. **/
+	static function oneTerrainMap(terrainBody:String, tilesetBody:String, ?grid:String = "tileSize: 8"):hxd.Pixels {
+		final src = '#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8, index: 0  grass: 32, 40, 8, 8, index: 1 }
+			$WALLS
+			#t tileset { $grid atlas: "fp" $tilesetBody terrain w { $terrainBody } }
+			#m tilemap { tileset: t size: 6, 6 legend { ".": none, "x": w } terrain: ["......", ".xxx..", ".x.x..", ".xxx..", "....x.", "......"] }';
+		return pixelsOf(builderFromSource(src).buildTilemap("m"));
+	}
+
+	@Test
+	public function testATerrainOffsetMovesItsTilesAsATileOffsetWould() {
+		// a terrain alone in its tileset, moved by its own offset, draws as the whole tileset moved
+		final cases = [
+			{what: "an autotile terrain", body: "autotile: wallA", grid: "tileSize: 8"},
+			{what: "a terrain of cells (variants)", body: 'cells: "grass"', grid: "tileSize: 8"},
+			{what: "a terrain drawn among the actors", body: "autotile: wallA draw: sorted", grid: "tileSize: 8"},
+			{what: "an animated terrain", body: "autotile: wallA, wallB duration: 100000", grid: "tileSize: 8"},
+			{what: "a terrain on the isometric grid", body: 'cells: "grass"', grid: "grid: isometric, 16, 8"},
+		];
+		for (c in cases) {
+			final own = oneTerrainMap(c.body + " offset: 3, -2", "", c.grid);
+			final whole = oneTerrainMap(c.body, "tileOffset: 3, -2", c.grid);
+			Assert.isNull(offsetDifference(whole, own, 0, 0), c.what + ": its offset draws it as the tileset's tileOffset does");
+			Assert.notNull(offsetDifference(oneTerrainMap(c.body, "", c.grid), own, 0, 0), c.what + ": and not where it was");
+		}
+	}
+
+	@Test
+	public function testATerrainOffsetLeavesTheOtherTerrainsWhereTheyAre() {
+		// bricks moved 3 right and 2 up; the grass under them and around them stays
+		final plain = pixelsOf(builderFromSource(source(OFFSET_MAP, 'terrain bricks { autotile: b47 } cell tree { size: 2, 2 }')).buildTilemap("m"));
+		final moved = pixelsOf(builderFromSource(source(OFFSET_MAP, 'terrain bricks { autotile: b47 offset: 3, -2 } cell tree { size: 2, 2 }')).buildTilemap("m"));
+		var differ = 0;
+		var farDiffer = 0;
+		for (y in 0...moved.height)
+			for (x in 0...moved.width)
+				if (moved.getPixel(x, y) != plain.getPixel(x, y)) {
+					differ++;
+					// the bricks are on cells (2..3, 1..2): pixels 16..31, 8..23, moved within 3 px
+					if (x < 13 || x > 34 || y < 6 || y > 26) farDiffer++;
+				}
+		Assert.isTrue(differ > 0, "the bricks moved");
+		Assert.equals(0, farDiffer, "nothing away from the bricks moved");
+		final parsed = parseExpectingError('#t tileset { tileSize: 8 atlas: "fp" terrain g { cells: "grass" offset: 1, 1 offset: 2, 2 } }');
+		Assert.notNull(parsed);
+		if (parsed != null) Assert.stringContains("offset already set", parsed);
+	}
+
 	/** `smooth: yes` on a tilemap reaches every chunk it draws, those drawn later as they come into view too. */
 	@Test
 	public function testASmoothMapDrawsEveryChunkSmoothed() {
@@ -2759,12 +3219,12 @@ class TilemapTest extends BuilderTestBase {
 		{
 			name: "terrains",
 			source: source('#m tilemap { tileset: plains size: 6, 4 legend { ".": grass, "d": dirt, "~": water } terrain: ["..dd..", ".dd~~.", "..d~..", "......"] }'),
-			hash: "769940C7",
+			hash: "761C5B0F",
 		},
 		{
 			name: "plateau",
 			source: source(PLATEAU),
-			hash: "88790F04",
+			hash: "2E15CFB0",
 		},
 		{
 			name: "blob47 and cross",
@@ -2773,14 +3233,14 @@ class TilemapTest extends BuilderTestBase {
 				#crs autotile { format: cross tileSize: 8 demo: #2244AA, #4488CC }
 				#m tilemap { tileset: plains size: 6, 5 legend { ".": grass, "b": bricks, "c": cobble } terrain: ["......", ".bbb..", ".b.bcc", ".bbbcc", "......"] }',
 				'terrain bricks { autotile: b47 } terrain cobble { autotile: crs }'),
-			hash: "F898F835",
+			hash: "0992A0F5",
 		},
 		{
 			name: "transitions",
 			source: source(SHORES
 				+ '#m tilemap { tileset: plains size: 5, 4 legend { ".": grass, "d": dirt, "~": water } terrain: [".....", ".~~d.", ".~...", "....."] }',
 				'transition grass, water { autotile: shore, shoreB }'),
-			hash: "B6442BC5",
+			hash: "8DE0D67D",
 		},
 		{
 			name: "rises",
@@ -2789,7 +3249,7 @@ class TilemapTest extends BuilderTestBase {
 				'rise any { side: "face" span: 3 }  rise any { side: "roof" span: 1 toward: up }  rise 3 dirt { side: "stairs" span: 1 }
 				rise 1 { side: "stairs", "flower", "roof" left: "faceEnd" span: 1 toward: right }  rise any { side: "flower" span: 1 toward: right }
 				rise any { side: "flower" span: 1 toward: left }'),
-			hash: "BC803E23",
+			hash: "D9682A07",
 		},
 		{
 			name: "platform",
@@ -2798,7 +3258,7 @@ class TilemapTest extends BuilderTestBase {
 				#m tilemap { tileset: plains size: 5, 6 legend { ".": grass } terrain: [".....", ".....", ".....", ".....", ".....", "....."]
 					levels { legend { "c": 1 canopy } rows: ["00000", "0ccc0", "0ccc0", "00000", "00011", "00011"] } }',
 				'platform canopy { edge: top  rise 1 { side: "roof" span: 1 } }'),
-			hash: "F88AD34A",
+			hash: "B078ACB2",
 		},
 		{
 			name: "layers and objects",
@@ -2807,14 +3267,14 @@ class TilemapTest extends BuilderTestBase {
 				layer shade { draw: top legend { "f": flower } rows: ["f     ", "      ", "     f", "      "] }
 				layer high { draw: over legend { "s": stairs } rows: ["      ", "      ", "      ", "s     "] } }',
 				'cell tree { size: 2, 2 }'),
-			hash: "8681014E",
+			hash: "65611E36",
 		},
 		{
 			name: "chunks",
 			source: source('#m tilemap { tileset: plains size: 10, 6 legend { ".": grass, "d": dirt, "~": water }
 				terrain: ["..........", "...dddd...", "...d~~d...", "...dddd...", "..........", ".........."]
 				levels: ["0000000000", "0001111000", "0001111000", "0000000000", "0000000000", "0000000000"] }'),
-			hash: "7382A360",
+			hash: "CF53CE30",
 		},
 	];
 
@@ -2845,5 +3305,207 @@ class TilemapTest extends BuilderTestBase {
 			throw e;
 		}
 		TileMap.defaultChunkSize = was;
+	}
+
+	// ===================== hex64 sides: a sheet numbered as its pack numbers it =====================
+
+	/** A Godot sheet's pointy sides, e, se, sw, w, nw, ne, as the engine's directions (ne 0, e 1, se 2, sw 3, w 4, nw 5). **/
+	static final GODOT_POINTY = [1, 2, 3, 4, 5, 0];
+
+	@Test
+	public function testHexSheetIndexReadsTheSheetsBitsInItsOrder() {
+		// the engine's NE alone (its bit 0) is the sheet's bit 5; its E alone (bit 1) the sheet's bit 0
+		Assert.equals(32, Autotile.hexSheetIndex(1, GODOT_POINTY, false));
+		Assert.equals(1, Autotile.hexSheetIndex(2, GODOT_POINTY, false));
+		Assert.equals(63, Autotile.hexSheetIndex(63, GODOT_POINTY, false));
+		Assert.equals(0, Autotile.hexSheetIndex(0, GODOT_POINTY, false));
+		// facing: other, a bit set where the side faces another terrain
+		Assert.equals(0, Autotile.hexSheetIndex(63, GODOT_POINTY, true));
+		Assert.equals(63 - 32, Autotile.hexSheetIndex(1, GODOT_POINTY, true));
+		Assert.equals(5, Autotile.hexSheetIndex(5, [0, 1, 2, 3, 4, 5], false), "the engine's own order is the index itself");
+	}
+
+	/** The mapping a hex64 autotile of a pointy sheet ends up with, `body` its other properties. **/
+	static function hexAutotileMapping(body:String):Map<Int, Int> {
+		final builder = builderFromSource('#t autotile { format: hex64 tileSize: 16 file: "hexpack/grass_hex_pointy_16px.png" $body }');
+		final mapping:Null<Map<Int, Int>> = @:privateAccess builder.getAutotileDef("t").def.mapping;
+		return mapping ?? new Map();
+	}
+
+	@Test
+	public function testSidesMakeTheSheetsNumberingTheEngines() {
+		final mapping = hexAutotileMapping("sides: e, se, sw, w, nw, ne");
+		Assert.equals(64, Lambda.count(mapping));
+		for (ours in 0...64)
+			Assert.equals(Autotile.hexSheetIndex(ours, GODOT_POINTY, false), mapping.get(ours));
+		// a mapping is keyed by the sheet's index, as the pack's readme numbers its tiles
+		final partial = hexAutotileMapping("sides: e, se, sw, w, nw, ne  allowPartialMapping: true  mapping: [32: 5, 1: 6]");
+		Assert.equals(2, Lambda.count(partial));
+		Assert.equals(5, partial.get(1), "the sheet's 32 (ne alone) is the engine's 1");
+		Assert.equals(6, partial.get(2), "the sheet's 1 (e alone) is the engine's 2");
+		// flat hexes: se, s, sw, nw, n, ne
+		final flat = hexAutotileMapping("sides: se, s, sw, nw, n, ne");
+		Assert.equals(1, flat.get(4), "the engine's SE (its bit 2) is the sheet's bit 0");
+		Assert.equals(16, flat.get(1), "the engine's N (its bit 0) is the sheet's bit 4");
+		// facing: other alone, in the engine's order
+		final facing = hexAutotileMapping("facing: other");
+		Assert.equals(63, facing.get(0));
+		Assert.equals(0, facing.get(63));
+	}
+
+	@Test
+	public function testSidesErrors() {
+		function expect(fragment:String, src:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(src);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		final file = 'file: "hexpack/grass_hex_pointy_16px.png"';
+		expect("this autotile is not hex64", '#t autotile { format: blob47 tileSize: 16 $file sides: e, se, sw, w, nw, ne }');
+		expect("not both", '#t autotile { format: hex64 tileSize: 16 $file sides: e, se, sw, w, n, ne }');
+		expect('"e" is named twice', '#t autotile { format: hex64 tileSize: 16 $file sides: e, e, sw, w, nw, ne }');
+		expect('"up" is not a side of a pointy hex', '#t autotile { format: hex64 tileSize: 16 $file sides: e, se, sw, w, nw, up }');
+		expect("demo: draws its own tiles", '#t autotile { format: hex64 tileSize: 16 demo: #fff, #000 sides: e, se, sw, w, nw, ne }');
+		expect("facing: same or other", '#t autotile { format: hex64 tileSize: 16 $file facing: inward }');
+		expect("sides: already set", '#t autotile { format: hex64 tileSize: 16 $file sides: e, se, sw, w, nw, ne sides: e, se, sw, w, nw, ne }');
+	}
+
+	@Test
+	public function testSidesOfTheOtherKindOfHexIsAnError() {
+		var error:Null<BuilderError> = null;
+		try {
+			builderFromSource('
+				#w autotile { format: hex64 tileSize: 16 file: "hexpack/water_hex_pointy_16px.png" sides: e, se, sw, w, nw, ne }
+				#t tileset { grid: hex, 16, 16, flat, odd atlas: "none" terrain water { autotile: w } }
+				#m tilemap { tileset: t size: 2, 2 legend { "~": water } terrain: ["~~", "~~"] }
+			').buildTilemap("m");
+		} catch (e:BuilderError)
+			error = e;
+		Assert.notNull(error, "a pointy sheet on flat hexes");
+		if (error != null) {
+			Assert.equals("tilemap_grid", error.code);
+			Assert.stringContains("names the sides of a pointy hex", error.message);
+		}
+	}
+
+	// ===================== a transition onto a cells: ground =====================
+
+	/** Land cells in water, a shore drawn on the land where it meets the water; `grid` the tileset's. **/
+	static function shoreOnCells(grid:String, format:String, size:Int):TileMap {
+		return builderFromSource('
+			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8  water: 32, 40, 8, 8 }
+			#shore autotile { format: $format tileSize: $size demo: #E0C878, #00000000 }
+			#t tileset { $grid atlas: "fp"
+				terrain water { cells: "water" } terrain land { cells: "grass" }
+				transition water, land { autotile: shore } }
+			#m tilemap { tileset: t size: 5, 3 legend { "~": water, ".": land } terrain: ["~~~~~", "~...~", "~~~~~"] }
+		').buildTilemap("m");
+	}
+
+	@Test
+	public function testATransitionIsDrawnOnACellsGroundWhereItMeetsItsTerrain() {
+		// off the square grid: tile by tile, back to front, over the land's frame
+		final map = shoreOnCells("grid: hex, 16, 16, pointy, odd", "hex64", 16);
+		final placed:Array<{index:Int, x:Int, y:Int}> = [];
+		final tiles:TileMapTiles = @:privateAccess map.tiles;
+		final tileAt = tiles.autotileTile;
+		map.setSource(map.def, map.tileset, {
+			autotile: tiles.autotile,
+			autotileOn: tiles.autotileOn,
+			autotileTile: (name, index, x, y) -> {
+				placed.push({index: index, x: x, y: y});
+				return tileAt == null ? null : tileAt(name, index, x, y);
+			},
+			autotileFormat: tiles.autotileFormat,
+			frames: tiles.frames,
+			metadata: tiles.metadata,
+		});
+		map.redraw();
+		Assert.same(["1,1", "2,1", "3,1"], [for (p in placed) p.x + ',' + p.y], "on the land, every cell of it touching water");
+		final land = [[0, 0, 0, 0, 0], [0, 1, 1, 1, 0], [0, 0, 0, 0, 0]];
+		for (p in placed)
+			Assert.equals(Autotile.getHexIndex(land, p.x, p.y, map.grid, 0, 0), p.index, 'the shore at ' + p.x + ',' + p.y + ' is indexed over the land');
+
+		// the square grid: one group of the shore's tiles over the land's frames
+		final square = shoreOnCells("tileSize: 8", "blob47", 8);
+		final counts:Array<Int> = [];
+		final squareTiles:TileMapTiles = @:privateAccess square.tiles;
+		square.setSource(square.def, square.tileset, {
+			autotile: (name, grid, where, x0, y0) -> {
+				final group = squareTiles.autotile(name, grid, where, x0, y0);
+				counts.push(group.count());
+				return group;
+			},
+			autotileFormat: squareTiles.autotileFormat,
+			frames: squareTiles.frames,
+			metadata: squareTiles.metadata,
+		});
+		square.redraw();
+		Assert.same([3], counts, "the shore's three tiles, on the land");
+	}
+
+	// ===================== mouth: a river's end opens into water =====================
+
+	@Test
+	public function testARiversEndOpensOneSideIntoTheWaterItTouches() {
+		// pointy hexes, odd rows pushed: a river of two cells running east into a lake, and a lone
+		// river cell between two lakes; bits NE 1, E 2, SE 4, SW 8, W 16, NW 32
+		final map = builderFromSource('
+			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8  water: 32, 40, 8, 8 }
+			#r autotile { format: hex64 tileSize: 16 demo: #4060C0, #00000000 }
+			#t tileset { grid: hex, 16, 16, pointy, odd atlas: "fp"
+				terrain water { cells: "water" } terrain land { cells: "grass" }
+				terrain river { autotile: r  over: true  mouth: water } }
+			#m tilemap { tileset: t size: 6, 3 legend { "~": water, ".": land, "R": land + river }
+				terrain: [".....~", ".RR~.R", ".....~"] }
+		').buildTilemap("m");
+		final placed:Map<String, Int> = [];
+		final tiles:TileMapTiles = @:privateAccess map.tiles;
+		final tileAt = tiles.autotileTile;
+		map.setSource(map.def, map.tileset, {
+			autotile: tiles.autotile,
+			autotileOn: tiles.autotileOn,
+			autotileTile: (name, index, x, y) -> {
+				placed.set(x + ',' + y, index);
+				return tileAt == null ? null : tileAt(name, index, x, y);
+			},
+			autotileFormat: tiles.autotileFormat,
+			frames: tiles.frames,
+			metadata: tiles.metadata,
+		});
+		map.redraw();
+		Assert.equals(2, placed.get("1,1"), "the river's source: east to the next cell, no water beside it");
+		Assert.equals(16 | 2, placed.get("2,1"), "its end: west to the river, a mouth east into the lake");
+		Assert.equals(8, placed.get("5,1"), "a lone cell between two lakes: one mouth, the first from the top clockwise (SW before NW)");
+	}
+
+	@Test
+	public function testMouthErrors() {
+		function expect(fragment:String, src:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(src);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		final r = '#r autotile { format: hex64 tileSize: 16 demo: #4060C0, #00000000 }';
+		expect("is for a hex grid", '$r #t tileset { tileSize: 16 atlas: "none" terrain water { autotile: r } terrain river { autotile: r  over: true  mouth: water } }');
+		expect("tileset has no terrain sea", '$r #t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain water { autotile: r } terrain river { autotile: r  over: true  mouth: sea } }');
+		expect("is the terrain itself", '$r #t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain water { autotile: r } terrain river { autotile: r  over: true  mouth: river } }');
+		expect("is an overlay", '$r #t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain water { autotile: r } terrain bridge { autotile: r  over: true } terrain river { autotile: r  over: true  mouth: bridge } }');
+		expect("drawn from cells:", '$r #t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain water { autotile: r } terrain land { cells: "x"  mouth: water } }');
+
+		var error:Null<BuilderError> = null;
+		try {
+			builderFromSource('
+				#b autotile { format: blob47 tileSize: 16 demo: #4060C0, #00000000 }
+				#t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain water { autotile: b } terrain river { autotile: b  over: true  mouth: water } }
+				#m tilemap { tileset: t size: 2, 2 legend { "~": water } terrain: ["~~", "~~"] }
+			').buildTilemap("m");
+		} catch (e:BuilderError)
+			error = e;
+		Assert.notNull(error, "a mouth on a blob47 autotile");
+		if (error != null) {
+			Assert.equals("tilemap_grid", error.code);
+			Assert.stringContains("is not hex64", error.message);
+		}
 	}
 }

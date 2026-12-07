@@ -7621,6 +7621,11 @@ class MacroManimParser {
 		var rpgKind:Null<RpgMakerAutotile> = null;
 		var blockX:Null<Int> = null;
 		var blockY = 0;
+		// hex64: the sheet's side for each bit, as our direction numbers, and whether a bit is set where
+		// the neighbour is another terrain (`facing: other`)
+		var sides:Null<Array<Int>> = null;
+		var hexSides:Null<String> = null;
+		var facingOther = false;
 
 		function setSource(s:AutotileSource) {
 			if (source != null)
@@ -7720,6 +7725,29 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					allowPartialMapping = parseBool();
+				case TIdentifier(s) if (isKeyword(s, "sides")):
+					// hex64: the side each bit of the sheet's index stands for, bit 0 first
+					advance();
+					expect(TColon);
+					if (sides != null) error("autotile sides: already set");
+					final names:Array<String> = [];
+					while (names.length < 6) {
+						if (names.length > 0) eatComma();
+						names.push(expectIdentifierOrString().toLowerCase());
+					}
+					final parsedSides = hexSidesOf(names);
+					sides = parsedSides.directions;
+					hexSides = parsedSides.orientation;
+				case TIdentifier(s) if (isKeyword(s, "facing")):
+					// hex64: a bit set where the neighbour is the same terrain (the default) or another
+					advance();
+					expect(TColon);
+					final word = expectIdentifierOrString().toLowerCase();
+					facingOther = switch word {
+						case "same": false;
+						case "other": true;
+						default: error('autotile facing: same or other, got "$word"');
+					};
 				case TIdentifier(s) if (isKeyword(s, "rpgmaker")):
 					// an RPG Maker block assembled quarter by quarter into the 47 blob tiles
 					advance();
@@ -7776,8 +7804,6 @@ class MacroManimParser {
 				default: error("autotile margin: and spacing: only apply to a file: source (an atlas names its tiles where they are)");
 			}
 		}
-		if (allowPartialMapping && fmt != Blob47 && fmt != Hex64)
-			error("autotile allowPartialMapping: only applies to format: blob47 and hex64");
 		if (blockX != null && rpgKind == null)
 			error("autotile block: places an RPG Maker block (rpgmaker: floor, wall or waterfall)");
 		if (rpgKind != null) {
@@ -7794,6 +7820,14 @@ class MacroManimParser {
 			switch (tileSize) {
 				case RVInteger(n) if (n % 2 != 0):
 					error('autotile rpgmaker: tileSize must be even (a quarter piece is half a tile), got $n');
+				default:
+			}
+		}
+		if ((sides != null || facingOther) && fmt != Hex64)
+			error("autotile sides: and facing: say how a hex64 sheet numbers its tiles; this autotile is not hex64");
+		if (sides != null || facingOther) {
+			switch (src) {
+				case ATSDemo(_, _): error("autotile demo: draws its own tiles, numbered as the engine numbers them: no sides: or facing:");
 				default:
 			}
 		}
@@ -7822,10 +7856,40 @@ class MacroManimParser {
 							error('autotile mapping $key: a source index must be >= 0, got $target');
 		}
 
+		if (sides != null || facingOther) {
+			// the sheet's numbering made ours: mapping, alternates and transforms are keyed by the sheet's
+			// index as written, and come out keyed by the engine's (`Autotile.getHexIndex`)
+			final order:Array<Int> = sides ?? [0, 1, 2, 3, 4, 5];
+			final byIndex = new Map<Int, Int>();
+			final moreByIndex = new Map<Int, Array<Int>>();
+			final turnsByIndex = new Map<Int, Array<Int>>();
+			for (ours in 0...bh.base.Autotile.HEX64_TILE_COUNT) {
+				final sheet = bh.base.Autotile.hexSheetIndex(ours, order, facingOther);
+				if (mapping == null) {
+					byIndex.set(ours, sheet);
+					continue;
+				}
+				final target = mapping.get(sheet);
+				if (target == null)
+					continue;
+				byIndex.set(ours, target);
+				final more = alternates != null ? alternates.get(sheet) : null;
+				if (more != null)
+					moreByIndex.set(ours, more);
+				final turns = transforms != null ? transforms.get(sheet) : null;
+				if (turns != null)
+					turnsByIndex.set(ours, turns);
+			}
+			mapping = byIndex;
+			alternates = alternates != null ? moreByIndex : null;
+			transforms = transforms != null ? turnsByIndex : null;
+		}
+
 		return {
 			format: fmt,
 			source: src,
 			tileSize: cast tileSize,
+			hexSides: hexSides,
 			mapping: mapping,
 			alternates: alternates,
 			transforms: transforms,
@@ -7835,6 +7899,31 @@ class MacroManimParser {
 			allowPartialMapping: allowPartialMapping,
 			rpgmaker: rpgKind == null ? null : {kind: rpgKind, blockX: blockX ?? 0, blockY: blockY}
 		};
+	}
+
+	/**
+		The six side names of a hex64 `sides:` as the engine's direction numbers (`TileGrid`: pointy NE 0,
+		E 1, SE 2, SW 3, W 4, NW 5; flat N 0, NE 1, SE 2, S 3, SW 4, NW 5), and the hexes they are of: E
+		and W name a pointy hex's sides, N and S a flat one's. Each side once.
+	**/
+	function hexSidesOf(names:Array<String>):{directions:Array<Int>, orientation:String} {
+		final pointy = names.contains("e") || names.contains("w");
+		final flat = names.contains("n") || names.contains("s");
+		if (pointy && flat)
+			error("autotile sides: are a pointy hex's (ne, e, se, sw, w, nw) or a flat one's (n, ne, se, s, sw, nw), not both: " + names.join(", "));
+		if (!pointy && !flat)
+			error("autotile sides: name all six sides: a pointy hex's ne, e, se, sw, w, nw or a flat one's n, ne, se, s, sw, nw");
+		final all = pointy ? ["ne", "e", "se", "sw", "w", "nw"] : ["n", "ne", "se", "s", "sw", "nw"];
+		final directions:Array<Int> = [];
+		for (n in names) {
+			final d = all.indexOf(n);
+			if (d < 0)
+				error('autotile sides: "$n" is not a side of a ' + (pointy ? "pointy" : "flat") + ' hex (' + all.join(", ") + ')');
+			if (directions.contains(d))
+				error('autotile sides: "$n" is named twice; each of the six sides once, bit 0 first');
+			directions.push(d);
+		}
+		return {directions: directions, orientation: pointy ? "pointy" : "flat"};
 	}
 
 	/**
@@ -8392,6 +8481,7 @@ class MacroManimParser {
 		final rises:Array<TilesetRiseDef> = [];
 		final platforms:Array<TilesetPlatformDef> = [];
 		final cells:Array<TilesetCellDef> = [];
+		final ramps:Array<TilesetRampDef> = [];
 		// `rise <n> | rise any`, then the terrain it is for when it is for one, then its `{ … }`
 		function parseRise(platform:Null<String>):Void {
 			var rise = 0;
@@ -8553,6 +8643,13 @@ class MacroManimParser {
 						if (c.name == cellName) error('cell $cellName is defined twice');
 					expect(TCurlyOpen);
 					cells.push(parseTilesetCell(cellName));
+				case TIdentifier(s) if (isKeyword(s, "ramp")):
+					advance();
+					final rampName = expectIdentifierOrString();
+					for (r in ramps)
+						if (r.name == rampName) error('ramp $rampName is defined twice');
+					expect(TCurlyOpen);
+					ramps.push(parseTilesetRamp(rampName));
 				default:
 					error('unexpected tileset property: ' + peek());
 			}
@@ -8599,6 +8696,19 @@ class MacroManimParser {
 						error('terrain ' + t.name + ': joins: ' + j + ' is no overlay of this tileset (' + (overlayNames.length > 1 ? overlayNames.filter(n -> n != t.name).join(", ") : "it has no other") + ')');
 				}
 		}
+		for (t in terrains) {
+			final mouth = t.mouth;
+			if (mouth == null || mouth.length == 0)
+				continue;
+			if (gridKind != "hex")
+				error('terrain ' + t.name + ': mouth: is for a hex grid (grid: hex, …), where a hex64 river ends in one side toward the water');
+			for (m in mouth) {
+				if (m == t.name) error('terrain ' + t.name + ': mouth: ' + m + ' is the terrain itself; mouth: names the water it runs into');
+				final i = Lambda.findIndex(terrains, x -> x.name == m);
+				if (i < 0) error('terrain ' + t.name + ': mouth: tileset has no terrain ' + m);
+				if (terrains[i].over == true) error('terrain ' + t.name + ': mouth: ' + m + ' is an overlay (over: true); a mouth opens toward a cell\'s ground');
+			}
+		}
 		for (edgeTerrain in edges.keys())
 			if (overlayNames.contains(edgeTerrain))
 				error('edge $edgeTerrain: $edgeTerrain is an overlay (over: true); a level\'s outline is its ground terrain\'s');
@@ -8622,6 +8732,8 @@ class MacroManimParser {
 				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': toward: on the $gridKind grid is ' + towards.slice(0, -1).join(", ") + ' or ' + towards[towards.length - 1] + ', got ' + r.toward);
 			if (r.toward == "lower")
 				r.toward = "down";
+			if (gridKind != "orthogonal" && (r.outerLeft != null || r.outerRight != null || r.innerLeft != null || r.innerRight != null))
+				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': outerLeft:, outerRight:, innerLeft: and innerRight: are for the square grid; off it a raised cell is lifted and shows its own faces');
 			if (r.span == 0) {
 				if (gridKind == "orthogonal")
 					error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ' needs side: and span:');
@@ -8640,11 +8752,22 @@ class MacroManimParser {
 			error("a tileset with rises needs edge: the autotile that outlines a higher level");
 		for (edgeTerrain in edges.keys())
 			if (Lambda.findIndex(terrains, x -> x.name == edgeTerrain) < 0) error('edge $edgeTerrain: tileset has no terrain $edgeTerrain');
+		for (c in cells) {
+			final joined = c.joins;
+			if (joined == null)
+				continue;
+			if (Lambda.findIndex(terrains, x -> x.name == joined) < 0)
+				error('cell ' + c.name + ': joins: tileset has no terrain $joined');
+			if (gridKind != "orthogonal")
+				error('cell ' + c.name + ': joins: is for the square grid; off it a cell is drawn back to front with the ground');
+		}
 		for (r in rises) {
 			final riseTerrain = r.terrain;
 			if (riseTerrain != null && Lambda.findIndex(terrains, x -> x.name == riseTerrain) < 0)
 				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ' $riseTerrain: tileset has no terrain $riseTerrain');
 		}
+		if (ramps.length > 0 && gridKind != "orthogonal")
+			error('ramp ' + ramps[0].name + ': ramps are for the square grid; off it a raised cell is lifted and shows its own faces');
 		for (p in platforms)
 			if (p.edge == null && !Lambda.exists(rises, r -> r.platform == p.name))
 				error('platform ' + p.name + ' needs edge: (the autotile its top is drawn with) or a rise');
@@ -8655,9 +8778,10 @@ class MacroManimParser {
 			final toIndex = Lambda.findIndex(terrains, x -> x.name == t.to);
 			if (toIndex < 0) error('transition ' + t.from + ', ' + t.to + ': tileset has no terrain ' + t.to);
 			final to = terrains[toIndex];
-			if (to.autotiles.length == 0)
-				error('transition ' + t.from + ', ' + t.to + ': terrain ' + t.to + ' is drawn from cells:, not an autotile, so it has no edge to draw otherwise');
-			if (t.autotiles.length != to.autotiles.length)
+			// a `cells:` terrain takes one still autotile, drawn over its frames where it meets `from`
+			if (to.autotiles.length == 0 && t.autotiles.length != 1)
+				error('transition ' + t.from + ', ' + t.to + ': terrain ' + t.to + ' is drawn from cells:, still, so its transition is one autotile, drawn over its cells where they meet ' + t.from);
+			if (to.autotiles.length > 0 && t.autotiles.length != to.autotiles.length)
 				error('transition ' + t.from + ', ' + t.to + ': ' + t.autotiles.length + ' autotile(s) for terrain ' + t.to + ', which has ' + to.autotiles.length + ' (one a frame)');
 			if (t.from != "none") {
 				final fromIndex = Lambda.findIndex(terrains, x -> x.name == t.from);
@@ -8690,8 +8814,47 @@ class MacroManimParser {
 			transitions: transitions,
 			rises: rises,
 			platforms: platforms,
-			cells: cells
+			cells: cells,
+			ramps: ramps
 		};
+	}
+
+	/** `ramp name { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" metadata { … } }`: drawn in a rise's side's place where a map's levels put it. **/
+	function parseTilesetRamp(name:String):TilesetRampDef {
+		var piece:Null<String> = null;
+		var left:Null<String> = null;
+		var right:Null<String> = null;
+		var single:Null<String> = null;
+		var metadata:Map<String, ParsedSettingValue> = new Map();
+		while (!match(TCurlyClosed)) {
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "piece")):
+					advance();
+					expect(TColon);
+					if (piece != null) error('ramp $name: piece: is given twice');
+					piece = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "left")):
+					advance();
+					expect(TColon);
+					left = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "right")):
+					advance();
+					expect(TColon);
+					right = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "single")):
+					advance();
+					expect(TColon);
+					single = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "metadata")):
+					advance();
+					metadata = parseTileMetadata();
+				default:
+					error('unexpected ramp property: ' + peek() + ' (piece:, left:, right:, single: and metadata { })');
+			}
+		}
+		if (piece == null)
+			error('ramp $name needs piece: (the atlas name drawn in the side\'s place, a frame a cell of its span)');
+		return {name: name, piece: cast piece, left: left, right: right, single: single, metadata: metadata};
 	}
 
 	/** `orthogonal, w, h` | `isometric, w, h` | `hex, w, h, pointy|flat, odd|even[, side]`, after `grid:`. **/
@@ -8737,7 +8900,10 @@ class MacroManimParser {
 		var duration:Null<Int> = null;
 		var sorted = false;
 		var over = false;
+		var offsetX:Null<Int> = null;
+		var offsetY:Null<Int> = null;
 		final joins:Array<String> = [];
+		final mouth:Array<String> = [];
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8745,6 +8911,15 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					parseNameList(autotiles);
+				case TIdentifier(s) if (isKeyword(s, "offset")):
+					// pixels its tiles (and its transitions') are moved, past the tileset's tileOffset: a
+					// frame taller than its cell standing on it, a plank overhanging it
+					advance();
+					expect(TColon);
+					if (offsetX != null) error('terrain $name: offset already set');
+					offsetX = parseInteger();
+					expect(TComma);
+					offsetY = parseInteger();
 				case TIdentifier(s) if (isKeyword(s, "over")):
 					// over: true - an overlay, drawn over its own cells only, on a cell's ground
 					advance();
@@ -8756,6 +8931,12 @@ class MacroManimParser {
 					expect(TColon);
 					if (joins.length > 0) error('terrain $name: joins: is given twice; name every overlay in one (joins: a, b)');
 					parseNameList(joins);
+				case TIdentifier(s) if (isKeyword(s, "mouth")):
+					// mouth: lake, sea - a river's end opens one side into these grounds
+					advance();
+					expect(TColon);
+					if (mouth.length > 0) error('terrain $name: mouth: is given twice; name every terrain in one (mouth: lake, sea)');
+					parseNameList(mouth);
 				case TIdentifier(s) if (isKeyword(s, "draw")):
 					// ground: under every actor (the default); sorted: among them, a row of cells an object sorted by its bottom
 					advance();
@@ -8789,6 +8970,8 @@ class MacroManimParser {
 			error('terrain $name: an animated terrain needs duration: (milliseconds a frame)');
 		if (joins.length > 0 && !over)
 			error('terrain $name: joins: is for an overlay (over: true); a ground terrain counts every terrain above it already');
+		if (mouth.length > 0 && autotiles.length == 0)
+			error('terrain $name: mouth: opens the end of a line drawn by an autotile (a river) into water; this terrain is drawn from cells:');
 		return {
 			name: name,
 			autotiles: autotiles,
@@ -8797,6 +8980,9 @@ class MacroManimParser {
 			sorted: sorted,
 			over: over,
 			joins: joins,
+			mouth: mouth,
+			offsetX: offsetX,
+			offsetY: offsetY,
 			metadata: metadata
 		};
 	}
@@ -8806,6 +8992,9 @@ class MacroManimParser {
 		var left:Null<String> = null;
 		var right:Null<String> = null;
 		var single:Null<String> = null;
+		// the corners: a wedge past a run's end where the ground falls away beside it (outer), the
+		// end piece of a run that stops against ground as high as its top (inner)
+		final corners:Map<String, String> = [];
 		var span:Null<Int> = null;
 		var toward = "down";
 		var metadata:Map<String, ParsedSettingValue> = new Map();
@@ -8830,6 +9019,13 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					single = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "outerleft") || isKeyword(s, "outerright") || isKeyword(s, "innerleft")
+					|| isKeyword(s, "innerright")):
+					advance();
+					expect(TColon);
+					final key = s.toLowerCase();
+					if (corners.exists(key)) error('rise $rise: $s: is given twice');
+					corners.set(key, expectIdentifierOrString());
 				case TIdentifier(s) if (isKeyword(s, "span")):
 					advance();
 					expect(TColon);
@@ -8861,6 +9057,10 @@ class MacroManimParser {
 			left: left,
 			right: right,
 			single: single,
+			outerLeft: corners.get("outerleft"),
+			outerRight: corners.get("outerright"),
+			innerLeft: corners.get("innerleft"),
+			innerRight: corners.get("innerright"),
 			span: span != null ? span : 0,
 			toward: toward,
 			metadata: metadata,
@@ -8876,6 +9076,8 @@ class MacroManimParser {
 		var offsetX:Null<Int> = null;
 		var offsetY:Null<Int> = null;
 		var fps:Null<Float> = null;
+		var joins:Null<String> = null;
+		var autotile:Null<String> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
@@ -8883,6 +9085,18 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					draw = parseTilemapDraw('cell $name');
+				case TIdentifier(s) if (isKeyword(s, "autotile")):
+					// drawn by a connect16 autotile, joined to the same cell beside it, not by frames of its name
+					advance();
+					expect(TColon);
+					if (autotile != null) error('cell $name: autotile already set');
+					autotile = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "joins")):
+					// its cells count as that terrain for the autotiles around them, which is not drawn under it
+					advance();
+					expect(TColon);
+					if (joins != null) error('cell $name: joins already set');
+					joins = expectIdentifierOrString();
 				case TIdentifier(s) if (isKeyword(s, "offset")):
 					// pixels its picture is moved, past the tileset's tileOffset
 					advance();
@@ -8925,6 +9139,13 @@ class MacroManimParser {
 			error('cell $name: anchor: is for a cell with a size: (an object of several cells)');
 		if (fps != null && draw == "side")
 			error('cell $name: fps: plays its frames, but a cell drawn in place of a side uses them otherwise: on a lifted map its frames are its pieces a level');
+		if (autotile != null) {
+			// its piece is picked by the cells beside it: one cell, frames of its own neither played nor in a side's place
+			if (width != null) error('cell $name: autotile: draws one cell (or corner) a piece; size: is for an object of several cells');
+			if (fps != null) error('cell $name: autotile: picks its piece by the cells beside it; fps: plays frames of its name');
+			if (draw == "side") error('cell $name: autotile: is drawn on its cell or corner, not in place of a side (draw: side)');
+			if (joins != null) error('cell $name: autotile: joins the same cell beside it; joins: is for a cell drawn by its frames');
+		}
 		if (width != null) {
 			final w:Int = width;
 			final h:Int = height ?? 1;
@@ -8949,6 +9170,8 @@ class MacroManimParser {
 			offsetX: offsetX,
 			offsetY: offsetY,
 			fps: fps,
+			joins: joins,
+			autotile: autotile,
 			metadata: metadata
 		};
 	}
@@ -9086,7 +9309,8 @@ class MacroManimParser {
 							switch (peek()) {
 								case TIdentifier(s2) if (isKeyword(s2, "legend")):
 									advance();
-									parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms);
+									if (def.levelRamps == null) def.levelRamps = new Map();
+								parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms, cast def.levelRamps);
 								case TIdentifier(s2) if (isKeyword(s2, "rows")):
 									advance();
 									expect(TColon);
@@ -9118,6 +9342,14 @@ class MacroManimParser {
 								advance();
 								expect(TColon);
 								layer.draw = parseTilemapDraw('layer $layerName');
+							case TIdentifier(s2) if (isKeyword(s2, "on")):
+								// its rows a character a cell, or a corner between cells
+								advance();
+								expect(TColon);
+								final on = expectIdentifierOrString();
+								if (on != "cells" && on != "corners")
+									error('layer $layerName: on: is cells (a character a cell, the default) or corners (a character a corner between cells, (width + 1) x (height + 1)), got $on');
+								layer.on = on == "corners" ? "corners" : null;
 							case TIdentifier(s2) if (isKeyword(s2, "legend")):
 								advance();
 								parseTilemapLegend(layer.legend);
@@ -9126,9 +9358,11 @@ class MacroManimParser {
 								expect(TColon);
 								parseTilemapRows(layer.rows, rowsAt);
 							default:
-								error('unexpected tilemap layer property: ' + peek());
+								error('unexpected tilemap layer property: ' + peek() + ' (sheet:, draw:, on:, legend { } and rows:)');
 						}
 					}
+					if (layer.on == "corners" && layer.draw == "side")
+						error('layer $layerName: on: corners draws on the corners between cells, not in place of a side (draw: side)');
 					def.layers.push(layer);
 				case TIdentifier(s) if (isKeyword(s, "decor")):
 					advance();
@@ -9168,7 +9402,10 @@ class MacroManimParser {
 		for (l in def.layers) {
 			final legend = l.legend;
 			final rowsAt = layerPos.get(l.name) ?? [];
-			checkTilemapRows(def, 'layer ' + l.name, l.rows, rowsAt, c -> c == " " || legend.exists(c), "is not in the layer's legend (a space is no cell)");
+			if (l.on == "corners")
+				checkTilemapRows(def, 'layer ' + l.name + ' (on corners)', l.rows, rowsAt, c -> c == " " || legend.exists(c), "is not in the layer's legend (a space is no post)", 1);
+			else
+				checkTilemapRows(def, 'layer ' + l.name, l.rows, rowsAt, c -> c == " " || legend.exists(c), "is not in the layer's legend (a space is no cell)");
 		}
 		for (m in def.marks) {
 			final w = m.w != null ? m.w : 1;
@@ -9210,7 +9447,7 @@ class MacroManimParser {
 	}
 
 	/** `{ "A": 10, "B": 11 }`: a character of the levels rows and the level it stands for; a digit is its own level and cannot be given another. **/
-	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>):Void {
+	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>, ramps:Map<String, String>):Void {
 		expect(TCurlyOpen);
 		while (!match(TCurlyClosed)) {
 			final key:String = switch (peek()) {
@@ -9224,18 +9461,35 @@ class MacroManimParser {
 			if (key >= "0" && key <= "9") error('a digit is its own level; "$key" cannot stand for another');
 			if (into.exists(key)) error('"$key" is in the levels legend twice');
 			expect(TColon);
-			// a level, a level and the platform it is of (`"c": 1 canopy`), or a platform alone, one level up
+			// a level, a level and the platform it is of (`"c": 1 canopy`), or a platform alone, one level up;
+			// or a ramp of the tileset (`"/": ramp stairs`, at level 0 unless a level is given)
 			var level = 1;
+			var levelGiven = false;
 			switch (peek()) {
 				case TInteger(_) | TMinus:
 					level = parseInteger();
+					levelGiven = true;
 					if (level < 0) error('a level is 0 or more, got $level for "$key"');
 				default:
 			}
 			switch (peek()) {
 				case TIdentifier(_) | TQuotedString(_):
-					if (level < 1) error('"$key": a platform is 1 level up or more');
-					platforms.set(key, expectIdentifierOrString());
+					final name = expectIdentifierOrString();
+					var rampName:Null<String> = null;
+					if (name == "ramp")
+						// a name, not quoted: a quoted string there is the legend's next key
+						switch (peek()) {
+							case TIdentifier(_):
+								rampName = expectIdentifierOrString();
+							default:
+						}
+					if (rampName != null) {
+						if (!levelGiven) level = 0;
+						ramps.set(key, rampName);
+					} else {
+						if (level < 1) error('"$key": a platform is 1 level up or more');
+						platforms.set(key, name);
+					}
 				default:
 			}
 			into.set(key, level);
@@ -9260,15 +9514,20 @@ class MacroManimParser {
 		}
 	}
 
-	function checkTilemapRows(def:TilemapDef, what:String, rows:Array<String>, pos:Array<TilemapRowAt>, ok:String->Bool, bad:String):Void {
-		if (rows.length != def.height) {
+	/** Rows as many and as long as the map is (`extra`: one more each way, a corners layer's), each character `ok`. **/
+	function checkTilemapRows(def:TilemapDef, what:String, rows:Array<String>, pos:Array<TilemapRowAt>, ok:String->Bool, bad:String, extra = 0):Void {
+		final height = def.height + extra;
+		final width = def.width + extra;
+		final ofH = extra > 0 ? ', so $height (its corners, one more than its cells)' : '';
+		final ofW = extra > 0 ? ', so $width (its corners, one more than its cells)' : '';
+		if (rows.length != height) {
 			final at = pos.length > 0 ? pos[pos.length - 1] : {line: def.line != null ? def.line : 0, col: 1};
-			errorAtLine(at.line, at.col, '$what has ' + rows.length + ' rows, the map is ' + def.height + ' high');
+			errorAtLine(at.line, at.col, '$what has ' + rows.length + ' rows, the map is ' + def.height + ' high' + ofH);
 		}
 		for (r in 0...rows.length) {
 			final row = rows[r];
-			if (row.length != def.width)
-				errorAtLine(pos[r].line, pos[r].col, '$what row ' + (r + 1) + ' is ' + row.length + ' characters, the map is ' + def.width + ' wide');
+			if (row.length != width)
+				errorAtLine(pos[r].line, pos[r].col, '$what row ' + (r + 1) + ' is ' + row.length + ' characters, the map is ' + def.width + ' wide' + ofW);
 			for (i in 0...row.length) {
 				final c = row.charAt(i);
 				if (!ok(c))

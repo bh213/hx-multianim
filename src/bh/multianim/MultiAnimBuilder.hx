@@ -10748,6 +10748,23 @@ class MultiAnimBuilder {
 			metadata: metadata -> tsBuilder.resolveMetadata(metadata),
 		};
 		checkTilemap(name, node, def, ts, tiles);
+		// a hex64 sheet whose sides: are named for the other kind of hex reads every hex wrong
+		final tsGrid = ts.grid;
+		if (tsGrid != null && tsGrid.kind == "hex") {
+			final kind = tsGrid.pointy == false ? "flat" : "pointy";
+			final named = [for (t in ts.terrains) for (a in t.autotiles) a].concat([for (t in ts.transitions) for (a in t.autotiles) a]);
+			for (a in named) {
+				final sides = tsBuilder.getAutotileDef(a).def.hexSides;
+				if (sides != null && sides != kind)
+					throw builderErrorAt(node, 'tilemap $name: autotile $a names the sides of a $sides hex (sides:), and tileset ' + def.tileset + ' is on $kind hexes', "tilemap_grid");
+			}
+			// a mouth is one side more of a hex64 index
+			for (t in ts.terrains)
+				if (t.mouth != null && t.mouth.length > 0)
+					for (a in t.autotiles)
+						if (tsBuilder.autotileFormat(a) != AutotileFormat.Hex64)
+							throw builderErrorAt(node, 'tilemap $name: terrain ' + t.name + ' has mouth:, which opens a side of a hex64 tile, and its autotile $a is not hex64', "tilemap_grid");
+		}
 		return {tileset: ts, tiles: tiles};
 	}
 
@@ -10781,6 +10798,17 @@ class MultiAnimBuilder {
 		for (c => platform in def.levelPlatforms)
 			if (!Lambda.exists(ts.platforms, p -> p.name == platform))
 				throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is platform $platform, which tileset ' + def.tileset + ' has not (' + ([for (p in ts.platforms) p.name].join(", ")) + ')', "tilemap_platform");
+		final tsRamps = ts.ramps != null ? ts.ramps : [];
+		final levelRamps = def.levelRamps;
+		if (levelRamps != null)
+			for (c => ramp in levelRamps)
+				if (!Lambda.exists(tsRamps, r -> r.name == ramp))
+					throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is ramp $ramp, which tileset ' + def.tileset + ' has not ('
+						+ (tsRamps.length > 0 ? [for (r in tsRamps) r.name].join(", ") : "it has no ramp") + ')', "tilemap_ramp");
+		for (r in tsRamps)
+			for (piece in [r.piece, r.left, r.right, r.single])
+				if (piece != null && !has(ts.atlas, piece))
+					throw builderErrorAt(node, 'tileset ' + def.tileset + ': ramp ' + r.name + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 		final terrainNames = [for (t in ts.terrains) t.name];
 		for (c => value in def.legend) {
 			// a terrain (or none) and the overlays on it: the ground first, if there is one, then overlays only
@@ -10804,7 +10832,22 @@ class MultiAnimBuilder {
 		for (l in def.layers) {
 			final sheet = l.sheet != null ? l.sheet : ts.atlas;
 			final layersOwn = l.sheet != null;
+			final onCorners = l.on == "corners";
+			if (onCorners && ts.grid != null && ts.grid.kind != "orthogonal")
+				throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners, which are for the square grid; on the ' + ts.grid.kind + ' grid put its cells on cells', "tilemap_grid");
 			for (c => cell in l.legend) {
+				// a cell drawn by an autotile: a connect16 one of the tileset's file, no frames of its name
+				final drawnBy = Lambda.find(ts.cells, x -> x.name == cell && x.autotile != null);
+				if (drawnBy != null) {
+					final autotile:String = drawnBy.autotile ?? "";
+					final format = try tiles.autotileFormat(autotile) catch (e:BuilderError)
+						throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell: ' + e.message, e.code);
+					if (format != AutotileFormat.Connect16)
+						throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell: autotile $autotile is not of the connect16 format: a cell drawn by an autotile joins the same cell on its four sides (N 1, E 2, S 4, W 8)', "tilemap_cell_autotile");
+					continue;
+				}
+				if (onCorners)
+					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners: "$c" is $cell, which is drawn by frames of its name; a cell on corners is drawn by an autotile (cell $cell { autotile: … } in tileset ' + def.tileset + ')', "tilemap_cell_autotile");
 				if (!has(sheet, cell, layersOwn))
 					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ': "$c" is $cell, which sheet $sheet has not', "tilemap_missing_cell");
 				// an object of several cells is as wide as its size says, and at least as tall, in every
@@ -10825,7 +10868,7 @@ class MultiAnimBuilder {
 		}
 		if (def.levels.length > 0) {
 			for (r in ts.rises)
-				for (piece in (r.sides : Array<Null<String>>).concat([r.left, r.right, r.single]))
+				for (piece in (r.sides : Array<Null<String>>).concat([r.left, r.right, r.single, r.outerLeft, r.outerRight, r.innerLeft, r.innerRight]))
 					if (piece != null && !has(ts.atlas, piece))
 						throw builderErrorAt(node, 'tileset ' + def.tileset + ': rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 			// every rise the map has, in a direction the tileset draws sides toward, needs its rise
@@ -10920,8 +10963,9 @@ class MultiAnimBuilder {
 	 *
 	 * Same rules for every source: `mapping:` maps autotile index -> source index, identity when
 	 * absent. An index with no source tile is an error, except:
-	 * - blob47 with `allowPartialMapping: true` uses the closest mapped tile
-	 *   (`Autotile.applyBlob47FallbackWithMap`);
+	 * - every format with `allowPartialMapping: true` uses the closest mapped tile
+	 *   (`Autotile.applyBlob47FallbackWithMap`, `getHex64FallbackChain`, `getCornerFallbackChain`,
+	 *   `getConnect16FallbackChain`, `getCrossFallbackChain`);
 	 * - corner index 0 (no filled cell) is optional — it is never drawn.
 	 */
 	function getAutotileTiles(name:String, node:Node, def:AutotileDef):Array<Null<Array<AutotileTile>>> {
@@ -10955,7 +10999,15 @@ class MultiAnimBuilder {
 		}
 
 		final optionalIndex = format == AutotileFormat.Corner ? 0 : -1;
-		final partial = (format == AutotileFormat.Blob47 || format == AutotileFormat.Hex64) && def.allowPartialMapping == true;
+		final partial = def.allowPartialMapping == true;
+		function fallbackOf(i:Int):Int
+			return switch format {
+				case Hex64: bh.base.Autotile.getHex64FallbackChain(i, mapping).result;
+				case Corner: bh.base.Autotile.getCornerFallbackChain(i, mapping).result;
+				case Connect16: bh.base.Autotile.getConnect16FallbackChain(i, mapping).result;
+				case Cross: bh.base.Autotile.getCrossFallbackChain(i, mapping).result;
+				case Blob47: bh.base.Autotile.applyBlob47FallbackWithMap(i, mapping);
+			}
 		final alternates = def.alternates;
 		final transforms = def.transforms;
 		// Every source index an autotile index draws from: mapping's, then its alternates; and how
@@ -10973,15 +11025,16 @@ class MultiAnimBuilder {
 		final tiles:Array<Null<Array<AutotileTile>>> = [];
 		for (i in 0...count) {
 			var found = sourcesOf(i);
-			if (found == null && partial)
-				found = sourcesOf(format == AutotileFormat.Hex64 ? bh.base.Autotile.getHex64FallbackChain(i, mapping).result : bh.base.Autotile.applyBlob47FallbackWithMap(i, mapping));
+			// corner index 0 is drawn as nothing: never a fallback's
+			if (found == null && partial && i != optionalIndex)
+				found = sourcesOf(fallbackOf(i));
 			if (found == null) {
 				if (i == optionalIndex) {
 					tiles.push(null);
 					continue;
 				}
 				final where = explicitMapping != null ? "mapping: has no entry for it" : source.desc + ' does not provide it';
-				final hint = !partial && (format == AutotileFormat.Blob47 || format == AutotileFormat.Hex64) ? " (or set allowPartialMapping: true to use the closest mapped tile)" : "";
+				final hint = !partial ? " (or set allowPartialMapping: true to use the closest mapped tile)" : "";
 				throw builderErrorAt(node, 'autotile "$name": no tile for $formatName index $i - $where$hint', "autotile_missing_tile");
 			}
 			final variants:Array<AutotileTile> = [];

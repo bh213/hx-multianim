@@ -1,0 +1,70 @@
+version: 1.0
+
+// Walls one cell thick, seen from above with their brick face: a wall is a level up, its top the
+// level's edge, a connect16 autotile (the piece joining the wall cells beside it, N 1 + E 2 + S 4 +
+// W 8), and its face the rise's side, one cell tall, on the floor below every cell of wall with
+// floor under it. A wall going down the room shows no face but at its foot. A face that stops
+// against a wall going down (a run's end as high as the top, the cell in front of it too) takes the
+// inner pieces, in the wall's shadow; one that stops at a doorway or the room's corner its own ends.
+// A lone pillar is a run of one: the single piece under the top that joins nothing.
+// The art is drawn for this test (test/res/walltops, CC0).
+
+#wt atlas2("walltops/walltops.png") {
+    floor: 0, 16, 16, 16, index: 0
+    floor: 16, 16, 16, 16, index: 1
+    face1: 32, 16, 16, 16
+    faceL: 48, 16, 16, 16
+    face: 64, 16, 16, 16
+    faceR: 80, 16, 16, 16
+    faceInL: 96, 16, 16, 16
+    faceInR: 112, 16, 16, 16
+}
+
+#wallTop autotile {
+    format: connect16
+    tileSize: 16
+    file: "walltops/walltops.png"
+    region: [0, 0, 256, 16]
+}
+
+#keep tileset {
+    tileSize: 16
+    atlas: "wt"
+    edge: wallTop
+    terrain floor { cells: "floor" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" single: "face1" innerLeft: "faceInL" innerRight: "faceInR" span: 1 metadata { wall:bool => true } }
+}
+
+#hall tilemap {
+    tileset: keep
+    size: 15, 10
+    legend { ".": floor }
+    terrain: [
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "...............",
+        "..............."
+    ]
+    levels: [
+        "111111111111111",
+        "100000100000001",
+        "100000100000001",
+        "100111100010001",
+        "100000000000001",
+        "100000000000001",
+        "100100000011101",
+        "100000000000001",
+        "111100111111111",
+        "000000000000000"
+    ]
+}
+
+#tilemapWallFaces programmable() {
+    tilemap(hall): 8, 8
+}

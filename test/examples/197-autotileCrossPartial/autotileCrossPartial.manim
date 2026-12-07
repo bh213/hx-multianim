@@ -1,0 +1,75 @@
+version: 1.0
+
+// A cross autotile from a pack that draws only a 3x3 top (corners, sides, middle) and no inner
+// corners: allowPartialMapping: true draws each of the four missing pieces as the middle, the grass
+// running on where an L or a U turns inward. The edge of a raised level drawn with it, the pack's
+// two-cell cliff the rise's side. Left: an L and a U open at the top; right: a ring round a hollow, its four inner
+// corners from the middle too.
+// Tiles: Minifantasy - Forgotten Plains by Krishna Palacio (free tiles).
+
+#fp atlas2("Tileset/Minifantasy_ForgottenPlainsTiles.png") {
+    grass: 32, 24, 8, 8, index: 0
+    grass: 32, 40, 8, 8, index: 1
+    grass: 32, 48, 8, 8, index: 2
+    grass: 32, 32, 8, 8, index: 3
+    faceL: 192, 152, 8, 8, index: 0
+    faceL: 192, 160, 8, 8, index: 1
+    face: 200, 152, 8, 8, index: 0
+    face: 200, 160, 8, 8, index: 1
+    faceR: 208, 152, 8, 8, index: 0
+    faceR: 208, 160, 8, 8, index: 1
+}
+
+// the island's 3x3 top, row by row: NW N NE / W middle E / SW S SE; the inner corners (9 to 12) not drawn
+#top autotile {
+    format: cross
+    tileSize: 8
+    file: "Tileset/Minifantasy_ForgottenPlainsTiles.png"
+    region: [192, 128, 24, 24]
+    allowPartialMapping: true
+    mapping: [5: 0, 0: 1, 6: 2, 1: 3, 2: 4, 3: 5, 7: 6, 4: 7, 8: 8]
+}
+
+#plateaus tileset {
+    tileSize: 8
+    atlas: "fp"
+    edge: top
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 2 }
+}
+
+#shapes tilemap {
+    tileset: plateaus
+    size: 26, 11
+    legend { ".": grass }
+    terrain: [
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        ".........................."
+    ]
+    levels: [
+        "00000000000000000000000000",
+        "01110000110110011111111100",
+        "01110000110110011111111100",
+        "01110000110110011100011100",
+        "01111110111110011100011100",
+        "01111110111110011111111100",
+        "01111110111110011111111100",
+        "00000000000000011111111100",
+        "00000000000000000000000000",
+        "00000000000000000000000000",
+        "00000000000000000000000000"
+    ]
+}
+
+#autotileCrossPartial programmable() {
+    tilemap(shapes): 8, 8
+}

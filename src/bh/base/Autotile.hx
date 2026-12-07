@@ -84,6 +84,21 @@ class Autotile {
 		return getNeighborMask4(grid, x, y);
 	}
 
+	/**
+	 * The index a hex64 sheet numbers a hex by, for the engine's index `ours` (`getHexIndex`): bit k of
+	 * the sheet's index is the side `sides[k]` names (an engine direction), set where that neighbour
+	 * is the same terrain, or another one when `facingOther` (a shore drawn on land where the sides face
+	 * water). `sides` [0, 1, 2, 3, 4, 5] with `facingOther` false is `ours` itself.
+	 */
+	public static function hexSheetIndex(ours:Int, sides:Array<Int>, facingOther:Bool):Int {
+		final bits = facingOther ? ~ours & (HEX64_TILE_COUNT - 1) : ours;
+		var sheet = 0;
+		for (k in 0...6)
+			if ((bits >> sides[k]) & 1 != 0)
+				sheet |= 1 << k;
+		return sheet;
+	}
+
 	#if !noheaps
 	/**
 	 * Hex64 index of the cell `grid[y][x]`: bit d set where its neighbour in direction d is filled,
@@ -132,11 +147,130 @@ class Autotile {
 	}
 
 	/**
+	 * Fallback for a connect16 index with no tile in `mapping` (a line set without its lone piece,
+	 * its ends or a crossing): the mapped piece that keeps the most of the sides the cell joins
+	 * (a side dropped is a break in the line where a neighbour runs into the cell), then the one
+	 * that adds the fewest sides (a stub into nothing), then one that runs straight through over one
+	 * that turns, then the lower index. A lone cell (0) so takes an end, else a straight piece; a
+	 * missing end (N, 1) the straight piece through it (5); a missing crossing a T.
+	 * Returns {result, skipped} as `getBlob47FallbackChain` does; `result == tileIndex` when nothing fits.
+	 */
+	public static function getConnect16FallbackChain(tileIndex:Int, mapping:Map<Int, Int>):{result:Int, skipped:Array<Int>} {
+		if (mapping.exists(tileIndex))
+			return {result: tileIndex, skipped: []};
+		// a piece of two or more sides with no two opposite (N+S 5, E+W 10) turns
+		inline function turns(c:Int):Int
+			return bitCount(c) >= 2 && (c & 5) != 5 && (c & 10) != 10 ? 1 : 0;
+		final candidates = [for (i in 0...16) if (i != tileIndex) i];
+		candidates.sort((a, b) -> {
+			final dropA = bitCount(tileIndex & ~a);
+			final dropB = bitCount(tileIndex & ~b);
+			if (dropA != dropB) return dropA - dropB;
+			final addA = bitCount(a & ~tileIndex);
+			final addB = bitCount(b & ~tileIndex);
+			if (addA != addB) return addA - addB;
+			final turnA = turns(a);
+			final turnB = turns(b);
+			if (turnA != turnB) return turnA - turnB;
+			return a - b;
+		});
+		final skipped:Array<Int> = [];
+		for (c in candidates) {
+			if (mapping.exists(c))
+				return {result: c, skipped: skipped};
+			skipped.push(c);
+		}
+		return {result: tileIndex, skipped: skipped};
+	}
+
+	/**
+	 * Fallback for a corner index with no tile in `mapping` (most often a set without its two
+	 * diagonal pieces, 6 and 9): the mapped index whose corners differ from it in the fewest places,
+	 * of those the one with more terrain (the two diagonal cells drawn joined, not cut apart), then
+	 * the lower index. Index 0 is never a fallback: it is drawn as nothing. A missing 6 (NE + SW)
+	 * so takes 7 (all but SE), a missing 9 (NW + SE) 11 (all but SW).
+	 * Returns {result, skipped} as `getBlob47FallbackChain` does; `result == tileIndex` when nothing fits.
+	 */
+	public static function getCornerFallbackChain(tileIndex:Int, mapping:Map<Int, Int>):{result:Int, skipped:Array<Int>} {
+		if (mapping.exists(tileIndex))
+			return {result: tileIndex, skipped: []};
+		final candidates = [for (i in 1...16) if (i != tileIndex) i];
+		candidates.sort((a, b) -> {
+			final da = bitCount(a ^ tileIndex);
+			final db = bitCount(b ^ tileIndex);
+			if (da != db) return da - db;
+			final ba = bitCount(a);
+			final bb = bitCount(b);
+			if (ba != bb) return bb - ba;
+			return a - b;
+		});
+		final skipped:Array<Int> = [];
+		for (c in candidates) {
+			if (mapping.exists(c))
+				return {result: c, skipped: skipped};
+			skipped.push(c);
+		}
+		return {result: tileIndex, skipped: skipped};
+	}
+
+	/**
+	 * What each cross index draws, as bits: the sides it borders (N 1, E 2, S 4, W 8) and the
+	 * diagonal it is notched at (NE 16, NW 32, SE 64, SW 128). `getCrossIndex`'s layout.
+	 */
+	static final crossFeatures:Array<Int> = [1, 8, 0, 2, 4, 1 | 8, 1 | 2, 4 | 8, 4 | 2, 16, 32, 64, 128];
+
+	/** Of two cross indices as close, the one taken first: the centre, then the top and bottom edges (a raised level's lip runs along them), then the sides, the outer corners and the inner ones. */
+	static final crossPreference:Array<Int> = [1, 3, 0, 4, 2, 5, 6, 7, 8, 9, 10, 11, 12];
+
+	/**
+	 * Fallback for a cross index with no tile in `mapping` (most often a set without its four inner
+	 * corners): the mapped index whose borders and notches differ from it in the fewest places, of
+	 * those the one with fewer (the terrain run on, not a seam drawn inside it), then the centre, the
+	 * N and S edges, the W and E edges, the outer and the inner corners in that order. A missing inner
+	 * corner so takes the centre (2), a missing edge the centre, a missing outer corner the edge above
+	 * or below it (N 0 for NW 5 and NE 6, S 4 for SW 7 and SE 8), where a level's lip runs.
+	 * Returns {result, skipped} as `getBlob47FallbackChain` does; `result == tileIndex` when nothing fits.
+	 */
+	public static function getCrossFallbackChain(tileIndex:Int, mapping:Map<Int, Int>):{result:Int, skipped:Array<Int>} {
+		if (mapping.exists(tileIndex))
+			return {result: tileIndex, skipped: []};
+		final wanted = crossFeatures[tileIndex];
+		final candidates = [for (i in 0...CROSS_TILE_COUNT) if (i != tileIndex) i];
+		candidates.sort((a, b) -> {
+			final da = bitCount(crossFeatures[a] ^ wanted);
+			final db = bitCount(crossFeatures[b] ^ wanted);
+			if (da != db) return da - db;
+			final fa = bitCount(crossFeatures[a]);
+			final fb = bitCount(crossFeatures[b]);
+			if (fa != fb) return fa - fb;
+			return crossPreference[a] - crossPreference[b];
+		});
+		final skipped:Array<Int> = [];
+		for (c in candidates) {
+			if (mapping.exists(c))
+				return {result: c, skipped: skipped};
+			skipped.push(c);
+		}
+		return {result: tileIndex, skipped: skipped};
+	}
+
+	/**
 	 * Which of `count` variants a position takes: the same for the same position every time, and
-	 * spread evenly, so a map drawn again looks the same and repeats do not line up.
+	 * spread evenly, so a map drawn again looks the same and repeats do not line up, whatever the
+	 * count. The position's hash is mixed (murmur3's finalizer) before the `% count`, so its low
+	 * bits depend on every bit of x and y: unmixed, 2, 4 or 8 variants repeated every 2, 4 or 8
+	 * cells (2 a checkerboard). `haxe.Int32` keeps the multiplies 32-bit on every target.
 	 */
 	public static inline function variantAt(x:Int, y:Int, count:Int):Int {
-		return count <= 1 ? 0 : (((x * 73856093) ^ (y * 19349663)) & 0x7FFFFFFF) % count;
+		if (count <= 1)
+			return 0;
+		var h:haxe.Int32 = (x * 73856093) ^ (y * 19349663);
+		h = h ^ (h >>> 16);
+		h = h * 0x85EBCA6B;
+		h = h ^ (h >>> 13);
+		h = h * 0xC2B2AE35;
+		h = h ^ (h >>> 16);
+		return ((h : Int) & 0x7FFFFFFF) % count;
 	}
 
 	/** True when `grid[y][x]` exists and is non-zero. */

@@ -907,8 +907,19 @@ class ManimNeedsTools {
 					if (r.left != null) addSheet(def.atlas, r.left);
 					if (r.right != null) addSheet(def.atlas, r.right);
 					if (r.single != null) addSheet(def.atlas, r.single);
+					for (corner in [r.outerLeft, r.outerRight, r.innerLeft, r.innerRight])
+						if (corner != null) addSheet(def.atlas, corner);
 					any = true;
 				}
+				final ramps = def.ramps;
+				if (ramps != null)
+					for (r in ramps) {
+						addSheet(def.atlas, r.piece);
+						if (r.left != null) addSheet(def.atlas, r.left);
+						if (r.right != null) addSheet(def.atlas, r.right);
+						if (r.single != null) addSheet(def.atlas, r.single);
+						any = true;
+					}
 				if (!any && !sheets.exists(def.atlas))
 					sheets.set(def.atlas, []);
 			case TILEMAP(def):
@@ -935,7 +946,9 @@ class ManimNeedsTools {
 					if (sheet == null)
 						continue;
 					for (_ => cell in l.legend)
-						addSheet(sheet, cell);
+						// a cell drawn by an autotile (`autotile:`) is no frame of its name: its autotile's art is the autotile's own
+						if (!drawnByAutotile(def.tileset, cell))
+							addSheet(sheet, cell);
 				}
 			case FINAL_VAR(_, value): rv(value);
 			case SWITCH(_, arms):
@@ -972,6 +985,21 @@ class ManimNeedsTools {
 	var rootNodes:Null<Map<String, Node>> = null;
 
 	/** The atlas of a tileset of this file, by name (a tileset is always a root node); null when it is not here. */
+	/** Whether a tileset of this file draws a cell by an autotile (`cell name { autotile: … }`). **/
+	function drawnByAutotile(tileset:String, cell:String):Bool {
+		if (rootNodes != null) {
+			final ts = rootNodes.get(tileset);
+			if (ts != null)
+				switch ts.type {
+					case TILESET(def):
+						for (c in def.cells)
+							if (c.name == cell && c.autotile != null) return true;
+					default:
+				}
+		}
+		return false;
+	}
+
 	function atlasOfTileset(name:String):Null<String> {
 		if (rootNodes != null) {
 			final ts = rootNodes.get(name);

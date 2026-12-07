@@ -1,0 +1,77 @@
+version: 1.0
+
+// Stairs from a raised level to the ground, put in the levels rows: a "/" is a ramp cell, the first
+// cell below the level's edge. Where it is, the stone face (the rise's side, two cells tall, the
+// pack's two-cell cliff) is not drawn and the stairs are, over the same two cells; a run of three
+// ramp cells takes the stairs' left and right pieces at its ends, a run of one its single piece. The
+// level's edge is the cliff top cut from the same island (a blob47 of its 3x3 grass, the bottom row
+// with the stone lip); it is open over each ramp, the grass running on to the stairs. Left: the same
+// level without ramps.
+// Tiles: Minifantasy - Forgotten Plains by Krishna Palacio (free tiles).
+
+#fp atlas2("Tileset/Minifantasy_ForgottenPlainsTiles.png") {
+    grass: 32, 24, 8, 8, index: 0
+    grass: 32, 40, 8, 8, index: 1
+    grass: 32, 48, 8, 8, index: 2
+    grass: 32, 32, 8, 8, index: 3
+    faceL: 192, 152, 8, 8, index: 0
+    faceL: 192, 160, 8, 8, index: 1
+    face: 200, 152, 8, 8, index: 0
+    face: 200, 160, 8, 8, index: 1
+    faceR: 208, 152, 8, 8, index: 0
+    faceR: 208, 160, 8, 8, index: 1
+    stairsL: 80, 160, 8, 8, index: 0
+    stairsL: 80, 168, 8, 8, index: 1
+    stairs: 88, 160, 8, 8, index: 0
+    stairs: 88, 168, 8, 8, index: 1
+    stairsR: 96, 160, 8, 8, index: 0
+    stairsR: 96, 168, 8, 8, index: 1
+    stairs1: 32, 152, 8, 8, index: 0
+    stairs1: 32, 160, 8, 8, index: 1
+}
+
+// the cliff top: the island's 3x3 grass (corners, sides, middle), the rest drawn as the closest
+#top autotile {
+    format: blob47
+    tileSize: 8
+    file: "Tileset/Minifantasy_ForgottenPlainsTiles.png"
+    region: [192, 128, 24, 24]
+    allowPartialMapping: true
+    mapping: [10:0, 31:1, 26:2, 12:3, 46:4, 42:5, 4:6, 36:7, 34:8]
+}
+
+#stone tileset {
+    tileSize: 8
+    atlas: "fp"
+    edge: top
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 2 metadata { wall:bool => true } }
+    ramp stairs { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" metadata { climb:bool => true } }
+}
+
+#plain tilemap {
+    tileset: stone
+    size: 12, 8
+    legend { ".": grass }
+    terrain: ["............", "............", "............", "............", "............", "............", "............", "............"]
+    levels: ["000000000000", "001111111100", "001111111100", "001111111100", "000000000000", "000000000000", "000000000000", "000000000000"]
+}
+
+#withStairs tilemap {
+    tileset: stone
+    size: 12, 8
+    legend { ".": grass }
+    terrain: ["............", "............", "............", "............", "............", "............", "............", "............"]
+    levels {
+        legend { "/": ramp stairs }
+        rows: ["000000000000", "001111111100", "001111111100", "001111111100", "000/00///000", "000000000000", "000000000000", "000000000000"]
+    }
+}
+
+#tilemapRamps programmable() {
+    tilemap(plain): 8, 8
+    text(f3x5, "the side", #555555, left): 8, 76
+
+    tilemap(withStairs): 120, 8
+    text(f3x5, "ramp stairs at / in the levels", #555555, left): 120, 76
+}

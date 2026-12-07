@@ -1830,7 +1830,9 @@ Root-level element for procedural terrain. An autotile names a tileset and an in
     <source>
     [mapping: [...]]
     [region: [x, y, w, h]]          // file: source only
-    [allowPartialMapping: true]     // blob47 and hex64 only
+    [allowPartialMapping: true]     // indices the art has no tile for draw the closest it has
+    [sides: e, se, sw, w, nw, ne]   // hex64: the side each bit of the sheet's index stands for
+    [facing: same | other]          // hex64: a bit set where that neighbour is the same terrain, or another
 }
 ```
 
@@ -1841,7 +1843,7 @@ Root-level element for procedural terrain. An autotile names a tileset and an in
 | `corner` | 16 | One tile per grid **corner** (dual grid, offset by half a tile). Index = which of the 4 cells around the corner are terrain: `NW 1 + NE 2 + SW 4 + SE 8`. Index 0 is never drawn. | Your tileset is a 3x3 patch + 4 inner corners + 2 diagonals (15 tiles, the 16th is the plain background) - the most common two-terrain layout. Covers **every** grid configuration, including isolated cells, 1-wide strips and diagonal touches. |
 | `blob47` | 47 | One tile per filled cell, chosen from all 8 neighbours (a diagonal only counts when both adjacent sides are present). | Your tileset has the full 47-tile blob layout. With fewer tiles, see [Partial mapping](#partial-mapping-blob47). |
 | `cross` | 13 | One tile per filled cell: 4 edges, center, 4 outer + 4 inner corners (`0=N 1=W 2=C 3=E 4=S`, `5-8` = NW/NE/SW/SE outer, `9-12` = NE/NW/SE/SW inner). | Legacy 13-tile sets. Cannot express isolated cells, 1-wide strips or two missing diagonals (they render as the center tile). |
-| `hex64` | 64 | One tile per filled hex, from its 6 neighbours: bit d set where the neighbour in direction d is terrain, the directions from the top clockwise (pointy `NE 1, E 2, SE 4, SW 8, W 16, NW 32`; flat `N 1, NE 2, SE 4, S 8, SW 16, NW 32`). With `allowPartialMapping: true` an index with no tile takes the mapped one whose sides differ in the fewest places (more of them first), then the full hex (63), then the lone one (0). | A hex terrain on a hex grid (`grid: hex, …` in a tileset). Built alone (`buildAutotile`), it is laid on pointy hexes of its `tileSize`, odd rows pushed. |
+| `hex64` | 64 | One tile per filled hex, from its 6 neighbours: bit d set where the neighbour in direction d is terrain, the directions from the top clockwise (pointy `NE 1, E 2, SE 4, SW 8, W 16, NW 32`; flat `N 1, NE 2, SE 4, S 8, SW 16, NW 32`). With `allowPartialMapping: true` an index with no tile takes the mapped one whose sides differ in the fewest places (more of them first), then the full hex (63), then the lone one (0). | A hex terrain on a hex grid (`grid: hex, …` in a tileset). Built alone (`buildAutotile`), it is laid on pointy hexes of its `tileSize`, odd rows pushed. A sheet numbered another way is read as it is with [`sides:`](#hex64-sheets-numbered-their-own-way). |
 | `connect16` | 16 | One tile per filled cell, a line that joins it to each of its 4 neighbours of the same terrain: index `N 1 + E 2 + S 4 + W 8` (`Autotile.getConnect16Index`). 0 is the lone piece, 1, 2, 4 and 8 the ends (open to that side), 5 and 10 the straights, 3, 6, 12 and 9 the corners, 7, 11, 13 and 14 the junctions, 15 the crossing; a diagonal neighbour is no join. On the isometric grid N, E, S and W are the grid's: the diamond's top-right, bottom-right, bottom-left and top-left edges. No hex form (a hex map with one is an error, `tilemap_grid`). | Roads, rails, rivers, pipes, a wall run: a set of 16 named by the sides each piece joins. As a tileset's terrain (`terrain road { autotile: road }`) a road is painted cell by cell and every piece is picked; `tilemap(fill(…))` alike. Unlike a ground's autotile, which is drawn under the terrains above it too, a line's joins and is drawn on its own terrain's cells alone: a pond declared after the road is no road under the water, and the road does not run into it. |
 
 Edge tiles are named after the side that **borders empty space**: the `N edge` tile is used for a cell with no terrain to its north. Inner corners are named after the missing diagonal.
@@ -1928,15 +1930,70 @@ to its first tile, `spacing: 2` between tiles, as sheets exported with gutters h
 then hold whole tiles that way: `n` tiles take `2 * margin + n * tileSize + (n - 1) * spacing`.
 `autotileRegionSheet` draws its numbered grid on the tiles as they sit.
 
-Every autotile index needs a tile, otherwise building fails with a `BuilderError` naming the index - with two exceptions: `corner` index 0 (never drawn) and `blob47` with `allowPartialMapping: true`. A mapping target outside the source (e.g. past the end of the region) is an error too.
+Every autotile index needs a tile, otherwise building fails with a `BuilderError` naming the index - with two exceptions: `corner` index 0 (never drawn) and a set with `allowPartialMapping: true` (any format). A mapping target outside the source (e.g. past the end of the region) is an error too.
 
 Use `generated(autotileRegionSheet(...))` (below) to see the source indices of a `file:` region.
 
-### Partial Mapping (blob47)
+### Partial Mapping
 
 Many tilesets only provide a subset of the 47 blob tiles. With `allowPartialMapping: true`, an unmapped blob47 index uses the closest mapped tile: same sides with the closest diagonal combination first (fewest mismatched diagonals), then fewer sides, then the full tile (46), then the isolated tile (0). The same applies to a `tiles:` list shorter than 47 without a mapping.
 
 Fallback can only approximate: a 15-tile patch has no tiles for isolated cells or 1-wide strips, so those render as plain center tiles. Many packs ship the missing pieces elsewhere on the sheet (single blob, strip caps, 1-wide paths, T-junctions) - point `region:` at the whole area and map them; [test/examples/30-blob47Fallback/](../test/examples/30-blob47Fallback/) maps 35 of the 47 indices from the Forgotten Plains dirt tiles this way. If your tileset is only a 3x3 patch + inner corners + diagonals, use `format: corner` instead - it needs no fallback.
+
+`allowPartialMapping: true` works for every other format too, each with its own idea of the closest piece. It never makes a piece the art lacks: a missing index draws one of the pieces it has.
+
+- **`corner`**, most often a set without its two diagonal pieces (6: NE + SW, 9: NW + SE; Minifantasy's Ancient Forests ground is one): the mapped index whose corners differ in the fewest places, of those the one with more terrain, then the lower index. A missing diagonal so draws three cells of terrain, 6 as 7 (all but SE) and 9 as 11 (all but SW): two cells that touch only at a corner are drawn joined. Index 0 is drawn as nothing and is never a fallback.
+- **`connect16`**, a road, rail, river or pipe set without its lone piece, its ends or a crossing (most line sets lack the lone piece): the mapped piece that keeps the most of the sides the cell joins (a side dropped is a break where a neighbour runs in), then the one that adds the fewest (a stub into nothing), then one that runs straight through over one that turns, then the lower index. A lone cell so draws the first end the set has (N 1, E 2, S 4, W 8), or a straight piece in a set with no ends; a missing end draws the straight piece through it; a missing crossing a T (7).
+- **`hex64`**: the mapped index whose sides differ in the fewest places, of those the one with more of them, then the full hex (63), then the lone one (0).
+- **`cross`**, most often a pack that draws a 3x3 top (corners, sides, middle) and no inner corners: the mapped index whose borders and notches differ in the fewest places, of those the one with fewer, then the middle, the top and bottom edges, the sides, the outer and inner corners in that order. A missing inner corner so draws the middle (the terrain runs on where an L turns inward), a missing edge the middle, a missing outer corner the top or bottom edge beside it (a raised level's lip runs along those). [test/examples/197-autotileCrossPartial/](../test/examples/197-autotileCrossPartial/) draws an L, a U and a ring of the Forgotten Plains stone top this way.
+
+[test/examples/190-autotilePartial/](../test/examples/190-autotilePartial/) draws Kenney's channel set (15 pieces, no lone one) and the Forgotten Plains dirt without its diagonals.
+
+### hex64 sheets numbered their own way
+
+Hex packs lay their 64 pieces out by a mask too, but rarely in the engine's order. Most follow Godot
+(`get_surrounding_cells`): tile `m` at `(m % 8, m / 8)`, bit 0 the east side, then clockwise. `sides:`
+names the side each bit of the sheet's index stands for, bit 0 first, and the sheet is read as it is:
+
+```manim
+// a Godot sheet: pointy hexes e, se, sw, w, nw, ne; flat hexes se, s, sw, nw, n, ne
+#grass autotile { format: hex64 tileSize: 16 file: "grass_hex_pointy_16px.png" sides: e, se, sw, w, nw, ne }
+#grassFlat autotile { format: hex64 tileSize: 16 file: "grass_hex_flat_16px.png" sides: se, s, sw, nw, n, ne }
+```
+
+The names say which hexes the sheet is for: `e` and `w` are a pointy hex's sides, `n` and `s` a flat
+one's (the other four are both's). A tile map on the other kind of hex is an error (`tilemap_grid`):
+read so, every piece would be a side off. A `mapping:` with `sides:` is keyed by the sheet's index,
+the number the pack's own notes give a piece (`mapping: [32: 5]` is the sheet's NE-alone piece).
+
+`facing: other` sets a bit where the neighbour is **another** terrain: a shore drawn on land, picked
+by the sides that face water (HEXFALL's coast and shore foam; its range outlines, by the sides that
+face out of the range). `facing: same`, the default, is a ground's or a road's: the sides that join
+the same terrain. A shore so numbered is a [transition](#tileset) onto the land, drawn on the land's
+cells where they meet the water:
+
+```manim
+#coast autotile { format: hex64 tileSize: 32 file: "hexfall_coast.png" sides: e, se, sw, w, nw, ne facing: other }
+#river autotile { format: hex64 tileSize: 32 file: "hexfall_river.png" sides: e, se, sw, w, nw, ne }
+#islands tileset {
+    grid: hex, 32, 32, pointy, odd
+    atlas: "ground"
+    terrain shallow { cells: "shallow" }
+    terrain sand { cells: "sand" }
+    terrain grass { cells: "grass" }
+    terrain river { autotile: river  over: true  mouth: shallow }
+    transition shallow, grass { autotile: coast  ignore: sand }
+}
+```
+
+A river's sheet draws a lone side as a spring pool. Where a river ends at water it should run into it
+instead: `mouth: shallow, deep` on the river's terrain gives a cell of it with at most one river
+neighbour, beside a cell whose ground is one of those, one side more toward that water (the side most
+nearly opposite the river it comes from; the first from the top, clockwise, on a tie), the rule
+HEXFALL's own demo follows. A river's other end, away from water, keeps its spring.
+
+[test/examples/195-autotileHexSides/](../test/examples/195-autotileHexSides/) reads a Godot pack's
+pointy and flat sheets with no mapping.
 
 ### Examples
 
@@ -2068,16 +2125,18 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `edge: autotile` | The outline of a higher level, drawn along the rim of every level above 0 (not its inside, so the terrains on it show); needed when there are rises |
 | `edge <terrain>: autotile` | The outline where that terrain is on top, in place of `edge`: for a tileset whose cliff rim is drawn with the ground it holds (a rim of stone round grass, another round dirt) |
 | `terrain name { … }` | A terrain, drawn in the order written, bottom first; each is drawn under every terrain after it (its autotile covers their cells too, so what is drawn over it has something under it), an overlay (`over: true`, below) apart. A tileset of things to place only (trees, houses, furniture) has none: its maps are all `none` (`legend { " ": none }`), its cells in layers, laid over a map of another tileset's ground |
-| `transition a, b { autotile: … }` | Where terrain `b` meets terrain `a` (or `none`, the map's edge included) and nothing else, this autotile is drawn over `b`'s own there: for a tileset whose edge between those two is its own tile set (grass to water, not grass to anything). `a` is below `b`; one autotile a frame when `b` is animated. It is drawn on `b`'s cells, by which of their neighbours are `b` (or above): an edge a sheet draws on the ground around a terrain (a sunken floor's rim on the dirt beside it) is the ground's transition from that terrain, the floor declared under the dirt |
+| `transition a, b { autotile: … }` | Where terrain `b` meets terrain `a` (or `none`, the map's edge included) and nothing else, this autotile is drawn over `b`'s own there: for a tileset whose edge between those two is its own tile set (grass to water, not grass to anything). `a` is below `b`; one autotile a frame when `b` is animated. It is drawn on `b`'s cells, by which of their neighbours are `b` (or above): an edge a sheet draws on the ground around a terrain (a sunken floor's rim on the dirt beside it) is the ground's transition from that terrain, the floor declared under the dirt. When `b` is drawn from `cells:` (a whole tile a cell, still) it takes one autotile, drawn over its own cells' frames where they meet `a`: a shore on whole-hex land tiles, an autotile with `facing: other` numbering it by the sides that face the water |
 | `transition a, b { autotile: …  ignore: c, d }` | The terrains named count as `b` for this transition: a cell of `b` that touches `a` and one of them still meets `a`, and the edge faces `a` alone. For a third terrain below `b` that `b` also touches: shallows one cell wide between land and the deep sea (`transition land, shallows { autotile: coast  ignore: sea }`), a dirt yard round a sunken floor that also meets grass. Each a terrain below `b`, neither `a` nor `b` (nor `none`: the map's edge is never ignored) |
 | `rise n { … }` | How a cell `n` levels above its neighbour is drawn (below) |
 | `rise any { … }` | The same for every number of levels that has no rise of its own: a fence behind a plateau is the same however high it is |
 | `rise n <terrain> { … }` | The same where the higher cell is of that terrain. A terrain with rises of its own toward a side uses only those there |
 | `platform name { … }` | A kind of higher level that is not the ground raised: a tree top, a roof (below) |
 | `cell name { … }` | What a named cell of a map's layers is, wherever it is placed: `draw:` (`under`, `over`, `top`, `sorted`: among them, sorted by its feet (`actors` is the older word, still taken), or `side`: in place of a rise's side, below) and `metadata` |
+| `terrain name { offset: x, y }` | Pixels the terrain's tiles, and those of its transitions, are moved past the tileset's `tileOffset`, for art that does not sit in its cell: a 16x32 wall frame laid from its cell's top, `0, -16`, stands its face on its cell and its cap on the cell behind, while the floor stays where it is (a tileset-wide `tileOffset` would move the floor too); planks that overhang their cell. It reads the same cells and, drawn `sorted`, sorts by them; every grid |
 | `cell name { offset: x, y }` | Pixels its picture is moved, past the tileset's `tileOffset`: a banner drawn a few pixels lower than the wall it hangs on, in the wall's tileset. Where it sorts among the actors stays on its cells |
 | `cell name { fps: n }` | Its frames play in a loop, `n` a second, instead of being variants by position: a fountain's water, a torch. Every placed cell shows the same frame (one clock a cell, shared by every layer and chunk); drawn `sorted`, its frames take turns where the cell stands among the actors. Not with `draw: side`, whose frames are its pieces |
 | `cell name { size: w, h anchor: x, y }` | An object of several cells (a tree, a house) whose frames are `w` by `h` cells: the layer's character marks its `anchor` cell (its bottom-left one unless given, counted from its top-left), it is drawn among the actors standing on its feet unless `draw:` says otherwise, and every cell it covers is it (`cellAt`, `metadataAt`; `objectAt` says where its anchor is). It must lie inside the map and cover no other cell of its layer |
+| `cell name { joins: terrain }` | The cells it covers count as that terrain for the autotiles of the cells around them, and that terrain is not drawn under it (the cell's own terrain is): a slope piece seen from the side, a cell by two placed where the ground steps down a cell, its top cell over the sky. The ground beside it is drawn running into it, a top and not a corner. Square grid only |
 
 | In a terrain | |
 |---|---|
@@ -2087,6 +2146,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `draw: sorted` | Square grid: among the actors, not on the ground (`draw: ground`, the default); below |
 | `over: true` | An overlay: drawn over its own cells alone, on their ground (below) |
 | `joins: a, b` | On an overlay: the overlays its autotile counts as its own, so it draws no edge toward them |
+| `mouth: a, b` | Hex grid, a hex64 line (a river): its end beside ground `a` or `b` opens one side into it ([below](#hex64-sheets-numbered-their-own-way)) |
 | `metadata { … }` | What the game reads of a cell of this terrain |
 
 **A terrain among the actors** (`draw: sorted`, square grid): tall walls drawn in a 3/4 view, whose
@@ -2105,10 +2165,10 @@ the ground.
 ```manim
 #dungeon tileset {
     tileSize: 16
-    tileOffset: 0, -16                    // 16x32 wall frames: the face on the wall's cell, the cap above
     atlas: "walls"
     terrain floor { cells: "floor" }
-    terrain wall { autotile: wallHigh draw: sorted metadata { walk:bool => false } }
+    // 16x32 wall frames: the face on the wall's cell, the cap above; the floor stays on its cells
+    terrain wall { autotile: wallHigh offset: 0, -16 draw: sorted metadata { walk:bool => false } }
     cell fountainHead { draw: sorted }
 }
 ```
@@ -2158,9 +2218,85 @@ sorting by feet stays right.
 | `side: "name"` | The side's middle: `span` frames of the name, from the edge outward |
 | `side: "a", "b", "c"` | Several middles, taken in turn along the run (after its first end): a wall drawn as columns that differ |
 | `left:`, `right:`, `single:` | Optional: the side's run's first end (left, or top), its last end, and a side one cell wide |
+| `outerLeft:`, `outerRight:` | Optional, square grid: a wedge on the `span` cells just past the run's first / last end, where the cell beside that end stands lower than the top (the face slanting round an outer corner). Not drawn on a cell another side covers, or one as high as the top; `sideAt` and the rise's metadata cover it as the side's own |
+| `innerLeft:`, `innerRight:` | Optional, square grid: the run's first / last end where it stops against ground as high as its top (an inner corner), in place of `left:`/`right:` |
 | `span: n` | How many cells the side covers |
 | `toward: down` | Which neighbour the side faces: `down` (the default), `up`, `left`, `right`. One rise a number and direction. On the isometric grid `down` (both front faces in one piece), `se` or `sw` (one face); on the hex grid `down` (also `lower`: the whole lower outline), `se`, `sw`, and `s` on flat hexes; `span:` may be left out there |
 | `metadata { … }` | What the game reads of the cells the side covers |
+
+**A side's corners.** Where a run ends, one of three things is beside it: lower ground (an outer
+corner: the hill's face could slant round it), ground as high as the top (an inner corner: the run
+stops against the higher ground of another arm), or another run going on. `outerLeft:`/`outerRight:`
+are wedges drawn on the cells past the first/last end at an outer corner, `span` frames like the side,
+where the cell is lower than the top and no side covers it (a side, of this run or another, wins its
+cell; so below a plus-shaped hill the lower arm's wedge gives way to the side arm's face for a cell and
+shows its second frame under it). `innerLeft:`/`innerRight:` take the end piece's place at an inner
+corner. Off the square grid a raised cell is lifted and shows its own faces, so these are refused there.
+`test/examples/192-tilemapRiseCorners` draws each of them in place.
+
+```manim
+rise 1 { side: "face" left: "faceL" right: "faceR" span: 2
+         outerLeft: "wedgeL" outerRight: "wedgeR" innerLeft: "cornerL" innerRight: "cornerR" }
+```
+
+**Stairs and ramps** between levels (square grid). A tileset's `ramp` names the pieces; a map puts
+a ramp in its levels' legend and marks it on the first cell below a higher level's edge, toward the
+side's direction, where the side would fall. There the side is not drawn: the ramp's `piece` is, over
+the side's `span` cells, a frame a cell. Several ramp cells side by side are one flight: `left:` at its
+first end, `right:` at its last, `piece` between, `single:` for a flight one cell wide (each optional;
+`piece` where one is left out). The higher level's `edge` treats the ramp as up to the top's level,
+so the outline is open over the flight and turns down at its sides. A ramp cell's own level is its
+legend's (0 when the legend gives none), the level of what walks off its foot. `sideAt` is the side
+there as before; the cell's metadata is the ramp's (in place of the rise's), and `map.rampAt(cx, cy)`
+gives `{name, low, high, toward, x, y}` (`x, y` the ramp cell) for every cell the flight covers, null
+elsewhere. A ramp where no side falls (no higher cell beside it toward a rise's direction), or one the
+tileset has not, is a `tilemap_ramp` error; `setLevel` on a ramp cell makes it plain ground.
+
+```manim
+#stone tileset {
+    …
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 2 metadata { wall:bool => true } }
+    ramp stairs { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" metadata { climb:bool => true } }
+}
+#hill tilemap {
+    tileset: stone
+    …
+    levels {
+        legend { "/": ramp stairs }          // level 0; "/": 2 ramp stairs gives it level 2
+        rows: [ "00000", "01110", "01110", "0/000" ]
+    }
+}
+```
+
+[test/examples/193-tilemapRamps/](../test/examples/193-tilemapRamps/) draws a raised level with a flight
+one cell wide and one three cells wide.
+
+**Walls one cell thick, with a face** (a dungeon seen from above: the top of each wall, its bricks
+below it): the walls are a level up, the tileset's `edge` is the wall's top as a `connect16` autotile,
+and its rise is the face, one cell tall. Every cell of a wall one cell thick is on its level's rim, so
+the edge draws each, the piece joining the wall cells beside it; the face is drawn on the floor below
+every wall cell with floor under it, so a wall going down the room shows its face only at its foot. A
+face that stops against a wall going down (the cell past its end as high as the top, and the one in
+front of it too) is an inner corner and takes `innerLeft:`/`innerRight:` (a face in that wall's
+shadow); at a doorway or the room's corner it takes `left:`/`right:`, and a lone pillar `single:`.
+The cells are the game's as any level's: the walls level 1, the faces `sideAt` 1 with the rise's
+metadata.
+
+```manim
+#wallTop autotile { format: connect16  tileSize: 16  file: "walltops.png"  region: [0, 0, 256, 16] }
+#keep tileset {
+    tileSize: 16
+    atlas: "wt"
+    edge: wallTop
+    terrain floor { cells: "floor" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" single: "face1"
+             innerLeft: "faceInL" innerRight: "faceInR" span: 1 metadata { wall:bool => true } }
+}
+#hall tilemap { tileset: keep  …  levels: [ "1111111", "1001001", "1001001", "1111111", "0000000" ] }
+```
+
+[test/examples/196-tilemapWallFaces/](../test/examples/196-tilemapWallFaces/) draws a hall of such walls
+with a doorway, walls going down from the top one and a pillar.
 
 **An opening in a side** (a doorway, an arch, a drain, a broken hole): a wall face's variant piece
 with a see-through opening is a cell drawn in place of the side, `draw: side`. Where it covers the
@@ -2255,6 +2391,54 @@ a meaning: the game says what `wall`, `swim` or `cost` are for.
 - Drawing order: terrains, the levels' edges and sides (and the cells drawn in a side's place), the `under` layers; the decor, the actors,
   the `sorted` terrains' rows and cells in one layer sorted by their feet every frame; `over`; `top`. The order holds across the map's
   chunks: a map drawn in chunks looks as it does drawn in one piece, at their borders too.
+
+**Fences and walls along the cells' edges.** Many packs draw a fence, a wall pane or a hedge between
+two cells, not on one: a field's fence runs along the edges of its cells, its posts on their corners.
+A layer `on: corners` has a character a corner: its rows are one more each way than the map's cells,
+(width + 1) by (height + 1), the character at column `x` of row `y` the corner at the top left of cell
+`(x, y)` (the last row and column are the map's bottom and right edges). Each cell of its legend is
+drawn by a `connect16` autotile (`autotile:` on the tileset's cell): its piece is the one that joins
+the post to the posts on the corners beside it (N 1, E 2, S 4, W 8, as a road's piece joins the cells
+beside it), centred on the corner and standing half a cell below it, so a frame taller than a cell
+reaches up. A set without some pieces falls back as any connect16 set does (`allowPartialMapping`:
+an end draws the straight piece through it, a lone post the first end it has).
+
+```manim
+#fence16 autotile { format: connect16 tileSize: 16 file: "fence.png" region: [0, 0, 256, 16] }
+#farm tileset {
+    tileSize: 16
+    atlas: "art"
+    terrain grass { cells: "grass" }
+    cell fence { autotile: fence16 }       // no frames of its name: the autotile's pieces
+}
+#field tilemap {
+    tileset: farm
+    size: 7, 6
+    legend { ".": grass }
+    terrain: [ ".......", … ]
+    layer fences {
+        on: corners                        // 8 x 7: a character a corner
+        legend { "+": fence }
+        rows: [ "        ",
+                " +++++  ",
+                " +   +  ",
+                " +   +++",
+                " ++ ++  ",                // a gate between the two middle posts
+                "      + ",
+                "        " ]
+    }
+}
+```
+
+It is drawn `under` the actors (the default), `over`, at the `top`, or `sorted` among them by the
+corner's line: before whoever stands in the row below it, after whoever stands in the row above. A
+layer on corners covers no cell, so it gives no metadata and `cellAt` is null on it; the game reads it
+with `map.cornerCellAt(layer, x, y)` and changes it with `map.setCornerCell(layer, x, y, char)` (the
+post and those beside it are drawn again). Square grid only (`tilemap_grid`), and every cell of its
+legend is drawn by an autotile (`tilemap_cell_autotile`). The same cell may be put on a layer on
+cells: it joins the same cell on the cells beside it, through the cells' middles, and is a cell as any
+other there (metadata, `setCell`). [test/examples/194-tilemapFences/](../test/examples/194-tilemapFences/)
+draws a pen on the corners, the same posts with a set without ends, and the same fence on cells.
 
 ### Isometric and hex grids
 

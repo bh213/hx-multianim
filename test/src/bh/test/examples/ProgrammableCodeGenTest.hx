@@ -1644,6 +1644,58 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(189, "roughEdges", () -> createMp().roughEdges.create(), async, "roughEdges", null, 4.0);
 	}
 
+	// ==================== AutotilePartial: corner and connect16 sets with pieces missing ====================
+
+	@Test
+	public function test190_AutotilePartial(async:utest.Async):Void {
+		simpleMacroTest(190, "autotilePartial", () -> createMp().autotilePartial.create(), async, "autotilePartial", null, 1.0);
+	}
+
+	// ==================== TilemapTerrainOffset: a terrain moved by its own offset, not the tileset's ====================
+
+	@Test
+	public function test191_TilemapTerrainOffset(async:utest.Async):Void {
+		simpleMacroTest(191, "tilemapTerrainOffset", () -> createMp().tilemapTerrainOffset.create(), async, "tilemapTerrainOffset", null, 4.0);
+	}
+
+	// ==================== TilemapRiseCorners: wedges past a side's ends, ends against higher ground ====================
+
+	@Test
+	public function test192_TilemapRiseCorners(async:utest.Async):Void {
+		simpleMacroTest(192, "tilemapRiseCorners", () -> createMp().tilemapRiseCorners.create(), async, "tilemapRiseCorners", null, 4.0);
+	}
+
+	// ==================== TilemapRamps: stairs put in the levels rows, in the side's place ====================
+
+	@Test
+	public function test193_TilemapRamps(async:utest.Async):Void {
+		simpleMacroTest(193, "tilemapRamps", () -> createMp().tilemapRamps.create(), async, "tilemapRamps", null, 4.0);
+	}
+
+	/** A fence on the corners between cells (a layer `on: corners`, a cell drawn by a connect16 autotile), with a set without ends, and the same on cells. **/
+	@Test
+	public function test194_TilemapFences(async:utest.Async):Void {
+		simpleMacroTest(194, "tilemapFences", () -> createMp().tilemapFences.create(), async, "tilemapFences", null, 3.0);
+	}
+
+	/** hex64 sheets numbered as their pack numbers them (`sides:`), a grass island in water on pointy and on flat hexes. **/
+	@Test
+	public function test195_AutotileHexSides(async:utest.Async):Void {
+		simpleMacroTest(195, "autotileHexSides", () -> createMp().autotileHexSides.create(), async, "autotileHexSides", null, 3.0);
+	}
+
+	/** Walls one cell thick with a brick face: a level whose edge is a connect16 wall top, its rise the face, inner ends against a wall going down. **/
+	@Test
+	public function test196_TilemapWallFaces(async:utest.Async):Void {
+		simpleMacroTest(196, "tilemapWallFaces", () -> createMp().tilemapWallFaces.create(), async, "tilemapWallFaces", null, 2.0);
+	}
+
+	/** A cross autotile without its inner corners (`allowPartialMapping`): a raised level's edge from a pack's 3x3 top, an L, a U and a ring. **/
+	@Test
+	public function test197_AutotileCrossPartial(async:utest.Async):Void {
+		simpleMacroTest(197, "autotileCrossPartial", () -> createMp().autotileCrossPartial.create(), async, "autotileCrossPartial", null, 3.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test
