@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-07 13:14:11</div>
+    <div class="timestamp">Generated: 2026-12-07 14:22:51</div>
     <div class="summary">
         <strong>Summary:</strong> 120 tests,         <span style="color: #4CAF50;">120 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1s, visual 21.8s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.3s, visual 34s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>24515 assertions:</strong>             <span style="color: #4CAF50;">24515 passed</span>
+            <strong>24535 assertions:</strong>             <span style="color: #4CAF50;">24535 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -3839,6 +3839,8 @@
             <div class="unit-class">
                 <div class="unit-class-name">TilemapTest</div>
                 <div class="unit-method pass">testACellDrawnInPlaceOfTheSideHidesThePiecesItCovers: OK <span class="dots">...................</span></div>
+                <div class="unit-method pass">testACellThatJoinsATerrainAboveItsOwnHidesTheTerrainsBetween: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testACellThatJoinsATerrainCountsAsItForTheAutotilesAround: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testACellWithFpsAmongTheActorsPlaysItsFrames: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testACellWithFpsPlaysItsFramesInTurn: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testACellsFramesThatCutIntoDifferentPiecesAreRefused: OK <span class="dots">.</span></div>
@@ -3855,6 +3857,7 @@
                 <div class="unit-method pass">testAFillMadeAgainByAReloadIsRefilledFromTheReloadedTileset: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testAFillOfAnImportedTileset: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testAHigherLevelGetsItsEdgeAndASideWithItsMetadata: OK <span class="dots">.................</span></div>
+                <div class="unit-method pass">testAJoiningCellPlacedOrTakenAwayDrawsTheCellsAroundItAgain: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testALayerCellOnASortedRowIsDrawnAfterIt: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testALayerDrawnInPlaceOfTheSide: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testALayersOwnSheetIsReadFromTheMapsFile: OK <span class="dots">.</span></div>
@@ -3915,6 +3918,7 @@
                 <div class="unit-method pass">testEdgesAreDrawnUnderEveryChunksSides: OK <span class="dots">...........................</span></div>
                 <div class="unit-method pass">testFillErrors: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testIgnoreErrors: OK <span class="dots">..................</span></div>
+                <div class="unit-method pass">testJoinsIsCheckedWhenParsed: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testLayersAreDrawnWhereTheySay: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testLevelsBeyondNineHaveALegend: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testLevelsLegendErrors: OK <span class="dots">......</span></div>
