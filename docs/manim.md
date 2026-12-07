@@ -2067,7 +2067,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `atlas: "sheet"` | The sheet (an atlas2 file or inline block) its named cells come from |
 | `edge: autotile` | The outline of a higher level, drawn along the rim of every level above 0 (not its inside, so the terrains on it show); needed when there are rises |
 | `edge <terrain>: autotile` | The outline where that terrain is on top, in place of `edge`: for a tileset whose cliff rim is drawn with the ground it holds (a rim of stone round grass, another round dirt) |
-| `terrain name { … }` | A terrain, drawn in the order written, bottom first; each is drawn under every terrain after it (its autotile covers their cells too, so what is drawn over it has something under it). A tileset of things to place only (trees, houses, furniture) has none: its maps are all `none` (`legend { " ": none }`), its cells in layers, laid over a map of another tileset's ground |
+| `terrain name { … }` | A terrain, drawn in the order written, bottom first; each is drawn under every terrain after it (its autotile covers their cells too, so what is drawn over it has something under it), an overlay (`over: true`, below) apart. A tileset of things to place only (trees, houses, furniture) has none: its maps are all `none` (`legend { " ": none }`), its cells in layers, laid over a map of another tileset's ground |
 | `transition a, b { autotile: … }` | Where terrain `b` meets terrain `a` (or `none`, the map's edge included) and nothing else, this autotile is drawn over `b`'s own there: for a tileset whose edge between those two is its own tile set (grass to water, not grass to anything). `a` is below `b`; one autotile a frame when `b` is animated. It is drawn on `b`'s cells, by which of their neighbours are `b` (or above): an edge a sheet draws on the ground around a terrain (a sunken floor's rim on the dirt beside it) is the ground's transition from that terrain, the floor declared under the dirt |
 | `transition a, b { autotile: …  ignore: c, d }` | The terrains named count as `b` for this transition: a cell of `b` that touches `a` and one of them still meets `a`, and the edge faces `a` alone. For a third terrain below `b` that `b` also touches: shallows one cell wide between land and the deep sea (`transition land, shallows { autotile: coast  ignore: sea }`), a dirt yard round a sunken floor that also meets grass. Each a terrain below `b`, neither `a` nor `b` (nor `none`: the map's edge is never ignored) |
 | `rise n { … }` | How a cell `n` levels above its neighbour is drawn (below) |
@@ -2085,6 +2085,8 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `autotile: a, b, c` with `duration: ms` | An animated terrain: one autotile a frame |
 | `cells: "name"` | Or the frames of an atlas name, as variants: each cell takes one by its position, the same every time |
 | `draw: sorted` | Square grid: among the actors, not on the ground (`draw: ground`, the default); below |
+| `over: true` | An overlay: drawn over its own cells alone, on their ground (below) |
+| `joins: a, b` | On an overlay: the overlays its autotile counts as its own, so it draws no edge toward them |
 | `metadata { … }` | What the game reads of a cell of this terrain |
 
 **A terrain among the actors** (`draw: sorted`, square grid): tall walls drawn in a 3/4 view, whose
@@ -2108,6 +2110,38 @@ the ground.
     terrain floor { cells: "floor" }
     terrain wall { autotile: wallHigh draw: sorted metadata { walk:bool => false } }
     cell fountainHead { draw: sorted }
+}
+```
+
+**An overlay** (`over: true`): a piece laid over the ground of its own cells and nothing else: a
+boardwalk over a swamp, a giant mushroom in a forest. A ground terrain is drawn under every terrain
+after it, so the swamp's grass, mud and water would all be drawn under a walk listed after them; an
+overlay is no cell's ground, so nothing is drawn under it but the ground the cell has. A map's legend
+puts it on a cell after that ground, `"=": water + boardwalk`; written alone, `"b": boardwalk`, it is
+on no ground (a map of overlays alone draws only them). Its autotile reads its own cells, and those
+of the overlays it `joins`: a walk running north-south that meets one running east-west draws no end
+toward it, and is still drawn on its own cells only. A cell may have several overlays, drawn in the
+order the tileset lists them, whatever order the legend writes them in, so a piece is drawn the same
+on every cell. Overlays are listed after every ground terrain and are drawn after them and their
+transitions (before the levels' edges); off the square grid each is drawn right after its cell's
+ground, and lifted with it on a raised cell. A cell's metadata has its overlays' over its ground's,
+in that order; `overlaysAt(x, y)` names them, `terrainAt` stays the ground. An overlay has no
+transition, `edge x:` or `rise n x` of its own (parse errors).
+
+```manim
+#swamp tileset {
+    tileSize: 8
+    atlas: "swamp"
+    terrain grass { cells: "grass" }
+    terrain water { autotile: water metadata { swim:bool => true } }
+    terrain walkNS { autotile: walkNS over: true joins: walkEW metadata { swim:bool => false } }
+    terrain walkEW { autotile: walkEW over: true joins: walkNS metadata { swim:bool => false } }
+}
+#marsh tilemap {
+    tileset: swamp
+    size: 6, 3
+    legend { ".": grass, "~": water, "|": water + walkNS, "-": water + walkEW }
+    terrain: [ "..|~~.", "~~|--~", "~~|~~." ]
 }
 ```
 
@@ -2182,7 +2216,7 @@ a meaning: the game says what `wall`, `swim` or `cost` are for.
 #meadow tilemap {
     tileset: plains                               // or tileset: external(tiles), plains
     size: 20, 12
-    legend { ".": grass, "d": dirt, "~": water, " ": none }
+    legend { ".": grass, "d": dirt, "~": water, " ": none }   // "=": water + boardwalk: a ground and an overlay on it
     terrain: [
         "....................",
         "..dddd.......~~~~...",
@@ -2360,6 +2394,7 @@ final map:bh.base.TileMap = builder.buildTilemap("meadow");
 map.addActor(hero);                         // sorted by its y with the decor, every frame (map.sortActors = false: not)
 map.toCell(hero.x, hero.y);                 // the cell a point is in
 map.terrainAt(cx, cy);                      // "grass", or null for none
+map.overlaysAt(cx, cy);                     // ["boardwalk"]: the overlays on it, bottom first
 map.levelAt(cx, cy); map.sideAt(cx, cy);    // a cell's level; the rise of a side over it, or 0
 map.platformAt(cx, cy);                     // the platform a higher cell is of, or null: the ground
 map.cellAt("deco", cx, cy);                 // a layer's cell name, or null (an object's on every cell it covers)
@@ -2951,6 +2986,36 @@ graphics (
 
 **Style:** `filled` or line width number
 
+### A rough or furry edge
+
+Any shape takes `edge:` as its last argument, so a hand-drawn or furry look follows the shape's size
+parameters instead of being jittered point by point:
+
+```
+graphics (
+    rect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3)):0,0
+    roundrect(#40A040, filled, 40, 24, 6, edge: fringe(3, 4)):50,0
+    circle(#E0A020, filled, 12, edge: rough(1, 3) fringe(2, 3)):110,12
+    line(#F0F0F0, 2, 0, 0, 60, 0, edge: fringe(3, 4)):0,40
+)
+```
+
+* `rough(amount, step[, seed: n])`: a point every `step` pixels along the outline (from each side's
+  start, corners included), each moved up to `amount` pixels across the outline. A filled shape stays
+  filled to its moved outline, an outlined one is stroked along it.
+* `fringe(length, step[, seed: n])`: tufts, small triangles up to `length` pixels long, every `step`
+  pixels along the outline, pointing outward, in the shape's colour; on an outlined shape they reach
+  `length` past the stroke's edge. On a `line` they alternate between its two sides. An `arc` is
+  edged along all it draws, its two radii too.
+* Both together: `edge: rough(1, 4) fringe(3, 4)`, in either order. The fringe follows the moved
+  outline.
+
+The `seed` (default 0; `rough(1, 4, 7)` works too) chooses the wobble: the same seed draws the same
+edge every time, and two shapes with different seeds look different. Every value can be a `$param`;
+`setParameter` redraws the shape. A step at or below 0 is a parse error when written, a
+`BuilderError` (`graphics_edge`) when it comes from a parameter. For a sketchy double line, draw the
+shape twice with two seeds.
+
 ---
 
 ## Particles
@@ -3051,7 +3116,7 @@ Neither is required.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `blendMode` | enum | alpha | `alpha`, `add`, `multiply`, etc. |
+| `blendMode` | enum | alpha | `alpha`, `add`, `multiply`, etc. Each group of a shared container draws in its own. Art keyed from a black background (the Kenney Particle Pack's) is made for `add`: drawn `alpha` its faint parts are dark and nearly see-through |
 | `animationRepeat` (`animRepeat`) | float | 1 | Animation loops (0=random frame) |
 
 ### Emission Modes

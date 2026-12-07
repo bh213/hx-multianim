@@ -3620,6 +3620,92 @@ class BuilderUnitTest extends BuilderTestBase {
 		Assert.equals(childCountBefore, result.object.numChildren, "Child count should be stable after redraw");
 	}
 
+	// ==================== Graphics edge: rough, fringe ====================
+
+	static function graphicsBoundsOf(source:String, ?params:Map<String, Dynamic>):h2d.col.Bounds {
+		final result = buildFromSource(source, "test", params);
+		final g = findGraphicsChild(result.object);
+		return g.getBounds(g);
+	}
+
+	static final ROUGH_RECT = "
+		#test programmable(seed:int=3) {
+			graphics(rect(#ff0000, filled, 40, 24, edge: rough(2, 4, seed: $seed))): 0, 0
+		}
+	";
+
+	@Test
+	public function testRoughEdgeMovesTheOutlineTheSameWayEveryTime():Void {
+		final plain = graphicsBoundsOf("
+			#test programmable() {
+				graphics(rect(#ff0000, filled, 40, 24)): 0, 0
+			}
+		");
+		final a = graphicsBoundsOf(ROUGH_RECT);
+		final b = graphicsBoundsOf(ROUGH_RECT);
+		final other = graphicsBoundsOf(ROUGH_RECT, ["seed" => 4]);
+		Assert.isFalse(a.xMin == plain.xMin && a.xMax == plain.xMax && a.yMin == plain.yMin && a.yMax == plain.yMax,
+			"a rough edge moves the outline: " + a + " vs " + plain);
+		Assert.isTrue(a.xMin == b.xMin && a.xMax == b.xMax && a.yMin == b.yMin && a.yMax == b.yMax, "the same seed draws the same: " + a + " vs " + b);
+		Assert.isFalse(a.xMin == other.xMin && a.xMax == other.xMax && a.yMin == other.yMin && a.yMax == other.yMax,
+			"another seed draws another edge: " + a + " vs " + other);
+		// no point moves further than the amount
+		Assert.isTrue(a.xMin >= -2.001 && a.xMax <= 42.001 && a.yMin >= -2.001 && a.yMax <= 26.001, "within the amount: " + a);
+	}
+
+	@Test
+	public function testFringeTuftsReachOutwardFromTheShape():Void {
+		final b = graphicsBoundsOf("
+			#test programmable() {
+				graphics(rect(#ff0000, filled, 40, 24, edge: fringe(3, 4))): 0, 0
+			}
+		");
+		Assert.isTrue(b.xMin < -1 && b.xMin >= -3.001, "tufts out past the left side: " + b);
+		Assert.isTrue(b.xMax > 41 && b.xMax <= 43.001, "and the right: " + b);
+		Assert.isTrue(b.yMin < -1 && b.yMax > 25, "and the top and bottom: " + b);
+	}
+
+	@Test
+	public function testFringeOnALineGoesOnBothSides():Void {
+		final b = graphicsBoundsOf("
+			#test programmable() {
+				graphics(line(#ff0000, 1, 0, 10, 60, 10, edge: fringe(4, 4))): 0, 0
+			}
+		");
+		Assert.isTrue(b.yMin < 8 && b.yMax > 12, "tufts above and below the line: " + b);
+	}
+
+	@Test
+	public function testRoughEdgeFollowsItsParameters():Void {
+		final result = buildFromSource("
+			#test programmable(amount:float=0) {
+				graphics(rect(#ff0000, filled, 40, 24, edge: rough($amount, 4, seed: 1))): 0, 0
+			}
+		", "test", null, Incremental);
+		final g = findGraphicsChild(result.object);
+		final before = g.getBounds(g);
+		Assert.isTrue(before.xMin == 0 && before.xMax == 40 && before.yMin == 0 && before.yMax == 24, "an amount of 0 keeps the outline: " + before);
+		result.setParameter("amount", 3.0);
+		final g2 = findGraphicsChild(result.object);
+		final after = g2.getBounds(g2);
+		Assert.isFalse(after.xMin == 0 && after.xMax == 40 && after.yMin == 0 && after.yMax == 24, "a new amount redraws the edge: " + after);
+	}
+
+	@Test
+	public function testEdgeStepFromAParameterAtZeroIsRefused():Void {
+		var code:Null<String> = null;
+		try {
+			buildFromSource("
+				#test programmable(step:float=0) {
+					graphics(rect(#ff0000, filled, 40, 24, edge: rough(1, $step))): 0, 0
+				}
+			", "test");
+		} catch (e:bh.multianim.BuilderError) {
+			code = e.code;
+		}
+		Assert.equals("graphics_edge", code);
+	}
+
 	@Test
 	public function testIncrementalGraphicsWithConditionalAndExpression():Void {
 		final result = buildFromSource("

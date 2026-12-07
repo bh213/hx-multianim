@@ -3,6 +3,7 @@ package bh.ui;
 import bh.base.FPoint;
 import bh.multianim.MultiAnimBuilder.BuilderResolvedSettings;
 import bh.multianim.MultiAnimBuilder.BuilderResult;
+import bh.paths.MultiAnimPaths.Path;
 import bh.ui.screens.UIScreen.LayersEnum;
 
 typedef CardId = String;
@@ -151,6 +152,13 @@ typedef CardHandConfig = {
 
 	// Path layout
 	var ?layoutPathName:String;
+	/** A path made in code, in place of `layoutPathName`'s (`setLayoutPath` changes it on a live hand). **/
+	var ?layoutPath:Path;
+	/**
+		PathLayout: `hoverNeighborSpread` is pixels along the path (each neighbour moved that far along
+		it). False (the default) keeps the old reading, 0.0025 of the path a pixel whatever its length.
+	**/
+	var ?pathSpreadInPixels:Bool;
 	var ?pathDistribution:PathDistribution;
 	var ?pathOrientation:PathOrientation;
 

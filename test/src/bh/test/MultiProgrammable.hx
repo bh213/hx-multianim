@@ -212,6 +212,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/188-rootTileGroup/rootTileGroup.manim", "rootTileGroup")
 	public var rootTileGroup;
 
+	@:manim("test/examples/189-roughEdges/roughEdges.manim", "roughEdges")
+	public var roughEdges;
+
 	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
 	public var drawnArms;
 

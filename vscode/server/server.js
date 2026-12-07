@@ -11260,9 +11260,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var width = this.parseIntegerOrReference();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var height = this.parseIntegerOrReference();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("rect");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GERect(color,style,width,height), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GERect(color,style,width,height), pos : pos, edge : edge};
 	}
 	,parseGraphicsCircle: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11271,9 +11271,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var style = this.parseGraphicsStyle();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var radius = this.parseFloatOrReference();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("circle");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GECircle(color,style,radius), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GECircle(color,style,radius), pos : pos, edge : edge};
 	}
 	,parseGraphicsRoundRect: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11286,9 +11286,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var height = this.parseIntegerOrReference();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var radius = this.parseIntegerOrReference();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("roundrect");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GERoundRect(color,style,width,height,radius), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GERoundRect(color,style,width,height,radius), pos : pos, edge : edge};
 	}
 	,parseGraphicsEllipse: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11299,9 +11299,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var radiusX = this.parseIntegerOrReference();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var radiusY = this.parseIntegerOrReference();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("ellipse");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GEEllipse(color,style,radiusX,radiusY), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GEEllipse(color,style,radiusX,radiusY), pos : pos, edge : edge};
 	}
 	,parseGraphicsArc: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11314,9 +11314,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var startAngle = this.parseAngleOrReference();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var arcAngle = this.parseAngleOrReference();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("arc");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GEArc(color,style,radius,startAngle,arcAngle), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GEArc(color,style,radius,startAngle,arcAngle), pos : pos, edge : edge};
 	}
 	,parseGraphicsLine: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11327,9 +11327,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var start = this.parseXY();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var end = this.parseXY();
-		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var edge = this.parseGraphicsEdgeAndClose("line");
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GELine(color,lineWidth,start,end), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GELine(color,lineWidth,start,end), pos : pos, edge : edge};
 	}
 	,parseGraphicsPolygon: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -11338,10 +11338,19 @@ bh_multianim_MacroManimParser.prototype = {
 		var style = this.parseGraphicsStyle();
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 		var points = [];
+		var edge = null;
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
 			this.eatComma();
 			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
 				break;
+			}
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var s = _g.s;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"edge")) {
+					edge = this.parseGraphicsEdgeRest("polygon");
+					break;
+				}
 			}
 			var x = this.parseFloatOrReference();
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
@@ -11349,7 +11358,95 @@ bh_multianim_MacroManimParser.prototype = {
 			points.push(bh_multianim_Coordinates.OFFSET(x,y));
 		}
 		var pos = this.parseOptionalElementPos();
-		return { element : bh_multianim_GraphicsElement.GEPolygon(color,style,points), pos : pos};
+		return { element : bh_multianim_GraphicsElement.GEPolygon(color,style,points), pos : pos, edge : edge};
+	}
+	,parseGraphicsEdgeAndClose: function(shape) {
+		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+			return null;
+		}
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+		var _g = this.tokens[this.tpos].type;
+		if(_g._hx_index == 32) {
+			var s = _g.s;
+			if(!bh_multianim_MacroManimParser.isKeyword(s,"edge")) {
+				this.error("" + shape + ": expected edge: or \")\", got " + Std.string(this.tokens[this.tpos].type));
+			}
+		} else {
+			this.error("" + shape + ": expected edge: or \")\", got " + Std.string(this.tokens[this.tpos].type));
+		}
+		return this.parseGraphicsEdgeRest(shape);
+	}
+	,parseGraphicsEdgeRest: function(shape) {
+		this.advance();
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+		var edge = { };
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"rough")) {
+					this.advance();
+					if(edge.rough != null) {
+						this.error("" + shape + ": edge: rough is given twice");
+					}
+					edge.rough = this.parseGraphicsEdgeStyle(shape,"rough","amount");
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"fringe")) {
+						this.advance();
+						if(edge.fringe != null) {
+							this.error("" + shape + ": edge: fringe is given twice");
+						}
+						edge.fringe = this.parseGraphicsEdgeStyle(shape,"fringe","length");
+					} else {
+						this.error("" + shape + ": edge: is rough(amount, step) or fringe(length, step), or both (rough(1, 5) fringe(3, 4)), got " + Std.string(this.tokens[this.tpos].type));
+					}
+				}
+			} else {
+				this.error("" + shape + ": edge: is rough(amount, step) or fringe(length, step), or both (rough(1, 5) fringe(3, 4)), got " + Std.string(this.tokens[this.tpos].type));
+			}
+		}
+		if(edge.rough == null && edge.fringe == null) {
+			this.error("" + shape + ": edge: needs rough(amount, step) or fringe(length, step)");
+		}
+		return edge;
+	}
+	,parseGraphicsEdgeStyle: function(shape,kind,sizeName) {
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+		var size = this.parseFloatOrReference();
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+		var step = this.parseFloatOrReference();
+		var seed = bh_multianim_ReferenceableValue.RVInteger(0);
+		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var s = _g.s;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"seed")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+				}
+			}
+			seed = this.parseIntegerOrReference();
+		}
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+		var literal;
+		switch(step._hx_index) {
+		case 2:
+			var v = step.i;
+			literal = v;
+			break;
+		case 5:
+			var v = step.f;
+			literal = v;
+			break;
+		default:
+			literal = null;
+		}
+		if(literal != null && literal <= 0) {
+			this.error("" + shape + ": edge: " + kind + "(" + sizeName + ", step): the step is pixels between points, above 0, got " + literal);
+		}
+		return { size : size, step : step, seed : seed};
 	}
 	,parseOptionalElementPos: function() {
 		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
@@ -13938,6 +14035,9 @@ bh_multianim_MacroManimParser.prototype = {
 											if(terrainName == "none") {
 												this.error("\"none\" means no terrain in a legend; name the terrain otherwise");
 											}
+											if(terrainName.indexOf("+") >= 0) {
+												this.error("terrain " + terrainName + ": a \"+\" joins a cell's terrain and its overlays in a legend; name the terrain otherwise");
+											}
 											var _g2 = 0;
 											while(_g2 < terrains.length) {
 												var t = terrains[_g2];
@@ -14119,6 +14219,96 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			} else if(firstSorted != null) {
 				this.error("terrain " + t.name + " is drawn on the ground, under the actors, so under terrain " + firstSorted.name + ", which is sorted among them: write it before " + firstSorted.name + " (a tileset's terrains are drawn bottom first)");
+			}
+		}
+		var firstOverlay = null;
+		var overlayCount = 0;
+		var overlayNames = [];
+		var _g = 0;
+		while(_g < terrains.length) {
+			var t = terrains[_g];
+			++_g;
+			if(t.over == true) {
+				if(firstOverlay == null) {
+					firstOverlay = t;
+				}
+				++overlayCount;
+				overlayNames.push(t.name);
+			} else if(firstOverlay != null) {
+				this.error("terrain " + t.name + " is a ground terrain after overlay " + firstOverlay.name + ": write the overlays (over: true) after every ground terrain, which they are drawn over");
+			}
+		}
+		if(overlayCount > 30) {
+			this.error("a tileset has at most " + 30 + (" overlays (over: true), this one " + overlayCount));
+		}
+		var _g = 0;
+		while(_g < terrains.length) {
+			var t = terrains[_g];
+			++_g;
+			var joins = t.joins;
+			if(joins != null) {
+				var _g1 = 0;
+				while(_g1 < joins.length) {
+					var j = joins[_g1];
+					++_g1;
+					if(j == t.name) {
+						this.error("terrain " + t.name + ": joins: " + j + " is the terrain itself; joins: names other overlays");
+					}
+					if(overlayNames.indexOf(j) == -1) {
+						var tmp = "terrain " + t.name + ": joins: " + j + " is no overlay of this tileset (";
+						var tmp1;
+						if(overlayNames.length > 1) {
+							var _g2 = [];
+							var _g3 = 0;
+							var _g4 = overlayNames;
+							while(_g3 < _g4.length) {
+								var v = _g4[_g3];
+								++_g3;
+								if(v != t.name) {
+									_g2.push(v);
+								}
+							}
+							tmp1 = _g2.join(", ");
+						} else {
+							tmp1 = "it has no other";
+						}
+						this.error(tmp + tmp1 + ")");
+					}
+				}
+			}
+		}
+		var h = edges.h;
+		var edgeTerrain_h = h;
+		var edgeTerrain_keys = Object.keys(h);
+		var edgeTerrain_length = edgeTerrain_keys.length;
+		var edgeTerrain_current = 0;
+		while(edgeTerrain_current < edgeTerrain_length) {
+			var edgeTerrain = edgeTerrain_keys[edgeTerrain_current++];
+			if(overlayNames.indexOf(edgeTerrain) != -1) {
+				this.error("edge " + edgeTerrain + ": " + edgeTerrain + " is an overlay (over: true); a level's outline is its ground terrain's");
+			}
+		}
+		var _g = 0;
+		while(_g < rises.length) {
+			var r = rises[_g];
+			++_g;
+			var riseTerrain = r.terrain;
+			if(riseTerrain != null && overlayNames.indexOf(riseTerrain) != -1) {
+				this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + (" " + riseTerrain + ": " + riseTerrain + " is an overlay (over: true); a rise is for a ground terrain"));
+			}
+		}
+		var _g = 0;
+		while(_g < transitions.length) {
+			var t = transitions[_g];
+			++_g;
+			var _g1 = 0;
+			var _g2 = [t.from,t.to].concat(t.ignore);
+			while(_g1 < _g2.length) {
+				var name = _g2[_g1];
+				++_g1;
+				if(overlayNames.indexOf(name) != -1) {
+					this.error("transition " + t.from + ", " + t.to + (": " + name + " is an overlay (over: true), drawn over its own cells alone; a transition is between ground terrains"));
+				}
 			}
 		}
 		var towards;
@@ -14331,6 +14521,8 @@ bh_multianim_MacroManimParser.prototype = {
 		var cells = null;
 		var duration = null;
 		var sorted = false;
+		var over = false;
+		var joins = [];
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
@@ -14343,37 +14535,54 @@ bh_multianim_MacroManimParser.prototype = {
 					this.parseNameList(autotiles);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"draw")) {
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"over")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						var where = this.expectIdentifierOrString();
-						if(where != "ground" && where != "sorted") {
-							this.error("terrain " + name + ": draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got " + where);
-						}
-						sorted = where == "sorted";
+						over = this.parseBool();
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"cells")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"joins")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							cells = this.expectIdentifierOrString();
+							if(joins.length > 0) {
+								this.error("terrain " + name + ": joins: is given twice; name every overlay in one (joins: a, b)");
+							}
+							this.parseNameList(joins);
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"duration")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"draw")) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								var ms = this.parseInteger();
-								if(ms <= 0) {
-									this.error("duration must be greater than 0 (milliseconds a frame)");
+								var where = this.expectIdentifierOrString();
+								if(where != "ground" && where != "sorted") {
+									this.error("terrain " + name + ": draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got " + where);
 								}
-								duration = ms;
+								sorted = where == "sorted";
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"metadata")) {
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"cells")) {
 									this.advance();
-									metadata = this.parseTileMetadata();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+									cells = this.expectIdentifierOrString();
 								} else {
-									this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+									var s5 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"duration")) {
+										this.advance();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										var ms = this.parseInteger();
+										if(ms <= 0) {
+											this.error("duration must be greater than 0 (milliseconds a frame)");
+										}
+										duration = ms;
+									} else {
+										var s6 = _g1;
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"metadata")) {
+											this.advance();
+											metadata = this.parseTileMetadata();
+										} else {
+											this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+										}
+									}
 								}
 							}
 						}
@@ -14392,7 +14601,10 @@ bh_multianim_MacroManimParser.prototype = {
 		if(autotiles.length > 1 && duration == null) {
 			this.error("terrain " + name + ": an animated terrain needs duration: (milliseconds a frame)");
 		}
-		return { name : name, autotiles : autotiles, cells : cells, duration : duration, sorted : sorted, metadata : metadata};
+		if(joins.length > 0 && !over) {
+			this.error("terrain " + name + ": joins: is for an overlay (over: true); a ground terrain counts every terrain above it already");
+		}
+		return { name : name, autotiles : autotiles, cells : cells, duration : duration, sorted : sorted, over : over, joins : joins, metadata : metadata};
 	}
 	,parseTilesetRise: function(riseLevels,terrain,rise) {
 		var sides = [];
@@ -14737,7 +14949,7 @@ bh_multianim_MacroManimParser.prototype = {
 						var s3 = _g1;
 						if(bh_multianim_MacroManimParser.isKeyword(s3,"legend")) {
 							this.advance();
-							this.parseTilemapLegend(def.legend);
+							this.parseTilemapLegend(def.legend,true);
 						} else {
 							var s4 = _g1;
 							if(bh_multianim_MacroManimParser.isKeyword(s4,"terrain")) {
@@ -14930,7 +15142,10 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 		}
 	}
-	,parseTilemapLegend: function(into) {
+	,parseTilemapLegend: function(into,overlays) {
+		if(overlays == null) {
+			overlays = false;
+		}
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var key;
@@ -14949,7 +15164,21 @@ bh_multianim_MacroManimParser.prototype = {
 				this.error("\"" + key + "\" is in the legend twice");
 			}
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-			var value = this.expectIdentifierOrString();
+			var names = [this.expectIdentifierOrString()];
+			while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TPlus)) {
+				if(!overlays) {
+					this.error("\"" + key + "\": a layer's cell is one name; a \"+\" puts overlays on a terrain in the map's terrain legend");
+				}
+				var name = this.expectIdentifierOrString();
+				if(name == "none") {
+					this.error("\"" + key + "\": none is no overlay; it is a cell with no ground, written first (none + boardwalk)");
+				}
+				if(names.indexOf(name) != -1) {
+					this.error("\"" + key + "\": " + name + " is given twice");
+				}
+				names.push(name);
+			}
+			var value = names.join("+");
 			into.h[key] = value;
 			this.eatComma();
 		}
@@ -17392,6 +17621,11 @@ var bh_multianim_RpgMakerAutotile = $hxEnums["bh.multianim.RpgMakerAutotile"] = 
 	,RMWaterfall: {_hx_name:"RMWaterfall",_hx_index:2,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
 };
 bh_multianim_RpgMakerAutotile.__constructs__ = [bh_multianim_RpgMakerAutotile.RMFloor,bh_multianim_RpgMakerAutotile.RMWall,bh_multianim_RpgMakerAutotile.RMWaterfall];
+var bh_multianim_TilemapLegendTools = function() { };
+bh_multianim_TilemapLegendTools.__name__ = true;
+bh_multianim_TilemapLegendTools.namesOf = function(value) {
+	return value.split("+");
+};
 var bh_multianim_Atlas2Source = $hxEnums["bh.multianim.Atlas2Source"] = { __ename__:true,__constructs__:null
 	,A2SFile: ($_=function(filename) { return {_hx_index:0,filename:filename,__enum__:"bh.multianim.Atlas2Source",toString:$estr}; },$_._hx_name="A2SFile",$_.__params__ = ["filename"],$_)
 	,A2SSheet: ($_=function(sheetName) { return {_hx_index:1,sheetName:sheetName,__enum__:"bh.multianim.Atlas2Source",toString:$estr}; },$_._hx_name="A2SSheet",$_.__params__ = ["sheetName"],$_)
@@ -24401,6 +24635,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**export** — " + bh_multianim_ManimKeywordInfo.exportDescription + "\n\n```manim\n/// The knight, walking or standing\n#knight export programmable(state:[idle, walk]=idle) {\n  ...\n}\n```";
 	case "@final":case "final":
 		return "**@final** — Immutable named constant: `@final NAME = 42`";
+	case "fringe":
+		return "**fringe** — In a graphics shape's `edge:`: `fringe(length, step[, seed: n])`, tufts up to `length` pixels long every `step` pixels along the outline, outward, in the shape's colour (on a line, on both sides)\n\n```manim\nroundrect(#40A040, filled, 40, 24, 6, edge: fringe(3, 4))\n```";
 	case "grid":
 		return "**$grid** — Grid coordinate system\n\n`$grid.pos(x, y)`, `$grid.width`, `$grid.height`";
 	case "hex":
@@ -24409,8 +24645,14 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**ignore** — In a tileset's `transition a, b { }`: terrains below `b` that count as `b`. A cell of `b` that also touches them still meets `a`, and no edge is drawn toward them\n\n```manim\ntransition land, shallows { autotile: coast  ignore: sea }\n```";
 	case "import":
 		return "**import** — Import external .manim file\n\n```manim\nimport \"file.manim\" as \"name\"\n```";
+	case "joins":
+		return "**joins** — On an overlay (`over: true`): the overlays whose cells its autotile counts as its own, so no edge is drawn toward them. It is still drawn on its own cells alone\n\n```manim\nterrain walkNS { autotile: ns  over: true  joins: walkEW }\n```";
+	case "over":
+		return "**over** — `over: true` on a tileset's terrain: an overlay, drawn over its own cells alone, on their ground. A map's legend puts it after the ground (`\"=\": water + boardwalk`), several in the tileset's order; nothing is drawn under it but that ground. Listed after every ground terrain\n\n```manim\nterrain boardwalk { autotile: walk  over: true }\n```";
 	case "record":
 		return "**record** — Named record type in data block\n\n```manim\n#name record(field:type, ...)\n```";
+	case "rough":
+		return "**rough** — In a graphics shape's `edge:`: `rough(amount, step[, seed: n])`, a point every `step` pixels along the outline, each moved up to `amount` pixels across it, the same every draw for one seed\n\n```manim\nrect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3))\n```";
 	case "settings":
 		return "**settings** — Component settings block\n\n```manim\nsettings {\n  key:type => value\n}\n```";
 	case "@switch":case "switch":
@@ -25507,6 +25749,7 @@ bh_multianim_ManimKeywordInfo.allTransitions = [bh_multianim_TransitionType.Tran
 bh_multianim_ManimKeywordInfo.allEasings = [bh_multianim_EasingType.Linear,bh_multianim_EasingType.EaseInQuad,bh_multianim_EasingType.EaseOutQuad,bh_multianim_EasingType.EaseInOutQuad,bh_multianim_EasingType.EaseInCubic,bh_multianim_EasingType.EaseOutCubic,bh_multianim_EasingType.EaseInOutCubic,bh_multianim_EasingType.EaseInBack,bh_multianim_EasingType.EaseOutBack,bh_multianim_EasingType.EaseInOutBack,bh_multianim_EasingType.EaseOutBounce,bh_multianim_EasingType.EaseOutElastic];
 bh_multianim_ManimKeywordInfo.allPathCommands = [bh_multianim_ParsedPaths.MoveTo(null,null),bh_multianim_ParsedPaths.LineTo(null,null),bh_multianim_ParsedPaths.Forward(null),bh_multianim_ParsedPaths.TurnDegrees(null),bh_multianim_ParsedPaths.Checkpoint(""),bh_multianim_ParsedPaths.Bezier3To(null,null,null,null,null),bh_multianim_ParsedPaths.Arc(null,null),bh_multianim_ParsedPaths.Close,bh_multianim_ParsedPaths.Spiral(null,null,null),bh_multianim_ParsedPaths.Wave(null,null,null)];
 bh_multianim_ManimKeywordInfo.allCurveOps = [bh_multianim_CurveOperation.Multiply(null),bh_multianim_CurveOperation.Compose("",""),bh_multianim_CurveOperation.Invert(""),bh_multianim_CurveOperation.Scale("",null)];
+bh_multianim_TilemapLegendTools.MAX_OVERLAYS = 30;
 bh_multianim_ShaderCatalog.SWEETIE_16 = [1711148,6104925,11615827,15695191,16764277,11006064,3716964,2453881,2700911,3890633,4302582,7598071,16053492,9744578,5663878,3357783];
 bh_multianim_ShaderCatalog.shaders = [{ name : "crt", places : ["screen"], says : "An old television: the picture curved, scan lines, dark corners, colours a little apart, a faint flicker", time : true, params : [{ name : "curve", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.12, min : 0, max : 0.5, step : 0.01, label : "Curve"},{ name : "scanlines", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.35, min : 0, max : 1, step : 0.01, label : "Scan lines"},{ name : "lineSize", type : bh_multianim_CustomFilterArgType.CFInt, defaultValue : 3, min : 2, max : 8, step : 1, unit : "px", label : "Line spacing"},{ name : "vignette", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.35, min : 0, max : 1, step : 0.01, label : "Dark corners"},{ name : "shift", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 4, step : 0.1, unit : "px", label : "Colour shift"},{ name : "flicker", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.03, min : 0, max : 0.3, step : 0.01, label : "Flicker"}]},{ name : "scanlines", places : ["screen"], says : "Dark lines across the picture, as a screen's rows", time : false, params : [{ name : "strength", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.3, min : 0, max : 1, step : 0.01, label : "Strength"},{ name : "spacing", type : bh_multianim_CustomFilterArgType.CFInt, defaultValue : 3, min : 2, max : 8, step : 1, unit : "px", label : "Spacing"}]},{ name : "vignette", places : ["screen"], says : "The edges darkened, the middle left as it is", time : false, params : [{ name : "strength", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.45, min : 0, max : 1, step : 0.01, label : "Strength"},{ name : "radius", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.75, min : 0.2, max : 1.5, step : 0.01, label : "Radius"},{ name : "softness", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.45, min : 0.05, max : 1, step : 0.01, label : "Softness"},{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 0, label : "Colour"}]},{ name : "grade", places : ["screen","thing"], says : "The colours graded: brighter or darker, more or less contrast and colour, a tint over all", time : false, params : [{ name : "brightness", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 2, step : 0.01, label : "Brightness"},{ name : "contrast", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 2, step : 0.01, label : "Contrast"},{ name : "saturation", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 2, step : 0.01, label : "Colour"},{ name : "tint", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 16777215, label : "Tint"},{ name : "tintAmount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 1, step : 0.01, label : "Tint amount"}]},{ name : "paletteLock", places : ["screen"], says : "Every colour snapped to the nearest colour of a palette, dithered if asked", time : false, params : [{ name : "palette", type : bh_multianim_CustomFilterArgType.CFPalette, defaultValue : bh_multianim_ShaderCatalog.SWEETIE_16, label : "Palette"},{ name : "dither", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 1, step : 0.01, label : "Dither"}]},{ name : "pixelate", places : ["screen","thing"], says : "Big pixels: the picture drawn in blocks", time : false, params : [{ name : "size", type : bh_multianim_CustomFilterArgType.CFInt, defaultValue : 4, min : 1, max : 32, step : 1, unit : "px", label : "Block size"}]},{ name : "dither", places : ["screen"], says : "Fewer colours, the steps between them dithered in a pattern", time : false, params : [{ name : "levels", type : bh_multianim_CustomFilterArgType.CFInt, defaultValue : 4, min : 2, max : 16, step : 1, label : "Levels per colour"},{ name : "size", type : bh_multianim_CustomFilterArgType.CFInt, defaultValue : 1, min : 1, max : 4, step : 1, unit : "px", label : "Pattern size"}]},{ name : "aberration", places : ["screen"], says : "The colours split apart towards the edges, as a cheap lens", time : false, params : [{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 2, min : 0, max : 8, step : 0.1, unit : "px", label : "Amount"},{ name : "angle", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 360, step : 1, unit : "°", label : "Angle"}]},{ name : "wave", places : ["screen","thing"], says : "The picture waving: heat haze, under water", time : true, params : [{ name : "amplitude", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 2, min : 0, max : 16, step : 0.1, unit : "px", label : "Amplitude"},{ name : "frequency", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 4, min : 0.5, max : 20, step : 0.1, label : "Waves across"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 10, step : 0.1, label : "Speed"}]},{ name : "shockwave", places : ["screen"], says : "A ring that bends what is under it, from a point outwards (move its radius from the game)", time : false, params : [{ name : "x", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.5, min : 0, max : 1, step : 0.01, label : "Centre, across"},{ name : "y", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.5, min : 0, max : 1, step : 0.01, label : "Centre, down"},{ name : "radius", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.3, min : 0, max : 1.5, step : 0.01, label : "Radius"},{ name : "thickness", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.08, min : 0.01, max : 0.5, step : 0.01, label : "Thickness"},{ name : "strength", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.04, min : 0, max : 0.2, step : 0.005, label : "Strength"}]},{ name : "fog", places : ["screen","ground"], says : "Fog or smoke drifting over the picture, or drawn on its own as a ground", time : true, params : [{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 13160664, label : "Colour"},{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.5, min : 0, max : 1, step : 0.01, label : "Amount"},{ name : "scale", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 6, min : 1, max : 40, step : 0.5, label : "Size"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.2, min : 0, max : 2, step : 0.01, label : "Speed"}]},{ name : "flash", places : ["thing"], says : "The thing flashed with a colour: a hit (move its amount from the game)", time : false, params : [{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 16777215, label : "Colour"},{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 1, step : 0.01, label : "Amount"}]},{ name : "dissolve", places : ["thing"], says : "The thing breaking up into grains, a burning edge at the front (move its amount from 0 to 1)", time : false, params : [{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 1, step : 0.01, label : "Amount"},{ name : "edge", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.06, min : 0, max : 0.3, step : 0.01, label : "Edge width"},{ name : "edgeColor", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 16747040, label : "Edge colour"},{ name : "grain", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 3, min : 1, max : 32, step : 0.5, unit : "px", label : "Grain size"},{ name : "seed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0, min : 0, max : 100, step : 1, label : "Seed"}]},{ name : "shimmer", places : ["thing"], says : "A glint sweeping across the thing now and then: a pickup", time : true, params : [{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 16777215, label : "Colour"},{ name : "strength", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.6, min : 0, max : 1, step : 0.01, label : "Strength"},{ name : "width", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.15, min : 0.02, max : 0.6, step : 0.01, label : "Width"},{ name : "every", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 2, min : 0.3, max : 10, step : 0.1, unit : "s", label : "Every"}]},{ name : "pulse", places : ["thing"], says : "The thing glowing with a colour and fading, again and again: something live", time : true, params : [{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 16777215, label : "Colour"},{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.35, min : 0, max : 1, step : 0.01, label : "Amount"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0.1, max : 8, step : 0.1, unit : "/s", label : "Pulses per second"}]},{ name : "silhouette", places : ["thing"], says : "The thing as a flat shape of one colour: behind a wall, not known yet", time : false, params : [{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 2105384, label : "Colour"},{ name : "amount", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 1, min : 0, max : 1, step : 0.01, label : "Amount"}]},{ name : "water", places : ["ground"], says : "Water: ripples between a deep and a shallow colour, moving", time : true, params : [{ name : "deep", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 1789834, label : "Deep"},{ name : "shallow", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 4171734, label : "Shallow"},{ name : "scale", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 24, min : 4, max : 128, step : 1, unit : "px", label : "Ripple size"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.6, min : 0, max : 4, step : 0.05, label : "Speed"}]},{ name : "sky", places : ["ground"], says : "A sky from a top colour to a bottom one, with clouds drifting", time : true, params : [{ name : "top", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 3829413, label : "Top"},{ name : "bottom", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 12575743, label : "Bottom"},{ name : "clouds", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.4, min : 0, max : 1, step : 0.01, label : "Clouds"},{ name : "scale", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 96, min : 16, max : 512, step : 1, unit : "px", label : "Cloud size"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.1, min : 0, max : 2, step : 0.01, label : "Speed"}]},{ name : "stars", places : ["ground"], says : "A starfield on black, twinkling and drifting", time : true, params : [{ name : "density", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.25, min : 0, max : 1, step : 0.01, label : "Density"},{ name : "twinkle", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.5, min : 0, max : 1, step : 0.01, label : "Twinkle"},{ name : "speed", type : bh_multianim_CustomFilterArgType.CFFloat, defaultValue : 0.1, min : 0, max : 2, step : 0.01, label : "Drift"},{ name : "color", type : bh_multianim_CustomFilterArgType.CFColor, defaultValue : 329228, label : "Background"}]}];
 bh_stateanim_AnimKeywordInfo.all = [new bh_stateanim_AnimKeywordInfo("sheet",bh_stateanim_AnimKeywordContext.AKTopLevel,"Sprite sheet name","sheet: "),new bh_stateanim_AnimKeywordInfo("states",bh_stateanim_AnimKeywordContext.AKTopLevel,"State variable declaration: `states: stateName(value1, value2)`","states: "),new bh_stateanim_AnimKeywordInfo("center",bh_stateanim_AnimKeywordContext.AKTopLevel,"Default center point: `center: x,y`","center: "),new bh_stateanim_AnimKeywordInfo("fps",bh_stateanim_AnimKeywordContext.AKTopLevel,"Default frames per second","fps: "),new bh_stateanim_AnimKeywordInfo("loop",bh_stateanim_AnimKeywordContext.AKTopLevel,"Default loop count. `yes` = forever, number = N times","loop: "),new bh_stateanim_AnimKeywordInfo("flipX",bh_stateanim_AnimKeywordContext.AKTopLevel,"Default horizontal flip (yes/no)","flipX: yes"),new bh_stateanim_AnimKeywordInfo("flipY",bh_stateanim_AnimKeywordContext.AKTopLevel,"Default vertical flip (yes/no)","flipY: yes"),new bh_stateanim_AnimKeywordInfo("allowedExtraPoints",bh_stateanim_AnimKeywordContext.AKTopLevel,"Declare valid extra point names for validation"),new bh_stateanim_AnimKeywordInfo("animation",bh_stateanim_AnimKeywordContext.AKTopLevel,"Named animation definition with playlist, extrapoints, and filters","animation ${1:name} {\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("anim",bh_stateanim_AnimKeywordContext.AKTopLevel,"One-liner animation shorthand: `anim name(fps:N, loop:yes): \"sheetName\"`","anim ${1:name}(fps:${2:20}): \"${3:sheetName}\""),new bh_stateanim_AnimKeywordInfo("layers",bh_stateanim_AnimKeywordContext.AKTopLevel,"The file's layers, drawn bottom first: `layers: shadow, body, hat`. Before animations","layers: "),new bh_stateanim_AnimKeywordInfo("metadata",bh_stateanim_AnimKeywordContext.AKTopLevel,"Typed key-value pairs (int, float, string, color, [list of words]). Supports state conditionals","metadata {\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("sounds",bh_stateanim_AnimKeywordContext.AKTopLevel,"The sound each event plays, by the screen manager's audio: `sounds { fire: \"fx.shot\" }`; `hold thrust: \"fx.engine\"` a sound held while that animation plays. Before animations","sounds {\n\t${1:event}: \"${2:block.sound}\"\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("fps",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Frames per second","fps: "),new bh_stateanim_AnimKeywordInfo("loop",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Loop count (yes = forever)","loop: "),new bh_stateanim_AnimKeywordInfo("playlist",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Frame playlist","playlist {\n\tsheet: \"${1:name}\"\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("extrapoints",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Named points for effects/interactions. Supports state conditionals","extrapoints {\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("filters",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Per-animation filter block with state conditionals","filters {\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("flipX",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Horizontal flip (yes/no)","flipX: yes"),new bh_stateanim_AnimKeywordInfo("flipY",bh_stateanim_AnimKeywordContext.AKAnimationBody,"Vertical flip (yes/no)","flipY: yes"),new bh_stateanim_AnimKeywordInfo("center",bh_stateanim_AnimKeywordContext.AKAnimationBody,"This animation's center point, in place of the file's: `center: x,y`","center: "),new bh_stateanim_AnimKeywordInfo("layer",bh_stateanim_AnimKeywordContext.AKAnimationBody,"A layer's frames, in place of a playlist: `layer hat @(hat != none) { sheet: \"hat_walk\" }`","layer ${1:name} {\n\tsheet: \"${2:name}\"\n\t$0\n}",true),new bh_stateanim_AnimKeywordInfo("timeline",bh_stateanim_AnimKeywordContext.AKAnimationBody,"The layer whose frames, durations and events are the animation's (default: the first in `layers:` order)","timeline: "),new bh_stateanim_AnimKeywordInfo("sheet",bh_stateanim_AnimKeywordContext.AKPlaylistBody,"Sheet name. Supports `${stateName}` interpolation","sheet: \""),new bh_stateanim_AnimKeywordInfo("event",bh_stateanim_AnimKeywordContext.AKPlaylistBody,"Event: `event <name>` (a trigger), `event <name> x, y`, `event <name> random x, y, radius`, or `event <name> { key:type => value }`"),new bh_stateanim_AnimKeywordInfo("filter",bh_stateanim_AnimKeywordContext.AKPlaylistBody,"Per-frame filter change"),new bh_stateanim_AnimKeywordInfo("blend",bh_stateanim_AnimKeywordContext.AKPlaylistBody,"In a layer block: how it is drawn, `blend: add` (alpha, add, multiply, screen, …)","blend: "),new bh_stateanim_AnimKeywordInfo("offset",bh_stateanim_AnimKeywordContext.AKPlaylistBody,"After a `sheet:` or `file:` line: its frames drawn this many pixels over, `offset: x, y`","offset: "),new bh_stateanim_AnimKeywordInfo("tint",bh_stateanim_AnimKeywordContext.AKFilterBody,"Tint filter: `tint: #RRGGBB`","tint: "),new bh_stateanim_AnimKeywordInfo("brightness",bh_stateanim_AnimKeywordContext.AKFilterBody,"Brightness filter: `brightness: 0.0-1.0`","brightness: "),new bh_stateanim_AnimKeywordInfo("saturate",bh_stateanim_AnimKeywordContext.AKFilterBody,"Saturation filter","saturate: "),new bh_stateanim_AnimKeywordInfo("grayscale",bh_stateanim_AnimKeywordContext.AKFilterBody,"Grayscale filter","grayscale: "),new bh_stateanim_AnimKeywordInfo("hue",bh_stateanim_AnimKeywordContext.AKFilterBody,"Hue rotation filter","hue: "),new bh_stateanim_AnimKeywordInfo("outline",bh_stateanim_AnimKeywordContext.AKFilterBody,"Outline filter: `outline: size, #color`","outline: "),new bh_stateanim_AnimKeywordInfo("pixelOutline",bh_stateanim_AnimKeywordContext.AKFilterBody,"Pixel outline filter: `pixelOutline: #color`","pixelOutline: "),new bh_stateanim_AnimKeywordInfo("replaceColor",bh_stateanim_AnimKeywordContext.AKFilterBody,"Color replacement: `replaceColor: [#src] => [#dst]`","replaceColor: "),new bh_stateanim_AnimKeywordInfo("none",bh_stateanim_AnimKeywordContext.AKFilterBody,"Clear filters"),new bh_stateanim_AnimKeywordInfo("@(",bh_stateanim_AnimKeywordContext.AKConditional,"Conditional: `@(state=>value)`","@(${1:state}=>${2:value}) "),new bh_stateanim_AnimKeywordInfo("@else",bh_stateanim_AnimKeywordContext.AKConditional,"Else branch"),new bh_stateanim_AnimKeywordInfo("@else(",bh_stateanim_AnimKeywordContext.AKConditional,"Else-if with condition","@else(${1:state}=>${2:value}) "),new bh_stateanim_AnimKeywordInfo("@default",bh_stateanim_AnimKeywordContext.AKConditional,"Default fallback"),new bh_stateanim_AnimKeywordInfo("@final",bh_stateanim_AnimKeywordContext.AKConditional,"Named constant","@final ${1:NAME} = ${2:value}"),new bh_stateanim_AnimKeywordInfo("@name(",bh_stateanim_AnimKeywordContext.AKConditional,"Annotation for tools, before an animation or at the top level: `@from(\"walk.png\", grid: 32)`. Kept, never acted on","@${1:name}(${2:value}) ")];

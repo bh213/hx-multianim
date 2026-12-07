@@ -1638,6 +1638,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(188, "rootTileGroup", () -> createMp().rootTileGroup.create(), async, "rootTileGroup", null, 4.0);
 	}
 
+	// Shapes with an `edge:` (rough outline, fringe tufts), drawn by RoughEdge in both backends
+	@Test
+	public function test189_RoughEdges(async:utest.Async):Void {
+		simpleMacroTest(189, "roughEdges", () -> createMp().roughEdges.create(), async, "roughEdges", null, 4.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

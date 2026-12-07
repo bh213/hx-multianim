@@ -288,6 +288,22 @@ images: {coin: generated(color(14, 14, #FFD700)), sword: sheet("items", "sword_1
 
 Graphics shapes can also be used as standalone elements (shorthand for `graphics(shape)`).
 
+**Edge** — every shape takes `edge:` as its last argument: `rough(…)`, `fringe(…)` or both (`edge: rough(1, 4) fringe(3, 4)`), filled or outlined alike. Values may be `$params` (redrawn on `setParameter`); drawn by `bh.base.RoughEdge`, the same in builder and codegen.
+
+| Edge | Description |
+|------|-------------|
+| `rough(amount, step[, seed: n])` | A point every `step` px along the outline, each moved up to `amount` px across it (the corners too); `seed` (default 0, also positional) picks the wobble, the same on every draw |
+| `fringe(length, step[, seed: n])` | Tufts up to `length` px long (past the stroke's edge on an outlined shape) every `step` px along the outline, pointing outward, in the shape's colour; on a `line`, on both sides (alternating); an `arc` is edged along all it draws, its two radii too |
+
+A literal step at or below 0 is a parse error; one from a parameter is a `BuilderError` `graphics_edge` when drawn, as is a step that cuts one side into more than 20000 points. `rough` or `fringe` given twice in one `edge:` is a parse error.
+
+```manim
+rect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3)): 0, 0
+roundrect(#40A040, filled, 40, 24, 6, edge: fringe(3, 4)): 0, 0
+polygon(#A040C0, filled, 0, 0, 30, 0, 15, 24, edge: fringe(3, 3, seed: 7)): 0, 0
+line(#F0F0F0, 2, 0, 0, 60, 0, edge: rough(1, 5) fringe(3, 4)): 0, 0
+```
+
 ---
 
 ## Pixel Primitives (inside `pixels()`)
@@ -1127,6 +1143,7 @@ Every index must resolve to a tile (build-time `BuilderError` codes `autotile_mi
 | `tileOffset: x, y`, `lift: n` | Pixels every frame is moved after it is put on its cell, on every grid (the square one's autotiles, terrains, edges, sides and layer cells alike: `tileOffset: 0, -16` lays a 16x32 wall frame with its face on its cell and its cap on the cell behind); on the square grid a cell or object among the actors sorts at the bottom of its picture as drawn or of the cells it stands on, whichever is lower (a frame lifted by the offset still stands on its row); isometric and hex: pixels a level raises a cell (half the cell's height when unsaid) |
 | `edge <terrain>: autotile` | The outline where that terrain is on top, in place of `edge` |
 | `terrain name { autotile: a[, b…] duration: ms \| cells: "name"; draw: ground\|sorted metadata {…} }` | Drawn in order, bottom first, each under the ones after it; several autotiles = animated; `cells` = variants by position |
+| `terrain name { autotile: a  over: true  joins: b[, c…] }` | An overlay (a boardwalk, a giant mushroom): no cell's ground, drawn over its own cells alone, on their ground; a map's legend puts it after the ground (`"=": water + boardwalk`), on no ground alone (`"b": boardwalk` or `none + boardwalk`). Nothing is drawn under it but that ground: it is never counted as a ground terrain. Its autotile reads its own cells and those of the overlays it `joins` (no edge toward them; still drawn on its own cells alone; with the corner format a corner's tile covers the joined cell's quarter as a ground's would). Several on a cell are drawn in the tileset's order, whatever the legend's. After the ground terrains and their transitions, before the levels' edges; off the square grid right after its cell's ground, lifted with it. Its metadata over the ground's (`metadataAt`); `overlaysAt(x, y)`. `cells:`, animated and `draw: sorted` work as on a ground terrain. Parse errors: a ground terrain after an overlay, more than 30 overlays, an overlay in a `transition` (`from`, `to`, `ignore:`), an `edge x:` or a `rise n x`, `joins:` on a ground terrain, naming itself or anything but another overlay, `joins:` twice, a `+` in a terrain's name |
 | `terrain name { … draw: sorted }` | Square grid: drawn among the actors instead of on the ground (`draw: ground`, the default). Each row of a chunk's tiles (its own, its transitions', an animated one's frames) is one object among them, sorted by the bottom of its cells less half a pixel (a corner format's row: the bottom of its corners' tiles): an actor whose feet are in the row or above it is drawn before it, so a tall wall frame hides its lower body; one on the row's bottom line or below, after. Every sorted terrain of a row is in that one object, bottom first; a `draw: sorted` layer cell on the row is drawn after it. Parse errors: off the square grid (`off the square grid the ground is drawn back to front already`), a ground terrain after a sorted one, a `draw:` other than `ground` or `sorted`. With no actors it draws as it would on the ground |
 | `transition a, b { autotile: x[, y…] }` | Where `b` meets `a` (a terrain below it, or `none`: the map's edge too) and nothing else, drawn over `b`'s own autotile, indexed over `b`'s own mask; one a frame when `b` is animated. On `b`'s side of the line, so a terrain whose edge is drawn on the ground around it (a sunken floor's rim on the dirt) is that ground's transition from it: the floor a terrain under the dirt, `transition floor, dirt { autotile: rim }` |
 | `transition a, b { autotile: x  ignore: c[, d…] }` | The terrains named count as `b` for this transition: a cell of `b` (or above) that touches `a` and them still meets `a`, and its autotile is indexed over `b`'s mask with their cells in it, so no edge faces them (a band of shallows one cell wide between land and the sea: `transition land, shallows { autotile: coast  ignore: sea }`). A corner of the corner format still needs a cell of `b` or above about it. Each a terrain below `b`, not `a`, `b` or `none`; parse errors at the name (`tileset has no terrain`, `is drawn over`, `is the transition's own terrain`, `is the terrain the edge is drawn toward`, `none is no terrain`, `names … twice`, `ignore: is given twice`). The map's edge counts as `none`, never ignored |
@@ -1144,13 +1161,13 @@ Every index must resolve to a tile (build-time `BuilderError` codes `autotile_mi
 |----------|-------------|
 | `tileset: name` / `tileset: external(imp), name` | Its tileset |
 | `size: w, h` | Cells |
-| `legend { "c": terrain, " ": none }` | One character a cell |
+| `legend { "c": terrain, " ": none, "=": terrain + overlay[ + overlay…] }` | One character a cell: its ground terrain (or `none`) and the overlays on it (`over: true`), each after a `+`; an overlay alone is on no ground. Parse errors: a `+` in a layer's legend, a name twice, `none` after a `+`; build errors (`tilemap_terrain`): a terrain the tileset has not, a ground terrain after a `+` |
 | `terrain: ["…", …]`, `levels: ["0011", …]` or `levels { legend { "A": 10, "c": 1 canopy } rows: […] }` | Rows; levels are digits, or characters of their legend: a level beyond nine, or a level and the platform there; optional |
 | `layer name { sheet: "s" draw: under\|over\|top\|sorted\|side legend {…} rows: [...] }` | Cells as they are; a space is none; `sorted` (or `actors`): each among them, sorted by its feet; `side`: each in place of a rise's side it covers (a tileset's `cell` may say otherwise) |
 | `decor { elements }` | Any elements, sorted with the actors by `y` |
 | `marks { name: x, y  other: x, y, w, h }` | Points and rectangles in cells |
 
-Runtime (`TileMap`): `actors` (`h2d.Layers`, y-sorted as it is drawn unless `sortActors = false`), `addActor`, `toCell`, `toPixel`, `terrainAt`, `levelAt`, `platformAt`, `sideAt`, `cellAt(layer, …)`, `objectAt(layer, …)` (a `TilemapObject`: what covers the cell and its anchor), `metadataAt(x, y)` (a `BuilderResolvedSettings`: `getBoolOrDefault`, `getIntOrDefault`, …), `mark`, `setTerrain` / `setLevel` / `setCell` (their chunk drawn again once, as it is next in view; `redraw()` all now, a map drawn whole already too; reading a cell draws nothing: `sideAt` / `metadataAt` work out a changed chunk's sides and metadata by themselves; `BuilderError`s `tilemap_outside`, `tilemap_legend`, `tilemap_level`, `tilemap_layer`, `tilemap_object_covered`, `tilemap_object_outside`, `tilemap_object_overlap`), `describe()`; chunks of `chunkSize` cells (`TileMap.defaultChunkSize` 32, `setChunkSize`, `chunkCols`, `chunkRows`), each drawn as it is first seen, the map looking as it does in one piece at their borders too, `cull(x, y, w, h)` / `cullNone()` / `cullToScene` / `isChunkVisible(col, row)` for what is in view (a chunk within a tile of the view, or as far as the map's furthest-reaching object of several cells reaches past its anchor, so an object is drawn and shown once any of it is in view; one among the actors is hidden with its chunk); `TileMap.showing` (the maps in a scene) for the DevBridge (`map_list`, `map_get`) and hot reload, `sourceDef` the parse a map was read from.
+Runtime (`TileMap`): `actors` (`h2d.Layers`, y-sorted as it is drawn unless `sortActors = false`), `addActor`, `toCell`, `toPixel`, `terrainAt` (the ground; null for none), `overlaysAt` (the overlays, bottom first), `levelAt`, `platformAt`, `sideAt`, `cellAt(layer, …)`, `objectAt(layer, …)` (a `TilemapObject`: what covers the cell and its anchor), `metadataAt(x, y)` (a `BuilderResolvedSettings`: `getBoolOrDefault`, `getIntOrDefault`, …), `mark`, `setTerrain` / `setLevel` / `setCell` (their chunk drawn again once, as it is next in view; `redraw()` all now, a map drawn whole already too; reading a cell draws nothing: `sideAt` / `metadataAt` work out a changed chunk's sides and metadata by themselves; `BuilderError`s `tilemap_outside`, `tilemap_legend`, `tilemap_level`, `tilemap_layer`, `tilemap_object_covered`, `tilemap_object_outside`, `tilemap_object_overlap`), `describe()`; chunks of `chunkSize` cells (`TileMap.defaultChunkSize` 32, `setChunkSize`, `chunkCols`, `chunkRows`), each drawn as it is first seen, the map looking as it does in one piece at their borders too, `cull(x, y, w, h)` / `cullNone()` / `cullToScene` / `isChunkVisible(col, row)` for what is in view (a chunk within a tile of the view, or as far as the map's furthest-reaching object of several cells reaches past its anchor, so an object is drawn and shown once any of it is in view; one among the actors is hidden with its chunk); `TileMap.showing` (the maps in a scene) for the DevBridge (`map_list`, `map_get`) and hot reload, `sourceDef` the parse a map was read from.
 
 ---
 
@@ -1380,7 +1397,7 @@ emit: circle(r: 50, rRand: 10, angle: 0deg, angleSpread: 180deg)
 
 | Property | Aliases | Description |
 |----------|---------|-------------|
-| `blendMode` | | Blend mode for particles |
+| `blendMode` | | Blend mode for particles; each group of a shared container draws in its own. Art keyed from a black background (the Kenney Particle Pack's, whose colour darkens with its alpha) is made for `add`: drawn `alpha`, its faint parts are dark and nearly see-through, and over a dark scene it barely shows |
 | `tiles` | | Tile sources (file, sheet, generated) |
 | `emitDelay` | `delay` | Fixed delay before emission |
 | `emitSync` | | Synchronization (0=spread, 1=burst) |
@@ -2102,6 +2119,8 @@ All fields are optional. Used with `UICardHandHelper` / `addCardHand()`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `layoutPathName` | String | Name of path in `paths{}` block |
+| `layoutPath` | `Path` | A path made in code, used in place of `layoutPathName`'s; `hand.setLayoutPath(path)` changes it on a live hand (null goes back to the named one; a hand not `PathLayout` throws) |
+| `pathSpreadInPixels` | Bool | `hoverNeighborSpread` in pixels along the path (the next card moves that far along it). Default false: 0.0025 of the path a pixel, whatever its length |
 | `pathDistribution` | `PathDistribution` | `EvenArcLength` (uniform visual spacing) or `EvenRate` (equal rate increments) |
 | `pathOrientation` | `PathOrientation` | `Tangent`, `Straight`, or `TangentClamped(maxDeg)` |
 
@@ -2112,6 +2131,8 @@ All fields are optional. Used with `UICardHandHelper` / `addCardHand()`.
 | `hoverPopDistance` | Float | Pop distance on hover, along the card's normal: up in `Linear`; along the card's up axis in `Fan` (out from the fan's centre); left of the path's direction in `PathLayout` (up for a hand drawn left to right, the card's up axis with `Tangent`) |
 | `hoverScale` | Float | Scale multiplier on hover |
 | `hoverNeighborSpread` | Float | Extra spacing pushed to neighbor cards during hover |
+
+`hoverPopDistance`, `hoverScale`, `hoverNeighborSpread`, `pathSpreadInPixels` and `arrowSegmentSpacing` are also fields of a live `UICardHandHelper`: set one and the hand is laid out again where its cards rest (`arrowSegmentSpacing` above 0, else an error).
 
 ### Targeting
 

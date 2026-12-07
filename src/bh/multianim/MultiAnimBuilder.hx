@@ -5759,6 +5759,18 @@ class MultiAnimBuilder {
 		}
 	}
 
+	/** The params a shape's `edge:` uses (none for a plain edge). **/
+	static function collectGraphicsEdgeParamRefs(edge:Null<GraphicsEdge>, result:Array<String>):Void {
+		if (edge == null)
+			return;
+		for (style in [edge.rough, edge.fringe])
+			if (style != null) {
+				collectParamRefs(style.size, result);
+				collectParamRefs(style.step, result);
+				collectParamRefs(style.seed, result);
+			}
+	}
+
 	static function collectGraphicsStyleParamRefs(style:GraphicsStyle, result:Array<String>):Void {
 		switch style {
 			case GSLineWidth(lw): collectParamRefs(lw, result);
@@ -6022,6 +6034,7 @@ class MultiAnimBuilder {
 				for (item in elements) {
 					collectCoordinateParamRefs(item.pos, gfxRefs);
 					collectGraphicsElementParamRefs(item.element, gfxRefs);
+					collectGraphicsEdgeParamRefs(item.edge, gfxRefs);
 				}
 				final g:Null<h2d.Graphics> = switch builtObject { case HeapsObject(obj) if (Std.isOfType(obj, h2d.Graphics)): cast obj; default: null; };
 				if (g != null) {
@@ -6406,6 +6419,7 @@ class MultiAnimBuilder {
 				for (item in elements) {
 					collectCoordinateParamRefs(item.pos, refs);
 					collectGraphicsElementParamRefs(item.element, refs);
+					collectGraphicsEdgeParamRefs(item.edge, refs);
 				}
 				true;
 			case PIXELS(shapes):
@@ -6861,10 +6875,66 @@ class MultiAnimBuilder {
 		return {pixelLines: pl, minX: minX, minY: minY};
 	}
 
+	/** A shape's `edge:` resolved: an absent rough or fringe has a NaN step (none), one given a step at or below 0 is refused as it is drawn. **/
+	function resolveGraphicsEdge(edge:GraphicsEdge):bh.base.RoughEdge.RoughEdgeSpec {
+		final rough = edge.rough;
+		final fringe = edge.fringe;
+		return new bh.base.RoughEdge.RoughEdgeSpec(rough != null ? resolveAsNumber(rough.size) : 0, rough != null ? resolveAsNumber(rough.step) : Math.NaN,
+			rough != null ? resolveAsInteger(rough.seed) : 0, fringe != null ? resolveAsNumber(fringe.size) : 0,
+			fringe != null ? resolveAsNumber(fringe.step) : Math.NaN, fringe != null ? resolveAsInteger(fringe.seed) : 0);
+	}
+
+	/** A shape with an `edge:`, drawn by `bh.base.RoughEdge` (as codegen draws it). **/
+	function drawRoughGraphicsElement(g:h2d.Graphics, element:GraphicsElement, at:bh.base.Point, edge:GraphicsEdge, gridCoordinateSystem, hexCoordinateSystem) {
+		final spec = resolveGraphicsEdge(edge);
+		inline function widthOf(style:GraphicsStyle):Float
+			return switch style {
+				case GSFilled: -1.0;
+				case GSLineWidth(lw): resolveAsNumber(lw);
+			};
+		switch element {
+			case GERect(color, style, width, height):
+				bh.base.RoughEdge.rect(g, at.x, at.y, resolveAsNumber(width), resolveAsNumber(height), resolveAsColorInteger(color), widthOf(style), spec);
+			case GERoundRect(color, style, width, height, radius):
+				bh.base.RoughEdge.roundRect(g, at.x, at.y, resolveAsNumber(width), resolveAsNumber(height), resolveAsNumber(radius), resolveAsColorInteger(color),
+					widthOf(style), spec);
+			case GECircle(color, style, radius):
+				final r = resolveAsNumber(radius);
+				bh.base.RoughEdge.ellipse(g, at.x, at.y, r, r, resolveAsColorInteger(color), widthOf(style), spec);
+			case GEEllipse(color, style, radiusX, radiusY):
+				bh.base.RoughEdge.ellipse(g, at.x, at.y, resolveAsNumber(radiusX), resolveAsNumber(radiusY), resolveAsColorInteger(color), widthOf(style), spec);
+			case GEArc(color, style, radius, startAngle, arcAngle):
+				// an arc is never filled: a filled one is drawn as a line a pixel wide, as without an edge
+				final lw = switch style {
+					case GSFilled: 1.0;
+					case GSLineWidth(w): resolveAsNumber(w);
+				};
+				bh.base.RoughEdge.pie(g, at.x, at.y, resolveAsNumber(radius), hxd.Math.degToRad(resolveAsNumber(startAngle)),
+					hxd.Math.degToRad(resolveAsNumber(arcAngle)), resolveAsColorInteger(color), lw, spec);
+			case GEPolygon(color, style, points):
+				final flat:Array<Float> = [];
+				for (p in points) {
+					final pos = calculatePosition(p, gridCoordinateSystem, hexCoordinateSystem);
+					flat.push(pos.x + at.x);
+					flat.push(pos.y + at.y);
+				}
+				bh.base.RoughEdge.polygon(g, flat, resolveAsColorInteger(color), widthOf(style), spec);
+			case GELine(color, lineWidth, start, end):
+				final s = calculatePosition(start, gridCoordinateSystem, hexCoordinateSystem);
+				final e = calculatePosition(end, gridCoordinateSystem, hexCoordinateSystem);
+				bh.base.RoughEdge.line(g, at.x + s.x, at.y + s.y, at.x + e.x, at.y + e.y, resolveAsColorInteger(color), resolveAsNumber(lineWidth), spec);
+		}
+	}
+
 	function drawGraphicsElements(g:h2d.Graphics, elements:Array<PositionedGraphicsElement>, gridCoordinateSystem, hexCoordinateSystem) {
 		for (item in elements) {
 			final elementPos = calculatePosition(item.pos, gridCoordinateSystem, hexCoordinateSystem).toPoint();
 			g.lineStyle();
+			final edge = item.edge;
+			if (edge != null) {
+				drawRoughGraphicsElement(g, item.element, elementPos, edge, gridCoordinateSystem, hexCoordinateSystem);
+				continue;
+			}
 			switch item.element {
 				case GERect(color, style, width, height):
 					var resolvedColor = resolveAsColorInteger(color);
@@ -10635,10 +10705,16 @@ class MultiAnimBuilder {
 
 	function buildTilemapDecor(node:Node):Array<h2d.Object> {
 		final out:Array<h2d.Object> = [];
+		// Each child built into a container at the map's origin: a repeatable makes its copies
+		// there side by side, and every object made becomes an actor of its own, where it was put.
+		final holder = new h2d.Object();
 		for (child in node.children) {
-			final obj = buildSingleNodeWithParams(child, node, new Map());
-			if (obj != null)
+			buildSingleNodeWithParams(child, node, new Map(), null, holder);
+			while (holder.numChildren > 0) {
+				final obj = holder.getChildAt(0);
+				obj.remove();
 				out.push(obj);
+			}
 		}
 		return out;
 	}
@@ -10706,9 +10782,20 @@ class MultiAnimBuilder {
 			if (!Lambda.exists(ts.platforms, p -> p.name == platform))
 				throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is platform $platform, which tileset ' + def.tileset + ' has not (' + ([for (p in ts.platforms) p.name].join(", ")) + ')', "tilemap_platform");
 		final terrainNames = [for (t in ts.terrains) t.name];
-		for (c => terrain in def.legend)
-			if (terrain != "none" && !terrainNames.contains(terrain))
-				throw builderErrorAt(node, 'tilemap $name: "$c" is terrain $terrain, which tileset ' + def.tileset + ' has not (' + terrainNames.join(", ") + ', or none)', "tilemap_terrain");
+		for (c => value in def.legend) {
+			// a terrain (or none) and the overlays on it: the ground first, if there is one, then overlays only
+			final names = bh.multianim.MultiAnimParser.TilemapLegendTools.namesOf(value);
+			for (k in 0...names.length) {
+				final terrain = names[k];
+				if (terrain == "none")
+					continue;
+				final t = Lambda.find(ts.terrains, x -> x.name == terrain);
+				if (t == null)
+					throw builderErrorAt(node, 'tilemap $name: "$c" is terrain $terrain, which tileset ' + def.tileset + ' has not (' + terrainNames.join(", ") + ', or none)', "tilemap_terrain");
+				if (k > 0 && t.over != true)
+					throw builderErrorAt(node, 'tilemap $name: "$c" is ' + names.join(" + ") + ': $terrain is a ground terrain, and a cell has one ground, written first; what follows a "+" is an overlay (over: true)', "tilemap_terrain");
+			}
+		}
 		for (t in ts.terrains) {
 			final cells = t.cells;
 			if (cells != null && !has(ts.atlas, cells))
@@ -10748,8 +10835,10 @@ class MultiAnimBuilder {
 			function level(cx:Int, cy:Int):Int
 				return bh.base.TileMap.levelOf(def.levelLegend, def.levels[cy].charAt(cx));
 			function terrainAt(cx:Int, cy:Int):Null<String> {
-				final terrain = def.legend.get(def.terrain[cy].charAt(cx));
-				return terrain == "none" ? null : terrain;
+				// the cell's ground: its first name, unless that is an overlay
+				final value = def.legend.get(def.terrain[cy].charAt(cx));
+				final terrain = value == null ? "none" : bh.multianim.MultiAnimParser.TilemapLegendTools.namesOf(value)[0];
+				return terrain == "none" || Lambda.exists(ts.terrains, x -> x.name == terrain && x.over == true) ? null : terrain;
 			}
 			function platformAt(cx:Int, cy:Int):Null<String>
 				return def.levelPlatforms.get(def.levels[cy].charAt(cx));

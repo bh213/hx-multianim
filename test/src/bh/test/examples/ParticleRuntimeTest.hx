@@ -2431,4 +2431,74 @@ class ParticleRuntimeTest extends utest.Test {
 			renderFrame(p, 0.016);
 		Assert.isNull(p.parent, "a container with a one-shot group must still remove itself once every particle is dead");
 	}
+
+	// ==================== Blend modes in one container ====================
+
+	static final MIXED_BLEND_SOURCE = "
+#flash particles {
+    count: 1
+    emit: point(dist: 0, distRand: 0)
+    tiles: center(generated(color(8, 8, #FFFFFF)))
+    loop: false
+    maxLife: 1
+    speed: 0
+    blendMode: add
+    fadeIn: 0
+    fadeOut: 1
+}
+#smoke particles {
+    count: 4
+    emit: point(dist: 0, distRand: 0)
+    tiles: center(generated(color(16, 16, #B4B4B4A0))) center(generated(color(16, 16, #B4B4B4A0)))
+    loop: false
+    maxLife: 1
+    speed: 0
+    blendMode: alpha
+    fadeIn: 0
+    fadeOut: 1
+}
+";
+
+	/** The container drawn into a picture cleared to opaque black, as 0xAARRGGBB. **/
+	static function drawnOverBlack(p:Particles, w:Int, h:Int):hxd.Pixels {
+		final texture = new h3d.mat.Texture(w, h, [Target]);
+		texture.clear(0, 1);
+		p.drawTo(texture);
+		final pixels = texture.capturePixels();
+		texture.dispose();
+		pixels.convert(BGRA);
+		return pixels;
+	}
+
+	/**
+		An alpha-blended group drawn in one container with an added group, as a screen's effects
+		share one: both groups burst, each at its own spot, and each shows over the background.
+	**/
+	@Test
+	public function testAnAlphaGroupDrawsBesideAnAddedGroupInOneContainer():Void {
+		final builder = bh.test.BuilderTestBase.builderFromSource(MIXED_BLEND_SOURCE);
+		final scene = new h2d.Scene();
+		final p = new Particles();
+		p.onEnd = () -> {};
+		scene.addChild(p);
+		builder.addParticleGroupTo("flash", p);
+		builder.addParticleGroupTo("smoke", p);
+		final flash = p.getGroup("flash");
+		final smoke = p.getGroup("smoke");
+		Assert.equals(h2d.BlendMode.Add, flash.blendMode);
+		Assert.equals(h2d.BlendMode.Alpha, smoke.blendMode);
+		(flash : Dynamic).nparts = 0;
+		(smoke : Dynamic).nparts = 0;
+		scene.syncOnly(0.016);
+		flash.emitBurstAt(8, 8, 0, 0, 1, 0xFFFFFF);
+		smoke.emitBurstAt(40, 8, 0, 0, 4, 0xC9CBE0);
+		scene.syncOnly(0.1);
+		Assert.isTrue(countParticles(smoke) > 0, "the smoke burst is alive");
+		final pixels = drawnOverBlack(p, 64, 16);
+		final flashPixel = pixels.getPixel(8, 8) & 0xFFFFFF;
+		final smokePixel = pixels.getPixel(40, 8) & 0xFFFFFF;
+		Assert.notEquals(0, flashPixel, "the added flash shows over black: 0x" + StringTools.hex(flashPixel, 6));
+		Assert.notEquals(0, smokePixel, "the alpha smoke shows over black beside the added flash: 0x" + StringTools.hex(smokePixel, 6));
+		scene.dispose();
+	}
 }

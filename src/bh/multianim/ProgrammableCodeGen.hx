@@ -4665,7 +4665,7 @@ class ProgrammableCodeGen {
 				stmts.push(macro final _rt_g = new bh.multianim.KeepGraphics());
 				stmts.push(macro $containerRef.addChild(_rt_g));
 				for (item in elements) {
-					final drawExprs = generateGraphicsElementExprs(macro _rt_g, item.element, item.pos, child, pos);
+					final drawExprs = generateGraphicsElementExprs(macro _rt_g, item.element, item.pos, child, pos, item.edge);
 					for (de in drawExprs)
 						stmts.push(de);
 				}
@@ -6278,7 +6278,7 @@ class ProgrammableCodeGen {
 		// Build draw calls once — reused for initial construction and for per-param redraw.
 		final drawExprs:Array<Expr> = [];
 		for (item in elements) {
-			final itemExprs = generateGraphicsElementExprs(fieldRef, item.element, item.pos, node, pos);
+			final itemExprs = generateGraphicsElementExprs(fieldRef, item.element, item.pos, node, pos, item.edge);
 			for (de in itemExprs) drawExprs.push(de);
 		}
 
@@ -6287,6 +6287,7 @@ class ProgrammableCodeGen {
 		for (item in elements) {
 			collectCoordinateParamRefs(item.pos, allRefs);
 			collectGraphicsElementParamRefs(item.element, allRefs);
+			collectGraphicsEdgeParamRefs(item.edge, allRefs);
 		}
 
 		final createExprs:Array<Expr> = [macro $fieldRef = new bh.multianim.KeepGraphics()];
@@ -6325,7 +6326,8 @@ class ProgrammableCodeGen {
 		};
 	}
 
-	static function generateGraphicsElementExprs(gRef:Expr, element:GraphicsElement, elementPos:Coordinates, node:Node, pos:Position):Array<Expr> {
+	static function generateGraphicsElementExprs(gRef:Expr, element:GraphicsElement, elementPos:Coordinates, node:Node, pos:Position,
+			?edge:GraphicsEdge):Array<Expr> {
 		final exprs:Array<Expr> = [];
 
 		// Resolve element position offset
@@ -6338,6 +6340,11 @@ class ProgrammableCodeGen {
 			final _g:h2d.Graphics = cast $gRef;
 			_g.lineStyle();
 		});
+
+		if (edge != null) {
+			exprs.push(roughGraphicsElementExpr(gRef, element, posXExpr, posYExpr, edge, node, pos));
+			return exprs;
+		}
 
 		switch (element) {
 			case GERect(color, style, width, height):
@@ -6558,6 +6565,104 @@ class ProgrammableCodeGen {
 		}
 
 		return exprs;
+	}
+
+	/** A shape with an `edge:`, drawn by `bh.base.RoughEdge` as the builder draws it (`MultiAnimBuilder.drawRoughGraphicsElement`). **/
+	static function roughGraphicsElementExpr(gRef:Expr, element:GraphicsElement, px:Expr, py:Expr, edge:GraphicsEdge, node:Node, pos:Position):Expr {
+		final rough = edge.rough;
+		final fringe = edge.fringe;
+		final rSize = rough != null ? rvToExpr(rough.size) : macro 0.0;
+		final rStep = rough != null ? rvToExpr(rough.step) : macro Math.NaN;
+		final rSeed = rough != null ? rvToExprInt(rough.seed) : macro 0;
+		final fSize = fringe != null ? rvToExpr(fringe.size) : macro 0.0;
+		final fStep = fringe != null ? rvToExpr(fringe.step) : macro Math.NaN;
+		final fSeed = fringe != null ? rvToExprInt(fringe.seed) : macro 0;
+		final specExpr = macro new bh.base.RoughEdge.RoughEdgeSpec($rSize, $rStep, $rSeed, $fSize, $fStep, $fSeed);
+		inline function widthOf(style:GraphicsStyle):Expr
+			return switch style {
+				case GSFilled: macro -1.0;
+				case GSLineWidth(lw): rvToExpr(lw);
+			};
+		final drawExpr:Expr = switch element {
+			case GERect(color, style, width, height):
+				final c = rvToExpr(color);
+				final w = rvToExpr(width);
+				final h = rvToExpr(height);
+				final lw = widthOf(style);
+				macro bh.base.RoughEdge.rect(_g, $px, $py, $w, $h, $c, $lw, _spec);
+			case GERoundRect(color, style, width, height, radius):
+				final c = rvToExpr(color);
+				final w = rvToExpr(width);
+				final h = rvToExpr(height);
+				final r = rvToExpr(radius);
+				final lw = widthOf(style);
+				macro bh.base.RoughEdge.roundRect(_g, $px, $py, $w, $h, $r, $c, $lw, _spec);
+			case GECircle(color, style, radius):
+				final c = rvToExpr(color);
+				final r = rvToExpr(radius);
+				final lw = widthOf(style);
+				macro {
+					final _r:Float = $r;
+					bh.base.RoughEdge.ellipse(_g, $px, $py, _r, _r, $c, $lw, _spec);
+				};
+			case GEEllipse(color, style, radiusX, radiusY):
+				final c = rvToExpr(color);
+				final rx = rvToExpr(radiusX);
+				final ry = rvToExpr(radiusY);
+				final lw = widthOf(style);
+				macro bh.base.RoughEdge.ellipse(_g, $px, $py, $rx, $ry, $c, $lw, _spec);
+			case GEArc(color, style, radius, startAngle, arcAngle):
+				// an arc is never filled: a filled one is drawn as a line a pixel wide, as without an edge
+				final c = rvToExpr(color);
+				final r = rvToExpr(radius);
+				final sa = rvToExpr(startAngle);
+				final aa = rvToExpr(arcAngle);
+				final lw = switch style {
+					case GSFilled: macro 1.0;
+					case GSLineWidth(w): rvToExpr(w);
+				};
+				macro bh.base.RoughEdge.pie(_g, $px, $py, $r, hxd.Math.degToRad($sa), hxd.Math.degToRad($aa), $c, $lw, _spec);
+			case GEPolygon(color, style, points):
+				final c = rvToExpr(color);
+				final lw = widthOf(style);
+				final flat:Array<Expr> = [];
+				for (p in points) {
+					final xy = coordsToXYExprs(p, pos, node);
+					final x = xy.x;
+					final y = xy.y;
+					flat.push(macro $px + $x);
+					flat.push(macro $py + $y);
+				}
+				final arr:Expr = {expr: EArrayDecl(flat), pos: pos};
+				macro bh.base.RoughEdge.polygon(_g, ($arr : Array<Float>), $c, $lw, _spec);
+			case GELine(color, lineWidth, start, end):
+				final c = rvToExpr(color);
+				final lw = rvToExpr(lineWidth);
+				final s = coordsToXYExprs(start, pos, node);
+				final e = coordsToXYExprs(end, pos, node);
+				final sx = s.x;
+				final sy = s.y;
+				final ex = e.x;
+				final ey = e.y;
+				macro bh.base.RoughEdge.line(_g, $px + $sx, $py + $sy, $px + $ex, $py + $ey, $c, $lw, _spec);
+		};
+		return macro {
+			final _g:h2d.Graphics = cast $gRef;
+			final _spec = $specExpr;
+			$drawExpr;
+		};
+	}
+
+	/** The params a shape's `edge:` uses (none for a plain edge). **/
+	static function collectGraphicsEdgeParamRefs(edge:Null<GraphicsEdge>, refs:Array<String>):Void {
+		if (edge == null)
+			return;
+		for (style in [edge.rough, edge.fringe])
+			if (style != null) {
+				collectParamRefsImpl(style.size, refs);
+				collectParamRefsImpl(style.step, refs);
+				collectParamRefsImpl(style.seed, refs);
+			}
 	}
 
 	// ==================== Pixels ====================
@@ -11028,6 +11133,7 @@ class ProgrammableCodeGen {
 					for (item in elements) {
 						collectCoordinateParamRefs(item.pos, refs);
 						collectGraphicsElementParamRefs(item.element, refs);
+						collectGraphicsEdgeParamRefs(item.edge, refs);
 					}
 					true;
 				case PIXELS(shapes):
