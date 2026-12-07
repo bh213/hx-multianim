@@ -15,6 +15,7 @@ import bh.multianim.MultiAnimParser.TilesetCellDef;
 import bh.multianim.MultiAnimParser.TilesetDef;
 import bh.multianim.MultiAnimParser.TilesetRiseDef;
 import bh.multianim.MultiAnimParser.TilesetRampDef;
+import bh.multianim.MultiAnimParser.TilesetCutDef;
 
 /**
 	What a tile map is drawn from, given by the builder that owns its tileset.
@@ -92,6 +93,19 @@ typedef TilemapObject = {
 	final y:Int;
 	final width:Int;
 	final height:Int;
+}
+
+/** A cut corner's piece on a cell (`TileMap.cutAt`): the cut's name, the corner it cuts, and which of the corner's pieces the cell draws. **/
+typedef TilemapCut = {
+	var name:String;
+	/** `nw`, `ne`, `sw` or `se`: the corner of the level cut across. **/
+	var corner:String;
+	/** The cell's piece among the corner's, left to right from 0; `run` of them (1 for 45°, 2 for 2:1). **/
+	var along:Int;
+	var run:Int;
+	/** The corner cell, the one the levels legend marks. **/
+	var x:Int;
+	var y:Int;
 }
 
 /** A ramp over a cell (`TileMap.rampAt`): its name, the levels it joins, the way down, and its own cell. **/
@@ -406,6 +420,9 @@ class TileMap extends h2d.Object {
 	var rampHigh:Array<Int> = [];
 	var rampToward:Array<Int> = [];
 	var rampFrom:Array<Int> = [];
+	// The tileset's cut corners, and per cell the one its levels character stands for (-1 for none)
+	var cutDefs:Array<TilesetCutDef> = [];
+	var cutIndex:Array<Int> = [];
 	// The platforms the map's levels legend names, each once
 	var platformNames:Array<String> = [];
 	// Per layer (as `def.layers`): its legend resolved, each character an entry, and per cell the
@@ -619,6 +636,13 @@ class TileMap extends h2d.Object {
 				for (cx in 0...width)
 					levels.length > 0 && levelRamps != null ? rampIndexOf(levelRamps.get(levels[cy].charAt(cx))) : -1
 		];
+		cutDefs = tileset.cuts != null ? tileset.cuts : [];
+		final levelCuts = this.def.levelCuts;
+		cutIndex = [
+			for (cy in 0...height)
+				for (cx in 0...width)
+					levels.length > 0 && levelCuts != null ? cutIndexOf(levelCuts.get(levels[cy].charAt(cx))) : -1
+		];
 		rampCover = [for (_ in 0...cells) -1];
 		rampHigh = [for (_ in 0...cells) -1];
 		rampToward = [for (_ in 0...cells) -1];
@@ -701,6 +725,7 @@ class TileMap extends h2d.Object {
 			+ cellOffset;
 		readRises();
 		checkRamps();
+		checkCuts();
 		makePasses();
 		makeChunks();
 	}
@@ -741,6 +766,193 @@ class TileMap extends h2d.Object {
 			}
 		}
 		return top;
+	}
+
+	/** A cut's index in the tileset (`cutDefs`), -1 for none. **/
+	function cutIndexOf(name:Null<String>):Int {
+		if (name == null)
+			return -1;
+		for (i in 0...cutDefs.length)
+			if (cutDefs[i].name == name) return i;
+		return -1;
+	}
+
+	static final CUT_CORNERS = ["nw", "ne", "sw", "se"];
+	// the most pieces a corner has: one for 45°, two for 2:1
+	static inline final CUT_RUN = 2;
+
+	/** A cut's pieces for a corner (0 nw, 1 ne, 2 sw, 3 se), left to right; null when it has none. **/
+	static function cutPieces(cut:TilesetCutDef, corner:Int):Null<Array<String>> {
+		return switch corner {
+			case 0: cut.nw;
+			case 1: cut.ne;
+			case 2: cut.sw;
+			default: cut.se;
+		};
+	}
+
+	/** The faces under a bottom corner's pieces (2 sw, 3 se), left to right; null for a top corner or none. **/
+	static function cutFaces(cut:TilesetCutDef, corner:Int):Null<Array<String>> {
+		return corner == 2 ? cut.faceSW : corner == 3 ? cut.faceSE : null;
+	}
+
+	/** Whether a cell stands lower than `level` (outside the map it does not). **/
+	inline function lowerThan(cx:Int, cy:Int, level:Int):Bool {
+		return inside(cx, cy) && levelIndex[cy * width + cx] < level;
+	}
+
+	/** The corner of a cell whose two sides face lower ground: 0 nw, 1 ne, 2 sw, 3 se; -1 for none, -2 for several. **/
+	function openCorner(cx:Int, cy:Int):Int {
+		final level = levelIndex[cy * width + cx];
+		final n = lowerThan(cx, cy - 1, level);
+		final s = lowerThan(cx, cy + 1, level);
+		final w = lowerThan(cx - 1, cy, level);
+		final e = lowerThan(cx + 1, cy, level);
+		var found = -1;
+		var count = 0;
+		if (n && w) {
+			found = 0;
+			count++;
+		}
+		if (n && e) {
+			found = 1;
+			count++;
+		}
+		if (s && w) {
+			found = 2;
+			count++;
+		}
+		if (s && e) {
+			found = 3;
+			count++;
+		}
+		return count > 1 ? -2 : found;
+	}
+
+	/**
+		Whether the cell beside a 2:1 corner (cx, cy) along the rim, on the corner's open side (east
+		of nw/sw, west of ne/se), carries the corner's other piece: a cell of the ground at the same
+		level, not a cut itself, whose side toward the corner's lower ground (north for nw/ne, south
+		for sw/se) faces lower ground too.
+	**/
+	function cutRunGoesOn(cx:Int, cy:Int, corner:Int):Bool {
+		final x = corner == 0 || corner == 2 ? cx + 1 : cx - 1;
+		if (!inside(x, cy))
+			return false;
+		final i = cy * width + x;
+		final level = levelIndex[cy * width + cx];
+		return levelIndex[i] == level && platformIndex[i] < 0 && cutIndex[i] < 0 && lowerThan(x, corner < 2 ? cy - 1 : cy + 1, level);
+	}
+
+	/** A marked cut cell's cut and corner (`cut * 4 + corner`) where it draws: one open corner, the cut's pieces for it, room for its run; else -1. **/
+	function cutCornerAt(cx:Int, cy:Int):Int {
+		final i = cy * width + cx;
+		final cut = cutIndex[i];
+		if (cut < 0 || platformIndex[i] >= 0)
+			return -1;
+		final corner = openCorner(cx, cy);
+		if (corner < 0)
+			return -1;
+		final pieces = cutPieces(cutDefs[cut], corner);
+		if (pieces == null || (pieces.length > 1 && !cutRunGoesOn(cx, cy, corner)))
+			return -1;
+		return cut * 4 + corner;
+	}
+
+	/** How many pieces a corner of a cut has (`cut * 4 + corner`, as `cutCornerAt` gives it). **/
+	function cutRunOf(at:Int):Int {
+		final pieces = cutPieces(cutDefs[Std.int(at / 4)], at % 4);
+		return pieces != null ? pieces.length : 0;
+	}
+
+	/**
+		The cut piece a cell draws: -1 for none, else `(cut * 4 + corner) * CUT_RUN` + its place among
+		the corner's pieces, left to right: the marked corner cell, or the cell beside a 2:1 corner.
+	**/
+	function cutPieceAt(cx:Int, cy:Int):Int {
+		if (cutDefs.length == 0 || !inside(cx, cy))
+			return -1;
+		final own = cutCornerAt(cx, cy);
+		if (own >= 0) {
+			final corner = own % 4;
+			return own * CUT_RUN + (corner == 0 || corner == 2 ? 0 : cutRunOf(own) - 1);
+		}
+		// beside a 2:1 corner: a nw/sw corner on its left, a ne/se one on its right
+		for (side in 0...2) {
+			final x = side == 0 ? cx - 1 : cx + 1;
+			if (!inside(x, cy))
+				continue;
+			final at = cutCornerAt(x, cy);
+			if (at < 0 || cutRunOf(at) < 2)
+				continue;
+			final corner = at % 4;
+			if (side == 0 && (corner == 0 || corner == 2))
+				return at * CUT_RUN + 1;
+			if (side == 1 && (corner == 1 || corner == 3))
+				return at * CUT_RUN;
+		}
+		return -1;
+	}
+
+	/** The corner a cell's cut piece cuts (0 nw … 3 se), -1 for none. **/
+	inline function cutCornerOf(cx:Int, cy:Int):Int {
+		final v = cutPieceAt(cx, cy);
+		return v < 0 ? -1 : Std.int(v / CUT_RUN) % 4;
+	}
+
+	/**
+		The cut corner's piece on a cell (a levels legend's `"/": cut slope` on a level's corner, and
+		for 2:1 the cell beside it along the rim), or null: the cut, its corner, the piece's place among
+		the corner's and the corner cell. Read from the levels as they are; nothing is drawn.
+	**/
+	public function cutAt(cx:Int, cy:Int):Null<TilemapCut> {
+		final v = cutPieceAt(cx, cy);
+		if (v < 0)
+			return null;
+		final along = v % CUT_RUN;
+		final at = Std.int(v / CUT_RUN);
+		final corner = at % 4;
+		final run = cutRunOf(at);
+		final own = corner == 0 || corner == 2 ? along : along - (run - 1);
+		return {
+			name: cutDefs[Std.int(at / 4)].name,
+			corner: CUT_CORNERS[corner],
+			along: along,
+			run: run,
+			x: cx - own,
+			y: cy
+		};
+	}
+
+	/** Every cell the levels legend marks with a cut, as the map is read: a corner it can cut, else a `BuilderError` (`tilemap_cut`). **/
+	function checkCuts():Void {
+		if (cutDefs.length == 0)
+			return;
+		for (cy in 0...height)
+			for (cx in 0...width) {
+				final i = cy * width + cx;
+				final cut = cutIndex[i];
+				if (cut < 0)
+					continue;
+				final name = cutDefs[cut].name;
+				final at = 'tilemap $mapName: the cut $name at ($cx, $cy)';
+				final corner = openCorner(cx, cy);
+				if (corner == -1)
+					throw BuilderError.of(at + ' is on no corner of its level: put it on a cell whose two sides, one up or down and one left or right, face lower ground', "tilemap_cut");
+				if (corner == -2)
+					throw BuilderError.of(at + ' is on a cell with several open corners (a cell one wide): a cut is on one corner of a level', "tilemap_cut");
+				final pieces = cutPieces(cutDefs[cut], corner);
+				if (pieces == null)
+					throw BuilderError.of(at + ' is on the level\'s ' + CUT_CORNERS[corner] + ' corner, and cut $name has no ' + CUT_CORNERS[corner] + ': pieces',
+						"tilemap_cut");
+				if (pieces.length > 1 && !cutRunGoesOn(cx, cy, corner))
+					throw BuilderError.of(at + ': its ' + CUT_CORNERS[corner] + ' corner is 2:1, two cells along the rim, and the cell ' + (corner == 0 || corner == 2 ? 'east' : 'west')
+						+ ' of it is not the same level\'s rim (or is cut itself)', "tilemap_cut");
+				final edge = edgeOfCell(cx, cy);
+				if (edge == null || tiles.autotileFormat(edge) == Corner)
+					throw BuilderError.of(at + ': a cut is drawn in place of its level\'s edge on its cells, so the edge is drawn by cell (cross, blob47 or connect16)'
+						+ (edge != null ? ', not ' + edge + ', a corner autotile' : ''), "tilemap_cut");
+			}
 	}
 
 	/** Whether the side of a higher cell (cx, cy) toward a direction falls on a cell of the ramp `ramp`. **/
@@ -1205,7 +1417,8 @@ class TileMap extends h2d.Object {
 		var c:Null<String> = level >= 0 && level <= 9 ? String.fromCharCode("0".code + level) : null;
 		if (c == null)
 			for (key => value in def.levelLegend)
-				if (value == level && !def.levelPlatforms.exists(key) && (def.levelRamps == null || !def.levelRamps.exists(key))) {
+				if (value == level && !def.levelPlatforms.exists(key) && (def.levelRamps == null || !def.levelRamps.exists(key))
+					&& (def.levelCuts == null || !def.levelCuts.exists(key))) {
 					c = key;
 					break;
 				}
@@ -1219,6 +1432,8 @@ class TileMap extends h2d.Object {
 		platformIndex[cy * width + cx] = -1;
 		if (rampIndex.length > 0)
 			rampIndex[cy * width + cx] = -1;
+		if (cutIndex.length > 0)
+			cutIndex[cy * width + cx] = -1;
 		touchRises(cx, cy);
 	}
 
@@ -1499,7 +1714,9 @@ class TileMap extends h2d.Object {
 		from its run's start, so every chunk along the run the cell may be in is drawn again too.
 	**/
 	function touchRises(cx:Int, cy:Int):Void {
-		final reach = maxSpan() + 1;
+		// a cut reads the cells round its corner, a 2:1 one the cell beside it, and the inner corners
+		// between cuts are drawn as the middle
+		final reach = maxSpan() + (cutDefs.length > 0 ? 3 : 1);
 		touch(cx, cy, reach);
 		for (rise in tileset.rises) {
 			if (rise.sides.length < 2)
@@ -1537,6 +1754,7 @@ class TileMap extends h2d.Object {
 			levelLegend: mapToObject(def.levelLegend),
 			levelPlatforms: mapToObject(def.levelPlatforms),
 			levelRamps: def.levelRamps != null ? mapToObject(def.levelRamps) : {},
+			levelCuts: def.levelCuts != null ? mapToObject(def.levelCuts) : {},
 			layers: [for (l in def.layers) {name: l.name, sheet: l.sheet, draw: l.draw, on: l.on ?? "cells", legend: mapToObject(l.legend), rows: l.rows.copy()}],
 			marks: [for (m in def.marks) m.w != null ? {name: m.name, x: m.x, y: m.y, w: m.w, h: m.h} : {name: m.name, x: m.x, y: m.y}],
 		};
@@ -3063,14 +3281,24 @@ class TileMap extends h2d.Object {
 		final highest = highestLevel();
 		// Every level's outline: along its rim only, so what is on the level shows; the autotile of
 		// the terrain on top where the tileset has one for it, the tileset's own otherwise.
+		final cuts = cutDefs.length > 0;
 		for (level in 1...highest + 1) {
 			final mask = levelMask(level);
+			// between cuts a staircase's inner corners are the level's middle (`notchedMask`)
+			final drawn = cuts ? notchedMask(level, mask) : mask;
 			for (name in edgeNames) {
 				final format = tiles.autotileFormat(name);
 				final where = rimPositions(mask, name, format, positionsOf(c, format), level);
+				if (where != null && cuts && format != Corner)
+					for (cy in c.rect.y0...c.rect.y1)
+						for (cx in c.rect.x0...c.rect.x1)
+							if (levelIndex[cy * width + cx] == level && cutPieceAt(cx, cy) >= 0)
+								where[cy - passRect.y0][cx - passRect.x0] = 0;
 				if (where != null)
-					partOf(c, edgePass).addChild(autotileGroup(name, mask, where, passRect.x0, passRect.y0));
+					partOf(c, edgePass).addChild(autotileGroup(name, drawn, where, passRect.x0, passRect.y0));
 			}
+			if (cuts)
+				drawCutPieces(c, level);
 		}
 		// Every platform's top: its own autotile over all of it, on whatever terrain is under it
 		for (platform in tileset.platforms) {
@@ -3089,6 +3317,67 @@ class TileMap extends h2d.Object {
 			}
 		}
 		scanRises(c, new TileGroups(this, c, sidePass));
+	}
+
+	/**
+		A level's mask as its edge reads it where cuts follow each other: the lower cell in the notch
+		of an inner corner whose two neighbours toward a corner are cut toward it counts as filled, so
+		the inner corner, on the slant's line, is drawn as the level's middle. Made once a pass a level.
+	**/
+	function notchedMask(level:Int, mask:Array<Array<Int>>):Array<Array<Int>> {
+		final key = -1 - level;
+		final known = passLevelMasks.get(key);
+		if (known != null)
+			return known;
+		var notched:Null<Array<Array<Int>>> = null;
+		for (cy in passRect.y0...passRect.y1)
+			for (cx in passRect.x0...passRect.x1) {
+				if (levelIndex[cy * width + cx] < level)
+					continue;
+				for (corner in 0...4) {
+					final nx = corner == 0 || corner == 2 ? cx - 1 : cx + 1;
+					final ny = corner < 2 ? cy - 1 : cy + 1;
+					if (nx < passRect.x0 || nx >= passRect.x1 || ny < passRect.y0 || ny >= passRect.y1)
+						continue;
+					if (!inside(nx, cy) || !inside(cx, ny) || levelIndex[cy * width + nx] != level || levelIndex[ny * width + cx] != level)
+						continue;
+					if (cutCornerOf(nx, cy) != corner || cutCornerOf(cx, ny) != corner)
+						continue;
+					var rows = notched;
+					if (rows == null) {
+						rows = [for (row in mask) row.copy()];
+						notched = rows;
+					}
+					rows[ny - passRect.y0][nx - passRect.x0] = 1;
+				}
+			}
+		final result = notched != null ? notched : mask;
+		passLevelMasks.set(key, result);
+		return result;
+	}
+
+	/** The cut pieces of a level's cells in a chunk, over its edge. **/
+	function drawCutPieces(c:Chunk, level:Int):Void {
+		var groups:Null<TileGroups> = null;
+		for (cy in c.rect.y0...c.rect.y1)
+			for (cx in c.rect.x0...c.rect.x1) {
+				if (levelIndex[cy * width + cx] != level)
+					continue;
+				final v = cutPieceAt(cx, cy);
+				if (v < 0)
+					continue;
+				final at = Std.int(v / CUT_RUN);
+				final pieces = cutPieces(cutDefs[Std.int(at / 4)], at % 4);
+				if (pieces == null)
+					continue;
+				final f = pieceFramesOf(pieces[v % CUT_RUN])[0];
+				var g = groups;
+				if (g == null) {
+					g = new TileGroups(this, c, edgePass);
+					groups = g;
+				}
+				g.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+			}
 	}
 
 	/**
@@ -3173,15 +3462,17 @@ class TileMap extends h2d.Object {
 					var innerFirst = false;
 					var innerLast = false;
 					if (rise.outerLeft != null || rise.outerRight != null || rise.innerLeft != null || rise.innerRight != null) {
+						// past a cut bottom corner the slant's face turns the corner: no wedge
+						final cutBelow = cutDefs.length > 0 && dy == 1 ? cutCornerOf(cx, cy) : -1;
 						if (!before) {
 							final corner = cornerAt(cx, cy, cx - px, cy - py, dx, dy);
-							if (corner == OUTER_CORNER && rise.outerLeft != null)
+							if (corner == OUTER_CORNER && rise.outerLeft != null && cutBelow != 2)
 								noteWedge(cx - px, cy - py, dx, dy, levelIndex[cy * width + cx], index, 0, levels);
 							innerFirst = corner == INNER_CORNER;
 						}
 						if (!after) {
 							final corner = cornerAt(cx, cy, cx + px, cy + py, dx, dy);
-							if (corner == OUTER_CORNER && rise.outerRight != null)
+							if (corner == OUTER_CORNER && rise.outerRight != null && cutBelow != 3)
 								noteWedge(cx + px, cy + py, dx, dy, levelIndex[cy * width + cx], index, 1, levels);
 							innerLast = corner == INNER_CORNER;
 						}
@@ -3196,6 +3487,16 @@ class TileMap extends h2d.Object {
 						final def = rampDefs[ramp];
 						final end:Null<String> = rampBefore == rampAfter ? (rampBefore ? null : def.single) : rampBefore ? def.right : def.left;
 						frames = pieceFramesOf(end != null ? end : def.piece);
+					}
+					// under a cut bottom corner its faces, slanted, in the side's place
+					if (ramp < 0 && groups != null && cutDefs.length > 0 && dy == 1) {
+						final v = cutPieceAt(cx, cy);
+						if (v >= 0) {
+							final at = Std.int(v / CUT_RUN);
+							final faces = cutFaces(cutDefs[Std.int(at / 4)], at % 4);
+							if (faces != null)
+								frames = pieceFramesOf(faces[v % CUT_RUN]);
+						}
 					}
 					for (k in 0...rise.span) {
 						final sx = cx + dx * (k + 1);
@@ -4035,6 +4336,7 @@ class TileMap extends h2d.Object {
 			levelLegend: def.levelLegend,
 			levelPlatforms: def.levelPlatforms,
 			levelRamps: def.levelRamps,
+			levelCuts: def.levelCuts,
 			layers: [
 				for (l in def.layers)
 					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on} : TilemapLayerDef)

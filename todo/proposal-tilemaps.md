@@ -35,7 +35,6 @@ up once, from a table, and a run's start kept between chunks; metadata keyed by 
 only at the chunks in view; `redraw()` on a map drawn already.
 
 Not done, by how many tilesets each blocks: Wang 2-edge and 3-corner formats; a shared `shape:`
-vocabulary for collision (full, slopes, half, one-way); a raised top cut at 45° and bridges between
-levels; layer `offset:` and `parallax:`; a run-length or other compact form for very big maps; an importer from Tiled and LDtk in
+vocabulary for collision (full, slopes, half, one-way); bridges between levels; layer `offset:` and `parallax:`; a run-length or other compact form for very big maps; an importer from Tiled and LDtk in
 hx-multianim-utils; marks and regions as data-block tables; where each row is written, for a tool
 (the parse keeps it only for its own errors).

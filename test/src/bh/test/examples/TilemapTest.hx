@@ -624,6 +624,128 @@ class TilemapTest extends BuilderTestBase {
 		Assert.notNull(map.rampAt(3, 3), "the other ramp cell stays");
 	}
 
+	// ==================== A level's corner cut on a slant ====================
+
+	static final CUT_ATLAS = 'cutNW: 40, 0, 8, 8  cutNE: 48, 0, 8, 8  cutSW: 56, 0, 8, 8  cutSE: 64, 0, 8, 8
+		cFaceSW: 72, 0, 8, 8  cFaceSE: 80, 0, 8, 8  nwA: 88, 0, 8, 8  nwB: 96, 0, 8, 8  neA: 104, 0, 8, 8  neB: 112, 0, 8, 8';
+	static final CUT_TILESET = 'rise 1 { side: "face" span: 1 }
+		cut slope { nw: "cutNW" ne: "cutNE" sw: "cutSW" se: "cutSE" faceSW: "cFaceSW" faceSE: "cFaceSE" }
+		cut gentle { nw: "nwA", "nwB" ne: "neA", "neB" }';
+
+	/** The plains with a cross edge and the cuts, a 6-wide map of grass with these levels (`/` a 45° cut, `L` a 2:1 one). **/
+	static function cutSource(levels:Array<String>, ?edge:String = "crossTop"):String {
+		final rows = [for (r in levels) '"$r"'].join(", ");
+		final terrain = [for (_ in levels) '"......"'].join(", ");
+		final map = '#crossTop autotile { format: cross tileSize: 8 demo: #3A2A1A, #00000000 }
+			#m tilemap { tileset: plains size: 6, ' + levels.length + ' legend { ".": grass } terrain: [$terrain]
+				levels { legend { "/": cut slope, "L": cut gentle } rows: [$rows] } }';
+		return source(map, CUT_TILESET, CUT_ATLAS).split("edge: rim").join("edge: " + edge)
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("");
+	}
+
+	@Test
+	public function testACutCornerIsDrawnInPlaceOfTheEdgeAndAStaircaseOfThemRunsOnTheSlant() {
+		// A 45° slope down to the left: three NW corners cut, one below and left of the other. The
+		// edge leaves the cut cells to the cut; the inner corners between them read their notch as
+		// filled, so they are drawn as the level's middle, on the slant's line.
+		final map = builderFromSource(cutSource(["000000", "000/11", "00/111", "0/1111", "011111"])).buildTilemap("m");
+		map.redraw();
+		Assert.same(["cutNW", "cutNW", "cutNW"], piecesDrawn(map, ["cutNW", "cutNE", "cutSW", "cutSE"]), "each cut cell draws its corner's piece");
+		final cut = map.cutAt(2, 2);
+		Assert.notNull(cut);
+		if (cut != null) {
+			Assert.equals("slope", cut.name);
+			Assert.equals("nw", cut.corner);
+			Assert.equals(0, cut.along);
+			Assert.equals(1, cut.run);
+			Assert.equals(2, cut.x);
+			Assert.equals(2, cut.y);
+		}
+		Assert.isNull(map.cutAt(4, 1), "a cell of the rim beside a 45° cut is not cut");
+		Assert.isNull(map.cutAt(0, 0), "nor the ground below");
+		final top = autotilesWithMasksDrawn(map).filter(a -> a.name == "crossTop");
+		Assert.equals(1, top.length, "the edge is drawn once");
+		if (top.length == 1) {
+			Assert.same(["000000", "000011", "000101", "001001", "011111"], rowsOf(top[0].where), "on the rim, the cut cells left to the cut");
+			Assert.same(["000000", "001111", "011111", "011111", "011111"], rowsOf(top[0].grid), "the notches by the inner corners filled");
+		}
+	}
+
+	@Test
+	public function testABottomCutsFaceIsSlantedInTheSidesPlace() {
+		// A 45° slope down to the right on the level's bottom: SW corners. Under each its slanted face
+		// in the side's place; under the rest of the bottom the plain face; no corner turns elsewhere.
+		final map = builderFromSource(cutSource(["011111", "0/1111", "00/111", "000/11", "000000"])).buildTilemap("m");
+		map.redraw();
+		Assert.same(["cutSW", "cutSW", "cutSW"], piecesDrawn(map, ["cutNW", "cutNE", "cutSW", "cutSE"]));
+		final sides = piecesDrawn(map, ["face", "cFaceSW", "cFaceSE"]);
+		sides.sort(Reflect.compare);
+		Assert.same(["cFaceSW", "cFaceSW", "cFaceSW", "face", "face"], sides, "a slanted face under each cut, the plain one under the rest");
+		Assert.equals(1, map.sideAt(1, 2), "the slanted face is the side, read as the side");
+		Assert.equals(1, map.sideAt(3, 4));
+		Assert.equals(1, map.sideAt(5, 4));
+	}
+
+	@Test
+	public function testA2To1CutTakesTheCellBesideItsCorner() {
+		// A 2:1 corner at each end of the top: the corner cell and the one beside it along the rim,
+		// the pieces left to right (the NE corner's last).
+		final map = builderFromSource(cutSource(["000000", "0L11L0", "011110", "011110"])).buildTilemap("m");
+		map.redraw();
+		Assert.same(["nwA", "nwB", "neA", "neB"], piecesDrawn(map, ["nwA", "nwB", "neA", "neB"]), "both cells of both corners");
+		final expect = [1 => {corner: "nw", along: 0, x: 1}, 2 => {corner: "nw", along: 1, x: 1}, 3 => {corner: "ne", along: 0, x: 4}, 4 => {corner: "ne", along: 1, x: 4}];
+		for (x => e in expect) {
+			final cut = map.cutAt(x, 1);
+			Assert.notNull(cut, 'a cut at $x');
+			if (cut == null)
+				continue;
+			Assert.equals("gentle", cut.name);
+			Assert.equals(e.corner, cut.corner, 'the corner at $x');
+			Assert.equals(e.along, cut.along, 'the piece at $x');
+			Assert.equals(2, cut.run);
+			Assert.equals(e.x, cut.x, 'the corner cell for $x');
+		}
+		// a level changed on a cut's cell takes the cut away: the cell beside goes with it
+		map.setLevel(1, 1, 1);
+		map.redraw();
+		Assert.isNull(map.cutAt(1, 1));
+		Assert.isNull(map.cutAt(2, 1));
+		Assert.notNull(map.cutAt(3, 1), "the other corner stays");
+	}
+
+	@Test
+	public function testACutMustStandOnACornerItCanCut() {
+		function codeOf(levels:Array<String>, edge = "crossTop"):Null<String>
+			return builderErrorCode(() -> builderFromSource(cutSource(levels, edge)).buildTilemap("m"));
+		Assert.equals("tilemap_cut", codeOf(["000000", "011110", "01/110", "011110"]), "a cut inside its level");
+		Assert.equals("tilemap_cut", codeOf(["000000", "00/000", "000000"]), "a cut on a cell one wide: four open corners");
+		Assert.equals("tilemap_cut", codeOf(["001000", "0L1110", "011110"]), "a 2:1 corner whose cell beside it is no rim");
+		Assert.equals("tilemap_cut", codeOf(["000000", "0/1110", "011110"], "rim"), "a level outlined by a corner autotile");
+		Assert.isNull(codeOf(["000000", "0/1110", "011110"]), "the same on a cross edge");
+		final noCorner = builderErrorOf(() -> builderFromSource(cutSource(["000000", "0L1110", "011110"]).split('cut gentle { nw: "nwA", "nwB" ne:').join('cut gentle { ne:'))
+			.buildTilemap("m"));
+		Assert.equals("tilemap_cut", noCorner?.code);
+		Assert.stringContains("is on the level's nw corner, and cut gentle has no nw: pieces", noCorner?.message ?? "");
+		final unknown = builderErrorCode(() -> builderFromSource(cutSource(["000000", "0/1110", "011110"]).split("cut slope,").join("cut steep,")).buildTilemap("m"));
+		Assert.equals("tilemap_cut", unknown, "a cut the tileset has not");
+		function parseError(cut:String, fragment:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source('', cut));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null)
+				Assert.stringContains(fragment, error, pos);
+		}
+		parseError('cut c { faceSW: "face" }', "cut c needs a corner's pieces");
+		parseError('cut c { nw: "face" faceSW: "face" }', "faceSW: is the side under the sw corner, which the cut has not");
+		parseError('cut c { sw: "face", "face" faceSW: "face" }', "faceSW: has 1 piece(s), sw: 2");
+		parseError('cut c { nw: "face", "face", "face" }', "a cut is 45° (one piece) or 2:1 (two)");
+		parseError('cut c { up: "face" }', "unexpected cut property");
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  cut c { nw: "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("cuts are for the square grid", iso);
+	}
+
 	// ==================== A fence on the corners between cells ====================
 
 	static final FENCE_AUTOTILE = '#fence16 autotile { format: connect16 tileSize: 8 demo: #886644, #664422 }';

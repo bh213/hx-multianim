@@ -2271,6 +2271,51 @@ tileset has not, is a `tilemap_ramp` error; `setLevel` on a ramp cell makes it p
 [test/examples/193-tilemapRamps/](../test/examples/193-tilemapRamps/) draws a raised level with a flight
 one cell wide and one three cells wide.
 
+**A corner cut on a slant** (square grid): a raised level whose rim runs diagonally at a corner, at
+45° or 2:1 (two cells across for one up), its face slanting below it. A tileset's `cut` names the
+pieces of each corner, `nw:`, `ne:`, `sw:`, `se:`, left to right as drawn, one a cell: one piece for
+45°, two for 2:1. A map puts the cut in its levels' legend (`"/": cut slope`, level 1 unless one is
+given: `"/": 2 cut slope`) and marks it on a corner cell of a level: one whose two sides, one up or
+down and one left or right, face lower ground. The cut finds which corner it is (a cut lists only the
+corners it draws) and draws its piece there in place of the edge; a 2:1 corner's other piece goes on
+the cell beside it along the rim (east of `nw`/`sw`, west of `ne`/`se`: the corner cell is the first
+of `nw`/`sw`'s pieces and the last of `ne`/`se`'s). Under a bottom corner (`sw`, `se`) the side is
+`faceSW:`/`faceSE:` in its place, as many as the corner's pieces, a frame a cell of the rise's `span`,
+and no `outerLeft`/`outerRight` wedge turns that corner. Cuts marked on a staircase (each step one cell
+up and one or two along) make one long slant: the level's inner corners between them, which the slant
+crosses at their corner, are drawn as its middle. `map.cutAt(cx, cy)` gives `{name, corner, along,
+run, x, y}` (`along` the cell's piece among the corner's `run`, `x, y` the corner cell), null
+elsewhere; `sideAt` and the metadata are a level's and a side's as before. A cut on no corner, on a
+cell one wide (several corners), on a corner the cut has no pieces for, a 2:1 one whose cell beside it
+is not the same level's rim, under an edge of the corner format (a cut is drawn in place of a cell's
+edge piece: cross, blob47 or connect16), or one the tileset has not, is a `tilemap_cut` error;
+`setLevel` on a cut's cell makes it plain ground.
+
+```manim
+#hills tileset {
+    tileSize: 16
+    atlas: "ct"
+    edge: top                                    // a cross autotile
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 1 }
+    cut slope { nw: "nw" ne: "ne" sw: "sw" se: "se" faceSW: "faceSW" faceSE: "faceSE" }
+    cut gentle { nw: "nw2a", "nw2b"  ne: "ne2a", "ne2b"  sw: "sw2a", "sw2b"  se: "se2a", "se2b"
+                 faceSW: "faceSW2a", "faceSW2b"  faceSE: "faceSE2a", "faceSE2b" }
+}
+#land tilemap {
+    tileset: hills
+    …
+    levels {
+        legend { "/": cut slope, "L": cut gentle }
+        rows: [ "000000000000", "0000L11L0000", "00L111111L00", "L1111111111L", "000000000000" ]
+    }
+}
+```
+
+[test/examples/198-tilemapCutCorners/](../test/examples/198-tilemapCutCorners/) draws a rectangle with
+its corners cut, a diamond of 45° staircases, a hill with 2:1 slopes and a long slope, with CC0 art
+drawn for it (`test/res/cuts`).
+
 **Walls one cell thick, with a face** (a dungeon seen from above: the top of each wall, its bricks
 below it): the walls are a level up, the tileset's `edge` is the wall's top as a `connect16` autotile,
 and its rise is the face, one cell tall. Every cell of a wall one cell thick is on its level's rim, so

@@ -14352,6 +14352,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var platforms = [];
 		var cells = [];
 		var ramps = [];
+		var cuts = [];
 		var parseRise = function(platform) {
 			var rise = 0;
 			var _g = _gthis.tokens[_gthis.tpos].type;
@@ -14642,7 +14643,23 @@ bh_multianim_MacroManimParser.prototype = {
 																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 																ramps.push(this.parseTilesetRamp(rampName));
 															} else {
-																this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+																var s12 = _g1;
+																if(bh_multianim_MacroManimParser.isKeyword(s12,"cut")) {
+																	this.advance();
+																	var cutName = this.expectIdentifierOrString();
+																	var _g11 = 0;
+																	while(_g11 < cuts.length) {
+																		var x = cuts[_g11];
+																		++_g11;
+																		if(x.name == cutName) {
+																			this.error("cut " + cutName + " is defined twice");
+																		}
+																	}
+																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																	cuts.push(this.parseTilesetCut(cutName));
+																} else {
+																	this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+																}
 															}
 														}
 													}
@@ -14916,6 +14933,9 @@ bh_multianim_MacroManimParser.prototype = {
 		if(ramps.length > 0 && gridKind != "orthogonal") {
 			this.error("ramp " + ramps[0].name + ": ramps are for the square grid; off it a raised cell is lifted and shows its own faces");
 		}
+		if(cuts.length > 0 && gridKind != "orthogonal") {
+			this.error("cut " + cuts[0].name + ": cuts are for the square grid; off it a raised cell is lifted and shows its own faces");
+		}
 		var _g = 0;
 		while(_g < platforms.length) {
 			var p = [platforms[_g]];
@@ -14993,7 +15013,7 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
-		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells, ramps : ramps};
+		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells, ramps : ramps, cuts : cuts};
 	}
 	,parseTilesetRamp: function(name) {
 		var piece = null;
@@ -15051,6 +15071,58 @@ bh_multianim_MacroManimParser.prototype = {
 			this.error("ramp " + name + " needs piece: (the atlas name drawn in the side's place, a frame a cell of its span)");
 		}
 		return { name : name, piece : piece, left : left, right : right, single : single, metadata : metadata};
+	}
+	,parseTilesetCut: function(name) {
+		var pieces_h = Object.create(null);
+		var keys = ["nw","ne","sw","se","facesw","facese"];
+		var written = ["nw","ne","sw","se","faceSW","faceSE"];
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var key;
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var s = _g.s;
+				key = keys.indexOf(s.toLowerCase()) != -1 ? s.toLowerCase() : null;
+			} else {
+				key = null;
+			}
+			if(key == null) {
+				this.error("unexpected cut property: " + Std.string(this.tokens[this.tpos].type) + " (nw:, ne:, sw:, se:, faceSW: and faceSE:)");
+			}
+			var k = key;
+			this.advance();
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+			var label = written[keys.indexOf(k)];
+			if(Object.prototype.hasOwnProperty.call(pieces_h,k)) {
+				this.error("cut " + name + ": " + label + ": is given twice (several pieces are one list: " + label + ": \"a\", \"b\")");
+			}
+			var list = [];
+			this.parseNameList(list);
+			if(list.length > 2) {
+				this.error("cut " + name + ": " + label + ": has " + list.length + " pieces; a cut is 45° (one piece) or 2:1 (two)");
+			}
+			pieces_h[k] = list;
+		}
+		if(!Object.prototype.hasOwnProperty.call(pieces_h,"nw") && !Object.prototype.hasOwnProperty.call(pieces_h,"ne") && !Object.prototype.hasOwnProperty.call(pieces_h,"sw") && !Object.prototype.hasOwnProperty.call(pieces_h,"se")) {
+			this.error("cut " + name + " needs a corner's pieces: nw:, ne:, sw: or se: (left to right as drawn, one for 45°, two for 2:1)");
+		}
+		var _g = 0;
+		var _g1 = [["facesw","sw"],["facese","se"]];
+		while(_g < _g1.length) {
+			var pair = _g1[_g];
+			++_g;
+			var face = pieces_h[pair[0]];
+			if(face == null) {
+				continue;
+			}
+			var label = written[keys.indexOf(pair[0])];
+			var corner = pieces_h[pair[1]];
+			if(corner == null) {
+				this.error("cut " + name + ": " + label + ": is the side under the " + pair[1] + " corner, which the cut has not (give " + pair[1] + ": too)");
+			} else if(corner.length != face.length) {
+				this.error("cut " + name + ": " + label + ": has " + face.length + " piece(s), " + pair[1] + ": " + corner.length + "; one a cell, as many as the corner's");
+			}
+		}
+		return { name : name, nw : pieces_h["nw"], ne : pieces_h["ne"], sw : pieces_h["sw"], se : pieces_h["se"], faceSW : pieces_h["facesw"], faceSE : pieces_h["facese"]};
 	}
 	,parseTilesetGrid: function() {
 		var kind = this.expectIdentifierOrString().toLowerCase();
@@ -15624,7 +15696,10 @@ bh_multianim_MacroManimParser.prototype = {
 													if(def.levelRamps == null) {
 														def.levelRamps = new haxe_ds_StringMap();
 													}
-													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps);
+													if(def.levelCuts == null) {
+														def.levelCuts = new haxe_ds_StringMap();
+													}
+													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps,def.levelCuts);
 												} else {
 													var s22 = _g4;
 													if(bh_multianim_MacroManimParser.isKeyword(s22,"rows")) {
@@ -15865,7 +15940,7 @@ bh_multianim_MacroManimParser.prototype = {
 			this.eatComma();
 		}
 	}
-	,parseTilemapLevelLegend: function(into,platforms,ramps) {
+	,parseTilemapLevelLegend: function(into,platforms,ramps,cuts) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var key;
@@ -15914,11 +15989,16 @@ bh_multianim_MacroManimParser.prototype = {
 				var _g4 = _g3.s;
 				var name = this.expectIdentifierOrString();
 				var rampName = null;
-				if(name == "ramp") {
+				var cutName = null;
+				if(name == "ramp" || name == "cut") {
 					var _g5 = this.tokens[this.tpos].type;
 					if(_g5._hx_index == 32) {
 						var _g6 = _g5.s;
-						rampName = this.expectIdentifierOrString();
+						if(name == "ramp") {
+							rampName = this.expectIdentifierOrString();
+						} else {
+							cutName = this.expectIdentifierOrString();
+						}
 					}
 				}
 				if(rampName != null) {
@@ -15926,6 +16006,11 @@ bh_multianim_MacroManimParser.prototype = {
 						level = 0;
 					}
 					ramps.h[key] = rampName;
+				} else if(cutName != null) {
+					if(level < 1) {
+						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
+					}
+					cuts.h[key] = cutName;
 				} else {
 					if(level < 1) {
 						this.error("\"" + key + "\": a platform is 1 level up or more");
@@ -15937,11 +16022,16 @@ bh_multianim_MacroManimParser.prototype = {
 				var _g7 = _g3.s;
 				var name1 = this.expectIdentifierOrString();
 				var rampName1 = null;
-				if(name1 == "ramp") {
+				var cutName1 = null;
+				if(name1 == "ramp" || name1 == "cut") {
 					var _g8 = this.tokens[this.tpos].type;
 					if(_g8._hx_index == 32) {
 						var _g9 = _g8.s;
-						rampName1 = this.expectIdentifierOrString();
+						if(name1 == "ramp") {
+							rampName1 = this.expectIdentifierOrString();
+						} else {
+							cutName1 = this.expectIdentifierOrString();
+						}
 					}
 				}
 				if(rampName1 != null) {
@@ -15949,6 +16039,11 @@ bh_multianim_MacroManimParser.prototype = {
 						level = 0;
 					}
 					ramps.h[key] = rampName1;
+				} else if(cutName1 != null) {
+					if(level < 1) {
+						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
+					}
+					cuts.h[key] = cutName1;
 				} else {
 					if(level < 1) {
 						this.error("\"" + key + "\": a platform is 1 level up or more");
@@ -25350,6 +25445,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
 	case "ctx":
 		return "**$ctx** — Context properties\n\n`$ctx.width`, `$ctx.height`, `$ctx.random(min, max)`";
+	case "cut":
+		return "**cut** — In a tileset (square grid): a raised level's corner cut on a slant. Each corner's pieces left to right as drawn, one for 45°, two for 2:1 (the second on the rim cell beside the corner); `faceSW`/`faceSE` drawn in place of the side under a bottom corner. A map marks it on the corner cell in its levels' legend; cuts on a staircase make one slant\n\n```manim\ncut slope { nw: \"nw\" ne: \"ne\" sw: \"sw\" se: \"se\" faceSW: \"fSW\" faceSE: \"fSE\" }\ncut gentle { nw: \"nw2a\", \"nw2b\" }\nlevels { legend { \"/\": cut slope } rows: [ … ] }\n```";
 	case "@default":case "default":
 		return "**@default** — Final fallback (always matches)\n\nBlock form: `@default { ... }`";
 	case "@else":case "else":

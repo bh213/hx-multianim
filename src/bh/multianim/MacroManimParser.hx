@@ -8482,6 +8482,7 @@ class MacroManimParser {
 		final platforms:Array<TilesetPlatformDef> = [];
 		final cells:Array<TilesetCellDef> = [];
 		final ramps:Array<TilesetRampDef> = [];
+		final cuts:Array<TilesetCutDef> = [];
 		// `rise <n> | rise any`, then the terrain it is for when it is for one, then its `{ … }`
 		function parseRise(platform:Null<String>):Void {
 			var rise = 0;
@@ -8650,6 +8651,13 @@ class MacroManimParser {
 						if (r.name == rampName) error('ramp $rampName is defined twice');
 					expect(TCurlyOpen);
 					ramps.push(parseTilesetRamp(rampName));
+				case TIdentifier(s) if (isKeyword(s, "cut")):
+					advance();
+					final cutName = expectIdentifierOrString();
+					for (x in cuts)
+						if (x.name == cutName) error('cut $cutName is defined twice');
+					expect(TCurlyOpen);
+					cuts.push(parseTilesetCut(cutName));
 				default:
 					error('unexpected tileset property: ' + peek());
 			}
@@ -8768,6 +8776,8 @@ class MacroManimParser {
 		}
 		if (ramps.length > 0 && gridKind != "orthogonal")
 			error('ramp ' + ramps[0].name + ': ramps are for the square grid; off it a raised cell is lifted and shows its own faces');
+		if (cuts.length > 0 && gridKind != "orthogonal")
+			error('cut ' + cuts[0].name + ': cuts are for the square grid; off it a raised cell is lifted and shows its own faces');
 		for (p in platforms)
 			if (p.edge == null && !Lambda.exists(rises, r -> r.platform == p.name))
 				error('platform ' + p.name + ' needs edge: (the autotile its top is drawn with) or a rise');
@@ -8815,7 +8825,8 @@ class MacroManimParser {
 			rises: rises,
 			platforms: platforms,
 			cells: cells,
-			ramps: ramps
+			ramps: ramps,
+			cuts: cuts
 		};
 	}
 
@@ -8855,6 +8866,56 @@ class MacroManimParser {
 		if (piece == null)
 			error('ramp $name needs piece: (the atlas name drawn in the side\'s place, a frame a cell of its span)');
 		return {name: name, piece: cast piece, left: left, right: right, single: single, metadata: metadata};
+	}
+
+	/**
+		`cut name { nw: "a" ne: "b" sw: "c", "d" se: "e", "f" faceSW: "g", "h" faceSE: "i", "j" }`: a
+		level's corner cut on a slant, each corner's pieces left to right as drawn (one for 45°, two for
+		2:1), the faces under a bottom corner as many as its pieces.
+	**/
+	function parseTilesetCut(name:String):TilesetCutDef {
+		final pieces:Map<String, Array<String>> = [];
+		final keys = ["nw", "ne", "sw", "se", "facesw", "facese"];
+		final written = ["nw", "ne", "sw", "se", "faceSW", "faceSE"];
+		while (!match(TCurlyClosed)) {
+			final key:Null<String> = switch (peek()) {
+				case TIdentifier(s) if (keys.contains(s.toLowerCase())): s.toLowerCase();
+				default: null;
+			}
+			if (key == null)
+				error('unexpected cut property: ' + peek() + ' (nw:, ne:, sw:, se:, faceSW: and faceSE:)');
+			final k:String = cast key;
+			advance();
+			expect(TColon);
+			final label = written[keys.indexOf(k)];
+			if (pieces.exists(k)) error('cut $name: $label: is given twice (several pieces are one list: $label: "a", "b")');
+			final list:Array<String> = [];
+			parseNameList(list);
+			if (list.length > 2) error('cut $name: $label: has ' + list.length + ' pieces; a cut is 45° (one piece) or 2:1 (two)');
+			pieces.set(k, list);
+		}
+		if (!pieces.exists("nw") && !pieces.exists("ne") && !pieces.exists("sw") && !pieces.exists("se"))
+			error('cut $name needs a corner\'s pieces: nw:, ne:, sw: or se: (left to right as drawn, one for 45°, two for 2:1)');
+		for (pair in [["facesw", "sw"], ["facese", "se"]]) {
+			final face = pieces.get(pair[0]);
+			if (face == null)
+				continue;
+			final label = written[keys.indexOf(pair[0])];
+			final corner = pieces.get(pair[1]);
+			if (corner == null)
+				error('cut $name: $label: is the side under the ' + pair[1] + ' corner, which the cut has not (give ' + pair[1] + ': too)');
+			else if (corner.length != face.length)
+				error('cut $name: $label: has ' + face.length + ' piece(s), ' + pair[1] + ': ' + corner.length + '; one a cell, as many as the corner\'s');
+		}
+		return {
+			name: name,
+			nw: pieces.get("nw"),
+			ne: pieces.get("ne"),
+			sw: pieces.get("sw"),
+			se: pieces.get("se"),
+			faceSW: pieces.get("facesw"),
+			faceSE: pieces.get("facese")
+		};
 	}
 
 	/** `orthogonal, w, h` | `isometric, w, h` | `hex, w, h, pointy|flat, odd|even[, side]`, after `grid:`. **/
@@ -9310,7 +9371,8 @@ class MacroManimParser {
 								case TIdentifier(s2) if (isKeyword(s2, "legend")):
 									advance();
 									if (def.levelRamps == null) def.levelRamps = new Map();
-								parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms, cast def.levelRamps);
+									if (def.levelCuts == null) def.levelCuts = new Map();
+								parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms, cast def.levelRamps, cast def.levelCuts);
 								case TIdentifier(s2) if (isKeyword(s2, "rows")):
 									advance();
 									expect(TColon);
@@ -9447,7 +9509,7 @@ class MacroManimParser {
 	}
 
 	/** `{ "A": 10, "B": 11 }`: a character of the levels rows and the level it stands for; a digit is its own level and cannot be given another. **/
-	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>, ramps:Map<String, String>):Void {
+	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>, ramps:Map<String, String>, cuts:Map<String, String>):Void {
 		expect(TCurlyOpen);
 		while (!match(TCurlyClosed)) {
 			final key:String = switch (peek()) {
@@ -9462,7 +9524,8 @@ class MacroManimParser {
 			if (into.exists(key)) error('"$key" is in the levels legend twice');
 			expect(TColon);
 			// a level, a level and the platform it is of (`"c": 1 canopy`), or a platform alone, one level up;
-			// or a ramp of the tileset (`"/": ramp stairs`, at level 0 unless a level is given)
+			// or a ramp of the tileset (`"/": ramp stairs`, at level 0 unless a level is given), or a cut
+			// corner (`"/": cut slope`, at level 1 unless a level is given)
 			var level = 1;
 			var levelGiven = false;
 			switch (peek()) {
@@ -9476,16 +9539,23 @@ class MacroManimParser {
 				case TIdentifier(_) | TQuotedString(_):
 					final name = expectIdentifierOrString();
 					var rampName:Null<String> = null;
-					if (name == "ramp")
+					var cutName:Null<String> = null;
+					if (name == "ramp" || name == "cut")
 						// a name, not quoted: a quoted string there is the legend's next key
 						switch (peek()) {
 							case TIdentifier(_):
-								rampName = expectIdentifierOrString();
+								if (name == "ramp")
+									rampName = expectIdentifierOrString();
+								else
+									cutName = expectIdentifierOrString();
 							default:
 						}
 					if (rampName != null) {
 						if (!levelGiven) level = 0;
 						ramps.set(key, rampName);
+					} else if (cutName != null) {
+						if (level < 1) error('"$key": a cut is on a raised cell, 1 level up or more');
+						cuts.set(key, cutName);
 					} else {
 						if (level < 1) error('"$key": a platform is 1 level up or more');
 						platforms.set(key, name);

@@ -239,6 +239,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/197-autotileCrossPartial/autotileCrossPartial.manim", "autotileCrossPartial")
 	public var autotileCrossPartial;
 
+	@:manim("test/examples/198-tilemapCutCorners/tilemapCutCorners.manim", "tilemapCutCorners")
+	public var tilemapCutCorners;
+
 	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
 	public var drawnArms;
 

@@ -1281,6 +1281,31 @@ typedef TilesetDef = {
 	var cells:Array<TilesetCellDef>;
 	/** The ramps a map's levels legend may put in a side's place (`"/": ramp stairs`); square grid only. **/
 	var ?ramps:Array<TilesetRampDef>;
+	/** The cut corners a map's levels legend may put on a raised cell (`"/": cut slope`); square grid only. **/
+	var ?cuts:Array<TilesetCutDef>;
+}
+
+/**
+	`cut name { nw: "a" ne: "b" sw: "c" se: "d" faceSW: "e" faceSE: "f" }`: a raised level's corner cut
+	across on a slant, its rim running diagonally. A map's levels legend puts it on the corner cell of a
+	level (`"/": cut slope`, level 1 unless a level is given): the one corner of the cell whose two
+	sides face lower ground. There the edge is not drawn; the corner's piece is. A corner's pieces are
+	listed left to right as drawn, one a cell: one piece for 45°, two for a slope of 2 cells across a
+	cell up (2:1), the corner cell the first of them for `nw`/`sw` and the last for `ne`/`se`, the rest
+	on the cells beside it along the level's rim. Where cuts follow each other as a staircase, the
+	level's inner corners between them are drawn as its middle. `faceSW`/`faceSE` (as many as the
+	corner's pieces) are drawn in place of the side under a bottom corner, a frame a cell of its span.
+	Square grid, an edge drawn by cell (cross, blob47, connect16).
+**/
+@:nullSafety
+typedef TilesetCutDef = {
+	var name:String;
+	var ?nw:Array<String>;
+	var ?ne:Array<String>;
+	var ?sw:Array<String>;
+	var ?se:Array<String>;
+	var ?faceSW:Array<String>;
+	var ?faceSE:Array<String>;
 }
 
 /**
@@ -1349,6 +1374,8 @@ typedef TilemapDef = {
 	var levelPlatforms:Map<String, String>;
 	/** `levels { legend { "/": ramp stairs } … }`: the ramp of the tileset a character of the levels legend stands for, with its level. **/
 	var ?levelRamps:Map<String, String>;
+	/** `levels { legend { "/": cut slope } … }`: the cut of the tileset a character of the levels legend stands for, with its level. **/
+	var ?levelCuts:Map<String, String>;
 	var layers:Array<TilemapLayerDef>;
 	var marks:Array<TilemapMarkDef>;
 	/** Where the map is defined in its file (the DevBridge's `map_list` says it). **/

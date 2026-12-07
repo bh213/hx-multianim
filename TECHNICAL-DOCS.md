@@ -695,7 +695,15 @@ cell beyond (`rampIndex`, from the levels legend's `levelRamps`) takes the side'
 chosen by `rampUnder` on the run's neighbours, and notes `rampCover`/`rampHigh`/`rampToward`/
 `rampFrom` on the cells it covers (`rampAt`; `sideRises` past the rises indexes its metadata), and
 `levelMask` counts it up to `rampTopAt` so the edge opens over it (the corner format drops a corner
-whose filled cells are all ramps); `checkRamps` refuses one where no side falls; a layer on
+whose filled cells are all ramps); `checkRamps` refuses one where no side falls; a cut (`cutIndex`,
+from `levelCuts`) is read from the levels as they are, nothing kept: `cutCornerAt` finds its marked
+cell's one open corner (`openCorner`) and, for 2:1, the rim cell beside it (`cutRunGoesOn`),
+`cutPieceAt` answers for the corner cell and that one (`(cut * 4 + corner) * CUT_RUN + piece`); in
+`drawRises` a level's edge leaves the cut cells out of `where`, reads `notchedMask` (the notch by an
+inner corner whose two neighbours toward a corner are cut toward it counts as filled, so the inner
+corner is the middle), and `drawCutPieces` puts the pieces after it into the edge pass; `scanRises`
+takes a bottom corner's faces for the side's frames and notes no wedge past it; `checkCuts` refuses
+a mark on no corner or several, without its pieces or rim cell, or on a corner-format edge; a layer on
 corners (`on: corners`) has no cells (its `layerCell` and `covers` empty) but a `cornerCell` array of
 (width + 1) x (height + 1) entries, drawn by `drawCorners` after the layer's cells into the same
 passes (each chunk owning its cells' top-left corners, the last chunks the map's right and bottom

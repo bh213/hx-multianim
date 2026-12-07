@@ -10809,6 +10809,19 @@ class MultiAnimBuilder {
 			for (piece in [r.piece, r.left, r.right, r.single])
 				if (piece != null && !has(ts.atlas, piece))
 					throw builderErrorAt(node, 'tileset ' + def.tileset + ': ramp ' + r.name + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
+		final tsCuts = ts.cuts != null ? ts.cuts : [];
+		final levelCuts = def.levelCuts;
+		if (levelCuts != null)
+			for (c => cut in levelCuts)
+				if (!Lambda.exists(tsCuts, x -> x.name == cut))
+					throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is cut $cut, which tileset ' + def.tileset + ' has not ('
+						+ (tsCuts.length > 0 ? [for (x in tsCuts) x.name].join(", ") : "it has no cut") + ')', "tilemap_cut");
+		for (x in tsCuts)
+			for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE])
+				if (list != null)
+					for (piece in list)
+						if (!has(ts.atlas, piece))
+							throw builderErrorAt(node, 'tileset ' + def.tileset + ': cut ' + x.name + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 		final terrainNames = [for (t in ts.terrains) t.name];
 		for (c => value in def.legend) {
 			// a terrain (or none) and the overlays on it: the ground first, if there is one, then overlays only

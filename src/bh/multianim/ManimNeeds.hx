@@ -920,6 +920,15 @@ class ManimNeedsTools {
 						if (r.single != null) addSheet(def.atlas, r.single);
 						any = true;
 					}
+				final cuts = def.cuts;
+				if (cuts != null)
+					for (x in cuts) {
+						for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE])
+							if (list != null)
+								for (piece in list)
+									addSheet(def.atlas, piece);
+						any = true;
+					}
 				if (!any && !sheets.exists(def.atlas))
 					sheets.set(def.atlas, []);
 			case TILEMAP(def):

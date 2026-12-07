@@ -1696,6 +1696,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(197, "autotileCrossPartial", () -> createMp().autotileCrossPartial.create(), async, "autotileCrossPartial", null, 3.0);
 	}
 
+	/** A raised level's corners cut on a slant (`cut`): 45° corners, a diamond of staircases, a hill with 2:1 slopes, faces slanted under them. **/
+	@Test
+	public function test198_TilemapCutCorners(async:utest.Async):Void {
+		simpleMacroTest(198, "tilemapCutCorners", () -> createMp().tilemapCutCorners.create(), async, "tilemapCutCorners", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test
