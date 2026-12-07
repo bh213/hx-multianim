@@ -16,6 +16,7 @@ import bh.multianim.MultiAnimParser.TilesetDef;
 import bh.multianim.MultiAnimParser.TilesetRiseDef;
 import bh.multianim.MultiAnimParser.TilesetRampDef;
 import bh.multianim.MultiAnimParser.TilesetCutDef;
+import bh.multianim.MultiAnimParser.TilesetBridgeDef;
 
 /**
 	What a tile map is drawn from, given by the builder that owns its tileset.
@@ -120,6 +121,23 @@ typedef TilemapRamp = {
 	/** The ramp's own cell, the first beyond the higher cell. **/
 	final x:Int;
 	final y:Int;
+}
+
+/**
+	A bridge over a cell (`TileMap.bridgeAt`): its name, the level of its deck and of the ground under
+	it, the way it runs, and its first and last cell along that way (x for `ew`, y for `ns`): the
+	ground it stands on is just past them.
+**/
+typedef TilemapBridge = {
+	final name:String;
+	/** The level of its deck: of the ground past both its ends. **/
+	final deck:Int;
+	/** The level of the cell's own ground, under the deck. **/
+	final ground:Int;
+	/** `ew` (running east-west) or `ns` (north-south). **/
+	final runs:String;
+	final from:Int;
+	final to:Int;
 }
 
 /**
@@ -243,7 +261,8 @@ private class Chunk {
 	  layer cell is placed; on a lifted map a piece a level, as the raised cell's side is (`emitSideCells`);
 	- the decor and the actors in one layer, `actors`, sorted by their feet (`y`) every frame; on the
 	  square grid a terrain drawn `sorted` stands there too, a row of a chunk's tiles one object sorted
-	  by the bottom of its cells (`drawSortedTerrain`).
+	  by the bottom of its cells (`drawSortedTerrain`), and so do the bridges, at the bottom of all
+	  each draws (`drawBridges`); an actor given a level (`setActorLevel`) is drawn on a bridge's deck.
 
 	The tileset's `tileOffset` moves every frame on every grid; what stands among the actors still
 	sorts by its cells.
@@ -353,6 +372,13 @@ class TileMap extends h2d.Object {
 	**/
 	public var sortActors:Bool = true;
 
+	// The level each actor the game gave one stands on (`setActorLevel`), for the bridges; the keys
+	// the actors are sorted by while any has one, reused; a scratch cell for an actor's feet
+	var actorLevels:Map<h2d.Object, Int> = new Map();
+	var actorLevelCount = 0;
+	var sortKeys:Array<Float> = [];
+	final feetCell = new h2d.col.IPoint();
+
 	/**
 		Whether chunks out of the scene's view are left undrawn, the view being the scene's size seen
 		through the map's own place and scale (the default). A game with a camera, which is not in an
@@ -423,6 +449,16 @@ class TileMap extends h2d.Object {
 	// The tileset's cut corners, and per cell the one its levels character stands for (-1 for none)
 	var cutDefs:Array<TilesetCutDef> = [];
 	var cutIndex:Array<Int> = [];
+	// The tileset's bridges, and per cell the one its levels character stands for (-1 for none); per
+	// cell of a bridge that stands (`readBridges`), its deck's level, the way it runs (0 east-west, 1
+	// north-south) and its first and last cell along that way, -1 elsewhere; the longest `span:`
+	var bridgeDefs:Array<TilesetBridgeDef> = [];
+	var bridgeIndex:Array<Int> = [];
+	var bridgeDeck:Array<Int> = [];
+	var bridgeDir:Array<Int> = [];
+	var bridgeFrom:Array<Int> = [];
+	var bridgeTo:Array<Int> = [];
+	var bridgeSpan = 0;
 	// The platforms the map's levels legend names, each once
 	var platformNames:Array<String> = [];
 	// Per layer (as `def.layers`): its legend resolved, each character an entry, and per cell the
@@ -589,10 +625,17 @@ class TileMap extends h2d.Object {
 		height = def.height;
 		terrainMetadata = [for (t in tileset.terrains) tiles.metadata(t.metadata)];
 		rampDefs = tileset.ramps != null ? tileset.ramps : [];
-		// the rises' metadata, then the ramps', a ramp's at `rises.length` + its index (`sideRises`)
+		bridgeDefs = tileset.bridges != null ? tileset.bridges : [];
+		bridgeSpan = 0;
+		for (b in bridgeDefs)
+			if (b.span > bridgeSpan) bridgeSpan = b.span;
+		// the rises' metadata, then the ramps', a ramp's at `rises.length` + its index (`sideRises`),
+		// then the bridges', a bridge's after every ramp's
 		riseMetadata = [for (r in tileset.rises) tiles.metadata(r.metadata)];
 		for (r in rampDefs)
 			riseMetadata.push(tiles.metadata(r.metadata));
+		for (b in bridgeDefs)
+			riseMetadata.push(tiles.metadata(b.metadata));
 		terrainSettings = [for (m in terrainMetadata) m != null ? new BuilderResolvedSettings(m) : NO_METADATA];
 		mergedSettings = [];
 		mergedByKey = [];
@@ -643,6 +686,13 @@ class TileMap extends h2d.Object {
 				for (cx in 0...width)
 					levels.length > 0 && levelCuts != null ? cutIndexOf(levelCuts.get(levels[cy].charAt(cx))) : -1
 		];
+		final levelBridges = this.def.levelBridges;
+		bridgeIndex = [
+			for (cy in 0...height)
+				for (cx in 0...width)
+					levels.length > 0 && levelBridges != null ? bridgeIndexOf(levelBridges.get(levels[cy].charAt(cx))) : -1
+		];
+		readBridges();
 		rampCover = [for (_ in 0...cells) -1];
 		rampHigh = [for (_ in 0...cells) -1];
 		rampToward = [for (_ in 0...cells) -1];
@@ -726,6 +776,7 @@ class TileMap extends h2d.Object {
 		readRises();
 		checkRamps();
 		checkCuts();
+		checkBridges();
 		makePasses();
 		makeChunks();
 	}
@@ -798,7 +849,7 @@ class TileMap extends h2d.Object {
 
 	/** Whether a cell stands lower than `level` (outside the map it does not). **/
 	inline function lowerThan(cx:Int, cy:Int, level:Int):Bool {
-		return inside(cx, cy) && levelIndex[cy * width + cx] < level;
+		return inside(cx, cy) && seenLevel(cy * width + cx) < level;
 	}
 
 	/** The corner of a cell whose two sides face lower ground: 0 nw, 1 ne, 2 sw, 3 se; -1 for none, -2 for several. **/
@@ -953,6 +1004,141 @@ class TileMap extends h2d.Object {
 					throw BuilderError.of(at + ': a cut is drawn in place of its level\'s edge on its cells, so the edge is drawn by cell (cross, blob47 or connect16)'
 						+ (edge != null ? ', not ' + edge + ', a corner autotile' : ''), "tilemap_cut");
 			}
+	}
+
+	/** A bridge's index in the tileset (`bridgeDefs`), -1 for none. **/
+	function bridgeIndexOf(name:Null<String>):Int {
+		if (name == null)
+			return -1;
+		for (i in 0...bridgeDefs.length)
+			if (bridgeDefs[i].name == name) return i;
+		return -1;
+	}
+
+	/** The level a higher cell beside a cell sees there (by its index): a standing bridge's deck over the cell's ground, else the cell's level. **/
+	inline function seenLevel(i:Int):Int {
+		final deck = bridgeDeck[i];
+		final level = levelIndex[i];
+		return deck > level ? deck : level;
+	}
+
+	/**
+		Which bridge cells stand, and how: a run of one bridge's cells, on ground of one level, across
+		or down, with ground (no bridge, no platform) of one higher level just past both its ends, is a
+		bridge at that level, its deck. Each of its cells gets the deck's level, the way it runs (0
+		east-west, 1 north-south) and its first and last cell along it; a run that stands both ways
+		runs east-west unless the other is longer. Every other cell -1.
+	**/
+	function readBridges():Void {
+		final cells = width * height;
+		bridgeDeck = [for (_ in 0...cells) -1];
+		bridgeDir = [for (_ in 0...cells) -1];
+		bridgeFrom = [for (_ in 0...cells) -1];
+		bridgeTo = [for (_ in 0...cells) -1];
+		if (bridgeDefs.length == 0)
+			return;
+		for (cy in 0...height)
+			for (cx in 0...width) {
+				final i = cy * width + cx;
+				if (bridgeIndex[i] < 0 || bridgeDir[i] >= 0)
+					continue;
+				var x0 = cx;
+				while (x0 > 0 && sameBridge(i, cy * width + x0 - 1))
+					x0--;
+				var x1 = cx;
+				while (x1 < width - 1 && sameBridge(i, cy * width + x1 + 1))
+					x1++;
+				var y0 = cy;
+				while (y0 > 0 && sameBridge(i, (y0 - 1) * width + cx))
+					y0--;
+				var y1 = cy;
+				while (y1 < height - 1 && sameBridge(i, (y1 + 1) * width + cx))
+					y1++;
+				final ground = levelIndex[i];
+				final across = bridgeEnds(x0 - 1, cy, x1 + 1, cy, ground);
+				final down = bridgeEnds(cx, y0 - 1, cx, y1 + 1, ground);
+				if (across >= 0 && (down < 0 || x1 - x0 >= y1 - y0)) {
+					for (x in x0...x1 + 1) {
+						final j = cy * width + x;
+						if (bridgeDir[j] >= 0)
+							continue;
+						bridgeDeck[j] = across;
+						bridgeDir[j] = 0;
+						bridgeFrom[j] = x0;
+						bridgeTo[j] = x1;
+					}
+				} else if (down >= 0) {
+					for (y in y0...y1 + 1) {
+						final j = y * width + cx;
+						if (bridgeDir[j] >= 0)
+							continue;
+						bridgeDeck[j] = down;
+						bridgeDir[j] = 1;
+						bridgeFrom[j] = y0;
+						bridgeTo[j] = y1;
+					}
+				}
+			}
+	}
+
+	/** Whether cell `j` is of the same bridge as cell `i`, on ground of the same level. **/
+	inline function sameBridge(i:Int, j:Int):Bool {
+		return bridgeIndex[j] == bridgeIndex[i] && levelIndex[j] == levelIndex[i];
+	}
+
+	/** The level of the ground just past both ends of a bridge's run, when it is the same at both and higher than `ground`; else -1. **/
+	function bridgeEnds(ax:Int, ay:Int, bx:Int, by:Int, ground:Int):Int {
+		if (!inside(ax, ay) || !inside(bx, by))
+			return -1;
+		final a = ay * width + ax;
+		final b = by * width + bx;
+		if (bridgeIndex[a] >= 0 || bridgeIndex[b] >= 0 || platformIndex[a] >= 0 || platformIndex[b] >= 0)
+			return -1;
+		final level = levelIndex[a];
+		return level > ground && levelIndex[b] == level ? level : -1;
+	}
+
+	/** Whether cell (x, y) is a standing bridge's, running the way `dir`, of cell `i`'s bridge and deck. **/
+	inline function sameDeck(i:Int, x:Int, y:Int, dir:Int):Bool {
+		final j = y * width + x;
+		return inside(x, y) && bridgeDir[j] == dir && bridgeIndex[j] == bridgeIndex[i] && bridgeDeck[j] == bridgeDeck[i];
+	}
+
+	/** Every cell the levels legend marks with a bridge, as the map is read: one that stands, with its pieces for the way it runs, else a `BuilderError` (`tilemap_bridge`). **/
+	function checkBridges():Void {
+		if (bridgeDefs.length == 0)
+			return;
+		for (cy in 0...height)
+			for (cx in 0...width) {
+				final i = cy * width + cx;
+				final b = bridgeIndex[i];
+				if (b < 0)
+					continue;
+				final def = bridgeDefs[b];
+				final at = 'tilemap $mapName: the bridge ' + def.name + ' at ($cx, $cy)';
+				final dir = bridgeDir[i];
+				if (dir < 0)
+					throw BuilderError.of(at + ' is not between two cells of one higher level: a bridge is a run of its cells across or down, with ground of the same level, higher than theirs ('
+						+ levelIndex[i] + '), just past both ends', "tilemap_bridge");
+				if (dir == 0 && def.ew == null)
+					throw BuilderError.of(at + ' runs east-west, and bridge ' + def.name + ' has no ew: piece', "tilemap_bridge");
+				if (dir == 1 && def.ns == null)
+					throw BuilderError.of(at + ' runs north-south, and bridge ' + def.name + ' has no ns: piece', "tilemap_bridge");
+			}
+	}
+
+	/** The bridges read again after a level changed, every cell whose bridge changed drawn again. **/
+	function refreshBridges():Void {
+		if (bridgeDefs.length == 0)
+			return;
+		final deck = bridgeDeck;
+		final dir = bridgeDir;
+		final from = bridgeFrom;
+		final to = bridgeTo;
+		readBridges();
+		for (i in 0...width * height)
+			if (deck[i] != bridgeDeck[i] || dir[i] != bridgeDir[i] || from[i] != bridgeFrom[i] || to[i] != bridgeTo[i])
+				touchRises(i % width, Std.int(i / width));
 	}
 
 	/** Whether the side of a higher cell (cx, cy) toward a direction falls on a cell of the ramp `ramp`. **/
@@ -1158,6 +1344,32 @@ class TileMap extends h2d.Object {
 	public function removeActor(actor:h2d.Object):Void {
 		if (actor.parent == actors)
 			actor.remove();
+		setActorLevel(actor, null);
+	}
+
+	/**
+		The level an actor stands on, for the bridges (null: none, the default): on a bridge whose deck
+		is no higher it is drawn over the bridge, walking on it; an actor with no level or a lower one is
+		sorted by its feet and passes under a bridge, hidden by it (a boat on the river). Nothing else
+		reads it; give it again as the actor goes up or down.
+	**/
+	public function setActorLevel(actor:h2d.Object, level:Null<Int>):Void {
+		final had = actorLevels.exists(actor);
+		if (level == null) {
+			if (had) {
+				actorLevels.remove(actor);
+				actorLevelCount--;
+			}
+			return;
+		}
+		if (!had)
+			actorLevelCount++;
+		actorLevels.set(actor, level);
+	}
+
+	/** The level `setActorLevel` gave an actor, or null. **/
+	public function actorLevel(actor:h2d.Object):Null<Int> {
+		return actorLevels.get(actor);
 	}
 
 	/**
@@ -1385,6 +1597,30 @@ class TileMap extends h2d.Object {
 		};
 	}
 
+	/**
+		The bridge over a cell (a levels legend's `"=": bridge planks` on a run of lower cells between
+		two cells of one higher level), or null: its name, its deck's level and the ground's under it,
+		the way it runs (`ew`, `ns`) and its first and last cell along that way. The cells below an
+		east-west bridge that its `under:` is drawn over are not the bridge's. Read from the levels as
+		they are; nothing is drawn.
+	**/
+	public function bridgeAt(cx:Int, cy:Int):Null<TilemapBridge> {
+		if (!inside(cx, cy) || bridgeDefs.length == 0)
+			return null;
+		final i = cy * width + cx;
+		final dir = bridgeDir[i];
+		if (dir < 0)
+			return null;
+		return {
+			name: bridgeDefs[bridgeIndex[i]].name,
+			deck: bridgeDeck[i],
+			ground: levelIndex[i],
+			runs: dir == 0 ? "ew" : "ns",
+			from: bridgeFrom[i],
+			to: bridgeTo[i]
+		};
+	}
+
 	public function mark(name:String):Null<TilemapMarkDef> {
 		for (m in def.marks)
 			if (m.name == name) return m;
@@ -1418,7 +1654,7 @@ class TileMap extends h2d.Object {
 		if (c == null)
 			for (key => value in def.levelLegend)
 				if (value == level && !def.levelPlatforms.exists(key) && (def.levelRamps == null || !def.levelRamps.exists(key))
-					&& (def.levelCuts == null || !def.levelCuts.exists(key))) {
+					&& (def.levelCuts == null || !def.levelCuts.exists(key)) && (def.levelBridges == null || !def.levelBridges.exists(key))) {
 					c = key;
 					break;
 				}
@@ -1434,7 +1670,10 @@ class TileMap extends h2d.Object {
 			rampIndex[cy * width + cx] = -1;
 		if (cutIndex.length > 0)
 			cutIndex[cy * width + cx] = -1;
+		if (bridgeIndex.length > 0)
+			bridgeIndex[cy * width + cx] = -1;
 		touchRises(cx, cy);
+		refreshBridges();
 	}
 
 	/**
@@ -1716,7 +1955,8 @@ class TileMap extends h2d.Object {
 	function touchRises(cx:Int, cy:Int):Void {
 		// a cut reads the cells round its corner, a 2:1 one the cell beside it, and the inner corners
 		// between cuts are drawn as the middle
-		final reach = maxSpan() + (cutDefs.length > 0 ? 3 : 1);
+		final span = maxSpan();
+		final reach = (bridgeSpan > span ? bridgeSpan : span) + (cutDefs.length > 0 ? 3 : 1);
 		touch(cx, cy, reach);
 		for (rise in tileset.rises) {
 			if (rise.sides.length < 2)
@@ -1755,6 +1995,7 @@ class TileMap extends h2d.Object {
 			levelPlatforms: mapToObject(def.levelPlatforms),
 			levelRamps: def.levelRamps != null ? mapToObject(def.levelRamps) : {},
 			levelCuts: def.levelCuts != null ? mapToObject(def.levelCuts) : {},
+			levelBridges: def.levelBridges != null ? mapToObject(def.levelBridges) : {},
 			layers: [for (l in def.layers) {name: l.name, sheet: l.sheet, draw: l.draw, on: l.on ?? "cells", legend: mapToObject(l.legend), rows: l.rows.copy()}],
 			marks: [for (m in def.marks) m.w != null ? {name: m.name, x: m.x, y: m.y, w: m.w, h: m.h} : {name: m.name, x: m.x, y: m.y}],
 		};
@@ -1804,8 +2045,60 @@ class TileMap extends h2d.Object {
 							showFrame(a.frames, index);
 			}
 		}
-		if (sortActors)
-			actors.ysort(0);
+		if (sortActors) {
+			if (actorLevelCount > 0 && bridgeDefs.length > 0)
+				sortActorsOverBridges();
+			else
+				actors.ysort(0);
+		}
+	}
+
+	/**
+		The actors sorted by their feet as `ysort` does, but an actor whose level (`setActorLevel`) is
+		as high as the deck of a bridge under its feet sorts just after that bridge, so it is drawn on
+		it; what has no level, or a lower one, sorts by its feet and passes under. Stable, as `ysort`.
+	**/
+	function sortActorsOverBridges():Void {
+		final children:Array<h2d.Object> = @:privateAccess actors.children;
+		final count:Int = @:privateAccess actors.layerCount > 0 ? @:privateAccess actors.layersIndexes[0] : 0;
+		if (count < 2)
+			return;
+		final keys = sortKeys;
+		for (k in 0...count)
+			keys[k] = actorSortKey(children[k]);
+		var keyMax = keys[0];
+		for (pos in 1...count) {
+			final c = children[pos];
+			final key = keys[pos];
+			if (key < keyMax) {
+				var p = pos - 1;
+				while (p >= 0 && key < keys[p]) {
+					children[p + 1] = children[p];
+					keys[p + 1] = keys[p];
+					p--;
+				}
+				children[p + 1] = c;
+				keys[p + 1] = key;
+				if (@:privateAccess c.allocated)
+					@:privateAccess c.onHierarchyMoved(false);
+			} else
+				keyMax = key;
+		}
+	}
+
+	/** What an actor sorts by: its feet, or just past the bridge it stands on (`sortActorsOverBridges`). **/
+	function actorSortKey(o:h2d.Object):Float {
+		final level = actorLevels.get(o);
+		if (level == null)
+			return o.y;
+		grid.toCell(o.x, o.y, feetCell);
+		if (!inside(feetCell.x, feetCell.y))
+			return o.y;
+		final i = feetCell.y * width + feetCell.x;
+		if (bridgeDir[i] < 0 || bridgeDeck[i] > level)
+			return o.y;
+		final over = bridgeSortY(i) + 0.25;
+		return over > o.y ? over : o.y;
 	}
 
 	/** A run of an animated terrain's frames in a chunk (off the square grid, in its place back to front): shown as the terrain's clock says, stepped with the rest. **/
@@ -2174,7 +2467,8 @@ class TileMap extends h2d.Object {
 				final row = mask[cy - passRect.y0];
 				for (cx in passRect.x0...passRect.x1) {
 					final i = cy * width + cx;
-					// a ramp counts as the higher level its side climbs to, so the edge is open toward it
+					// a ramp counts as the higher level its side climbs to, so the edge is open toward it; a
+					// bridge does not: it is laid over the lower cells, its end meeting the level's whole rim
 					row[cx - passRect.x0] = (levelIndex[i] >= level && platformIndex[i] < 0) || (rampIndex[i] >= 0 && rampTopAt(cx, cy) >= level) ? 1 : 0;
 				}
 			}
@@ -3535,6 +3829,106 @@ class TileMap extends h2d.Object {
 			}
 		}
 		drawWedges(c, groups);
+		drawBridges(c, groups != null);
+	}
+
+	/**
+		A chunk's bridges, over the sides: on each cell of a bridge's deck its piece (the end pieces at
+		its first and last cell), the frame of its row across the bridge's width, and the bridge as
+		the cell's side for its metadata (`sideRises`); below an east-west bridge's last row its
+		`under:` over `span` cells, as a side is, stopping at another bridge or ground as high as the
+		deck. Drawn into `groups` when given one; the cells are worked out either way.
+	**/
+	function drawBridges(c:Chunk, draw:Bool):Void {
+		if (bridgeDefs.length == 0)
+			return;
+		final base = tileset.rises.length + rampDefs.length;
+		// what a chunk draws of its bridges, by the line they sort at among the actors
+		final lines:Map<Int, ColumnTiles> = [];
+		for (cy in c.rect.y0 - bridgeSpan...c.rect.y1)
+			for (cx in c.rect.x0...c.rect.x1) {
+				if (!inside(cx, cy))
+					continue;
+				final i = cy * width + cx;
+				final dir = bridgeDir[i];
+				if (dir < 0)
+					continue;
+				final b = bridgeIndex[i];
+				final def = bridgeDefs[b];
+				final along = dir == 0 ? cx : cy;
+				final from = bridgeFrom[i];
+				final to = bridgeTo[i];
+				final first = along == from && along != to;
+				final last = along == to && along != from;
+				if (cy >= c.rect.y0) {
+					sideRises[i] = base + b;
+					if (draw) {
+						final piece:Null<String> = dir == 0 ? (first && def.left != null ? def.left : last && def.right != null ? def.right : def.ew) : (first
+							&& def.top != null ? def.top : last && def.bottom != null ? def.bottom : def.ns);
+						if (piece != null) {
+							// its row across the bridge's width: how many rows of it are above it (or to its left)
+							var row = 0;
+							while (dir == 0 ? sameDeck(i, cx, cy - row - 1, 0) : sameDeck(i, cx - row - 1, cy, 1))
+								row++;
+							final frames = pieceFramesOf(piece);
+							final f = frames[row < frames.length ? row : frames.length - 1];
+							bridgeTilesAt(c, lines, i).add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+						}
+					}
+				}
+				// below an east-west bridge's last row, its front: legs, arches
+				final under = def.under;
+				if (!draw || dir != 0 || under == null || sameDeck(i, cx, cy + 1, 0))
+					continue;
+				final piece:String = first && def.underLeft != null ? def.underLeft : last && def.underRight != null ? def.underRight : under;
+				final frames = pieceFramesOf(piece);
+				for (k in 0...def.span) {
+					final sy = cy + k + 1;
+					if (!inside(cx, sy))
+						break;
+					final j = sy * width + cx;
+					if (bridgeDir[j] >= 0 || levelIndex[j] >= bridgeDeck[i])
+						break;
+					if (sy < c.rect.y0 || sy >= c.rect.y1)
+						continue;
+					final f = frames[k < frames.length ? k : frames.length - 1];
+					bridgeTilesAt(c, lines, i).add(grid.frameX(cx, sy, f.width), grid.frameY(cx, sy, f.height), f.tile);
+				}
+			}
+	}
+
+	/**
+		The line a bridge's deck cell (by its index) sorts at among the actors, less half a pixel as a
+		sorted terrain's row: an east-west bridge's at the bottom of all it draws (its last row and the
+		`span` cells of its `under`), so whatever is under it, on its rows or among its legs, is drawn
+		before it; a north-south bridge's at the bottom of the cell's row, a row at a time.
+	**/
+	function bridgeSortY(i:Int):Float {
+		final cx = i % width;
+		var cy = Std.int(i / width);
+		if (bridgeDir[i] == 0) {
+			while (sameDeck(i, cx, cy + 1, 0))
+				cy++;
+			final def = bridgeDefs[bridgeIndex[i]];
+			if (def.under != null)
+				cy += def.span;
+		}
+		return grid.pixelY(0, cy) + grid.tileHeight - 0.5;
+	}
+
+	/** The object among the actors a chunk draws a bridge's cell (by its index) into, made as it is first asked for. **/
+	function bridgeTilesAt(c:Chunk, lines:Map<Int, ColumnTiles>, i:Int):ColumnTiles {
+		final sortY = bridgeSortY(i);
+		final key = Std.int(sortY + 0.5);
+		var tiles = lines.get(key);
+		if (tiles == null) {
+			tiles = new ColumnTiles(this, c, sortY);
+			tiles.object.visible = c.shown;
+			actors.add(tiles.object, 0);
+			c.objects.push(tiles.object);
+			lines.set(key, tiles);
+		}
+		return tiles;
 	}
 
 	static inline final OUTER_CORNER = 1;
@@ -3549,6 +3943,9 @@ class TileMap extends h2d.Object {
 	**/
 	function cornerAt(cx:Int, cy:Int, bx:Int, by:Int, dx:Int, dy:Int):Int {
 		if (!inside(bx, by))
+			return 0;
+		// a run that ends where a bridge leaves the level ends plainly: the bridge goes on over it
+		if (bridgeDeck[by * width + bx] >= 0)
 			return 0;
 		final top = levelIndex[cy * width + cx];
 		if (levelIndex[by * width + bx] < top)
@@ -3596,7 +3993,7 @@ class TileMap extends h2d.Object {
 				if (sx < c.rect.x0 || sx >= c.rect.x1 || sy < c.rect.y0 || sy >= c.rect.y1)
 					continue;
 				final i = sy * width + sx;
-				if (levelIndex[i] >= top || sides[i] != 0)
+				if (seenLevel(i) >= top || sides[i] != 0)
 					continue;
 				if (groups != null && !(hasSideCells && sideCellOver(i))) {
 					if (frames == null)
@@ -3692,7 +4089,8 @@ class TileMap extends h2d.Object {
 	function riseToward(cx:Int, cy:Int, dx:Int, dy:Int):Int {
 		if (!inside(cx, cy) || !inside(cx + dx, cy + dy))
 			return 0;
-		final d = levelIndex[cy * width + cx] - levelIndex[(cy + dy) * width + cx + dx];
+		// a bridge's deck as high as the cell is no drop: no side falls on it
+		final d = levelIndex[cy * width + cx] - seenLevel((cy + dy) * width + cx + dx);
 		return d > 0 ? d : 0;
 	}
 
@@ -4337,6 +4735,7 @@ class TileMap extends h2d.Object {
 			levelPlatforms: def.levelPlatforms,
 			levelRamps: def.levelRamps,
 			levelCuts: def.levelCuts,
+			levelBridges: def.levelBridges,
 			layers: [
 				for (l in def.layers)
 					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on} : TilemapLayerDef)

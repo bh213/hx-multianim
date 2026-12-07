@@ -14353,6 +14353,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var cells = [];
 		var ramps = [];
 		var cuts = [];
+		var bridges = [];
 		var parseRise = function(platform) {
 			var rise = 0;
 			var _g = _gthis.tokens[_gthis.tpos].type;
@@ -14658,7 +14659,23 @@ bh_multianim_MacroManimParser.prototype = {
 																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 																	cuts.push(this.parseTilesetCut(cutName));
 																} else {
-																	this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+																	var s13 = _g1;
+																	if(bh_multianim_MacroManimParser.isKeyword(s13,"bridge")) {
+																		this.advance();
+																		var bridgeName = this.expectIdentifierOrString();
+																		var _g12 = 0;
+																		while(_g12 < bridges.length) {
+																			var x1 = bridges[_g12];
+																			++_g12;
+																			if(x1.name == bridgeName) {
+																				this.error("bridge " + bridgeName + " is defined twice");
+																			}
+																		}
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																		bridges.push(this.parseTilesetBridge(bridgeName));
+																	} else {
+																		this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+																	}
 																}
 															}
 														}
@@ -14936,6 +14953,9 @@ bh_multianim_MacroManimParser.prototype = {
 		if(cuts.length > 0 && gridKind != "orthogonal") {
 			this.error("cut " + cuts[0].name + ": cuts are for the square grid; off it a raised cell is lifted and shows its own faces");
 		}
+		if(bridges.length > 0 && gridKind != "orthogonal") {
+			this.error("bridge " + bridges[0].name + ": bridges are for the square grid; off it a raised cell is lifted, and a bridge would have to be too");
+		}
 		var _g = 0;
 		while(_g < platforms.length) {
 			var p = [platforms[_g]];
@@ -15013,7 +15033,98 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
-		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells, ramps : ramps, cuts : cuts};
+		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells, ramps : ramps, cuts : cuts, bridges : bridges};
+	}
+	,parseTilesetBridge: function(name) {
+		var pieces_h = Object.create(null);
+		var keys = ["ew","left","right","under","underleft","underright","ns","top","bottom"];
+		var written = ["ew","left","right","under","underLeft","underRight","ns","top","bottom"];
+		var span = null;
+		var metadata = new haxe_ds_StringMap();
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"span")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(span != null) {
+						this.error("bridge " + name + ": span: is given twice");
+					}
+					var n = this.parseInteger();
+					if(n < 1) {
+						this.error("bridge " + name + ": span: is 1 cell or more, got " + n);
+					}
+					span = n;
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"metadata")) {
+						this.advance();
+						metadata = this.parseTileMetadata();
+					} else {
+						var s2 = _g1;
+						if(keys.indexOf(s2.toLowerCase()) != -1) {
+							var key = s2.toLowerCase();
+							var label = written[keys.indexOf(key)];
+							this.advance();
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+							if(Object.prototype.hasOwnProperty.call(pieces_h,key)) {
+								this.error("bridge " + name + ": " + label + ": is given twice");
+							}
+							pieces_h[key] = this.expectIdentifierOrString();
+						} else {
+							this.error("unexpected bridge property: " + Std.string(this.tokens[this.tpos].type) + " (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom: and metadata { })");
+						}
+					}
+				}
+			} else {
+				this.error("unexpected bridge property: " + Std.string(this.tokens[this.tpos].type) + " (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom: and metadata { })");
+			}
+		}
+		if(!Object.prototype.hasOwnProperty.call(pieces_h,"ew") && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + " needs ew: (its deck running east-west) or ns: (north-south), or both: the atlas names drawn on its cells, a frame a row across its width");
+		}
+		var k = "left";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "right";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "under";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "underleft";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "underright";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "top";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + ": " + k + ": is a piece of a bridge running north-south; give ns: too");
+		}
+		var k = "bottom";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + ": " + k + ": is a piece of a bridge running north-south; give ns: too");
+		}
+		var k = "underleft";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is an end of under:, which the bridge has not (give under: too)");
+		}
+		var k = "underright";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is an end of under:, which the bridge has not (give under: too)");
+		}
+		if(span != null && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": span: is how many cells under: is drawn over; give under: too");
+		}
+		return { name : name, ew : pieces_h["ew"], left : pieces_h["left"], right : pieces_h["right"], under : pieces_h["under"], underLeft : pieces_h["underleft"], underRight : pieces_h["underright"], ns : pieces_h["ns"], top : pieces_h["top"], bottom : pieces_h["bottom"], span : span != null ? span : 1, metadata : metadata};
 	}
 	,parseTilesetRamp: function(name) {
 		var piece = null;
@@ -15699,7 +15810,10 @@ bh_multianim_MacroManimParser.prototype = {
 													if(def.levelCuts == null) {
 														def.levelCuts = new haxe_ds_StringMap();
 													}
-													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps,def.levelCuts);
+													if(def.levelBridges == null) {
+														def.levelBridges = new haxe_ds_StringMap();
+													}
+													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps,def.levelCuts,def.levelBridges);
 												} else {
 													var s22 = _g4;
 													if(bh_multianim_MacroManimParser.isKeyword(s22,"rows")) {
@@ -15940,7 +16054,7 @@ bh_multianim_MacroManimParser.prototype = {
 			this.eatComma();
 		}
 	}
-	,parseTilemapLevelLegend: function(into,platforms,ramps,cuts) {
+	,parseTilemapLevelLegend: function(into,platforms,ramps,cuts,bridges) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var key;
@@ -15990,14 +16104,17 @@ bh_multianim_MacroManimParser.prototype = {
 				var name = this.expectIdentifierOrString();
 				var rampName = null;
 				var cutName = null;
-				if(name == "ramp" || name == "cut") {
+				var bridgeName = null;
+				if(name == "ramp" || name == "cut" || name == "bridge") {
 					var _g5 = this.tokens[this.tpos].type;
 					if(_g5._hx_index == 32) {
 						var _g6 = _g5.s;
 						if(name == "ramp") {
 							rampName = this.expectIdentifierOrString();
-						} else {
+						} else if(name == "cut") {
 							cutName = this.expectIdentifierOrString();
+						} else {
+							bridgeName = this.expectIdentifierOrString();
 						}
 					}
 				}
@@ -16006,6 +16123,11 @@ bh_multianim_MacroManimParser.prototype = {
 						level = 0;
 					}
 					ramps.h[key] = rampName;
+				} else if(bridgeName != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					bridges.h[key] = bridgeName;
 				} else if(cutName != null) {
 					if(level < 1) {
 						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
@@ -16023,14 +16145,17 @@ bh_multianim_MacroManimParser.prototype = {
 				var name1 = this.expectIdentifierOrString();
 				var rampName1 = null;
 				var cutName1 = null;
-				if(name1 == "ramp" || name1 == "cut") {
+				var bridgeName1 = null;
+				if(name1 == "ramp" || name1 == "cut" || name1 == "bridge") {
 					var _g8 = this.tokens[this.tpos].type;
 					if(_g8._hx_index == 32) {
 						var _g9 = _g8.s;
 						if(name1 == "ramp") {
 							rampName1 = this.expectIdentifierOrString();
-						} else {
+						} else if(name1 == "cut") {
 							cutName1 = this.expectIdentifierOrString();
+						} else {
+							bridgeName1 = this.expectIdentifierOrString();
 						}
 					}
 				}
@@ -16039,6 +16164,11 @@ bh_multianim_MacroManimParser.prototype = {
 						level = 0;
 					}
 					ramps.h[key] = rampName1;
+				} else if(bridgeName1 != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					bridges.h[key] = bridgeName1;
 				} else if(cutName1 != null) {
 					if(level < 1) {
 						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
@@ -25441,6 +25571,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**@any** — Match when ANY listed condition matches (OR)\n\nBlock form: `@any(cond) { ... }`";
 	case "@if":
 		return "**@if** — Explicit conditional (same as `@()`)\n\nBlock form: `@if(cond) { ... }`";
+	case "bridge":
+		return "**bridge** — In a tileset (square grid): a walk over lower cells between two cells of one higher level. A map marks it on the lower cells in its levels' legend; a run of them across or down with ground of one higher level past both ends stands at that level. East-west: `ew` (`left`, `right` at its ends), `under` below it over `span` cells (`underLeft`, `underRight`); north-south: `ns` (`top`, `bottom`). A piece's frames are its rows across the width. The rim stays whole and no side falls on it; drawn among the actors, so one passes under it (`setActorLevel(actor, level)` draws one on its deck); `bridgeAt(x, y)`\n\n```manim\nbridge planks { ew: \"plank\" left: \"plankL\" right: \"plankR\" under: \"legs\" ns: \"plankV\" }\nlevels { legend { \"=\": bridge planks } rows: [ … ] }\n```";
 	case "corners":
 		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
 	case "ctx":

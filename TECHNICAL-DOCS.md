@@ -703,7 +703,20 @@ cell's one open corner (`openCorner`) and, for 2:1, the rim cell beside it (`cut
 inner corner whose two neighbours toward a corner are cut toward it counts as filled, so the inner
 corner is the middle), and `drawCutPieces` puts the pieces after it into the edge pass; `scanRises`
 takes a bottom corner's faces for the side's frames and notes no wedge past it; `checkCuts` refuses
-a mark on no corner or several, without its pieces or rim cell, or on a corner-format edge; a layer on
+a mark on no corner or several, without its pieces or rim cell, or on a corner-format edge; a bridge
+(`bridgeIndex`, from `levelBridges`) is read once a source and again after every `setLevel`
+(`readBridges`, `refreshBridges` drawing again each cell whose bridge changed): a run of one bridge's
+cells across or down with ground of one higher level past both ends (`bridgeEnds`) gives its cells
+`bridgeDeck`/`bridgeDir`/`bridgeFrom`/`bridgeTo`; a higher cell sees a bridge cell at its deck
+(`seenLevel`, in `riseToward` and `lowerThan`), so no side falls on it (`levelMask` and
+`rimPositions` leave it out: the rim stays whole), `cornerAt` ends a run beside it plainly, and
+`drawBridges`, after the wedges in `scanRises`, puts its pieces (the frame of its row across, `under`
+below an east-west one's last row) into `ColumnTiles` among the actors, one a chunk for each line they
+sort at (`bridgeSortY`: the bottom of an east-west bridge's last row and its `under`, a north-south
+one's own row, less half a pixel), and notes it in `sideRises` past the ramps for its metadata; an
+actor given a level (`setActorLevel`, `actorLevels`) makes `step` sort with `sortActorsOverBridges`
+in place of `ysort`: an insertion sort as Heaps', by `actorSortKey`, the feet's y or, on a bridge
+whose deck is no higher than the level, just past the bridge's line; `checkBridges` refuses a mark that does not stand or a way without pieces; a layer on
 corners (`on: corners`) has no cells (its `layerCell` and `covers` empty) but a `cornerCell` array of
 (width + 1) x (height + 1) entries, drawn by `drawCorners` after the layer's cells into the same
 passes (each chunk owning its cells' top-left corners, the last chunks the map's right and bottom

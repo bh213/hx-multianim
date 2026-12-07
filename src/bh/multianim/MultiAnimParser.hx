@@ -1283,6 +1283,38 @@ typedef TilesetDef = {
 	var ?ramps:Array<TilesetRampDef>;
 	/** The cut corners a map's levels legend may put on a raised cell (`"/": cut slope`); square grid only. **/
 	var ?cuts:Array<TilesetCutDef>;
+	/** The bridges a map's levels legend may lay over lower cells (`"=": bridge planks`); square grid only. **/
+	var ?bridges:Array<TilesetBridgeDef>;
+}
+
+/**
+	`bridge name { ew: "deck" left: "deckL" right: "deckR" under: "legs" span: 1 ns: "deckV" top: "deckT" bottom: "deckB" metadata { … } }`:
+	a walk over lower cells between two cells of one higher level. A map's levels legend puts it on
+	the lower cells (`"=": bridge planks`, their ground at level 0 unless a level is given); a run of
+	them across or down, with ground of the same higher level just past both its ends, is one
+	bridge at that level, the deck. Running east-west its cells take `ew` (`left`, `right` at its
+	ends), and `under` (`underLeft`, `underRight`) is drawn below its last row over `span` cells: the
+	deck's front, its legs or arches; running north-south they take `ns` (`top`, `bottom`). A piece
+	is an atlas name whose frames are the bridge's rows across its width, a frame a row (the last
+	frame for the rest). The higher level's rim stays whole and no side falls on it; it is drawn
+	among the actors, at the bottom of all it draws. Square grid only.
+**/
+@:nullSafety
+typedef TilesetBridgeDef = {
+	var name:String;
+	var ?ew:String;
+	var ?left:String;
+	var ?right:String;
+	var ?under:String;
+	var ?underLeft:String;
+	var ?underRight:String;
+	var ?ns:String;
+	var ?top:String;
+	var ?bottom:String;
+	/** How many cells `under` is drawn over, below an east-west bridge. **/
+	var span:Int;
+	/** What the game reads of its deck's cells, over their ground's: `metadata { walk:bool => true }`. **/
+	var metadata:Map<String, ParsedSettingValue>;
 }
 
 /**
@@ -1376,6 +1408,8 @@ typedef TilemapDef = {
 	var ?levelRamps:Map<String, String>;
 	/** `levels { legend { "/": cut slope } … }`: the cut of the tileset a character of the levels legend stands for, with its level. **/
 	var ?levelCuts:Map<String, String>;
+	/** `levels { legend { "=": bridge planks } … }`: the bridge of the tileset a character of the levels legend stands for, with its cells' ground level. **/
+	var ?levelBridges:Map<String, String>;
 	var layers:Array<TilemapLayerDef>;
 	var marks:Array<TilemapMarkDef>;
 	/** Where the map is defined in its file (the DevBridge's `map_list` says it). **/

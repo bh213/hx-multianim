@@ -95,6 +95,21 @@ class TilemapTest extends BuilderTestBase {
 		return drawn;
 	}
 
+	/** What a chunk drew in its passes and, for what it drew among the actors (bridges, sorted rows), the tile groups in those objects. **/
+	static function drawnOf(map:TileMap, chunk:Int):Array<h2d.Object> {
+		final drawn = groundOf(map, chunk);
+		for (o in @:privateAccess map.chunks[chunk].objects)
+			collectGroups(o, drawn);
+		return drawn;
+	}
+
+	static function collectGroups(o:h2d.Object, into:Array<h2d.Object>):Void {
+		if (Std.isOfType(o, h2d.TileGroup))
+			into.push(o);
+		for (child in o)
+			collectGroups(child, into);
+	}
+
 	/** How many things every chunk drew in the map's over or top layer: its passes' parts' children. **/
 	static function drawnIn(layer:h2d.Object):Int {
 		var n = 0;
@@ -262,7 +277,7 @@ class TilemapTest extends BuilderTestBase {
 		final pieces = [for (n in names) {name: n, tile: tiles.frames("fp", n)[0].tile}];
 		final drawn:Array<String> = [];
 		for (ci in 0...@:privateAccess map.chunks.length) {
-			for (drawnThing in groundOf(map, ci)) {
+			for (drawnThing in drawnOf(map, ci)) {
 				final group = Std.downcast(drawnThing, h2d.TileGroup);
 				if (group == null || group.tile == null)
 					continue; // an autotile's group has no tile of its own, and no side pieces
@@ -744,6 +759,242 @@ class TilemapTest extends BuilderTestBase {
 			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  cut c { nw: "face" } }');
 		Assert.notNull(iso);
 		if (iso != null) Assert.stringContains("cuts are for the square grid", iso);
+	}
+
+	// ==================== Bridges between levels ====================
+
+	static final BRIDGE_ATLAS = 'deck: 40, 0, 8, 8  deckL: 48, 0, 8, 8  deckR: 56, 0, 8, 8  legs: 64, 0, 8, 8
+		deckV: 72, 0, 8, 8  deckT: 80, 0, 8, 8  deckB: 88, 0, 8, 8  wide: 96, 0, 8, 8, index: 0  wide: 104, 0, 8, 8, index: 1';
+	static final BRIDGE_TILESET = 'bridge planks { ew: "deck" left: "deckL" right: "deckR" under: "legs" ns: "deckV" top: "deckT" bottom: "deckB"
+			metadata { walk:bool => true } }
+		bridge broad { ew: "wide" }';
+
+	/** The plains with the bridges, a map of grass as wide as the rows with these levels (`=` a bridge of planks over level 0, `#` a broad one). **/
+	static function bridgeSource(levels:Array<String>):String {
+		final rows = [for (r in levels) '"$r"'].join(", ");
+		final line = StringTools.lpad("", ".", levels[0].length);
+		final terrain = [for (_ in levels) '"$line"'].join(", ");
+		return source('#m tilemap { tileset: plains size: ' + levels[0].length + ', ' + levels.length + ' legend { ".": grass } terrain: [$terrain]
+			levels { legend { "=": bridge planks, "#": bridge broad } rows: [$rows] } }', BRIDGE_TILESET, BRIDGE_ATLAS);
+	}
+
+	static function bridgeMap(levels:Array<String>):TileMap {
+		final map = builderFromSource(bridgeSource(levels)).buildTilemap("m");
+		map.redraw();
+		return map;
+	}
+
+	/** `piecesDrawn` sorted: what was drawn, not in which order. **/
+	static function sortedPieces(map:TileMap, names:Array<String>):Array<String> {
+		final drawn = piecesDrawn(map, names);
+		drawn.sort(Reflect.compare);
+		return drawn;
+	}
+
+	static final RIVER = ["1100011", "11===11", "1100011", "0000000", "0000000"];
+
+	@Test
+	public function testABridgeRunningEastWestIsDrawnOverTheLowerCellsBetweenTwoCellsOfOneLevel() {
+		// Two plateaus with a river between; the bridge on the river's cells in the middle row. Its
+		// ends take their own pieces, its legs are drawn below it, and the river under it is still the
+		// river's: level 0, the bridge's metadata over it.
+		final map = bridgeMap(RIVER);
+		Assert.same(["deck", "deckL", "deckR"], sortedPieces(map, ["deck", "deckL", "deckR"]), "the deck, its ends at its ends");
+		Assert.same(["legs", "legs", "legs"], sortedPieces(map, ["legs"]), "under each of its cells, one cell down");
+		final bridge = map.bridgeAt(3, 1);
+		Assert.notNull(bridge);
+		if (bridge != null) {
+			Assert.equals("planks", bridge.name);
+			Assert.equals(1, bridge.deck, "as high as the ground past its ends");
+			Assert.equals(0, bridge.ground);
+			Assert.equals("ew", bridge.runs);
+			Assert.equals(2, bridge.from);
+			Assert.equals(4, bridge.to);
+		}
+		Assert.isNull(map.bridgeAt(3, 2), "the cells its legs are drawn over are the river's");
+		Assert.isNull(map.bridgeAt(1, 1), "and the ground it stands on is no bridge");
+		Assert.equals(0, map.levelAt(3, 1), "a bridge cell's level is its ground's");
+		Assert.isTrue(map.metadataAt(3, 1).getBoolOrDefault("walk", false), "the bridge's metadata");
+		Assert.equals(1, map.metadataAt(3, 1).getIntOrDefault("cost", 0), "over its ground's");
+		Assert.isFalse(map.metadataAt(3, 2).getBoolOrDefault("walk", false));
+		Assert.equals(0, map.sideAt(3, 1), "no side on it");
+	}
+
+	@Test
+	public function testTheEdgeStaysWholeBesideABridge() {
+		// A bridge is laid over the lower cells: unlike a ramp it does not count as its deck's level
+		// for the rim (corner format), so each plateau's rim runs on past the bridge's end unbroken,
+		// and nothing is drawn round the bridge's own cells.
+		final rim = autotilesWithMasksDrawn(bridgeMap(RIVER)).filter(a -> a.name == "rim");
+		Assert.equals(1, rim.length);
+		if (rim.length != 1)
+			return;
+		Assert.same(["1100011", "1100011", "1100011", "0000000", "0000000"], rowsOf(rim[0].grid), "the bridge's cells are not the level's");
+		final where = rim[0].where;
+		Assert.notNull(where);
+		if (where != null) {
+			Assert.equals(1, where[1][2], "the left plateau's rim, beside the bridge's end");
+			Assert.equals(1, where[2][2]);
+			Assert.equals(0, where[1][3], "none over the bridge");
+			Assert.equals(0, where[2][4]);
+			Assert.equals(1, where[1][5], "the right plateau's rim, beside its other end");
+		}
+	}
+
+	@Test
+	public function testABridgeRunningNorthSouthTakesItsPiecesAndNoSideFallsOnIt() {
+		// A bridge two cells wide from a plateau down to another: its top, middle and bottom pieces in
+		// each column. The upper plateau's face falls on the river either side of it, not on it.
+		final map = bridgeMap(["111111", "111111", "00==00", "00==00", "00==00", "111111", "111111"]);
+		Assert.same(["deckB", "deckB", "deckT", "deckT", "deckV", "deckV"], sortedPieces(map, ["deckV", "deckT", "deckB"]));
+		Assert.equals(0, map.sideAt(2, 2), "no face on the bridge");
+		Assert.equals(0, map.sideAt(3, 3));
+		Assert.equals(1, map.sideAt(1, 2), "beside it, the face");
+		Assert.equals(1, map.sideAt(4, 3));
+		final bridge = map.bridgeAt(2, 4);
+		Assert.notNull(bridge);
+		if (bridge != null) {
+			Assert.equals("ns", bridge.runs);
+			Assert.equals(2, bridge.from);
+			Assert.equals(4, bridge.to);
+			Assert.equals(1, bridge.deck);
+		}
+		Assert.same([], sortedPieces(map, ["deck", "deckL", "deckR", "legs"]), "none of an east-west bridge's pieces");
+	}
+
+	@Test
+	public function testABridgeSeveralRowsWideTakesAFrameARow() {
+		// Two rows of a broad bridge: the top row its piece's first frame, the second its second; a
+		// third row would take the last.
+		final map = bridgeMap(["110011", "11##11", "11##11", "11##11", "110011", "000000", "000000"]);
+		final tiles:TileMapTiles = @:privateAccess map.tiles;
+		final frames = tiles.frames("fp", "wide");
+		final first = sortedPieces(map, ["wide"]).length;
+		Assert.equals(2, first, "the first frame in the top row, the name's index 0");
+		Assert.equals(2, frames.length);
+		Assert.equals(4, framesDrawn(map, frames[1].tile), "the second frame in the rows below it");
+	}
+
+	/** How many times a tile was drawn on the ground. **/
+	static function framesDrawn(map:TileMap, tile:h2d.Tile):Int {
+		var n = 0;
+		for (ci in 0...@:privateAccess map.chunks.length)
+			for (drawnThing in drawnOf(map, ci)) {
+				final group = Std.downcast(drawnThing, h2d.TileGroup);
+				if (group == null || group.tile == null || group.tile.getTexture() != tile.getTexture())
+					continue;
+				final buffer:hxd.FloatBuffer = @:privateAccess group.content.tmp;
+				var i = 0;
+				while (i + 3 < buffer.length) {
+					if (@:privateAccess Math.abs(tile.u - buffer[i + 2]) < 1e-6 && @:privateAccess Math.abs(tile.v - buffer[i + 3]) < 1e-6)
+						n++;
+					i += 32;
+				}
+			}
+		return n;
+	}
+
+	@Test
+	public function testABridgeStandsOnlyWhileItsEndsDo() {
+		// The ground past an end lowered: the bridge stands on nothing there and is not drawn; raised
+		// again, it is. A level set on a bridge cell takes the bridge away from it.
+		final map = bridgeMap(RIVER);
+		map.setLevel(1, 1, 0);
+		map.redraw();
+		Assert.isNull(map.bridgeAt(3, 1));
+		Assert.same([], sortedPieces(map, ["deck", "deckL", "deckR", "legs"]), "nothing of it drawn");
+		map.setLevel(1, 1, 1);
+		map.redraw();
+		Assert.notNull(map.bridgeAt(3, 1));
+		Assert.same(["deck", "deckL", "deckR"], sortedPieces(map, ["deck", "deckL", "deckR"]), "drawn again");
+		map.setLevel(3, 1, 0);
+		map.redraw();
+		Assert.isNull(map.bridgeAt(2, 1), "a level on its middle cell breaks it");
+		Assert.isFalse(map.metadataAt(2, 1).getBoolOrDefault("walk", false));
+	}
+
+	@Test
+	public function testABoatPassesUnderABridgeAndAWalkerOnItsDeckIsDrawnOverIt() {
+		// The bridge is drawn among the actors, sorted at the bottom of all it draws (its deck on row 1,
+		// its legs on row 2: 8 px cells, so at 23.5). A boat on the river under its deck or among its
+		// legs is drawn before it, hidden by it; an actor the game says stands at the deck's level, its
+		// feet on the deck, is drawn after it.
+		final map = bridgeMap(RIVER);
+		final bridgeObjects = [for (c in @:privateAccess map.chunks) for (o in c.objects) if (o.parent == map.actors) o];
+		Assert.equals(1, bridgeObjects.length, "one bridge, one object among the actors");
+		if (bridgeObjects.length != 1)
+			return;
+		final bridge = bridgeObjects[0];
+		Assert.floatEquals(23.5, bridge.y, "sorted at the bottom of its legs");
+		final underDeck = new h2d.Object();
+		underDeck.setPosition(28, 14);
+		final amongLegs = new h2d.Object();
+		amongLegs.setPosition(20, 20);
+		final walker = new h2d.Object();
+		walker.setPosition(28, 12);
+		final below = new h2d.Object();
+		below.setPosition(36, 30);
+		for (a in [walker, below, underDeck, amongLegs])
+			map.addActor(a);
+		map.setActorLevel(walker, 1);
+		Assert.equals(1, map.actorLevel(walker));
+		@:privateAccess map.step(0);
+		final at = (o:h2d.Object) -> map.actors.getChildIndex(o);
+		Assert.isTrue(at(underDeck) < at(bridge), "a boat under the deck is drawn before the bridge");
+		Assert.isTrue(at(amongLegs) < at(bridge), "a boat among the legs is drawn before the bridge");
+		Assert.isTrue(at(walker) > at(bridge), "a walker on the deck is drawn over it");
+		Assert.isTrue(at(below) > at(bridge), "what is below the bridge is drawn over it");
+		Assert.isTrue(at(walker) < at(below), "the walker still sorts by the bridge's line, not past what is below it");
+
+		// with no level, or a lower one, the walker sorts by its feet: under the bridge
+		map.setActorLevel(walker, 0);
+		@:privateAccess map.step(0);
+		Assert.isTrue(at(walker) < at(bridge), "a level lower than the deck passes under");
+		map.setActorLevel(walker, null);
+		Assert.isNull(map.actorLevel(walker));
+		@:privateAccess map.step(0);
+		Assert.isTrue(at(walker) < at(bridge), "no level passes under");
+
+		// a level given, then the actor taken away: forgotten
+		map.setActorLevel(walker, 1);
+		map.removeActor(walker);
+		Assert.isNull(map.actorLevel(walker));
+		Assert.equals(0, @:privateAccess map.actorLevelCount);
+	}
+
+	@Test
+	public function testABridgeMustStandBetweenTwoCellsOfOneHigherLevel() {
+		function codeOf(levels:Array<String>):Null<BuilderError>
+			return builderErrorOf(() -> builderFromSource(bridgeSource(levels)).buildTilemap("m"));
+		final uneven = codeOf(["1==2", "1002"]);
+		Assert.equals("tilemap_bridge", uneven?.code, "its ends at two levels");
+		Assert.stringContains("is not between two cells of one higher level", uneven?.message ?? "");
+		Assert.equals("tilemap_bridge", codeOf(["==11", "0011"])?.code, "an end at the map's edge");
+		Assert.equals("tilemap_bridge", codeOf(["1==0", "1000"])?.code, "an end on lower ground");
+		final noWay = codeOf(["0110", "0##0", "0110"]);
+		Assert.equals("tilemap_bridge", noWay?.code, "running a way the bridge has no pieces for");
+		Assert.stringContains("runs north-south, and bridge broad has no ns: piece", noWay?.message ?? "");
+		final unknown = builderErrorOf(() -> builderFromSource(bridgeSource(RIVER).split("bridge planks,").join("bridge rope,")).buildTilemap("m"));
+		Assert.equals("tilemap_bridge", unknown?.code, "a bridge the tileset has not");
+		Assert.isNull(codeOf(RIVER), "the river's bridge stands");
+		function parseError(bridge:String, fragment:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source('', bridge));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null)
+				Assert.stringContains(fragment, error, pos);
+		}
+		parseError('bridge b { left: "face" }', "bridge b needs ew:");
+		parseError('bridge b { ns: "face" left: "face" }', "left: is a piece of a bridge running east-west; give ew: too");
+		parseError('bridge b { ew: "face" top: "face" }', "top: is a piece of a bridge running north-south; give ns: too");
+		parseError('bridge b { ew: "face" underLeft: "face" }', "underLeft: is an end of under:");
+		parseError('bridge b { ew: "face" span: 2 }', "span: is how many cells under: is drawn over");
+		parseError('bridge b { ew: "face" span: 0 under: "face" }', "span: is 1 cell or more");
+		parseError('bridge b { ew: "face" deck: "face" }', "unexpected bridge property");
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  bridge b { ew: "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("bridges are for the square grid", iso);
 	}
 
 	// ==================== A fence on the corners between cells ====================

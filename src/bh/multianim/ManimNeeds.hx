@@ -929,6 +929,13 @@ class ManimNeedsTools {
 									addSheet(def.atlas, piece);
 						any = true;
 					}
+				final bridges = def.bridges;
+				if (bridges != null)
+					for (b in bridges) {
+						for (piece in [b.ew, b.left, b.right, b.under, b.underLeft, b.underRight, b.ns, b.top, b.bottom])
+							if (piece != null) addSheet(def.atlas, piece);
+						any = true;
+					}
 				if (!any && !sheets.exists(def.atlas))
 					sheets.set(def.atlas, []);
 			case TILEMAP(def):

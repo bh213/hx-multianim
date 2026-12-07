@@ -1702,6 +1702,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(198, "tilemapCutCorners", () -> createMp().tilemapCutCorners.create(), async, "tilemapCutCorners", null, 2.0);
 	}
 
+	/** Bridges between two plateaus over a river (`bridge`): planks east-west with legs under, stone two rows wide with arches, planks north-south to an island. **/
+	@Test
+	public function test199_TilemapBridges(async:utest.Async):Void {
+		simpleMacroTest(199, "tilemapBridges", () -> createMp().tilemapBridges.create(), async, "tilemapBridges", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

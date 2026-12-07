@@ -8483,6 +8483,7 @@ class MacroManimParser {
 		final cells:Array<TilesetCellDef> = [];
 		final ramps:Array<TilesetRampDef> = [];
 		final cuts:Array<TilesetCutDef> = [];
+		final bridges:Array<TilesetBridgeDef> = [];
 		// `rise <n> | rise any`, then the terrain it is for when it is for one, then its `{ … }`
 		function parseRise(platform:Null<String>):Void {
 			var rise = 0;
@@ -8658,6 +8659,13 @@ class MacroManimParser {
 						if (x.name == cutName) error('cut $cutName is defined twice');
 					expect(TCurlyOpen);
 					cuts.push(parseTilesetCut(cutName));
+				case TIdentifier(s) if (isKeyword(s, "bridge")):
+					advance();
+					final bridgeName = expectIdentifierOrString();
+					for (x in bridges)
+						if (x.name == bridgeName) error('bridge $bridgeName is defined twice');
+					expect(TCurlyOpen);
+					bridges.push(parseTilesetBridge(bridgeName));
 				default:
 					error('unexpected tileset property: ' + peek());
 			}
@@ -8778,6 +8786,8 @@ class MacroManimParser {
 			error('ramp ' + ramps[0].name + ': ramps are for the square grid; off it a raised cell is lifted and shows its own faces');
 		if (cuts.length > 0 && gridKind != "orthogonal")
 			error('cut ' + cuts[0].name + ': cuts are for the square grid; off it a raised cell is lifted and shows its own faces');
+		if (bridges.length > 0 && gridKind != "orthogonal")
+			error('bridge ' + bridges[0].name + ': bridges are for the square grid; off it a raised cell is lifted, and a bridge would have to be too');
 		for (p in platforms)
 			if (p.edge == null && !Lambda.exists(rises, r -> r.platform == p.name))
 				error('platform ' + p.name + ' needs edge: (the autotile its top is drawn with) or a rise');
@@ -8826,7 +8836,70 @@ class MacroManimParser {
 			platforms: platforms,
 			cells: cells,
 			ramps: ramps,
-			cuts: cuts
+			cuts: cuts,
+			bridges: bridges
+		};
+	}
+
+	/**
+		`bridge name { ew: "deck" left: "deckL" right: "deckR" under: "legs" underLeft: "legsL" underRight: "legsR" span: 1
+		ns: "deckV" top: "deckT" bottom: "deckB" metadata { … } }`: laid over lower cells where a map's levels put it.
+	**/
+	function parseTilesetBridge(name:String):TilesetBridgeDef {
+		final pieces:Map<String, String> = [];
+		final keys = ["ew", "left", "right", "under", "underleft", "underright", "ns", "top", "bottom"];
+		final written = ["ew", "left", "right", "under", "underLeft", "underRight", "ns", "top", "bottom"];
+		var span:Null<Int> = null;
+		var metadata:Map<String, ParsedSettingValue> = new Map();
+		while (!match(TCurlyClosed)) {
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "span")):
+					advance();
+					expect(TColon);
+					if (span != null) error('bridge $name: span: is given twice');
+					final n = parseInteger();
+					if (n < 1) error('bridge $name: span: is 1 cell or more, got $n');
+					span = n;
+				case TIdentifier(s) if (isKeyword(s, "metadata")):
+					advance();
+					metadata = parseTileMetadata();
+				case TIdentifier(s) if (keys.contains(s.toLowerCase())):
+					final key = s.toLowerCase();
+					final label = written[keys.indexOf(key)];
+					advance();
+					expect(TColon);
+					if (pieces.exists(key)) error('bridge $name: $label: is given twice');
+					pieces.set(key, expectIdentifierOrString());
+				default:
+					error('unexpected bridge property: ' + peek() + ' (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom: and metadata { })');
+			}
+		}
+		if (!pieces.exists("ew") && !pieces.exists("ns"))
+			error('bridge $name needs ew: (its deck running east-west) or ns: (north-south), or both: the atlas names drawn on its cells, a frame a row across its width');
+		for (k in ["left", "right", "under", "underleft", "underright"])
+			if (pieces.exists(k) && !pieces.exists("ew"))
+				error('bridge $name: ' + written[keys.indexOf(k)] + ': is a piece of a bridge running east-west; give ew: too');
+		for (k in ["top", "bottom"])
+			if (pieces.exists(k) && !pieces.exists("ns"))
+				error('bridge $name: $k: is a piece of a bridge running north-south; give ns: too');
+		for (k in ["underleft", "underright"])
+			if (pieces.exists(k) && !pieces.exists("under"))
+				error('bridge $name: ' + written[keys.indexOf(k)] + ': is an end of under:, which the bridge has not (give under: too)');
+		if (span != null && !pieces.exists("under"))
+			error('bridge $name: span: is how many cells under: is drawn over; give under: too');
+		return {
+			name: name,
+			ew: pieces.get("ew"),
+			left: pieces.get("left"),
+			right: pieces.get("right"),
+			under: pieces.get("under"),
+			underLeft: pieces.get("underleft"),
+			underRight: pieces.get("underright"),
+			ns: pieces.get("ns"),
+			top: pieces.get("top"),
+			bottom: pieces.get("bottom"),
+			span: span != null ? span : 1,
+			metadata: metadata
 		};
 	}
 
@@ -9372,7 +9445,8 @@ class MacroManimParser {
 									advance();
 									if (def.levelRamps == null) def.levelRamps = new Map();
 									if (def.levelCuts == null) def.levelCuts = new Map();
-								parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms, cast def.levelRamps, cast def.levelCuts);
+									if (def.levelBridges == null) def.levelBridges = new Map();
+								parseTilemapLevelLegend(def.levelLegend, def.levelPlatforms, cast def.levelRamps, cast def.levelCuts, cast def.levelBridges);
 								case TIdentifier(s2) if (isKeyword(s2, "rows")):
 									advance();
 									expect(TColon);
@@ -9509,7 +9583,8 @@ class MacroManimParser {
 	}
 
 	/** `{ "A": 10, "B": 11 }`: a character of the levels rows and the level it stands for; a digit is its own level and cannot be given another. **/
-	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>, ramps:Map<String, String>, cuts:Map<String, String>):Void {
+	function parseTilemapLevelLegend(into:Map<String, Int>, platforms:Map<String, String>, ramps:Map<String, String>, cuts:Map<String, String>,
+			bridges:Map<String, String>):Void {
 		expect(TCurlyOpen);
 		while (!match(TCurlyClosed)) {
 			final key:String = switch (peek()) {
@@ -9525,7 +9600,8 @@ class MacroManimParser {
 			expect(TColon);
 			// a level, a level and the platform it is of (`"c": 1 canopy`), or a platform alone, one level up;
 			// or a ramp of the tileset (`"/": ramp stairs`, at level 0 unless a level is given), or a cut
-			// corner (`"/": cut slope`, at level 1 unless a level is given)
+			// corner (`"/": cut slope`, at level 1 unless a level is given), or a bridge (`"=": bridge planks`,
+			// its cells' ground at level 0 unless a level is given)
 			var level = 1;
 			var levelGiven = false;
 			switch (peek()) {
@@ -9540,19 +9616,25 @@ class MacroManimParser {
 					final name = expectIdentifierOrString();
 					var rampName:Null<String> = null;
 					var cutName:Null<String> = null;
-					if (name == "ramp" || name == "cut")
+					var bridgeName:Null<String> = null;
+					if (name == "ramp" || name == "cut" || name == "bridge")
 						// a name, not quoted: a quoted string there is the legend's next key
 						switch (peek()) {
 							case TIdentifier(_):
 								if (name == "ramp")
 									rampName = expectIdentifierOrString();
-								else
+								else if (name == "cut")
 									cutName = expectIdentifierOrString();
+								else
+									bridgeName = expectIdentifierOrString();
 							default:
 						}
 					if (rampName != null) {
 						if (!levelGiven) level = 0;
 						ramps.set(key, rampName);
+					} else if (bridgeName != null) {
+						if (!levelGiven) level = 0;
+						bridges.set(key, bridgeName);
 					} else if (cutName != null) {
 						if (level < 1) error('"$key": a cut is on a raised cell, 1 level up or more');
 						cuts.set(key, cutName);

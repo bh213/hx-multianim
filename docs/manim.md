@@ -2316,6 +2316,78 @@ edge piece: cross, blob47 or connect16), or one the tileset has not, is a `tilem
 its corners cut, a diamond of 45° staircases, a hill with 2:1 slopes and a long slope, with CC0 art
 drawn for it (`test/res/cuts`).
 
+**A bridge between two cells of one level** (square grid): planks over a river, a dock, a stone
+bridge between two plateaus. A tileset's `bridge` names its pieces; a map marks it in its levels'
+legend on the lower cells it crosses (`"=": bridge planks`, their ground at level 0 unless a level is
+given: `"=": 1 bridge planks`). A run of the bridge's cells across or down, all on ground of one
+level, with ground (not a bridge, not a platform) of one higher level just past both its ends, stands
+at that level: its deck. Its cells keep their own ground, terrain and level (`levelAt` is the
+ground's: what passes under it); the bridge is drawn over them.
+
+| In a bridge | |
+|---|---|
+| `ew: "name"` | Its cells running east-west: the deck's middle |
+| `left:`, `right:` | Optional: an east-west bridge's first and last cell, beside the ground it leaves |
+| `under: "name"` | Optional: below an east-west bridge's last row, over `span` cells: the deck's front, its legs, its arches. It stops at another bridge or at ground as high as the deck |
+| `underLeft:`, `underRight:` | Optional: `under` below its first and last cell (an abutment) |
+| `span: n` | How many cells `under` covers; 1 when not given |
+| `ns: "name"` | Its cells running north-south: the deck's middle |
+| `top:`, `bottom:` | Optional: a north-south bridge's first and last cell |
+| `metadata { … }` | What the game reads of its deck's cells, over their ground's |
+
+A piece is an atlas name whose frames are the bridge's rows across its width, a frame a row from the
+top (or the left), the last frame for any more: rows of one bridge side by side, each between the
+same two levels, are one bridge several cells wide, its near parapet on its last row. `under`'s frames
+are its `span` cells from the deck down. A bridge needs `ew` or `ns`, or both. The higher level's
+`edge` stays whole beside a bridge, the deck's ends meeting its rim; no side falls on its cells, and a
+side whose run ends beside it ends with its plain end piece. A bridge that stands both ways (a single
+cell between ground on four sides) runs east-west.
+
+A bridge is drawn among the actors, so a boat can pass under it. An east-west bridge sorts at the
+bottom of all it draws, its `under` included: an actor whose feet are on its rows or among its legs
+is drawn before it, hidden by its deck and seen between its legs; one whose feet are below it is
+drawn over it. A north-south bridge sorts a row at a time, as a sorted terrain's row. An actor walking
+on the deck would sort by its feet too and pass under; the game says it is up there with
+`map.setActorLevel(actor, level)`: while its feet are on a bridge whose deck is no higher than its
+level it is drawn just after that bridge (null, the default, or a lower level: by its feet).
+`map.actorLevel(actor)` reads it, `removeActor` forgets it; the game gives it again as the actor
+climbs or comes down (nothing else reads it). `map.bridgeAt(cx, cy)` gives `{name, deck, ground, runs, from, to}` on the
+deck's cells (`runs` is `ew` or `ns`, `from`/`to` its first and last cell along that way), null
+elsewhere, `under`'s cells included; `metadataAt` there is the bridge's over the ground's. Bridges
+are read from the levels as they are: a level changed at one end lets the bridge fall (it is not
+drawn and `bridgeAt` is null until the end stands again), and `setLevel` on a bridge cell makes it
+ground. A marked run without ground of one higher level past both ends, a bridge running a way it has
+no pieces for, or one the tileset has not, is a `tilemap_bridge` error.
+
+```manim
+#river tileset {
+    tileSize: 16
+    atlas: "br"
+    edge: top
+    terrain water { cells: "water" metadata { swim:bool => true } }
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 1 }
+    bridge planks {
+        ew: "plank" left: "plankL" right: "plankR" under: "legs"
+        ns: "plankV" top: "plankT" bottom: "plankB"
+        metadata { walk:bool => true }
+    }
+    bridge stone { ew: "stone" left: "stoneL" right: "stoneR" under: "arch" underLeft: "archL" underRight: "archR" }
+}
+#land tilemap {
+    tileset: river
+    …
+    levels {
+        legend { "=": bridge planks, "#": bridge stone }
+        rows: [ "1100011", "11===11", "1100011", "11###11", "11###11", "1100011" ]
+    }
+}
+```
+
+[test/examples/199-tilemapBridges/](../test/examples/199-tilemapBridges/) draws a plank bridge with
+legs, a stone bridge two rows wide with arches and a plank bridge down to an island, with CC0 art drawn
+for it (`test/res/bridges`).
+
 **Walls one cell thick, with a face** (a dungeon seen from above: the top of each wall, its bricks
 below it): the walls are a level up, the tileset's `edge` is the wall's top as a `connect16` autotile,
 and its rise is the face, one cell tall. Every cell of a wall one cell thick is on its level's rim, so
@@ -2626,6 +2698,8 @@ map.terrainAt(cx, cy);                      // "grass", or null for none
 map.overlaysAt(cx, cy);                     // ["boardwalk"]: the overlays on it, bottom first
 map.levelAt(cx, cy); map.sideAt(cx, cy);    // a cell's level; the rise of a side over it, or 0
 map.platformAt(cx, cy);                     // the platform a higher cell is of, or null: the ground
+map.bridgeAt(cx, cy);                       // a bridge over the cell: {name, deck, ground, runs, from, to}, or null
+map.setActorLevel(hero, 1);                 // drawn on a bridge whose deck is no higher, its feet on it; null: by its feet
 map.cellAt("deco", cx, cy);                 // a layer's cell name, or null (an object's on every cell it covers)
 map.objectAt("deco", cx, cy);               // {name, anchorX, anchorY, x, y, width, height} of what covers the cell, or null
 map.metadataAt(cx, cy).getBoolOrDefault("wall", false);  // getIntOrDefault, getStringOrDefault, has, keys…
