@@ -9646,12 +9646,26 @@ class MacroManimParser {
 								advance();
 								expect(TColon);
 								parseTilemapRows(layer.rows, rowsAt);
+							case TIdentifier(s2) if (isKeyword(s2, "seed")):
+								advance();
+								expect(TColon);
+								if (layer.seed != null) error('layer $layerName: seed: is given twice');
+								layer.seed = parseInteger();
+							case TIdentifier(s2) if (isKeyword(s2, "rule")):
+								advance();
+								if (layer.rules == null) layer.rules = [];
+								final rules:Array<TilemapRuleDef> = cast layer.rules;
+								rules.push(parseTilemapRule(layerName));
 							default:
-								error('unexpected tilemap layer property: ' + peek() + ' (sheet:, draw:, on:, legend { } and rows:)');
+								error('unexpected tilemap layer property: ' + peek() + ' (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)');
 						}
 					}
 					if (layer.on == "corners" && layer.draw == "side")
 						error('layer $layerName: on: corners draws on the corners between cells, not in place of a side (draw: side)');
+					if (layer.on == "corners" && layer.rules != null)
+						error('layer $layerName: on: corners has its posts written in its rows; a rule { } places cells on cells');
+					if (layer.seed != null && layer.rules == null)
+						error('layer $layerName: seed: is for its rules\' draws, and it has no rule { }');
 					def.layers.push(layer);
 				case TIdentifier(s) if (isKeyword(s, "decor")):
 					advance();
@@ -9689,6 +9703,10 @@ class MacroManimParser {
 			checkTilemapRows(def, "levels", def.levels, levelsPos, c -> (c >= "0" && c <= "9") || def.levelLegend.exists(c),
 				"is not a level (a digit, or a character of the levels legend)");
 		for (l in def.layers) {
+			// a layer of rules alone: rows of spaces, which the rules fill
+			if (l.rules != null && l.rows.length == 0)
+				for (_ in 0...def.height)
+					l.rows.push(StringTools.lpad("", " ", def.width));
 			final legend = l.legend;
 			final rowsAt = layerPos.get(l.name) ?? [];
 			if (l.on == "corners")
@@ -9702,6 +9720,96 @@ class MacroManimParser {
 			if (m.x < 0 || m.y < 0 || m.x + w > def.width || m.y + h > def.height)
 				error('mark ' + m.name + ' is outside the ' + def.width + 'x' + def.height + ' map');
 		}
+	}
+
+	/**
+		After `rule`: `{ on: grass  beside: water  not beside: rock  level: 0..1  chance: 8%  cell: reeds 3 | lily }`.
+		The names are checked by the builder, which knows the tileset.
+	**/
+	function parseTilemapRule(layer:String):TilemapRuleDef {
+		final what = 'layer $layer: rule';
+		final line = peekToken().line;
+		expect(TCurlyOpen);
+		final rule:TilemapRuleDef = {on: [], chance: 1.0, cells: [], weights: [], line: line};
+		var chanceSet = false;
+		while (!match(TCurlyClosed)) {
+			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "on")):
+					advance();
+					expect(TColon);
+					if (rule.on.length > 0) error('$what: on: is given twice');
+					rule.on = parseTilemapRuleNames(what, "on");
+				case TIdentifier(s) if (isKeyword(s, "beside")):
+					advance();
+					expect(TColon);
+					if (rule.beside != null) error('$what: beside: is given twice');
+					rule.beside = parseTilemapRuleNames(what, "beside");
+				case TIdentifier(s) if (isKeyword(s, "not")):
+					advance();
+					switch (peek()) {
+						case TIdentifier(s2) if (isKeyword(s2, "beside")):
+							advance();
+						default:
+							error('$what: not is followed by beside: (not beside: water), got ' + peek());
+					}
+					expect(TColon);
+					if (rule.notBeside != null) error('$what: not beside: is given twice');
+					rule.notBeside = parseTilemapRuleNames(what, "not beside");
+				case TIdentifier(s) if (isKeyword(s, "level")):
+					advance();
+					expect(TColon);
+					if (rule.levelMin != null) error('$what: level: is given twice');
+					final low = parseInteger();
+					final high = match(TDoubleDot) ? parseInteger() : low;
+					if (high < low) error('$what: level: $low..$high runs backwards; write the lower level first');
+					rule.levelMin = low;
+					rule.levelMax = high;
+				case TIdentifier(s) if (isKeyword(s, "chance")):
+					advance();
+					expect(TColon);
+					if (chanceSet) error('$what: chance: is given twice');
+					chanceSet = true;
+					final n = parseUnitNumber();
+					if (n.unit != "%" && n.unit != "")
+						error('$what: chance: is a percent (8%) or a fraction (0.08), got ' + n.value + n.unit);
+					final chance = n.unit == "%" ? n.value / 100 : n.value;
+					if (chance <= 0 || chance > 1)
+						error('$what: chance: is more than 0 and at most 100% (or 1), got ' + n.value + n.unit);
+					rule.chance = chance;
+				case TIdentifier(s) if (isKeyword(s, "cell")):
+					advance();
+					expect(TColon);
+					if (rule.cells.length > 0) error('$what: cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)');
+					do {
+						final name = expectIdentifierOrString();
+						if (rule.cells.contains(name)) error('$what: cell: $name is given twice');
+						final weight:Float = switch (peek()) {
+							case TInteger(_) | TFloat(_): parseFloat_();
+							default: 1.0;
+						};
+						if (weight <= 0) error('$what: cell: $name\'s weight is more than 0, got $weight');
+						rule.cells.push(name);
+						rule.weights.push(weight);
+					} while (match(TPipe));
+				default:
+					error('$what: unexpected property ' + peek() + ' (on:, beside:, not beside:, level:, chance: and cell:)');
+			}
+		}
+		if (rule.on.length == 0) error('$what: on: is required, the terrains its cells are placed on');
+		if (rule.cells.length == 0) error('$what: cell: is required, the cells it places (cell: flower 3 | mushroom)');
+		return rule;
+	}
+
+	/** `grass, dirt`: names after a rule's key, up to the next key (a name followed by a colon). **/
+	function parseTilemapRuleNames(what:String, key:String):Array<String> {
+		final names = [expectIdentifierOrString()];
+		while (Type.enumEq(peek(), TComma) && tpos + 2 < tokens.length && !Type.enumEq(tokens[tpos + 2].type, TColon)) {
+			advance();
+			final name = expectIdentifierOrString();
+			if (names.contains(name)) error('$what: $key: $name is given twice');
+			names.push(name);
+		}
+		return names;
 	}
 
 	/**

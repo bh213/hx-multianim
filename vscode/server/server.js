@@ -193,6 +193,16 @@ StringTools.rtrim = function(s) {
 StringTools.trim = function(s) {
 	return StringTools.ltrim(StringTools.rtrim(s));
 };
+StringTools.lpad = function(s,c,l) {
+	if(c.length <= 0) {
+		return s;
+	}
+	var buf_b = "";
+	l -= s.length;
+	while(buf_b.length < l) buf_b += c == null ? "null" : "" + c;
+	buf_b += s == null ? "null" : "" + s;
+	return buf_b;
+};
 StringTools.replace = function(s,sub,by) {
 	return s.split(sub).join(by);
 };
@@ -16119,18 +16129,44 @@ bh_multianim_MacroManimParser.prototype = {
 																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 																	this.parseTilemapRows(layer.rows,rowsAt);
 																} else {
-																	this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { } and rows:)");
+																	var s28 = _g8;
+																	if(bh_multianim_MacroManimParser.isKeyword(s28,"seed")) {
+																		this.advance();
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																		if(layer.seed != null) {
+																			this.error("layer " + layerName + ": seed: is given twice");
+																		}
+																		layer.seed = this.parseInteger();
+																	} else {
+																		var s29 = _g8;
+																		if(bh_multianim_MacroManimParser.isKeyword(s29,"rule")) {
+																			this.advance();
+																			if(layer.rules == null) {
+																				layer.rules = [];
+																			}
+																			var rules = layer.rules;
+																			rules.push(this.parseTilemapRule(layerName));
+																		} else {
+																			this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)");
+																		}
+																	}
 																}
 															}
 														}
 													}
 												}
 											} else {
-												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { } and rows:)");
+												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, rule { } and seed:)");
 											}
 										}
 										if(layer.on == "corners" && layer.draw == "side") {
 											this.error("layer " + layerName + ": on: corners draws on the corners between cells, not in place of a side (draw: side)");
+										}
+										if(layer.on == "corners" && layer.rules != null) {
+											this.error("layer " + layerName + ": on: corners has its posts written in its rows; a rule { } places cells on cells");
+										}
+										if(layer.seed != null && layer.rules == null) {
+											this.error("layer " + layerName + ": seed: is for its rules' draws, and it has no rule { }");
 										}
 										def.layers.push(layer);
 									} else {
@@ -16208,6 +16244,14 @@ bh_multianim_MacroManimParser.prototype = {
 		while(_g < _g1.length) {
 			var l = _g1[_g];
 			++_g;
+			if(l.rules != null && l.rows.length == 0) {
+				var _g2 = 0;
+				var _g3 = def.height;
+				while(_g2 < _g3) {
+					var _ = _g2++;
+					l.rows.push(StringTools.lpad(""," ",def.width));
+				}
+			}
 			var legend = [l.legend];
 			var tmp = layerPos_h[l.name];
 			var rowsAt = tmp != null ? tmp : [];
@@ -16244,6 +16288,151 @@ bh_multianim_MacroManimParser.prototype = {
 				this.error("mark " + m.name + " is outside the " + def.width + "x" + def.height + " map");
 			}
 		}
+	}
+	,parseTilemapRule: function(layer) {
+		var what = "layer " + layer + ": rule";
+		var line = this.tokens[this.tpos].line;
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+		var rule = { on : [], chance : 1.0, cells : [], weights : [], line : line};
+		var chanceSet = false;
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"on")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(rule.on.length > 0) {
+						this.error("" + what + ": on: is given twice");
+					}
+					rule.on = this.parseTilemapRuleNames(what,"on");
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"beside")) {
+						this.advance();
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(rule.beside != null) {
+							this.error("" + what + ": beside: is given twice");
+						}
+						rule.beside = this.parseTilemapRuleNames(what,"beside");
+					} else {
+						var s2 = _g1;
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"not")) {
+							this.advance();
+							var _g2 = this.tokens[this.tpos].type;
+							if(_g2._hx_index == 32) {
+								var s21 = _g2.s;
+								if(bh_multianim_MacroManimParser.isKeyword(s21,"beside")) {
+									this.advance();
+								} else {
+									this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+								}
+							} else {
+								this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+							}
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+							if(rule.notBeside != null) {
+								this.error("" + what + ": not beside: is given twice");
+							}
+							rule.notBeside = this.parseTilemapRuleNames(what,"not beside");
+						} else {
+							var s3 = _g1;
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"level")) {
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								if(rule.levelMin != null) {
+									this.error("" + what + ": level: is given twice");
+								}
+								var low = this.parseInteger();
+								var high = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot) ? this.parseInteger() : low;
+								if(high < low) {
+									this.error("" + what + ": level: " + low + ".." + high + " runs backwards; write the lower level first");
+								}
+								rule.levelMin = low;
+								rule.levelMax = high;
+							} else {
+								var s4 = _g1;
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"chance")) {
+									this.advance();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+									if(chanceSet) {
+										this.error("" + what + ": chance: is given twice");
+									}
+									chanceSet = true;
+									var n = this.parseUnitNumber();
+									if(n.unit != "%" && n.unit != "") {
+										this.error("" + what + ": chance: is a percent (8%) or a fraction (0.08), got " + n.value + n.unit);
+									}
+									var chance = n.unit == "%" ? n.value / 100 : n.value;
+									if(chance <= 0 || chance > 1) {
+										this.error("" + what + ": chance: is more than 0 and at most 100% (or 1), got " + n.value + n.unit);
+									}
+									rule.chance = chance;
+								} else {
+									var s5 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"cell")) {
+										this.advance();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										if(rule.cells.length > 0) {
+											this.error("" + what + ": cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)");
+										}
+										do {
+											var name = this.expectIdentifierOrString();
+											if(rule.cells.indexOf(name) != -1) {
+												this.error("" + what + ": cell: " + name + " is given twice");
+											}
+											var weight;
+											var _g3 = this.tokens[this.tpos].type;
+											switch(_g3._hx_index) {
+											case 29:
+												var _g4 = _g3.s;
+												weight = this.parseFloat_();
+												break;
+											case 30:
+												var _g5 = _g3.s;
+												weight = this.parseFloat_();
+												break;
+											default:
+												weight = 1.0;
+											}
+											if(weight <= 0) {
+												this.error("" + what + ": cell: " + name + "'s weight is more than 0, got " + weight);
+											}
+											rule.cells.push(name);
+											rule.weights.push(weight);
+										} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TPipe));
+									} else {
+										this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+									}
+								}
+							}
+						}
+					}
+				}
+			} else {
+				this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+			}
+		}
+		if(rule.on.length == 0) {
+			this.error("" + what + ": on: is required, the terrains its cells are placed on");
+		}
+		if(rule.cells.length == 0) {
+			this.error("" + what + ": cell: is required, the cells it places (cell: flower 3 | mushroom)");
+		}
+		return rule;
+	}
+	,parseTilemapRuleNames: function(what,key) {
+		var names = [this.expectIdentifierOrString()];
+		while(Type.enumEq(this.tokens[this.tpos].type,bh_multianim__$MacroManimParser_MacroTokenType.TComma) && this.tpos + 2 < this.tokens.length && !Type.enumEq(this.tokens[this.tpos + 2].type,bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
+			this.advance();
+			var name = this.expectIdentifierOrString();
+			if(names.indexOf(name) != -1) {
+				this.error("" + what + ": " + key + ": " + name + " is given twice");
+			}
+			names.push(name);
+		}
+		return names;
 	}
 	,parseTilemapLegend: function(into,overlays) {
 		if(overlays == null) {
@@ -25858,6 +26047,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**record** — Named record type in data block\n\n```manim\n#name record(field:type, ...)\n```";
 	case "rough":
 		return "**rough** — In a graphics shape's `edge:`: `rough(amount, step[, seed: n])`, a point every `step` pixels along the outline, each moved up to `amount` pixels across it, the same every draw for one seed\n\n```manim\nrect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3))\n```";
+	case "rule":
+		return "**rule** — In a tile map's layer: cells it places by the terrain, where its rows leave a space. `on:` the terrains (an overlay where the cell has one, else its ground), `beside:` / `not beside:` its neighbours' terrains, `level:` its level (`0..2`), `chance:` of one at all, `cell:` the cells by weight. Rules go in order, each on the cells no earlier one filled; the rows and `setCell` are the map's own. The layer's `seed:` makes the draws: the same map every build; `setTerrain`/`setLevel` place them again near the change.\n\n```manim\nlayer plants {\n    seed: 3\n    rule { on: water  beside: grass  chance: 45%  cell: reeds }\n    rule { on: grass  chance: 30%  cell: flower 2 | tuft }\n}\n```";
 	case "settings":
 		return "**settings** — Component settings block\n\n```manim\nsettings {\n  key:type => value\n}\n```";
 	case "sides":

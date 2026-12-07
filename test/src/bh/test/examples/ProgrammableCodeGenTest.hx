@@ -1708,6 +1708,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(199, "tilemapBridges", () -> createMp().tilemapBridges.create(), async, "tilemapBridges", null, 2.0);
 	}
 
+	/** A layer of cells placed by rules off the terrain (`rule { }`): reeds and lilies in the water, rocks along the shore, trees and flowers on the grass, a sign of the map's own. **/
+	@Test
+	public function test200_TilemapRules(async:utest.Async):Void {
+		simpleMacroTest(200, "tilemapRules", () -> createMp().tilemapRules.create(), async, "tilemapRules", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

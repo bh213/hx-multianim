@@ -1,0 +1,7 @@
+decor.png
+  16x16 pieces on a transparent ground: red, yellow and blue flowers, a grass tuft, a rock, reeds, a
+  lily pad and a sign; and a tree of 2x2 cells (32x32). Drawn for hx-multianim's tile map test of
+  rules that place cells by the terrain (test/examples/200-tilemapRules), dedicated to the public
+  domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

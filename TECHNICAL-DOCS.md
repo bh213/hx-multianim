@@ -663,7 +663,17 @@ index of the cell whose character covers it, its own or the anchor's of an objec
 cells, made by `readLayer` (`placeCover` throws `tilemap_object_outside` /
 `tilemap_object_overlap`, which the builder says at the map's node) and kept by `setCell`, which
 frees the old object's cells, places the new one and puts the old back if that throws. `cellAt`,
-`objectAt`, `drawLayers` and `mergeMetadata` read them.
+`objectAt`, `drawLayers` and `mergeMetadata` read them. A layer's `rule { }`s add entries for the
+cells they name that its legend has not (after the legend's, with no character), and `readRules`
+(last in `setSource`, after the chunks are made, since a rule asks `sideAt`) reads each into a
+`RulePlan` (its terrains by index, ground and overlay bits; its entries and their running weights) and
+places them with `applyRules`: in row order, on a cell neither covered nor the map's own
+(`layerOwn`: a character in the rows, or a `setCell`), the first rule it meets whose draw comes up
+(`RoughEdge.hash` of the seed and rule, and the cell) puts its pick in `layerCell`/`covers` as
+`readLayer` would, an object only where every cell it covers is free and on the rule's terrains.
+The chunks are then touched, since resolving them for `sideAt` read the layers before. `setTerrain`
+and `setLevel` call `refreshRules`: the rules' anchors within `ruleReach + 1` cells taken away and
+placed again, the joins read again there and the chunks touched.
 
 `drawChunk` draws a chunk from the map's own copy of the rows: the terrains (a mask per terrain of the cells
 of it and of every terrain after it; a `transition a, b` adds b's pair autotile over b's own at the

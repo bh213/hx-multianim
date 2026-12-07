@@ -1412,6 +1412,37 @@ typedef TilemapLayerDef = {
 		corner: a fence or a wall along the cells' edges. `cells` (the default, null) a character a cell.
 	**/
 	var ?on:String;
+	/**
+		`rule { on: grass  chance: 8%  cell: flower 3 | mushroom }`: cells the layer places by the map's
+		terrain, where its rows leave a space, each rule in turn on the cells no earlier one filled.
+	**/
+	var ?rules:Array<TilemapRuleDef>;
+	/** `seed: 7`: the rules' draws, the same every build for the same seed; 0 when not given. **/
+	var ?seed:Int;
+}
+
+/**
+	A layer's `rule { … }`: on every cell whose terrain is one of `on` (its ground, or an overlay on it),
+	that meets the rest, a cell drawn from `cells` by `weights`, with `chance` of one at all.
+**/
+@:nullSafety
+typedef TilemapRuleDef = {
+	/** Terrains (or overlays) the cell is; an object of several cells needs each cell it covers to be one. **/
+	var on:Array<String>;
+	/** `beside: water`: one of the cell's neighbours (8, or 6 on the hex grid) is one of these. **/
+	var ?beside:Array<String>;
+	/** `not beside: water`: none of its neighbours is one of these. **/
+	var ?notBeside:Array<String>;
+	/** `level: 1` or `level: 1..3`: the cell's level within these, both included. **/
+	var ?levelMin:Int;
+	var ?levelMax:Int;
+	/** 0..1, of a cell that meets the rule having a cell at all (`chance: 8%`); 1 when not given. **/
+	var chance:Float;
+	/** The tileset's cells it places (`cell: flower 3 | mushroom`), each drawn by its weight. **/
+	var cells:Array<String>;
+	var weights:Array<Float>;
+	/** Where it is written in its file, for the builder's errors. **/
+	var ?line:Int;
 }
 
 /** A mark the game reads by name, in cells: a point, or a rectangle with `w` and `h`. **/

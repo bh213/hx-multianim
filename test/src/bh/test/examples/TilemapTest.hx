@@ -4012,4 +4012,140 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isNull(parseExpectingError(blob("0: full, 1, 2: half top, 3..5: slope ne, 6: oneway top, 7: poly(0, 0, 8, 0, 8, 8)")),
 			"indices one, several and a range, each with a shape");
 	}
+
+	// ===== Rules: cells placed by the terrain =====
+
+	/** Every cell of a layer as a row of first letters ("." for none), row by row. **/
+	static function layerRows(map:TileMap, layer:String):Array<String> {
+		return [
+			for (cy in 0...map.height)
+				[for (cx in 0...map.width) {
+					final name = map.cellAt(layer, cx, cy);
+					name == null ? "." : name.charAt(0);
+				}].join("")
+		];
+	}
+
+	static final RULE_TERRAIN = '"........", "..~~~...", "..~~~...", "........", "dddd....", "dddd...."';
+
+	@Test
+	public function testARulePlacesItsCellsByTheTerrainTheMapsOwnCellsWinning() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 8, 6 legend { ".": grass, "~": water, "d": dirt }
+			terrain: [' + RULE_TERRAIN + ']
+			layer plants {
+				legend { "r": roof }
+				rows: ["r       ", "        ", "        ", "        ", "   r    ", "        "]
+				rule { on: grass  beside: water  cell: stairs }
+				rule { on: dirt  cell: flower }
+			} }')).buildTilemap("m");
+		Assert.same([
+			"rsssss..",
+			".s~~~s..",
+			".s~~~s..",
+			".sssss..",
+			"fffr....",
+			"ffff....",
+		].map(r -> StringTools.replace(r, "~", ".")), layerRows(map, "plants"),
+			"stairs on the grass beside the water (diagonals too), flowers on the dirt, the rows' own roofs kept");
+	}
+
+	@Test
+	public function testARulesDrawsAreItsOwnTheSameEveryBuild() {
+		final rows = [for (_ in 0...20) '"' + StringTools.lpad("", ".", 20) + '"'].join(", ");
+		function make(seed:Int):TileMap {
+			return builderFromSource(source('#m tilemap { tileset: plains size: 20, 20 legend { ".": grass } terrain: [' + rows + ']
+				layer plants { seed: ' + seed + ' rule { on: grass  chance: 25%  cell: flower 3 | stairs } } }')).buildTilemap("m");
+		}
+		final a = layerRows(make(7), "plants");
+		Assert.same(a, layerRows(make(7), "plants"), "the same seed, the same cells");
+		Assert.notEquals(a.join(""), layerRows(make(8), "plants").join(""), "another seed, other cells");
+		var flowers = 0, stairs = 0;
+		for (row in a)
+			for (i in 0...row.length)
+				switch row.charAt(i) {
+					case "f": flowers++;
+					case "s": stairs++;
+					default:
+				}
+		final placed = flowers + stairs;
+		Assert.isTrue(placed > 60 && placed < 140, "about a quarter of 400 cells: " + placed);
+		Assert.isTrue(flowers > stairs * 2, "three flowers to a stair: " + flowers + " to " + stairs);
+	}
+
+	@Test
+	public function testARuleReadsLevelsNeighboursAndLeavesSidesBare() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 6, 7 legend { ".": grass, "~": water }
+			terrain: ["......", "......", "......", "......", "......", "~.....", "......"]
+			levels: ["111111", "111111", "000000", "000000", "000000", "000000", "000000"]
+			layer plants {
+				rule { on: grass  level: 1  cell: flower }
+				rule { on: grass  level: 0  not beside: water  cell: stairs }
+			} }')).buildTilemap("m");
+		Assert.same([
+			"ffffff",
+			"ffffff",
+			"......",
+			"......",
+			"..ssss",
+			"..ssss",
+			"..ssss",
+		], layerRows(map, "plants"), "flowers up on level 1, none on the face under it (two cells), stairs away from the water");
+	}
+
+	@Test
+	public function testAChangeOfTerrainPlacesTheRulesCellsAgainButNotTheGamesOwn() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 8, 6 legend { ".": grass, "~": water, "d": dirt }
+			terrain: [' + RULE_TERRAIN + ']
+			layer plants {
+				rule { on: grass  beside: water  cell: stairs }
+				rule { on: dirt  cell: tree }
+			} }', 'cell tree { size: 2, 2 }')).buildTilemap("m");
+		Assert.same([".sssss..", ".s...s..", ".s...s..", ".sssss..", "tttt....", "tttt...."], layerRows(map, "plants"));
+		Assert.same({x: 0, y: 4, width: 2, height: 2}, objectBox(map.objectAt("plants", 1, 5)), "a tree of 2x2 cells on the dirt");
+		Assert.same({x: 2, y: 4, width: 2, height: 2}, objectBox(map.objectAt("plants", 3, 4)));
+
+		// the pond filled: no stairs beside it any more
+		for (cy in 1...3)
+			for (cx in 2...5)
+				map.setTerrain(cx, cy, ".");
+		Assert.same(["........", "........", "........", "........", "tttt....", "tttt...."], layerRows(map, "plants"));
+		// the game's own space stays empty: a new pond beside it does not put stairs there
+		map.setCell("plants", 6, 0, " ");
+		map.setTerrain(7, 0, "~");
+		Assert.same(["........", "......ss", "........", "........", "tttt....", "tttt...."], layerRows(map, "plants"),
+			"stairs beside the new pond, but not where the game cleared the layer");
+		// dirt under a tree turned to grass: the trees near it placed again where they fit
+		map.setTerrain(0, 5, ".");
+		Assert.isNull(map.objectAt("plants", 0, 4), "a tree needs dirt under each of its cells");
+		Assert.same({x: 1, y: 4, width: 2, height: 2}, objectBox(map.objectAt("plants", 2, 4)), "one cell over, on the dirt left");
+	}
+
+	static function objectBox(o:Null<TilemapObject>):Null<{x:Int, y:Int, width:Int, height:Int}> {
+		return o == null ? null : {x: o.x, y: o.y, width: o.width, height: o.height};
+	}
+
+	@Test
+	public function testRuleErrors() {
+		function expect(fragment:String, layer:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."] layer p { ' + layer + ' } }'));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("layer p: rule: on: is required", "rule { cell: flower }");
+		expect("layer p: rule: cell: is required", "rule { on: grass }");
+		expect("layer p: rule: chance: is more than 0 and at most 100%", "rule { on: grass chance: 150% cell: flower }");
+		expect("layer p: rule: chance: is more than 0", "rule { on: grass chance: 0 cell: flower }");
+		expect("layer p: rule: level: 3..1 runs backwards", "rule { on: grass level: 3..1 cell: flower }");
+		expect("layer p: rule: not is followed by beside:", "rule { on: grass not near: water cell: flower }");
+		expect("layer p: rule: cell: flower is given twice", "rule { on: grass cell: flower | flower }");
+		expect("layer p: rule: on: grass is given twice", "rule { on: grass, grass cell: flower }");
+		expect("layer p: rule: unexpected property", "rule { on: grass cell: flower near: water }");
+		expect("layer p: seed: is for its rules' draws", "seed: 3");
+		expect("layer p: on: corners has its posts written in its rows", 'on: corners legend { "f": flower } rows: ["   ", "   "] rule { on: grass cell: flower }');
+		Assert.isNull(parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { seed: 4 rule { on: grass, dirt beside: water, dirt not beside: dirt level: 0..2 chance: 0.5 cell: flower 2.5 | stairs } } }')),
+			"every property; a rule's layer needs no rows");
+		Assert.equals("tilemap_rule", builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { rule { on: lava cell: flower } } }')).buildTilemap("m")), "a terrain the tileset has not");
+	}
 }

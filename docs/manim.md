@@ -2604,6 +2604,54 @@ cells: it joins the same cell on the cells beside it, through the cells' middles
 other there (metadata, `setCell`). [test/examples/194-tilemapFences/](../test/examples/194-tilemapFences/)
 draws a pen on the corners, the same posts with a set without ends, and the same fence on cells.
 
+**Cells placed by rules.** Flowers, tufts, rocks and reeds scattered over a map are a chore to type
+into a layer's rows, and wrong once the terrain changes. A layer can place them itself, by the terrain
+under them:
+
+```manim
+layer plants {
+    sheet: "decor"
+    legend { "s": sign }
+    rows: [ … ]                                   // the map's own cells; optional with rules
+    seed: 3                                       // the draws: the same map for the same seed
+    rule { on: water  beside: grass  chance: 45%  cell: reeds }
+    rule { on: water  not beside: grass  chance: 6%  cell: lily }
+    rule { on: grass  beside: water  chance: 10%  cell: rock }
+    rule { on: grass  not beside: water  chance: 12%  cell: tree }     // a cell of 2x2: size: 2, 2
+    rule { on: grass  chance: 30%  cell: flowerRed 2 | flowerYellow 2 | flowerBlue 1 | tuft 4 }
+}
+```
+
+| Key | |
+|---|---|
+| `on: grass, dirt` | Required: the terrains of the cells it places on. A cell is what is on top of it: an overlay where it has one (a boardwalk), else its ground |
+| `beside: water` | One of the cell's neighbours (8, or 6 on the hex grid) has one of these, as its ground or an overlay |
+| `not beside: water` | None of its neighbours has one of these |
+| `level: 1` / `level: 0..2` | The cell's level is within these, both included |
+| `chance: 8%` | Of a cell that meets the rule having one at all (or a fraction, `0.08`); 100% when not given |
+| `cell: flower 3 \| tuft` | Required: the cells it places, each drawn by its weight (1 when not given). Cells of the tileset or frames of the layer's sheet, as in the legend |
+
+- The rules go in order, each on the cells no earlier one filled; the rows are the map's own and win.
+  A cell the game sets with `setCell` becomes the map's own too, a space included: a cell the game
+  cleared stays clear.
+- On the square grid no rule places a cell where a side, a ramp, a cut or a bridge is drawn over it.
+- An object of several cells (`size: w, h`, anchored at its bottom-left cell unless it says) needs
+  every cell it covers free, on the rule's terrains and at its level; `beside:` and `not beside:` are
+  read at its anchor. Where it does not fit, the next rule is tried.
+- The draws are each cell's own, from the layer's `seed:` (0 when not given), the rule and the cell:
+  the map comes out the same every build, and a cell draws the same however the map got there.
+- `setTerrain` and `setLevel` place the rules' cells near the change again (as far as the largest
+  object a rule places, and a cell more); `cellAt`, `objectAt`, `metadataAt` and `collisionAt` read
+  them as any cell of the layer.
+- A layer of rules alone needs no `rows:` (nor a legend). A rule's cells are not in its rows: the
+  DevBridge's `map_get` shows the rows as written.
+- Parse errors: a rule without `on:` or `cell:`, a chance outside 0..100%, a level range written
+  backwards, a name or key given twice, `not` not followed by `beside:`, rules on a layer `on:
+  corners`, a `seed:` without rules. Build error `tilemap_rule`: a terrain the tileset has not.
+
+[test/examples/200-tilemapRules/](../test/examples/200-tilemapRules/) scatters reeds, lilies, rocks,
+trees and flowers over an island, with CC0 art drawn for it (`test/res/decor`).
+
 ### Isometric and hex grids
 
 A tileset says the grid its tiles are laid on, and a map drawn with it is laid on that grid; its rows
@@ -2749,6 +2797,7 @@ map.bridgeAt(cx, cy);                       // a bridge over the cell: {name, de
 map.setActorLevel(hero, 1);                 // drawn on a bridge whose deck is no higher, its feet on it; null: by its feet
 map.collisionAt(cx, cy, ?level);            // {shape, side, points, from} from the tileset's collide:, or null
 map.solidAt(x, y, ?level);                  // a point of the map in its cell's shape (never a oneway's)
+// a layer's rule { } cells are placed as the map is built, and placed again near a setTerrain / setLevel
 map.cellAt("deco", cx, cy);                 // a layer's cell name, or null (an object's on every cell it covers)
 map.objectAt("deco", cx, cy);               // {name, anchorX, anchorY, x, y, width, height} of what covers the cell, or null
 map.metadataAt(cx, cy).getBoolOrDefault("wall", false);  // getIntOrDefault, getStringOrDefault, has, keys…

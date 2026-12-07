@@ -11,6 +11,7 @@ import bh.multianim.MultiAnimParser.TilemapDef;
 import bh.multianim.MultiAnimParser.TilemapLayerDef;
 import bh.multianim.MultiAnimParser.TilemapLegendTools;
 import bh.multianim.MultiAnimParser.TilemapMarkDef;
+import bh.multianim.MultiAnimParser.TilemapRuleDef;
 import bh.multianim.MultiAnimParser.TilesetCellDef;
 import bh.multianim.MultiAnimParser.TilesetDef;
 import bh.multianim.MultiAnimParser.TilesetRiseDef;
@@ -181,6 +182,25 @@ private typedef LayerEntry = {
 	final joins:Int;
 	/** The connect16 autotile it is drawn by (`autotile:` on its cell), its piece picked by the same cell beside it; null: by its frames. Its `frames` are then every piece, for how far it reaches. **/
 	final autotile:Null<String>;
+}
+
+/** Terrains a rule names, by index: grounds, and overlays as their bits. **/
+private typedef RuleTerrains = {
+	final grounds:Array<Bool>;
+	final overlays:Int;
+}
+
+/** A layer's `rule { }`, its names read against the tileset and the layer's entries. **/
+private typedef RulePlan = {
+	final on:RuleTerrains;
+	final beside:Null<RuleTerrains>;
+	final notBeside:Null<RuleTerrains>;
+	final levelMin:Int;
+	final levelMax:Int;
+	final chance:Float;
+	/** The layer entries it places, and the running sums of their weights. **/
+	final entries:Array<Int>;
+	final sums:Array<Float>;
 }
 
 /**
@@ -491,6 +511,13 @@ class TileMap extends h2d.Object {
 	// character is there, -1 elsewhere; its `layerCell` and `covers` are empty (-1), as it covers no cell.
 	// Null for a layer on cells
 	var cornerCell:Array<Null<Array<Int>>> = [];
+	// Per layer with rules (`rule { }`), else null: its rules; and per cell whether the layer's cell
+	// there is the map's own (written in its rows, or set by `setCell`, a space too), which no rule
+	// changes; and how far a change of terrain or level reaches the rules' cells (the largest object
+	// they place, and its neighbours)
+	var layerRules:Array<Null<Array<RulePlan>>> = [];
+	var layerOwn:Array<Null<Array<Bool>>> = [];
+	var ruleReach = 0;
 	// Some layer's legend has a cell drawn in place of a rise's side (`draw: side`): only then does a
 	// side drawn look at the layers over it, so a map without one draws its sides as it always did
 	var hasSideCells = false;
@@ -752,9 +779,18 @@ class TileMap extends h2d.Object {
 			final ownSheet = l.sheet;
 			final entries:Array<LayerEntry> = [];
 			final of:Map<String, Int> = [];
+			// the legend's cells, then those only a rule places
+			final names:Array<String> = [];
 			for (ch => name in l.legend) {
+				of.set(ch, names.length);
+				names.push(name);
+			}
+			if (l.rules != null)
+				for (rule in l.rules)
+					for (name in rule.cells)
+						if (!names.contains(name)) names.push(name);
+			for (name in names) {
 				final cell = cellDef(name);
-				of.set(ch, entries.length);
 				final autotile = cell != null ? cell.autotile : null;
 				final frames = autotile != null ? autotilePieces(autotile) : ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name);
 				entries.push({
@@ -827,6 +863,225 @@ class TileMap extends h2d.Object {
 		checkBridges();
 		makePasses();
 		makeChunks();
+		readRules();
+	}
+
+	/**
+		Every layer's rules read against the tileset (`BuilderError` `tilemap_rule` for a name it has not)
+		and applied to the whole map: a layer's own cells are those its rows have (a space included only
+		where a rule could place nothing over it is left alone; see `applyRules`).
+	**/
+	function readRules():Void {
+		layerRules = [];
+		layerOwn = [];
+		ruleReach = 0;
+		for (li in 0...def.layers.length) {
+			final l = def.layers[li];
+			final rules = l.rules;
+			if (rules == null || rules.length == 0) {
+				layerRules.push(null);
+				layerOwn.push(null);
+				continue;
+			}
+			final names = [for (e in layerEntries[li]) e.name];
+			final plans:Array<RulePlan> = [];
+			for (rule in rules) {
+				final entries = [for (name in rule.cells) names.indexOf(name)];
+				final sums:Array<Float> = [];
+				var total = 0.0;
+				for (w in rule.weights) {
+					total += w;
+					sums.push(total);
+				}
+				for (e in entries) {
+					final cell = layerEntries[li][e].cell;
+					final w = cell != null && cell.width != null ? cell.width : 1;
+					final h = cell != null && cell.height != null ? cell.height : 1;
+					final reach = (w > h ? w : h);
+					if (reach > ruleReach) ruleReach = reach;
+				}
+				plans.push({
+					on: ruleTerrains(l.name, rule, "on", rule.on),
+					beside: rule.beside != null ? ruleTerrains(l.name, rule, "beside", rule.beside) : null,
+					notBeside: rule.notBeside != null ? ruleTerrains(l.name, rule, "not beside", rule.notBeside) : null,
+					levelMin: rule.levelMin != null ? rule.levelMin : -2147483647,
+					levelMax: rule.levelMax != null ? rule.levelMax : 2147483647,
+					chance: rule.chance,
+					entries: entries,
+					sums: sums,
+				});
+			}
+			layerRules.push(plans);
+			// the rows' own cells: every character that is not a space
+			final own = [for (cy in 0...height) for (cx in 0...width) l.rows[cy].charAt(cx) != " "];
+			layerOwn.push(own);
+			applyRules(li, {x0: 0, y0: 0, x1: width, y1: height});
+		}
+		// the chunks resolved while the rules read the sides know nothing of the cells placed since
+		if (Lambda.exists(layerRules, r -> r != null)) {
+			if (anyJoins)
+				readJoins({x0: 0, y0: 0, x1: width, y1: height});
+			touchChunks(0, chunkCols - 1, 0, chunkRows - 1);
+		}
+	}
+
+	/** A rule's terrain names by index; `BuilderError` `tilemap_rule` for one the tileset has not. **/
+	function ruleTerrains(layer:String, rule:TilemapRuleDef, key:String, names:Array<String>):RuleTerrains {
+		final grounds = [for (_ in tileset.terrains) false];
+		var overlays = 0;
+		for (name in names) {
+			final i = terrainIndexOf(name);
+			if (i < 0)
+				throw BuilderError.of('tilemap $mapName: layer $layer: the rule' + (rule.line != null ? ' on line ' + rule.line : '') + ' has $key: $name, which is not a terrain of tileset '
+					+ def.tileset + ' (' + [for (t in tileset.terrains) t.name].join(", ") + ')', "tilemap_rule");
+			if (overlayBitOf[i] != 0)
+				overlays |= overlayBitOf[i];
+			else
+				grounds[i] = true;
+		}
+		return {grounds: grounds, overlays: overlays};
+	}
+
+	/** Whether a cell is one of a rule's terrains, as `on:` reads it: an overlay on it where it has one, else its ground. **/
+	inline function ruleIsOn(t:RuleTerrains, index:Int):Bool {
+		final bits = overlayBits[index];
+		if (bits != 0)
+			return (bits & t.overlays) != 0;
+		final g = terrainIndex[index];
+		return g >= 0 && t.grounds[g];
+	}
+
+	/** Whether a cell has one of a rule's terrains at all, as `beside:` reads it: its ground or an overlay on it. **/
+	inline function ruleHas(t:RuleTerrains, index:Int):Bool {
+		final g = terrainIndex[index];
+		return (overlayBits[index] & t.overlays) != 0 || (g >= 0 && t.grounds[g]);
+	}
+
+	/** Whether any neighbour of a cell (8, or 6 on the hex grid) has one of the terrains. **/
+	function ruleBeside(t:RuleTerrains, cx:Int, cy:Int):Bool {
+		for (d in 0...grid.neighbourCount) {
+			final x = grid.neighbourX(cx, cy, d);
+			final y = grid.neighbourY(cx, cy, d);
+			if (inside(x, y) && ruleHas(t, y * width + x))
+				return true;
+		}
+		return false;
+	}
+
+	/**
+		Whether a rule may stand a cell on (cx, cy): the cell is one of its terrains, at its level, with
+		nothing drawn over it on the square grid (a side, a ramp, a cut, a bridge), free in the layer and
+		not the map's own.
+	**/
+	function ruleCellFree(li:Int, plan:RulePlan, cx:Int, cy:Int):Bool {
+		if (!inside(cx, cy))
+			return false;
+		final index = cy * width + cx;
+		if (covers[li][index] >= 0 || layerOwn[li][index] || !ruleIsOn(plan.on, index))
+			return false;
+		final level = levelIndex[index];
+		if (level < plan.levelMin || level > plan.levelMax)
+			return false;
+		if (grid.kind == Orthogonal && def.levels.length > 0) {
+			if (sideAt(cx, cy) != 0)
+				return false;
+			if ((rampIndex.length > 0 && rampIndex[index] >= 0) || (cutIndex.length > 0 && cutIndex[index] >= 0)
+				|| (bridgeIndex.length > 0 && bridgeIndex[index] >= 0))
+				return false;
+		}
+		return true;
+	}
+
+	/**
+		Places the rules' cells of a layer whose anchors are in a rectangle, row by row: on a cell no
+		earlier rule filled, the first rule it meets whose chance comes up places one of its cells,
+		drawn by weight. The draws are the cell's own (the layer's seed, the rule, the cell), so a cell
+		draws the same however the map got there. An object of several cells needs each cell it covers
+		free and on the rule's terrains, else none is placed.
+	**/
+	function applyRules(li:Int, r:CellRect):Void {
+		final plans = layerRules[li];
+		if (plans == null)
+			return;
+		final l = def.layers[li];
+		final seed = l.seed != null ? l.seed : 0;
+		final at = layerCell[li];
+		final cover = covers[li];
+		final entries = layerEntries[li];
+		for (cy in r.y0...r.y1)
+			for (cx in r.x0...r.x1) {
+				final index = cy * width + cx;
+				if (cover[index] >= 0 || layerOwn[li][index])
+					continue;
+				for (ri in 0...plans.length) {
+					final plan = plans[ri];
+					if (!ruleCellFree(li, plan, cx, cy))
+						continue;
+					if (plan.beside != null && !ruleBeside(plan.beside, cx, cy))
+						continue;
+					if (plan.notBeside != null && ruleBeside(plan.notBeside, cx, cy))
+						continue;
+					final draw = (seed * 31 + ri * 7919) | 0;
+					if (plan.chance < 1 && RoughEdge.hash(draw, cx, cy) >= plan.chance)
+						continue;
+					final roll = RoughEdge.hash(draw ^ 0x5BD1E995, cx, cy) * plan.sums[plan.sums.length - 1];
+					var pick = 0;
+					while (pick < plan.sums.length - 1 && roll >= plan.sums[pick])
+						pick++;
+					final e = plan.entries[pick];
+					final foot = footprintOf(entries[e].cell, cx, cy);
+					var fits = true;
+					for (y in foot.y0...foot.y1) {
+						for (x in foot.x0...foot.x1)
+							if ((x != cx || y != cy) && !ruleCellFree(li, plan, x, y)) {
+								fits = false;
+								break;
+							}
+						if (!fits) break;
+					}
+					if (!fits)
+						continue;
+					at[index] = e;
+					fillCover(cover, foot, index);
+					break;
+				}
+			}
+	}
+
+	/**
+		A cell's terrain or level changed: the rules' cells near it placed again (those of the map's own
+		left alone), and the chunks they are in drawn again.
+	**/
+	function refreshRules(cx:Int, cy:Int):Void {
+		if (ruleReach == 0)
+			return;
+		final reach = ruleReach + 1;
+		final r:CellRect = {
+			x0: cx - reach < 0 ? 0 : cx - reach,
+			y0: cy - reach < 0 ? 0 : cy - reach,
+			x1: cx + reach + 1 > width ? width : cx + reach + 1,
+			y1: cy + reach + 1 > height ? height : cy + reach + 1
+		};
+		for (li in 0...layerRules.length) {
+			if (layerRules[li] == null)
+				continue;
+			final at = layerCell[li];
+			final cover = covers[li];
+			final own = layerOwn[li];
+			// the rules' anchors in it taken away, then placed again
+			for (y in r.y0...r.y1)
+				for (x in r.x0...r.x1) {
+					final index = y * width + x;
+					if (at[index] < 0 || own[index])
+						continue;
+					fillCover(cover, footprintOf(layerEntries[li][at[index]].cell, x, y), -1);
+					at[index] = -1;
+				}
+			applyRules(li, r);
+		}
+		if (anyJoins)
+			readJoins({x0: r.x0 - ruleReach < 0 ? 0 : r.x0 - ruleReach, y0: r.y0 - ruleReach < 0 ? 0 : r.y0 - ruleReach, x1: r.x1, y1: r.y1});
+		touchRect(r, ruleReach + 1);
 	}
 
 	/** A ramp's index in the tileset (`rampDefs`), -1 for none. **/
@@ -1908,6 +2163,7 @@ class TileMap extends h2d.Object {
 			touchRises(cx, cy);
 		else
 			touch(cx, cy, 1);
+		refreshRules(cx, cy);
 	}
 
 	/**
@@ -1940,6 +2196,7 @@ class TileMap extends h2d.Object {
 			bridgeIndex[cy * width + cx] = -1;
 		touchRises(cx, cy);
 		refreshBridges();
+		refreshRules(cx, cy);
 	}
 
 	/**
@@ -1989,6 +2246,10 @@ class TileMap extends h2d.Object {
 			}
 		}
 		l.rows[cy] = replaceAt(l.rows[cy], cx, char);
+		// set by the game, a space too: no rule places a cell there again
+		final own = layerOwn.length > li ? layerOwn[li] : null;
+		if (own != null)
+			own[i] = true;
 		// a cell drawn by an autotile changes the pieces of the same cell beside it
 		final autotiled = (at[i] >= 0 && entries[at[i]].autotile != null) || (newEntry >= 0 && entries[newEntry].autotile != null);
 		at[i] = newEntry;
@@ -5004,7 +5265,7 @@ class TileMap extends h2d.Object {
 			levelBridges: def.levelBridges,
 			layers: [
 				for (l in def.layers)
-					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on} : TilemapLayerDef)
+					({name: l.name, legend: l.legend, rows: l.rows.copy(), sheet: l.sheet, draw: l.draw, on: l.on, rules: l.rules, seed: l.seed} : TilemapLayerDef)
 			],
 			marks: def.marks,
 			line: def.line,
