@@ -716,7 +716,12 @@ sort at (`bridgeSortY`: the bottom of an east-west bridge's last row and its `un
 one's own row, less half a pixel), and notes it in `sideRises` past the ramps for its metadata; an
 actor given a level (`setActorLevel`, `actorLevels`) makes `step` sort with `sortActorsOverBridges`
 in place of `ysort`: an insertion sort as Heaps', by `actorSortKey`, the feet's y or, on a bridge
-whose deck is no higher than the level, just past the bridge's line; `checkBridges` refuses a mark that does not stand or a way without pieces; a layer on
+whose deck is no higher than the level, just past the bridge's line; collision (`collide:`) is read
+when asked, nothing kept per cell: `shapeAt` walks a cell's sources in `mergeMetadata`'s order
+(`terrainCollide` or, when its autotile lists the piece, `pieceCollide` by the index `pieceIndexAt`
+works out over a 3x3 `pieceMask` with `autotileMask`'s rule; the overlays; `riseCollide`, indexed as
+`riseMetadata`, by `sideRises`, a bridge's skipped for a lower level; each layer's cell), noting what
+gave it for `collisionAt`'s `from`; `solidAt` tests the point in the cell's unit square; `checkBridges` refuses a mark that does not stand or a way without pieces; a layer on
 corners (`on: corners`) has no cells (its `layerCell` and `covers` empty) but a `cornerCell` array of
 (width + 1) x (height + 1) entries, drawn by `drawCorners` after the layer's cells into the same
 passes (each chunk owning its cells' top-left corners, the last chunks the map's right and bottom

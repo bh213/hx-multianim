@@ -10495,6 +10495,11 @@ class MultiAnimBuilder {
 		return getAutotileDef(name).def.format;
 	}
 
+	/** An autotile's shapes by piece (`collide { }`), or null; `missing_ref` for a name the file has not. */
+	public function autotileCollide(name:String):Null<Map<Int, bh.multianim.MultiAnimParser.TileCollide>> {
+		return getAutotileDef(name).def.collide;
+	}
+
 	function getAutotileDef(name:String):{node:Node, def:AutotileDef} {
 		final node = multiParserResult.nodes.get(name);
 		if (node == null)
@@ -10742,6 +10747,7 @@ class MultiAnimBuilder {
 			autotileOn: (autotileName, grid, where, x0, y0, on) -> tsBuilder.buildAutotile(autotileName, grid, where, x0, y0, on),
 			autotileTile: (autotileName, index, x, y) -> tsBuilder.autotileTileAt(autotileName, index, x, y),
 			autotileFormat: autotileName -> tsBuilder.autotileFormat(autotileName),
+			autotileCollide: autotileName -> tsBuilder.autotileCollide(autotileName),
 			frames: (sheet, cell) -> tsBuilder.atlasFrames(sheet, cell),
 			// a layer's own sheet is the map's, written in this file
 			layerFrames: (sheet, cell) -> atlasFrames(sheet, cell),

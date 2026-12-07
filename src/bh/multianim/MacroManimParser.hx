@@ -7626,6 +7626,7 @@ class MacroManimParser {
 		var sides:Null<Array<Int>> = null;
 		var hexSides:Null<String> = null;
 		var facingOther = false;
+		var collide:Null<Map<Int, TileCollide>> = null;
 
 		function setSource(s:AutotileSource) {
 			if (source != null)
@@ -7748,6 +7749,11 @@ class MacroManimParser {
 						case "other": true;
 						default: error('autotile facing: same or other, got "$word"');
 					};
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					// the shape of the cell each piece is drawn on, by index
+					advance();
+					if (collide != null) error("autotile collide { } is given twice");
+					collide = parseAutotileCollide();
 				case TIdentifier(s) if (isKeyword(s, "rpgmaker")):
 					// an RPG Maker block assembled quarter by quarter into the 47 blob tiles
 					advance();
@@ -7821,6 +7827,24 @@ class MacroManimParser {
 				case RVInteger(n) if (n % 2 != 0):
 					error('autotile rpgmaker: tileSize must be even (a quarter piece is half a tile), got $n');
 				default:
+			}
+		}
+		final shapes = collide;
+		if (shapes != null) {
+			if (fmt == Corner)
+				error("autotile collide { }: the corner format draws its pieces on the corners between cells, so a piece is no cell's; give the terrain a collide:");
+			final count = switch (fmt) {
+				case Cross: bh.base.Autotile.CROSS_TILE_COUNT;
+				case Blob47: bh.base.Autotile.BLOB47_TILE_COUNT;
+				case Corner: bh.base.Autotile.CORNER_TILE_COUNT;
+				case Hex64: bh.base.Autotile.HEX64_TILE_COUNT;
+				case Connect16: bh.base.Autotile.CONNECT16_TILE_COUNT;
+			};
+			for (k => shape in shapes) {
+				if (k < 0 || k >= count)
+					error('autotile collide: index $k is not one of this format\'s (0-' + (count - 1) + ')');
+				if (fmt == Hex64 && collideNeedsSquare(shape))
+					error('autotile collide: index $k: a hex64 piece is full or none; half, slope, oneway and poly are in the square cell\'s terms');
 			}
 		}
 		if ((sides != null || facingOther) && fmt != Hex64)
@@ -7897,7 +7921,8 @@ class MacroManimParser {
 			margin: margin,
 			spacing: spacing,
 			allowPartialMapping: allowPartialMapping,
-			rpgmaker: rpgKind == null ? null : {kind: rpgKind, blockX: blockX ?? 0, blockY: blockY}
+			rpgmaker: rpgKind == null ? null : {kind: rpgKind, blockX: blockX ?? 0, blockY: blockY},
+			collide: collide
 		};
 	}
 
@@ -8788,6 +8813,16 @@ class MacroManimParser {
 			error('cut ' + cuts[0].name + ': cuts are for the square grid; off it a raised cell is lifted and shows its own faces');
 		if (bridges.length > 0 && gridKind != "orthogonal")
 			error('bridge ' + bridges[0].name + ': bridges are for the square grid; off it a raised cell is lifted, and a bridge would have to be too');
+		if (gridKind != "orthogonal") {
+			// half, slope, oneway and poly are in the square cell's terms
+			final squareOnly = (what:String) -> error(what + ': collide: on the $gridKind grid is full or none; half, slope, oneway and poly are in the square cell\'s terms');
+			for (t in terrains)
+				if (collideNeedsSquare(t.collide)) squareOnly('terrain ' + t.name);
+			for (r in rises)
+				if (collideNeedsSquare(r.collide)) squareOnly('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)));
+			for (c in cells)
+				if (collideNeedsSquare(c.collide)) squareOnly('cell ' + c.name);
+		}
 		for (p in platforms)
 			if (p.edge == null && !Lambda.exists(rises, r -> r.platform == p.name))
 				error('platform ' + p.name + ' needs edge: (the autotile its top is drawn with) or a rise');
@@ -8841,6 +8876,90 @@ class MacroManimParser {
 		};
 	}
 
+	/** After `collide:`: none, full, half <side>, slope <corner>, oneway <side> or poly(x, y, …), in the cell's own square. **/
+	function parseTileCollide(owner:String):TileCollide {
+		final word = expectIdentifierOrString().toLowerCase();
+		return switch word {
+			case "none": CollideNone;
+			case "full": CollideFull;
+			case "half": CollideHalf(parseCollideSide(owner, "half"));
+			case "oneway": CollideOneWay(parseCollideSide(owner, "oneway"));
+			case "slope":
+				final name = expectIdentifierOrString().toLowerCase();
+				final corner = COLLIDE_CORNERS.indexOf(name);
+				if (corner < 0)
+					error('$owner: collide: slope is followed by the corner that is solid (nw, ne, se or sw), got $name');
+				CollideSlope(corner);
+			case "poly":
+				expect(TOpen);
+				final points:Array<Float> = [];
+				while (!match(TClosed)) {
+					if (points.length > 0)
+						expect(TComma);
+					points.push(parseFloat_());
+				}
+				if (points.length % 2 != 0)
+					error('$owner: collide: poly( ) is x, y of each point in turn, pixels from the cell\'s top left; got ' + points.length + ' numbers');
+				if (points.length < 6)
+					error('$owner: collide: poly( ) is 3 points or more (x, y in turn), got ' + Std.int(points.length / 2));
+				CollidePoly(points);
+			default:
+				error('$owner: collide: is none, full, half <side>, slope <corner>, oneway <side> or poly(x, y, …), got $word');
+		};
+	}
+
+	static final COLLIDE_SIDES = ["top", "right", "bottom", "left"];
+	static final COLLIDE_CORNERS = ["nw", "ne", "se", "sw"];
+
+	function parseCollideSide(owner:String, shape:String):Int {
+		final name = expectIdentifierOrString().toLowerCase();
+		final side = COLLIDE_SIDES.indexOf(name);
+		if (side < 0)
+			error('$owner: collide: $shape is followed by ' + (shape == "half" ? 'the side of the cell that is solid' : 'the side it is solid to what comes in through')
+				+ ' (top, right, bottom or left), got $name');
+		return side;
+	}
+
+	/** Whether a shape is drawn in the square's own terms (any but full and none), for the square grid alone. **/
+	static function collideNeedsSquare(c:Null<TileCollide>):Bool {
+		return switch c {
+			case null | CollideNone | CollideFull: false;
+			default: true;
+		};
+	}
+
+	/**
+		`collide { 0: full, 1..4: half top, 5, 7: slope ne }` in an autotile: indices (one, several
+		comma-separated, or a range `a..b`) and the shape of the cell its piece is drawn on.
+	**/
+	function parseAutotileCollide():Map<Int, TileCollide> {
+		expect(TCurlyOpen);
+		final shapes = new Map<Int, TileCollide>();
+		while (!match(TCurlyClosed)) {
+			eatComma();
+			if (match(TCurlyClosed))
+				break;
+			final keys:Array<Int> = [];
+			do {
+				final from = parseInteger();
+				if (match(TDoubleDot)) {
+					final to = parseInteger();
+					if (to < from) error('autotile collide: $from..$to runs backwards; write the lower index first');
+					for (k in from...to + 1)
+						keys.push(k);
+				} else
+					keys.push(from);
+			} while (match(TComma));
+			expect(TColon);
+			final shape = parseTileCollide("autotile collide " + keys[0]);
+			for (k in keys) {
+				if (shapes.exists(k)) error('autotile collide: index $k is given twice');
+				shapes.set(k, shape);
+			}
+		}
+		return shapes;
+	}
+
 	/**
 		`bridge name { ew: "deck" left: "deckL" right: "deckR" under: "legs" underLeft: "legsL" underRight: "legsR" span: 1
 		ns: "deckV" top: "deckT" bottom: "deckB" metadata { … } }`: laid over lower cells where a map's levels put it.
@@ -8850,9 +8969,15 @@ class MacroManimParser {
 		final keys = ["ew", "left", "right", "under", "underleft", "underright", "ns", "top", "bottom"];
 		final written = ["ew", "left", "right", "under", "underLeft", "underRight", "ns", "top", "bottom"];
 		var span:Null<Int> = null;
+		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					advance();
+					expect(TColon);
+					if (collide != null) error('bridge $name' + ': collide: is given twice');
+					collide = parseTileCollide('bridge $name');
 				case TIdentifier(s) if (isKeyword(s, "span")):
 					advance();
 					expect(TColon);
@@ -8871,7 +8996,7 @@ class MacroManimParser {
 					if (pieces.exists(key)) error('bridge $name: $label: is given twice');
 					pieces.set(key, expectIdentifierOrString());
 				default:
-					error('unexpected bridge property: ' + peek() + ' (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom: and metadata { })');
+					error('unexpected bridge property: ' + peek() + ' (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom:, collide: and metadata { })');
 			}
 		}
 		if (!pieces.exists("ew") && !pieces.exists("ns"))
@@ -8899,6 +9024,7 @@ class MacroManimParser {
 			top: pieces.get("top"),
 			bottom: pieces.get("bottom"),
 			span: span != null ? span : 1,
+			collide: collide,
 			metadata: metadata
 		};
 	}
@@ -8909,9 +9035,15 @@ class MacroManimParser {
 		var left:Null<String> = null;
 		var right:Null<String> = null;
 		var single:Null<String> = null;
+		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					advance();
+					expect(TColon);
+					if (collide != null) error('ramp $name' + ': collide: is given twice');
+					collide = parseTileCollide('ramp $name');
 				case TIdentifier(s) if (isKeyword(s, "piece")):
 					advance();
 					expect(TColon);
@@ -8933,12 +9065,12 @@ class MacroManimParser {
 					advance();
 					metadata = parseTileMetadata();
 				default:
-					error('unexpected ramp property: ' + peek() + ' (piece:, left:, right:, single: and metadata { })');
+					error('unexpected ramp property: ' + peek() + ' (piece:, left:, right:, single:, collide: and metadata { })');
 			}
 		}
 		if (piece == null)
 			error('ramp $name needs piece: (the atlas name drawn in the side\'s place, a frame a cell of its span)');
-		return {name: name, piece: cast piece, left: left, right: right, single: single, metadata: metadata};
+		return {name: name, piece: cast piece, left: left, right: right, single: single, collide: collide, metadata: metadata};
 	}
 
 	/**
@@ -9038,9 +9170,15 @@ class MacroManimParser {
 		var offsetY:Null<Int> = null;
 		final joins:Array<String> = [];
 		final mouth:Array<String> = [];
+		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					advance();
+					expect(TColon);
+					if (collide != null) error('terrain $name' + ': collide: is given twice');
+					collide = parseTileCollide('terrain $name');
 				case TIdentifier(s) if (isKeyword(s, "autotile")):
 					advance();
 					expect(TColon);
@@ -9117,6 +9255,7 @@ class MacroManimParser {
 			mouth: mouth,
 			offsetX: offsetX,
 			offsetY: offsetY,
+			collide: collide,
 			metadata: metadata
 		};
 	}
@@ -9131,9 +9270,15 @@ class MacroManimParser {
 		final corners:Map<String, String> = [];
 		var span:Null<Int> = null;
 		var toward = "down";
+		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					advance();
+					expect(TColon);
+					if (collide != null) error('rise $rise' + ': collide: is given twice');
+					collide = parseTileCollide('rise $rise');
 				case TIdentifier(s) if (isKeyword(s, "edge")):
 					error('rise $rise: edge: is the tileset\'s; write it beside tileSize: (edge: name, or edge <terrain>: name for one terrain)');
 				case TIdentifier(s) if (isKeyword(s, "side")):
@@ -9197,6 +9342,7 @@ class MacroManimParser {
 			innerRight: corners.get("innerright"),
 			span: span != null ? span : 0,
 			toward: toward,
+			collide: collide,
 			metadata: metadata,
 		};
 	}
@@ -9212,9 +9358,15 @@ class MacroManimParser {
 		var fps:Null<Float> = null;
 		var joins:Null<String> = null;
 		var autotile:Null<String> = null;
+		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
+				case TIdentifier(s) if (isKeyword(s, "collide")):
+					advance();
+					expect(TColon);
+					if (collide != null) error('cell $name' + ': collide: is given twice');
+					collide = parseTileCollide('cell $name');
 				case TIdentifier(s) if (isKeyword(s, "draw")):
 					advance();
 					expect(TColon);
@@ -9306,6 +9458,7 @@ class MacroManimParser {
 			fps: fps,
 			joins: joins,
 			autotile: autotile,
+			collide: collide,
 			metadata: metadata
 		};
 	}

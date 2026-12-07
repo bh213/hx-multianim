@@ -2388,6 +2388,53 @@ no pieces for, or one the tileset has not, is a `tilemap_bridge` error.
 legs, a stone bridge two rows wide with arches and a plank bridge down to an island, with CC0 art drawn
 for it (`test/res/bridges`).
 
+**Collision.** A tileset says how its cells collide with `collide:` on a terrain, rise, ramp, bridge
+or cell, and an autotile per piece with `collide { }`. A cell's shape is its terrain's, its
+overlays', a side's, ramp's or bridge's over it, then each layer's cell there, a later one winning
+as metadata does; a source without `collide:` leaves the shape under it.
+
+| Shape | |
+|---|---|
+| `collide: full` | The whole cell |
+| `collide: none` | Nothing: clears the shape under it (a boardwalk over water, a ramp in a wall's face, a bridge's deck) |
+| `collide: half top` | The half of the cell on that side: `top`, `right`, `bottom` or `left` (a fence along a cell's edge) |
+| `collide: slope ne` | The triangle in that corner, `nw`, `ne`, `se` or `sw`, cut from the corner beside it to the one past it: a 45° slope |
+| `collide: oneway bottom` | The whole cell, solid only to what comes in through that side (a ledge hopped down from, a platform jumped through) |
+| `collide: poly(2, 2, 6, 2, 6, 6)` | A polygon, pixels from the cell's top left, x, y in turn, 3 points or more (a 2:1 slope, a post) |
+| `collide { 46: full, 0..15: half top, 20, 22: slope ne }` | In an autotile: the shape of the cell each piece is drawn on, by index (one, several, a range). A terrain drawn by it takes the piece's shape where the cell draws a piece listed, its own `collide:` elsewhere |
+
+```manim
+#shore autotile { format: blob47 tileSize: 16 file: "shore.png"  collide { 46: full, 0..15: half top } }
+#land tileset {
+    tileSize: 16
+    atlas: "land"
+    edge: cliffTop
+    terrain grass { cells: "grass" }
+    terrain water { autotile: shore  collide: full }
+    terrain boardwalk { cells: "planks"  over: true  collide: none }
+    rise 1 { side: "cliff" span: 1  collide: full }
+    ramp stairs { piece: "stairs"  collide: none }
+    bridge planks { ew: "deck"  collide: none }
+    cell fence { collide: half bottom }
+    cell ledge { collide: oneway bottom }
+    cell rock { collide: slope ne }
+}
+```
+
+`map.collisionAt(cx, cy, ?level)` gives a cell's shape, or null where it has none: `shape` (`full`,
+`half`, `slope`, `oneway`, `poly`), `side` (a `half`'s or `oneway`'s side, a `slope`'s corner),
+`points` (its outline in the map's pixels, x, y in turn; a `oneway`'s the whole cell) and `from` (what
+gave it: `terrain water`, `autotile shore 46`, `rise 1`, `ramp stairs`, `bridge planks`, `cell
+fence`). `map.solidAt(x, y, ?level)` says whether a point of the map is in its cell's shape, allocating
+nothing; never in a `oneway`, whose side the game reads to let what moves the other way through. A
+bridge's shape is for what is on its deck: given a `level` lower than the deck, the cell takes the
+ground's (a boat under the bridge, the river's), given none or one as high, the bridge's. An
+autotile's piece is worked out from the cells around the one asked about, as the drawing picks it; a
+transition's or an edge's pieces have no shape. Off the square grid a cell is `full` or `none`, and
+`points` is empty; the corner format draws its pieces on the corners between cells, so an autotile of
+it takes no `collide { }`. Nothing is drawn: the shapes are for the game's movement (a debug overlay
+can draw `points`).
+
 **Walls one cell thick, with a face** (a dungeon seen from above: the top of each wall, its bricks
 below it): the walls are a level up, the tileset's `edge` is the wall's top as a `connect16` autotile,
 and its rise is the face, one cell tall. Every cell of a wall one cell thick is on its level's rim, so
@@ -2700,6 +2747,8 @@ map.levelAt(cx, cy); map.sideAt(cx, cy);    // a cell's level; the rise of a sid
 map.platformAt(cx, cy);                     // the platform a higher cell is of, or null: the ground
 map.bridgeAt(cx, cy);                       // a bridge over the cell: {name, deck, ground, runs, from, to}, or null
 map.setActorLevel(hero, 1);                 // drawn on a bridge whose deck is no higher, its feet on it; null: by its feet
+map.collisionAt(cx, cy, ?level);            // {shape, side, points, from} from the tileset's collide:, or null
+map.solidAt(x, y, ?level);                  // a point of the map in its cell's shape (never a oneway's)
 map.cellAt("deco", cx, cy);                 // a layer's cell name, or null (an object's on every cell it covers)
 map.objectAt("deco", cx, cy);               // {name, anchorX, anchorY, x, y, width, height} of what covers the cell, or null
 map.metadataAt(cx, cy).getBoolOrDefault("wall", false);  // getIntOrDefault, getStringOrDefault, has, keys…

@@ -3881,4 +3881,135 @@ class TilemapTest extends BuilderTestBase {
 			Assert.stringContains("is not hex64", error.message);
 		}
 	}
+
+	// ===== Collision =====
+
+	static final COLLIDE_ATLAS = 'fence: 16, 8, 8, 8  ledge: 16, 8, 8, 8  rock: 16, 8, 8, 8  post: 16, 8, 8, 8';
+
+	/** A tileset with a shape on every kind of source, a pond whose autotile gives the middle piece its own, and a map of them. **/
+	static function collideSource():String {
+		final middle = Autotile.getBlob47Index(255);
+		return source('
+			#pond autotile { format: blob47 tileSize: 8 demo: #2A4A9A, #4A78D0 collide { ' + middle + ': full } }
+			#c tileset {
+				tileSize: 8
+				atlas: "fp"
+				edge: rim
+				terrain grass { cells: "grass" }
+				terrain water { cells: "grass" collide: full }
+				terrain pond { autotile: pond collide: half top }
+				terrain walk { cells: "flower" over: true collide: none }
+				rise 1 { side: "face" span: 1 collide: full }
+				ramp stairs { piece: "stairs" collide: none }
+				cell tree { collide: full }
+				cell fence { collide: half bottom }
+				cell ledge { collide: oneway bottom }
+				cell rock { collide: slope ne }
+				cell post { collide: poly(2, 2, 6, 2, 6, 6, 2, 6) }
+				cell flower { }
+			}
+			#m tilemap {
+				tileset: c
+				size: 6, 5
+				legend { ".": grass, "~": water, "=": water + walk, "p": pond }
+				terrain: ["......", "~=....", "ppp...", "ppp...", "ppp..."]
+				levels { legend { "/": ramp stairs } rows: ["000011", "000011", "0000/0", "000000", "000000"] }
+				layer things { legend { "t": tree, "f": fence, "l": ledge, "r": rock, "o": post, "w": flower }
+					rows: ["tflr  ", "  o   ", "     w", "      ", "      "] }
+			}', "", COLLIDE_ATLAS);
+	}
+
+	@Test
+	public function testACellCollidesByItsTerrainItsPieceItsSideAndItsLayersCellsTheLastWinning() {
+		final map = builderFromSource(collideSource()).buildTilemap("m");
+		function shapeOf(cx:Int, cy:Int):String {
+			final c = map.collisionAt(cx, cy);
+			return c == null ? "none" : c.shape + (c.side != null ? " " + c.side : "") + " from " + c.from;
+		}
+		Assert.equals("full from cell tree", shapeOf(0, 0), "a layer's cell over the ground");
+		Assert.equals("half bottom from cell fence", shapeOf(1, 0));
+		Assert.equals("oneway bottom from cell ledge", shapeOf(2, 0));
+		Assert.equals("slope ne from cell rock", shapeOf(3, 0));
+		Assert.equals("poly from cell post", shapeOf(2, 1));
+		Assert.equals("full from terrain water", shapeOf(0, 1), "a terrain's own");
+		Assert.equals("none", shapeOf(1, 1), "an overlay's none over the water: a boardwalk");
+		Assert.equals("full from autotile pond " + Autotile.getBlob47Index(255), shapeOf(1, 3), "the piece its autotile draws in the pond's middle");
+		Assert.equals("half top from terrain pond", shapeOf(0, 2), "a piece the autotile gives none takes the terrain's");
+		Assert.equals("full from rise 1", shapeOf(5, 2), "the face under the higher level; a cell without collide: leaves it");
+		Assert.equals("none", shapeOf(4, 2), "a ramp's none in the face's place");
+		Assert.equals("none", shapeOf(4, 0), "the higher level's grass");
+		Assert.equals("none", shapeOf(3, 3));
+		Assert.isNull(map.collisionAt(-1, 0), "outside the map");
+
+		// outlines in the map's pixels
+		Assert.same([8.0, 4.0, 16.0, 4.0, 16.0, 8.0, 8.0, 8.0], map.collisionAt(1, 0)?.points, "the fence's lower half");
+		Assert.same([24.0, 0.0, 32.0, 0.0, 32.0, 8.0], map.collisionAt(3, 0)?.points, "the rock's north-east triangle");
+		Assert.same([18.0, 10.0, 22.0, 10.0, 22.0, 14.0, 18.0, 14.0], map.collisionAt(2, 1)?.points, "the post's square, moved to its cell");
+		Assert.same([0.0, 8.0, 8.0, 8.0, 8.0, 16.0, 0.0, 16.0], map.collisionAt(0, 1)?.points, "a full cell's square");
+
+		// points in them
+		Assert.isTrue(map.solidAt(4, 4), "in the tree");
+		Assert.isTrue(map.solidAt(12, 6), "in the fence's lower half");
+		Assert.isFalse(map.solidAt(12, 2), "above it");
+		Assert.isFalse(map.solidAt(20, 4), "a one-way cell blocks only what comes in through its side: read it with collisionAt");
+		Assert.isTrue(map.solidAt(30, 2), "in the rock's triangle");
+		Assert.isFalse(map.solidAt(25, 6), "past its slope");
+		Assert.isTrue(map.solidAt(20, 12), "inside the post");
+		Assert.isFalse(map.solidAt(17, 9), "beside it, in its cell");
+		Assert.isTrue(map.solidAt(1, 17), "the pond's edge piece: its top half");
+		Assert.isFalse(map.solidAt(1, 22), "its bottom half");
+		Assert.isFalse(map.solidAt(12, 12), "the boardwalk");
+		Assert.isFalse(map.solidAt(-4, -4), "outside the map");
+
+		// a change: the pond's middle filled with grass, the piece beside it no longer the middle one
+		map.setTerrain(1, 3, ".");
+		Assert.equals("none", shapeOf(1, 3));
+		Assert.equals("half top from terrain pond", shapeOf(1, 2));
+	}
+
+	@Test
+	public function testABridgesShapeIsForWhatIsOnItsDeck() {
+		final tileset = StringTools.replace(BRIDGE_TILESET, "metadata { walk", "collide: half top metadata { walk");
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 7, 5 legend { ".": grass }
+			terrain: [".......", ".......", ".......", ".......", "......."]
+			levels { legend { "=": bridge planks } rows: ["' + RIVER.join('", "') + '"] } }', tileset, BRIDGE_ATLAS)).buildTilemap("m");
+		Assert.equals("half", map.collisionAt(3, 1)?.shape, "with no level: the bridge's");
+		Assert.equals("bridge planks", map.collisionAt(3, 1)?.from);
+		Assert.equals("half", map.collisionAt(3, 1, 1)?.shape, "for what is on its deck");
+		Assert.isNull(map.collisionAt(3, 1, 0), "for what is under it, the ground's: none here");
+		Assert.isTrue(map.solidAt(28, 9, 1));
+		Assert.isFalse(map.solidAt(28, 9, 0));
+		Assert.isNull(map.collisionAt(3, 2), "under: is drawn below it, on cells not its own");
+	}
+
+	@Test
+	public function testCollideErrors() {
+		function expect(fragment:String, src:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(src);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		final ts = (cell:String) -> '#t tileset { tileSize: 8 atlas: "fp" terrain g { cells: "grass" } cell a { $cell } }';
+		expect("cell a: collide: is none, full, half <side>, slope <corner>, oneway <side> or poly(x, y, …), got wobbly", ts("collide: wobbly"));
+		expect("cell a: collide: half is followed by the side of the cell that is solid (top, right, bottom or left), got up", ts("collide: half up"));
+		expect("cell a: collide: oneway is followed by the side it is solid to what comes in through", ts("collide: oneway north"));
+		expect("cell a: collide: slope is followed by the corner that is solid (nw, ne, se or sw), got n", ts("collide: slope n"));
+		expect("poly( ) is 3 points or more (x, y in turn), got 2", ts("collide: poly(0, 0, 8, 0)"));
+		expect("poly( ) is x, y of each point in turn", ts("collide: poly(0, 0, 8)"));
+		expect("cell a: collide: is given twice", ts("collide: full collide: none"));
+		expect("terrain w: collide: on the isometric grid is full or none", '#t tileset { grid: isometric, 32, 16 atlas: "fp" terrain w { cells: "grass" collide: half top } }');
+		expect("cell a: collide: on the hex grid is full or none", '#t tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" } cell a { collide: slope nw } }');
+		Assert.isNull(parseExpectingError('#t tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" collide: full } cell a { collide: none } }'),
+			"full and none on any grid");
+
+		final blob = (shapes:String) -> '#a autotile { format: blob47 tileSize: 8 demo: #fff, #000 collide { $shapes } }';
+		expect("the corner format draws its pieces on the corners between cells", '#a autotile { format: corner tileSize: 8 demo: #fff, #000 collide { 1: full } }');
+		expect("index 47 is not one of this format's (0-46)", blob("47: full"));
+		expect("3..1 runs backwards", blob("3..1: full"));
+		expect("index 1 is given twice", blob("0, 1: full, 1..2: none"));
+		expect("a hex64 piece is full or none", '#a autotile { format: hex64 tileSize: 8 demo: #fff, #000 collide { 5: half top } }');
+		expect("autotile collide { } is given twice", '#a autotile { format: blob47 tileSize: 8 demo: #fff, #000 collide { 1: full } collide { 2: full } }');
+		Assert.isNull(parseExpectingError(blob("0: full, 1, 2: half top, 3..5: slope ne, 6: oneway top, 7: poly(0, 0, 8, 0, 8, 8)")),
+			"indices one, several and a range, each with a shape");
+	}
 }

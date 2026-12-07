@@ -1052,6 +1052,33 @@ typedef AutotileDef = {
 	 *  `sheet:` picture by `name:`) is an RPG Maker MV/MZ / VX Ace sheet, the block at `x, y` assembled
 	 *  quarter by quarter into the 47 blob tiles (`format: blob47`). Null: an ordinary source. **/
 	var ?rpgmaker:Null<{kind:RpgMakerAutotile, blockX:Int, blockY:Int}>;
+	/**
+		`collide { 0: full, 1..4: half top, 5, 7: slope ne }`: the shape of the cell a piece is drawn on, by
+		the piece's index (blob47, cross, connect16; full and none for hex64; the corner format draws its
+		pieces between cells and takes none). A tile map's cell of a terrain drawn by it takes its piece's
+		shape over the terrain's `collide:`; an index not listed leaves the terrain's.
+	**/
+	var ?collide:Null<Map<Int, TileCollide>>;
+}
+
+/**
+	A collision shape of a tile map's cell (`collide:` on a terrain, rise, ramp, bridge or cell, or per
+	piece of an autotile), in the cell's own square. A side is 0 top, 1 right, 2 bottom, 3 left; a
+	corner 0 nw, 1 ne, 2 se, 3 sw. `TileMap.collisionAt` gives it with its polygon, `solidAt` tests a
+	point in it.
+**/
+enum TileCollide {
+	/** Nothing: passes over the shape under it (a bridge's deck over water, a ramp over a wall's face). **/
+	CollideNone;
+	CollideFull;
+	/** The half of the cell on that side. **/
+	CollideHalf(side:Int);
+	/** The triangle in that corner, cut from the corner beside it to the one past it: a 45° slope. **/
+	CollideSlope(corner:Int);
+	/** The whole cell, solid only to what comes in through that side (a ledge, a platform jumped through). **/
+	CollideOneWay(side:Int);
+	/** A polygon: pixels from the cell's top left, x, y in turn, 3 points or more. **/
+	CollidePoly(points:Array<Float>);
 }
 
 /** How an RPG Maker autotile block is assembled: a floor (A1/A2, 2x3 tiles: each quarter by its two
@@ -1104,6 +1131,8 @@ typedef TilesetTerrainDef = {
 	**/
 	var ?offsetX:Int;
 	var ?offsetY:Int;
+	/** How a cell of it collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of a cell of this terrain: `metadata { cost:int => 2, swim:bool => true }`, as settings are written. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1178,6 +1207,8 @@ typedef TilesetRiseDef = {
 		on the hex one down (the whole lower outline, also `lower`), se, sw, and s for flat hexes.
 	**/
 	var toward:String;
+	/** How the cells its side covers collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of the cells a side covers: `metadata { wall:bool => true }`. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1231,6 +1262,8 @@ typedef TilesetCellDef = {
 		hedge, a pipe. On a layer `on: corners` it stands on the corners between cells.
 	**/
 	var ?autotile:String;
+	/** How every cell it covers collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	var metadata:Map<String, ParsedSettingValue>;
 }
 
@@ -1313,6 +1346,8 @@ typedef TilesetBridgeDef = {
 	var ?bottom:String;
 	/** How many cells `under` is drawn over, below an east-west bridge. **/
 	var span:Int;
+	/** How its deck's cells, for a level as high as the deck collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of its deck's cells, over their ground's: `metadata { walk:bool => true }`. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1355,6 +1390,8 @@ typedef TilesetRampDef = {
 	var ?left:String;
 	var ?right:String;
 	var ?single:String;
+	/** How the cells it covers, over the rise's collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of the cells it covers, in place of the rise's: `metadata { climb:bool => true }`. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }

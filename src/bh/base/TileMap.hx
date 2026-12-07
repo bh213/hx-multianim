@@ -17,6 +17,7 @@ import bh.multianim.MultiAnimParser.TilesetRiseDef;
 import bh.multianim.MultiAnimParser.TilesetRampDef;
 import bh.multianim.MultiAnimParser.TilesetCutDef;
 import bh.multianim.MultiAnimParser.TilesetBridgeDef;
+import bh.multianim.MultiAnimParser.TileCollide;
 
 /**
 	What a tile map is drawn from, given by the builder that owns its tileset.
@@ -48,6 +49,9 @@ typedef TileMapTiles = {
 
 	/** An autotile's format, which says what its positions are; throws for a name the file has not. **/
 	var autotileFormat:(name:String) -> AutotileFormat;
+
+	/** An autotile's shapes by piece (`collide { }`), or null when it has none. **/
+	var ?autotileCollide:(name:String) -> Null<Map<Int, TileCollide>>;
 
 	/** The frames of a name in a sheet, each placed in its untrimmed frame (`TileMap.frameOf`), or null when the sheet has no such name. **/
 	var frames:(sheet:String, name:String) -> Null<Array<MapFrame>>;
@@ -94,6 +98,21 @@ typedef TilemapObject = {
 	final y:Int;
 	final width:Int;
 	final height:Int;
+}
+
+/**
+	How a cell collides (`TileMap.collisionAt`): the shape a tileset's `collide:` gives it, its outline,
+	and what gave it.
+**/
+typedef TilemapCollision = {
+	/** `full`, `half`, `slope`, `oneway` or `poly`. **/
+	final shape:String;
+	/** A `half`'s or a `oneway`'s side (`top`, `right`, `bottom`, `left`), a `slope`'s corner (`nw`, `ne`, `se`, `sw`); null otherwise. **/
+	final side:Null<String>;
+	/** Its outline in the map's pixels, x, y in turn (a `oneway`'s the whole cell); empty off the square grid. **/
+	final points:Array<Float>;
+	/** What gave it: `terrain water`, `autotile shore 12` (a piece by its index), `rise 1`, `ramp stairs`, `bridge planks`, `cell tree`. **/
+	final from:String;
 }
 
 /** A cut corner's piece on a cell (`TileMap.cutAt`): the cut's name, the corner it cuts, and which of the corner's pieces the cell draws. **/
@@ -486,6 +505,20 @@ class TileMap extends h2d.Object {
 	// it: a terrain's own where nothing else is on the cell, else in `mergedSettings` by the combination
 	var metadata:Array<BuilderResolvedSettings> = [];
 	var terrainSettings:Array<BuilderResolvedSettings> = [];
+	// Collision (`collide:`): each terrain's own shape, and its autotile's by piece with the autotile's
+	// format; each rise's, ramp's and bridge's as `riseMetadata` is indexed
+	var terrainCollide:Array<Null<TileCollide>> = [];
+	var pieceCollide:Array<Null<Map<Int, TileCollide>>> = [];
+	var pieceFormat:Array<Null<AutotileFormat>> = [];
+	var riseCollide:Array<Null<TileCollide>> = [];
+	var anyRiseCollide = false;
+	// what `shapeAt` last found its shape on: 0 a terrain, 1 a terrain's autotile piece, 2 a rise, ramp
+	// or bridge, 3 a layer's cell (-1 none); the terrain, rise or layer, and the piece's index or the anchor
+	var shapeKind = -1;
+	var shapeSource = -1;
+	var shapePiece = -1;
+	// the cells around one an autotile's piece is worked out from, for its shape
+	final pieceMask:Array<Array<Int>> = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 	// A combination's key: its sources' indices in a mixed radix (terrain, rise, each layer's
 	// entry, each one more than its count, none 0), an Int while the combinations fit in one;
 	// a string otherwise, in `mergedSettings`
@@ -637,6 +670,21 @@ class TileMap extends h2d.Object {
 		for (b in bridgeDefs)
 			riseMetadata.push(tiles.metadata(b.metadata));
 		terrainSettings = [for (m in terrainMetadata) m != null ? new BuilderResolvedSettings(m) : NO_METADATA];
+		terrainCollide = [for (t in tileset.terrains) t.collide];
+		riseCollide = [for (r in tileset.rises) r.collide];
+		for (r in rampDefs)
+			riseCollide.push(r.collide);
+		for (b in bridgeDefs)
+			riseCollide.push(b.collide);
+		anyRiseCollide = Lambda.exists(riseCollide, c -> c != null);
+		pieceCollide = [];
+		pieceFormat = [];
+		for (t in tileset.terrains) {
+			final collideOf = tiles.autotileCollide;
+			final shapes = t.autotiles.length > 0 && collideOf != null ? collideOf(t.autotiles[0]) : null;
+			pieceCollide.push(shapes);
+			pieceFormat.push(shapes != null ? tiles.autotileFormat(t.autotiles[0]) : null);
+		}
 		mergedSettings = [];
 		mergedByKey = [];
 		terrainFrames = [for (t in tileset.terrains) t.cells != null ? framesOf(tileset.atlas, t.cells) : null];
@@ -1618,6 +1666,224 @@ class TileMap extends h2d.Object {
 			runs: dir == 0 ? "ew" : "ns",
 			from: bridgeFrom[i],
 			to: bridgeTo[i]
+		};
+	}
+
+	/**
+		How a cell collides, from the tileset's `collide:`: its terrain's (or its terrain's autotile
+		piece's, `collide { }` by index), its overlays', a side's, ramp's or bridge's over it, then each
+		layer's cell there, a later one winning, as `metadataAt` merges; null for none (nothing gives
+		one, or the last says `none`). A bridge's counts for a `level` as high as its deck or with no
+		level given; a lower one is under it and takes the ground's (a boat on the river). Worked out
+		for the cell's chunk if it changed; nothing is drawn.
+	**/
+	public function collisionAt(cx:Int, cy:Int, ?level:Int):Null<TilemapCollision> {
+		final shape = shapeAt(cx, cy, level);
+		if (shape == null)
+			return null;
+		final square = grid.kind == Orthogonal;
+		final x0:Float = cx * grid.tileWidth;
+		final y0:Float = cy * grid.tileHeight;
+		final w:Float = grid.tileWidth;
+		final h:Float = grid.tileHeight;
+		final cellOutline:Array<Float> = square ? [x0, y0, x0 + w, y0, x0 + w, y0 + h, x0, y0 + h] : [];
+		final from = shapeFrom();
+		return switch shape {
+			case CollideNone: null;
+			case CollideFull: {shape: "full", side: null, points: cellOutline, from: from};
+			case CollideOneWay(side): {shape: "oneway", side: COLLIDE_SIDES[side], points: cellOutline, from: from};
+			case CollideHalf(side):
+				final points:Array<Float> = !square ? [] : switch side {
+					case 0: [x0, y0, x0 + w, y0, x0 + w, y0 + h / 2, x0, y0 + h / 2];
+					case 1: [x0 + w / 2, y0, x0 + w, y0, x0 + w, y0 + h, x0 + w / 2, y0 + h];
+					case 2: [x0, y0 + h / 2, x0 + w, y0 + h / 2, x0 + w, y0 + h, x0, y0 + h];
+					default: [x0, y0, x0 + w / 2, y0, x0 + w / 2, y0 + h, x0, y0 + h];
+				};
+				{shape: "half", side: COLLIDE_SIDES[side], points: points, from: from};
+			case CollideSlope(corner):
+				final points:Array<Float> = !square ? [] : switch corner {
+					case 0: [x0, y0, x0 + w, y0, x0, y0 + h];
+					case 1: [x0, y0, x0 + w, y0, x0 + w, y0 + h];
+					case 2: [x0 + w, y0, x0 + w, y0 + h, x0, y0 + h];
+					default: [x0, y0, x0 + w, y0 + h, x0, y0 + h];
+				};
+				{shape: "slope", side: COLLIDE_CORNERS[corner], points: points, from: from};
+			case CollidePoly(local):
+				final points:Array<Float> = !square ? [] : [for (k in 0...local.length) local[k] + (k % 2 == 0 ? x0 : y0)];
+				{shape: "poly", side: null, points: points, from: from};
+		};
+	}
+
+	/**
+		Whether a point of the map (its pixels) is in a cell's shape (`collisionAt`): a `full` cell's
+		anywhere, a `half`'s, `slope`'s or `poly`'s inside its outline; never in a `oneway` (it blocks
+		only what comes in through its side: read it with `collisionAt`), nor outside the map. `level` as
+		for `collisionAt`. Off the square grid a cell is full or not. Allocates nothing.
+	**/
+	public function solidAt(x:Float, y:Float, ?level:Int):Bool {
+		grid.toCell(x, y, feetCell);
+		final cx = feetCell.x;
+		final cy = feetCell.y;
+		final shape = shapeAt(cx, cy, level);
+		if (shape == null)
+			return false;
+		final w = grid.tileWidth;
+		final h = grid.tileHeight;
+		final u = (x - cx * w) / w;
+		final v = (y - cy * h) / h;
+		return switch shape {
+			case CollideNone | CollideOneWay(_): false;
+			case CollideFull: true;
+			case CollideHalf(side): switch side {
+					case 0: v < 0.5;
+					case 1: u >= 0.5;
+					case 2: v >= 0.5;
+					default: u < 0.5;
+				}
+			case CollideSlope(corner): switch corner {
+					case 0: u + v < 1;
+					case 1: v < u;
+					case 2: u + v > 1;
+					default: v > u;
+				}
+			case CollidePoly(points): insidePolygon(points, u * w, v * h);
+		};
+	}
+
+	static final COLLIDE_SIDES = ["top", "right", "bottom", "left"];
+	static final COLLIDE_CORNERS = ["nw", "ne", "se", "sw"];
+
+	/** Whether a point is inside a polygon (x, y in turn), by the even-odd rule. **/
+	static function insidePolygon(points:Array<Float>, x:Float, y:Float):Bool {
+		var inside = false;
+		final n = points.length >> 1;
+		var j = n - 1;
+		for (k in 0...n) {
+			final xi = points[k * 2], yi = points[k * 2 + 1];
+			final xj = points[j * 2], yj = points[j * 2 + 1];
+			if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+				inside = !inside;
+			j = k;
+		}
+		return inside;
+	}
+
+	/** The shape a cell takes (`collisionAt`), noting what gave it in `shapeKind`, `shapeSource` and `shapePiece`; null outside the map and where nothing gives one. **/
+	function shapeAt(cx:Int, cy:Int, level:Null<Int>):Null<TileCollide> {
+		shapeKind = -1;
+		if (!inside(cx, cy))
+			return null;
+		final i = cy * width + cx;
+		var shape:Null<TileCollide> = null;
+		final t = terrainIndex[i];
+		if (t >= 0)
+			shape = terrainShape(t, cx, cy);
+		final bits = overlayBits[i];
+		if (bits != 0)
+			for (k in 0...overlayBitOf.length)
+				if ((overlayBitOf[k] & bits) != 0) {
+					final s = terrainShape(k, cx, cy);
+					if (s != null)
+						shape = s;
+				}
+		if (anyRiseCollide) {
+			resolveCellsChunk(cx, cy);
+			final r = sideRises[i];
+			if (r >= 0) {
+				final s = riseCollide[r];
+				// a bridge's deck is for what is on it; what is under it takes the ground's
+				final under = r >= tileset.rises.length + rampDefs.length && level != null && level < bridgeDeck[i];
+				if (s != null && !under) {
+					shape = s;
+					shapeKind = 2;
+					shapeSource = r;
+				}
+			}
+		}
+		for (li in 0...def.layers.length) {
+			final anchor = covers[li][i];
+			if (anchor < 0)
+				continue;
+			final cell = entryAt(li, anchor).cell;
+			final s = cell != null ? cell.collide : null;
+			if (s != null) {
+				shape = s;
+				shapeKind = 3;
+				shapeSource = li;
+				shapePiece = anchor;
+			}
+		}
+		return shape;
+	}
+
+	/** A terrain's shape on a cell: its autotile piece's there when the autotile gives one, else its own. **/
+	function terrainShape(t:Int, cx:Int, cy:Int):Null<TileCollide> {
+		final pieces = pieceCollide[t];
+		if (pieces != null) {
+			final index = pieceIndexAt(t, cx, cy);
+			final s = pieces.get(index);
+			if (s != null) {
+				shapeKind = 1;
+				shapeSource = t;
+				shapePiece = index;
+				return s;
+			}
+		}
+		final s = terrainCollide[t];
+		if (s != null) {
+			shapeKind = 0;
+			shapeSource = t;
+		}
+		return s;
+	}
+
+	/**
+		The index of the piece terrain `t`'s autotile draws on a cell, worked out from the cells around
+		it as the drawing does (`autotileMask`): a ground's mask is its cells and every terrain's above
+		it, a line's or an overlay's its own and those it joins.
+	**/
+	function pieceIndexAt(t:Int, cx:Int, cy:Int):Int {
+		final format:AutotileFormat = cast pieceFormat[t];
+		final joins = joinBitsOf[t];
+		for (dy in 0...3) {
+			final row = pieceMask[dy];
+			for (dx in 0...3) {
+				final x = cx + dx - 1;
+				final y = cy + dy - 1;
+				if (!inside(x, y)) {
+					row[dx] = 0;
+					continue;
+				}
+				final n = y * width + x;
+				row[dx] = (format != Connect16 && joins == 0 ? countedAs(n) >= t : joins != 0 ? (overlayBits[n] & joins) != 0 : terrainIndex[n] == t
+					|| joinedIndex[n] == t) ? 1 : 0;
+			}
+		}
+		return switch format {
+			case Cross: Autotile.getCrossIndex(Autotile.getNeighborMask8(pieceMask, 1, 1));
+			case Blob47: Autotile.getBlob47Index(Autotile.getNeighborMask8(pieceMask, 1, 1));
+			case Hex64: Autotile.getHexIndex(pieceMask, 1, 1, grid, cx - 1, cy - 1);
+			case Connect16: Autotile.getConnect16Index(pieceMask, 1, 1);
+			case Corner: -1;
+		};
+	}
+
+	/** What gave the shape `shapeAt` last found, as `TilemapCollision.from` says it. **/
+	function shapeFrom():String {
+		return switch shapeKind {
+			case 0: 'terrain ' + tileset.terrains[shapeSource].name;
+			case 1: 'autotile ' + tileset.terrains[shapeSource].autotiles[0] + ' ' + shapePiece;
+			case 2:
+				final rises = tileset.rises.length;
+				if (shapeSource < rises) {
+					final r = tileset.rises[shapeSource];
+					'rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + (r.terrain != null ? ' ' + r.terrain : '');
+				} else if (shapeSource < rises + rampDefs.length)
+					'ramp ' + rampDefs[shapeSource - rises].name;
+				else
+					'bridge ' + bridgeDefs[shapeSource - rises - rampDefs.length].name;
+			case 3: 'cell ' + entryAt(shapeSource, shapePiece).name;
+			default: '';
 		};
 	}
 
