@@ -511,6 +511,12 @@ class TileGridTest extends utest.Test {
 		Assert.equals("L", @:privateAccess step.liftedPiece(1, 1, 0, -1, 0, 0));
 		Assert.equals("R", @:privateAccess step.liftedPiece(2, 1, 0, -1, 0, 0), "the lower piece goes on from the cell one up");
 		Assert.equals("S", @:privateAccess step.liftedPiece(2, 1, 0, -1, 0, 1), "the upper piece stands alone");
+		// two cells side by side on screen, (1, 2) and (2, 1): the front of the left one turns away into
+		// the right one's in a corner, one run, though the cells up their columns are the ground
+		final corner = liftedMap('rise any { side: "side" left: "L" right: "R" single: "S" }', ["0000", "0010", "0100", "0000"]);
+		corner.redraw();
+		Assert.equals("L", @:privateAccess corner.liftedPiece(1, 2, 0, -1, 0), "the left one goes on into the corner");
+		Assert.equals("R", @:privateAccess corner.liftedPiece(2, 1, 0, -1, 0), "the right one goes on from it");
 	}
 
 	/** A map of blocks on hexes (pointy 32x28 or flat 28x32, side 12, 14 rows of side) whose rise is as given, its levels as given. **/
@@ -537,17 +543,19 @@ class TileGridTest extends utest.Test {
 		final down = hexLiftedMap('rise any { side: "side" $ends }', levels, true);
 		function piece(map:bh.base.TileMap, cx:Int, cy:Int, toward:Int):String
 			return @:privateAccess map.liftedPiece(cx, cy, 0, toward, 0);
-		// the lower outline runs from (1, 2)'s sw face along row 2's faces, up (3, 2)'s upright side to (3, 1)'s se face
+		// the lower outline runs from (1, 2)'s sw face along row 2's faces, up (3, 2)'s upright side to
+		// (3, 1)'s se face: (3, 2)'s face ends there, standing out over the ground beside it; (3, 1)'s
+		// goes on down to it, its left end behind (3, 2)'s top
 		Assert.equals("L", piece(down, 1, 2, -1), "the left end");
 		Assert.equals("side", piece(down, 2, 2, -1));
-		Assert.equals("side", piece(down, 3, 2, -1), "goes on up its upright side");
+		Assert.equals("R", piece(down, 3, 2, -1), "ends below its upright side");
 		Assert.equals("R", piece(down, 3, 1, -1), "the right end: the pushed row's last face");
 		Assert.equals("S", piece(down, 4, 4, -1), "a lone cell");
 		Assert.equals(0, down.sideAt(1, 1), "the back row's cells show no face");
 		// one face: its run goes along the outline as far as the same face shows
 		final se = hexLiftedMap('rise any { side: "side" $ends toward: se }', levels, true);
 		Assert.equals("L", piece(se, 1, 2, 2));
-		Assert.equals("side", piece(se, 3, 2, 2));
+		Assert.equals("R", piece(se, 3, 2, 2), "ends below its upright side");
 		Assert.equals("R", piece(se, 3, 1, 2));
 		final sw = hexLiftedMap('rise any { side: "side" $ends toward: sw }', levels, true);
 		Assert.equals("L", piece(sw, 1, 2, 3));

@@ -554,6 +554,63 @@ class TilemapTest extends BuilderTestBase {
 		Assert.equals(2, map.sideAt(0, 2));
 	}
 
+	static final ENDS_ATLAS = 'topL: 80, 152, 8, 8  topM: 88, 152, 8, 8  topR: 96, 152, 8, 8  topOne: 32, 144, 8, 8';
+
+	/** The plains with one rise 1 (`rise`) and a rise 2 two cells long (`topM`), these levels. **/
+	static function endsSource(levels:Array<String>, rise:String):String {
+		final rows = [for (r in levels) '"$r"'].join(", ");
+		final terrain = [for (r in levels) '"' + StringTools.lpad("", ".", r.length) + '"'].join(", ");
+		return source('#m tilemap { tileset: plains size: ' + levels[0].length + ', ' + levels.length + ' legend { ".": grass } terrain: [$terrain] levels: [$rows] }',
+			rise + ' rise 2 { side: "topM" span: 2 }', ENDS_ATLAS)
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("");
+	}
+
+	static final ENDS_RISE = 'rise 1 { side: "face" left: "faceEnd" right: "stairs" single: "tree" innerLeft: "roof" innerRight: "flower" '
+		+ 'singleInnerLeft: "topL" singleInnerRight: "topR" singleInner: "topOne" span: 1 }';
+
+	static function endsDrawn(levels:Array<String>):Array<String> {
+		final map = builderFromSource(endsSource(levels, ENDS_RISE)).buildTilemap("m");
+		map.redraw();
+		final pieces = piecesDrawn(map, ["face", "faceEnd", "stairs", "tree", "roof", "flower", "topL", "topR", "topOne"]);
+		pieces.sort(Reflect.compare);
+		return pieces;
+	}
+
+	@Test
+	public function testASidesEndAgainstARaisedCellBesideItIsItsInnerEnd() {
+		// Two cells raised side by side and one more down to their left: the face under the pair
+		// ends beside that cell's top, as high as its own, though the cell past its end is lower.
+		Assert.same(["roof", "stairs", "tree"], endsDrawn(["00000", "00110", "01000", "00000"]),
+			"the left end inner (roof), the right end plain (stairs), the lone cell's face single (tree)");
+		// a cell past the end higher than the top: its face stands in front, this one ends against it
+		Assert.same(["topM", "topM", "topR"], piecesDrawnOf(["0000", "0120", "0000", "0000"], ["topM", "topR", "tree"]),
+			"the level-1 face one cell wide ends against the level-2 face: singleInnerRight");
+	}
+
+	static function piecesDrawnOf(levels:Array<String>, names:Array<String>):Array<String> {
+		final map = builderFromSource(endsSource(levels, ENDS_RISE)).buildTilemap("m");
+		map.redraw();
+		final pieces = piecesDrawn(map, names);
+		pieces.sort(Reflect.compare);
+		return pieces;
+	}
+
+	@Test
+	public function testASideOneCellWideTakesItsInnerEndsPieces() {
+		Assert.same(["topR", "tree"], endsDrawn(["0000", "0100", "0010", "0000"]), "its right end against a raised cell: singleInnerRight");
+		Assert.same(["topL", "tree"], endsDrawn(["0000", "0010", "0100", "0000"]), "its left end: singleInnerLeft");
+		Assert.same(["topOne", "tree", "tree"], endsDrawn(["00000", "00100", "01010", "00000"]), "both: singleInner");
+		// without them, single as before
+		final map = builderFromSource(endsSource(["00000", "00100", "01010", "00000"], 'rise 1 { side: "face" single: "tree" span: 1 }')).buildTilemap("m");
+		map.redraw();
+		Assert.same(["tree", "tree", "tree"], piecesDrawn(map, ["tree", "topOne"]));
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  rise 1 { side: "face" singleInner: "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("singleInner: are for the square grid", iso);
+	}
+
 	static final RAMP_TILESET = 'ramp steps { piece: "stairs" left: "flower" right: "roof" metadata { climb:bool => true } }';
 
 	static final RAMP_MAP = '#m tilemap {
@@ -713,6 +770,48 @@ class TilemapTest extends BuilderTestBase {
 		Assert.notNull(map.rampAt(3, 3), "the other ramp cell stays");
 	}
 
+	static final OVERLAY_ATLAS = 'oOutL: 104, 8, 8, 8  oOutR: 112, 8, 8, 8  oTopOutL: 120, 8, 8, 8  oTopOutR: 128, 8, 8, 8
+		oBesL: 136, 8, 8, 8  oBesR: 144, 8, 8, 8  oTopBesL: 152, 8, 8, 8  oTopBesR: 160, 8, 8, 8';
+	static final OVERLAY_NAMES = ["oOutL", "oOutR", "oTopOutL", "oTopOutR", "oBesL", "oBesR", "oTopBesL", "oTopBesR"];
+
+	@Test
+	public function testARampsOverlaysAreDrawnBesideLowerGroundAndOnTheLevelBesideIt() {
+		// A plateau over two flights: one two wide at its left corner (lower ground on its left, the
+		// plateau on its right), one a cell wide at its right corner. Each end beside lower ground
+		// takes its outer overlay, on its side cell and its top; the plateau's cells beside a flight,
+		// the side's and the top's, take the beside ones, facing the flight.
+		final ramp = 'rise 1 { side: "face" span: 1 } ramp steps { piece: "stairs" outerLeft: "oOutL" outerRight: "oOutR" topOuterLeft: "oTopOutL" '
+			+ 'topOuterRight: "oTopOutR" besideLeft: "oBesL" besideRight: "oBesR" topBesideLeft: "oTopBesL" topBesideRight: "oTopBesR" }';
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 7, 5 legend { ".": grass }
+			terrain: [".......", ".......", ".......", ".......", "......."]
+			levels { legend { "/": ramp steps } rows: ["0000000", "0111110", "0111110", "0//00/0", "0000000"] } }', ramp, OVERLAY_ATLAS)
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("")).buildTilemap("m");
+		map.redraw();
+		final drawn = piecesDrawn(map, OVERLAY_NAMES);
+		drawn.sort(Reflect.compare);
+		final all = OVERLAY_NAMES.copy();
+		all.sort(Reflect.compare);
+		Assert.same(all, drawn, "each overlay once");
+		// where each lands: the drawn order is the chunk's, one cell's overlays after its piece
+		final one = builderFromSource(source('#m tilemap { tileset: plains size: 5, 4 legend { ".": grass }
+			terrain: [".....", ".....", ".....", "....."]
+			levels { legend { "/": ramp steps } rows: ["00000", "01110", "00/00", "00000"] } }', ramp, OVERLAY_ATLAS)
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("")).buildTilemap("m");
+		one.redraw();
+		final beside = piecesDrawn(one, OVERLAY_NAMES);
+		beside.sort(Reflect.compare);
+		Assert.same(["oBesL", "oBesR", "oTopBesL", "oTopBesR"], beside, "a flight in the middle: the plateau beside it on both sides, no outer end");
+		// none given: nothing over the edge or the sides
+		final plain = builderFromSource(source(RAMP_MAP, RAMP_TILESET, OVERLAY_ATLAS)).buildTilemap("m");
+		plain.redraw();
+		Assert.same([], piecesDrawn(plain, OVERLAY_NAMES));
+		final twice = parseExpectingError(source('', 'ramp steps { piece: "stairs" besideLeft: "oBesL" besideLeft: "oBesL" }', OVERLAY_ATLAS));
+		Assert.notNull(twice);
+		if (twice != null) Assert.stringContains("besideLeft: is given twice", twice);
+		final missing = builderErrorCode(() -> builderFromSource(source(RAMP_MAP, 'ramp steps { piece: "stairs" topOuterLeft: "nowhere" }')).buildTilemap("m"));
+		Assert.equals("tilemap_missing_cell", missing, "an overlay the atlas has not");
+	}
+
 	// ==================== A level's corner cut on a slant ====================
 
 	static final CUT_ATLAS = 'cutNW: 40, 0, 8, 8  cutNE: 48, 0, 8, 8  cutSW: 56, 0, 8, 8  cutSE: 64, 0, 8, 8
@@ -803,6 +902,27 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testABottomCutInAStaircaseTakesItsJoinPiece() {
+		// SW corners down a 45° slant: each one whose slant goes on into the cut up and to its left
+		// takes swJoin; the top one, the slant's end, sw. Mirrored, SE corners and seJoin.
+		final joins = (s:String) -> s.split('faceSE: "cFaceSE" }').join('faceSE: "cFaceSE" swJoin: "cutNE" seJoin: "cutNW" }');
+		final sw = builderFromSource(joins(cutSource(["011111", "0/1111", "00/111", "000/11", "000000"]))).buildTilemap("m");
+		sw.redraw();
+		final swPieces = piecesDrawn(sw, ["cutSW", "cutNE"]);
+		swPieces.sort(Reflect.compare);
+		Assert.same(["cutNE", "cutNE", "cutSW"], swPieces, "two joined, the top one alone");
+		final se = builderFromSource(joins(cutSource(["111110", "1111/0", "111/00", "11/000", "000000"]))).buildTilemap("m");
+		se.redraw();
+		final sePieces = piecesDrawn(se, ["cutSE", "cutNW"]);
+		sePieces.sort(Reflect.compare);
+		Assert.same(["cutNW", "cutNW", "cutSE"], sePieces);
+		// a lone cut is no staircase
+		final lone = builderFromSource(joins(cutSource(["011111", "0/1111", "000000"]))).buildTilemap("m");
+		lone.redraw();
+		Assert.same(["cutSW"], piecesDrawn(lone, ["cutSW", "cutNE"]));
+	}
+
+	@Test
 	public function testACutMustStandOnACornerItCanCut() {
 		function codeOf(levels:Array<String>, edge = "crossTop"):Null<String>
 			return builderErrorCode(() -> builderFromSource(cutSource(levels, edge)).buildTilemap("m"));
@@ -826,6 +946,8 @@ class TilemapTest extends BuilderTestBase {
 		parseError('cut c { faceSW: "face" }', "cut c needs a corner's pieces");
 		parseError('cut c { nw: "face" faceSW: "face" }', "faceSW: is the side under the sw corner, which the cut has not");
 		parseError('cut c { sw: "face", "face" faceSW: "face" }', "faceSW: has 1 piece(s), sw: 2");
+		parseError('cut c { nw: "face" swJoin: "face" }', "swJoin: is the sw corner in a staircase, which the cut has not");
+		parseError('cut c { se: "face", "face" seJoin: "face" }', "seJoin: has 1 piece(s), se: 2");
 		parseError('cut c { nw: "face", "face", "face" }', "a cut is 45° (one piece) or 2:1 (two)");
 		parseError('cut c { up: "face" }', "unexpected cut property");
 		final iso = parseExpectingError('
@@ -4604,5 +4726,180 @@ class TilemapTest extends BuilderTestBase {
 		final unknown = buildError("plains, marsh", MARSH, '".": lava');
 		Assert.equals("tilemap_terrain", unknown?.code);
 		Assert.stringContains("which tileset plains + marsh has not (grass, dirt, water, mud, bog, mat, or none)", unknown?.message ?? "");
+	}
+
+	// ===== Level blocks, rim terrains, art gaps =====
+
+	static final BLOCKS = '#m tilemap {
+		tileset: plains
+		size: 5, 6
+		legend { ".": grass }
+		terrain: [".....", ".....", ".....", ".....", ".....", "....."]
+		levels:  ["00000", "00000", "00000", "00000", "00000", "00000"]
+	}';
+
+	@Test
+	public function testLevelBlockChangesTheWholeBlockACellIsIn() {
+		final map = builderFromSource(source(BLOCKS, 'levelBlock: 2, 3')).buildTilemap("m");
+		Assert.equals(2, map.levelBlockW);
+		Assert.equals(3, map.levelBlockH);
+		map.setLevel(3, 1, 1);
+		for (y in 0...6)
+			for (x in 0...5)
+				Assert.equals(x >= 2 && x < 4 && y < 3 ? 1 : 0, map.levelAt(x, y), 'cell $x, $y: the block of 2 x 3 at 2, 0 is raised, no other cell');
+		final b = map.levelBlockOf(4, 4);
+		Assert.equals(4, b.x0);
+		Assert.equals(3, b.y0);
+		Assert.equals(5, b.x1, "the block at the map's side is cut short");
+		Assert.equals(6, b.y1);
+		map.setLevel(4, 5, 1);
+		Assert.equals(1, map.levelAt(4, 3));
+		Assert.equals(0, map.levelAt(3, 3), "the next block over is not touched");
+
+		final broken = BLOCKS.split('"00000", "00000", "00000", "00000"').join('"01000", "00000", "00000", "00000"');
+		final error = try {
+			builderFromSource(source(broken, 'levelBlock: 2, 3')).buildTilemap("m");
+			null;
+		} catch (e:BuilderError) e;
+		Assert.equals("tilemap_level_block", error?.code);
+		Assert.stringContains("the block of cells 0, 0 to 1, 2 is not whole", error?.message ?? "");
+
+		function expect(fragment:String, text:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(text);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("a block is 1 cell or more each way", '#t tileset { tileSize: 8 atlas: "fp" levelBlock: 0, 2 terrain g { cells: "grass" } }');
+		expect("1, 1 is every cell on its own", '#t tileset { tileSize: 8 atlas: "fp" levelBlock: 1, 1 terrain g { cells: "grass" } }');
+		expect("levelBlock already set", '#t tileset { tileSize: 8 atlas: "fp" levelBlock: 2, 2 levelBlock: 3, 2 terrain g { cells: "grass" } }');
+		expect("levelBlock: is for the square grid", '#t tileset { grid: hex, 16, 16, pointy, odd atlas: "fp" levelBlock: 2, 2 terrain g { cells: "grass" } }');
+	}
+
+	static final MUD_PLATEAU = '#m tilemap {
+		tileset: plains
+		size: 5, 7
+		legend { ".": grass, "m": mud }
+		terrain: [".....", ".mmm.", ".mmm.", ".mmm.", ".....", ".....", "....."]
+		levels:  ["00000", "01110", "01110", "01110", "00000", "00000", "00000"]
+	}';
+
+	@Test
+	public function testATerrainWithRimIsDrawnAsThatOneOnALevelsRim() {
+		final map = builderFromSource(source(MUD_PLATEAU, 'terrain mud { autotile: dirt rim: grass metadata { cost:int => 5 } }')).buildTilemap("m");
+		map.redraw();
+		Assert.equals("mud", map.terrainAt(1, 1), "the row says mud");
+		Assert.equals("grass", map.drawnTerrainAt(1, 1), "on the rim it is drawn as grass");
+		Assert.isTrue(map.onLevelRim(1, 1));
+		Assert.equals(1, map.metadataAt(1, 1).getIntOrDefault("cost", 0), "with grass's metadata");
+		Assert.equals("mud", map.drawnTerrainAt(2, 2), "inside the plateau it is mud");
+		Assert.equals(5, map.metadataAt(2, 2).getIntOrDefault("cost", 0));
+		Assert.isFalse(map.onLevelRim(2, 2));
+		// a cell lowered beside the middle puts it on the rim; raised again, it is inside
+		map.setLevel(2, 1, 0);
+		Assert.equals("grass", map.drawnTerrainAt(2, 2));
+		Assert.equals("mud", map.terrainAt(2, 2));
+		map.setLevel(2, 1, 1);
+		Assert.equals("mud", map.drawnTerrainAt(2, 2));
+		// mud painted on the rim is drawn as grass, and says it is mud
+		map.setTerrain(1, 2, ".");
+		map.setTerrain(1, 2, "m");
+		Assert.equals("mud", map.terrainAt(1, 2));
+		Assert.equals("grass", map.drawnTerrainAt(1, 2));
+
+		function expect(fragment:String, extra:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(source('#m tilemap { tileset: plains size: 1, 1 legend { ".": grass } terrain: ["."] }', extra));
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		expect("is the terrain itself", 'terrain mud { autotile: dirt rim: mud }');
+		expect("tileset has no terrain lava", 'terrain mud { autotile: dirt rim: lava }');
+		expect("rim: is given twice", 'terrain mud { autotile: dirt rim: grass rim: grass }');
+		expect("has a rim: of its own", 'terrain mud { autotile: dirt rim: clay } terrain clay { autotile: dirt rim: grass }');
+		expect("is an overlay", 'terrain mud { autotile: dirt rim: reed } terrain reed { autotile: dirt over: true }');
+	}
+
+	/** A tileset outlining grass alone, with a cross edge: its four inner corners missing when `partial` (nine pieces of a `tiles:` list). **/
+	static function crossEdgeSource(map:String, partial = false):String {
+		final nine = [for (_ in 0...9) 'generated(color(8, 8, #3A2A1A))'].join(' ');
+		final cliff = partial ? 'tiles: ' + nine + ' mapping: [0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8] allowPartialMapping: true' : 'demo: #3A2A1A, #6FA430';
+		return '
+			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8 }
+			#dirt autotile { format: corner tileSize: 8 demo: #886644, #664422 }
+			#cliff autotile { format: cross tileSize: 8 $cliff }
+			#gaps tileset {
+				tileSize: 8
+				atlas: "fp"
+				edge grass: cliff
+				terrain grass { cells: "grass" }
+				terrain dirt { autotile: dirt }
+			}
+			$map
+		';
+	}
+
+	static final SQUARE = '#m tilemap {
+		tileset: gaps
+		size: 7, 6
+		legend { ".": grass, "d": dirt }
+		terrain: [".......", ".......", ".......", ".......", ".......", "......."]
+		levels:  ["0000000", "0111100", "0111100", "0111100", "0111100", "0000000"]
+	}';
+
+	@Test
+	public function testArtGapsSayWhereTheTilesetHasNoArt() {
+		final map = builderFromSource(crossEdgeSource(SQUARE)).buildTilemap("m");
+		Assert.equals(0, map.artGaps().length, "a plateau of 4 x 4: every rim cell one of the 13 pieces");
+
+		// dirt on the rim: no edge for it
+		final dirtOnRim = map.gapsIfTerrain(1, 1, "d");
+		Assert.equals(1, dirtOnRim.length);
+		Assert.equals("edge", dirtOnRim[0].kind);
+		Assert.equals("dirt", dirtOnRim[0].terrain);
+		Assert.equals("grass", map.terrainAt(1, 1), "nothing changed");
+		Assert.equals(0, map.gapsIfTerrain(2, 2, "d").length, "dirt inside the plateau is drawn whole");
+
+		// a ledge one cell wide: the cross set has no piece for it, nor for the cell beside it with two notches
+		final ledge = map.gapsIfLevel(5, 2, 1);
+		Assert.isTrue(Lambda.exists(ledge, g -> g.x == 5 && g.y == 2 && g.kind == "piece" && g.autotile == "cliff"), "the ledge");
+		Assert.isTrue(Lambda.exists(ledge, g -> g.x == 4 && g.y == 2 && g.kind == "piece"), "the cell it hangs from");
+		Assert.equals(0, map.levelAt(5, 2), "nothing changed");
+		Assert.equals(0, map.artGaps().length);
+		map.setLevel(5, 2, 1);
+		Assert.equals(ledge.length, map.artGaps().length, "made, the gaps are the map's");
+		Assert.isTrue(map.artGaps()[0].message.indexOf("has no piece for the cells around it") >= 0);
+
+		// what the DevBridge's map_get is given
+		final described:Dynamic = map.describe();
+		Assert.equals(ledge.length, (described.artGaps : Array<Dynamic>).length);
+		Assert.equals(1, described.levelBlock.w);
+
+		// marked on the map when asked
+		map.showArtGaps = true;
+		@:privateAccess map.drawGapOverlay();
+		Assert.notNull(@:privateAccess map.gapOverlay);
+		map.showArtGaps = false;
+		Assert.isNull(@:privateAccess map.gapOverlay);
+	}
+
+	@Test
+	public function testArtGapsSayWhereAPieceIsAnothersStandIn() {
+		// an L-shaped plateau has an inner corner, which the edge maps none of: the closest piece is drawn
+		final l = SQUARE.split('"0111100", "0111100", "0111100", "0111100"').join('"0111100", "0111100", "0111111", "0111111"');
+		final map = builderFromSource(crossEdgeSource(l, true)).buildTilemap("m");
+		final gaps = map.artGaps();
+		Assert.isTrue(Lambda.exists(gaps, g -> g.x == 4 && g.y == 3 && g.kind == "piece" && g.index == 9), "the inner corner (NE) at 4, 3");
+		Assert.isTrue(Lambda.exists(gaps, g -> g.message.indexOf("has no piece 9 of its own") >= 0));
+		Assert.isFalse(builderFromSource(crossEdgeSource(l, true)).autotileHasPiece("cliff", 9));
+		Assert.isTrue(builderFromSource(crossEdgeSource(l, true)).autotileHasPiece("cliff", 8));
+	}
+
+	@Test
+	public function testArtGapsSayWhereADropHasNoSide() {
+		// the plains tileset has a rise of 1 only: a drop of 2 has no side
+		final map = build(PLATEAU);
+		Assert.equals(0, map.artGaps().length);
+		final gaps = map.gapsIfLevel(2, 2, 2);
+		Assert.isTrue(Lambda.exists(gaps, g -> g.kind == "side" && g.x == 2 && g.y == 2 && g.toward == "down" && g.level == 2), "a drop of two levels");
+		Assert.equals(1, map.levelAt(2, 2), "nothing changed");
 	}
 }

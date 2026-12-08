@@ -290,8 +290,12 @@ rise 1 {
     side: "face"  left: "faceL"  right: "faceR"  span: 2
     outerLeft: "wedgeL"  outerRight: "wedgeR"     // past a run's end, where the ground falls away
     innerLeft: "cornerL" innerRight: "cornerR"    // the end against higher ground
+    singleInnerLeft: "oneInL"  singleInnerRight: "oneInR"  singleInner: "oneIn"   // one cell wide, so
 }
 ```
+
+An end is inner where the face ends against something nearer than itself: a raised top beside the
+cell past the end, or a higher cell's face past it.
 
 ![A side's ends, wedges and inner corners](../test/examples/192-tilemapRiseCorners/reference.png)
 
@@ -301,6 +305,32 @@ Many packs draw a raised top as an island: nine pieces, a cross set's corners, s
 with no inner corners. `allowPartialMapping: true` draws the middle there.
 
 ![An L, a U and a ring of raised ground drawn with a cross set of nine pieces](../test/examples/197-autotileCrossPartial/reference.png)
+
+### What the art can draw
+
+A cross set's 13 pieces have none for a ledge one cell wide, a step of one cell (an edge with a
+notch on its far side) or a cell alone: those are drawn with the closest piece, which is not what is
+there. A pack whose sides are thick slopes needs wider still. Say so in the tileset, and levels go in
+blocks the art can draw:
+
+```manim
+#plains tileset {
+    …
+    levelBlock: 3, 2        // levels are whole blocks of 3 x 2 cells, on multiples of them
+    terrain grass { cells: "grass" }
+    terrain dirt { autotile: dirtCorner  rim: grass }   // on a plateau's rim, drawn as grass
+}
+```
+
+`setLevel` then changes the whole block a cell is in, and a map whose levels rows are not in whole
+blocks is an error (`tilemap_level_block`). A pack whose cliff has a grass top only has no edge for
+dirt or water: `rim: grass` draws such a terrain as grass on a raised level's rim (`terrainAt` still
+says dirt, `drawnTerrainAt` grass).
+
+For the rest, ask the map: `map.artGaps()` lists the cells where the tileset has no art for what is
+there (a rim with no edge, a drop with no side, a piece the autotile has not or stands another in
+for), `map.showArtGaps = true` marks them in magenta, and `gapsIfLevel(x, y, level)` /
+`gapsIfTerrain(x, y, char)` say what a change would add, so an editor can refuse it.
 
 ### Walls one cell thick
 
@@ -344,6 +374,20 @@ levels {
 
 ![Stairs up a cliff](../test/examples/193-tilemapRamps/reference.png)
 
+The steps stand lower than the cliff beside them, so the cliff's top and face beside a flight have
+an outline toward it, and a flight at the cliff's corner has one at its own end. Art for that is
+drawn over what is there:
+
+```manim
+ramp stairs {
+    …
+    outerLeft: "stairsOutL"  outerRight: "stairsOutR"      // the flight's end, beside lower ground
+    topOuterLeft: "topOutL"  topOuterRight: "topOutR"      //   and its top step there
+    besideLeft: "faceByL"  besideRight: "faceByR"          // the face left / right of a flight
+    topBesideLeft: "rimByL"  topBesideRight: "rimByR"      //   and the top above it, over the edge
+}
+```
+
 ### Corners cut on a slant
 
 ```manim
@@ -360,7 +404,9 @@ cut gentle {                    // 2:1: two pieces, left to right
 ```
 
 The edge must be a `cross`, `blob47` or `connect16` autotile (a corner-format edge is
-`tilemap_cut`). Cuts on a staircase make one slant.
+`tilemap_cut`). Cuts on a staircase make one slant; where the slant goes on from a bottom corner up
+the staircase, `swJoin: "swJ"` and `seJoin: "seJ"` (as many as the corner's pieces) are drawn in place
+of `sw`/`se`, without the outline a lone cut has where its slant ends.
 
 ![Corners cut at 45 degrees and at 2:1](../test/examples/198-tilemapCutCorners/reference.png)
 
@@ -540,12 +586,13 @@ if (!map.solidAt(hero.x + dx, hero.y + dy)) hero.x += dx;
 | Call | Does |
 |------|------|
 | `setTerrain(x, y, char)` | a cell's ground and overlays, by legend character |
-| `setLevel(x, y, level)` | its height: edges, sides and bridges follow |
+| `setLevel(x, y, level)` | its height (its `levelBlock`'s whole block): edges, sides and bridges follow |
 | `setCell(layer, x, y, char)` | a layer's cell; an object at its anchor; `" "` clears it |
 | `setCornerCell(layer, x, y, char)` | a post of a layer `on: corners` |
 
 Only the chunk around a change is drawn again, and rules near it place their cells again. Reading a
-cell never draws anything.
+cell never draws anything. `gapsIfLevel` and `gapsIfTerrain` say first whether the tileset can draw
+the change (an empty list), and change nothing.
 
 **A map made in code.** `tilemap(fill(plains, terrain: $t, cols: $c, rows: $r))` in a programmable
 (or `builder.buildTilemapFill(...)`) makes a map of one terrain inside a ring of `none`; paint it
@@ -579,7 +626,7 @@ draw. Off the square grid only `full` and `none`.
 ### Looking at a running game
 
 In a `-D MULTIANIM_DEV` build the DevBridge lists the maps on screen (`map_list`) and describes one
-(`map_get`), and a `.manim` saved while the game runs is reloaded into the maps built from it
+(`map_get`, with the map's `artGaps`), and a `.manim` saved while the game runs is reloaded into the maps built from it
 ([devbridge.md](devbridge.md), [hot-reload.md](hot-reload.md)).
 
 ---
@@ -657,6 +704,7 @@ wrong; a mistake the parser sees is a parse error with a line and column.
 | `tilemap_object_outside`, `_overlap`, `_covered` | an object off the map, over another, or changed at a cell not its anchor | move its character; change it at its anchor (`objectAt`) |
 | `tilemap_tilesets` | two tilesets with another grid or tile size, or a name in both | make them match; rename one |
 | `tilemap_level`, `tilemap_layer` | `setLevel` with no character for that level, `setCell` on a layer the map has not | add the level to the levels legend; check the layer's name |
+| `tilemap_level_block` | with `levelBlock: w, h`, a block of the levels rows not at one level | raise or lower the whole block, on multiples of w and h from the top left |
 
 | It builds, but you see | Look at |
 |------------------------|---------|
@@ -667,3 +715,7 @@ wrong; a mistake the parser sees is a parse error with a line and column.
 | the hero walks over a wall's top | `draw: sorted` on the wall, and its `offset` |
 | a tree drawn over a figure in front of it | the tree is `over`; make it `sorted` |
 | hex roads in dashes, shores on the wrong sides | `sides:` on a Godot-numbered sheet |
+
+A map that builds can still ask for art the tileset has not: a dirt rim where only grass has an
+edge, a ledge one cell wide, a drop the rises do not reach. Nothing stops the build; `map.artGaps()`
+lists them and `showArtGaps` marks them (above, Lesson 4).

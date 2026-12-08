@@ -700,8 +700,9 @@ and `line` where the map's block is; `grid` the grid its tileset lays it on: `{k
 
 The map as it is now, in the shape it is written in: `{name, source, line, width, height, tileSize, grid,
 tileset, legend, terrain, levels, layers: [{name, sheet, draw, legend, rows}], marks: [{name, x, y, w?,
-h?}]}`. A map changed while the game runs (`setTerrain`, `setLevel`, `setCell`) answers with its rows as
-they are. Errors: `not_found`.
+h?}], levelBlock: {w, h}, artGaps: [{x, y, kind, terrain, level, toward, autotile, index, message}]}`. A map changed while the game runs (`setTerrain`, `setLevel`, `setCell`) answers with its rows as
+they are. `artGaps` are the cells where the tileset has no art for what the map asks (`TileMap.artGaps`: `edge`, a rim
+with no edge for its terrain; `side`, a drop with no rise; `piece`, an autotile piece missing or stood in for). Errors: `not_found`.
 
 ---
 

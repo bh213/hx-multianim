@@ -559,12 +559,15 @@ class ManimNeedsTest extends utest.Test {
 				atlas: "terrain"
 				edge: rim
 				terrain ground { autotile: rim }
-				rise 1 { side: "cliff" span: 1 }
-				ramp steps { piece: "stairs" single: "stairs1" top: "stairsTop" topLeft: "stairsTopL" topSingle: "stairs1Top" }
+				rise 1 { side: "cliff" span: 1 singleInner: "cliffIn" }
+				ramp steps { piece: "stairs" single: "stairs1" top: "stairsTop" topLeft: "stairsTopL" topSingle: "stairs1Top"
+					outerLeft: "stairsOut" topBesideRight: "rimBeside" }
+				cut slope { sw: "cutSW" swJoin: "cutSWJoin" }
 			}
 			#map tilemap { tileset: ts size: 2, 1 legend { "g": ground } terrain: ["gg"] }
 		');
-		Assert.same(["cliff", "stairs", "stairs1", "stairs1Top", "stairsTop", "stairsTopL"], cells(n, "terrain"));
+		Assert.same(["cliff", "cliffIn", "cutSW", "cutSWJoin", "rimBeside", "stairs", "stairs1", "stairs1Top", "stairsOut", "stairsTop", "stairsTopL"],
+			cells(n, "terrain"), "the side's inner single, the ramp's overlays, a cut's join piece too");
 	}
 
 	@Test

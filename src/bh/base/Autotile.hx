@@ -399,6 +399,25 @@ class Autotile {
 	}
 
 	/**
+	 * Whether the 13 cross pieces have one for a neighbour mask: the piece `getCrossIndex` picks
+	 * borders the same sides and is notched at the same diagonals (a diagonal counts where both its
+	 * sides are filled). False for a cell alone, a strip one cell wide, an edge with a notch on its
+	 * far side (a step of one cell), several notches: drawn with a piece that is not what is there.
+	 */
+	public static function crossHasPiece(mask8:Int):Bool {
+		final n = (mask8 & N) != 0;
+		final e = (mask8 & E) != 0;
+		final s = (mask8 & S) != 0;
+		final w = (mask8 & W) != 0;
+		var features = (n ? 0 : 1) | (e ? 0 : 2) | (s ? 0 : 4) | (w ? 0 : 8);
+		if (n && e && (mask8 & NE) == 0) features |= 16;
+		if (n && w && (mask8 & NW) == 0) features |= 32;
+		if (s && e && (mask8 & SE) == 0) features |= 64;
+		if (s && w && (mask8 & SW) == 0) features |= 128;
+		return crossFeatures[getCrossIndex(mask8)] == features;
+	}
+
+	/**
 	 * Blob47 lookup table mapping 256 possible neighbor combinations to 47 unique tiles.
 	 * Index is the 8-bit neighbor mask, value is the tile index (0-46).
 	 */

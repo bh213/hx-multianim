@@ -3662,6 +3662,8 @@ class MultiAnimBuilder {
 	 *  lifetime: multiParserResult never changes (hot reload creates a new builder). */
 	// Per autotile index, its tiles: one, or several drawn by turns (`mapping: [15: 7 | 8 | 9]`), each turned as its mapping says
 	var autotileTileCache:Map<String, Array<Null<Array<AutotileTile>>>> = [];
+	// Per autotile index, beside `autotileTileCache`: whether `allowPartialMapping` drew another's tile for it (`autotileHasPiece`)
+	var autotileFallbackCache:Map<String, Array<Bool>> = [];
 	var incrementalMode:Bool = false;
 	/** Set true while iterating a constant-count repeatable body in incremental mode (the loop has
 	 *  no settable-param dependency, so `hasIncrementalRepeat` is false but `incrementalMode` stays
@@ -10489,6 +10491,21 @@ class MultiAnimBuilder {
 		return variants == null ? null : variants[bh.base.Autotile.variantAt(x, y, variants.length)];
 	}
 
+	/**
+		Whether an autotile has a piece of its own for an index: false where `allowPartialMapping` draws
+		the closest mapped tile in its place (a fallback, standing in for art the sheet has not), and
+		for an index out of range; a corner format's 0, drawn as nothing, has. `missing_ref` for a
+		name the file has not.
+	**/
+	public function autotileHasPiece(name:String, index:Int):Bool {
+		final at = getAutotileDef(name);
+		final tiles = getAutotileTiles(name, at.node, at.def);
+		if (index < 0 || index >= tiles.length)
+			return false;
+		final fallbacks = autotileFallbackCache.get(name);
+		return fallbacks == null || !fallbacks[index];
+	}
+
 	/** The format of an autotile of this file; `missing_ref` for a name it has not. */
 	public function autotileFormat(name:String):AutotileFormat {
 		return getAutotileDef(name).def.format;
@@ -10781,6 +10798,10 @@ class MultiAnimBuilder {
 				final r = routeOf(autotileName);
 				r.builder.autotileCollide(r.name);
 			},
+			autotileHasPiece: (autotileName, index) -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileHasPiece(r.name, index);
+			},
 			frames: (sheet, cell) -> sheetBuilder(sheet).atlasFrames(sheet, cell),
 			// a layer's own sheet is the map's, written in this file
 			layerFrames: (sheet, cell) -> atlasFrames(sheet, cell),
@@ -10950,6 +10971,8 @@ class MultiAnimBuilder {
 				tileOffsetX: first.tileOffsetX,
 				tileOffsetY: first.tileOffsetY,
 				lift: first.lift,
+				levelBlockW: first.levelBlockW,
+				levelBlockH: first.levelBlockH,
 				atlas: first.atlas,
 				atlases: [for (s in sources) s.def.atlas],
 				edge: first.edge,
@@ -11024,7 +11047,8 @@ class MultiAnimBuilder {
 					throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is ramp $ramp, which tileset ' + def.tileset + ' has not ('
 						+ (tsRamps.length > 0 ? [for (r in tsRamps) r.name].join(", ") : "it has no ramp") + ')', "tilemap_ramp");
 		for (r in tsRamps)
-			for (piece in [r.piece, r.left, r.right, r.single, r.top, r.topLeft, r.topRight, r.topSingle])
+			for (piece in [r.piece, r.left, r.right, r.single, r.top, r.topLeft, r.topRight, r.topSingle, r.outerLeft, r.outerRight,
+				r.topOuterLeft, r.topOuterRight, r.besideLeft, r.besideRight, r.topBesideLeft, r.topBesideRight])
 				if (piece != null && !has(ts.atlas, piece))
 					throw builderErrorAt(node, 'tileset ' + def.tileset + ': ramp ' + r.name + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 		final tsCuts = ts.cuts != null ? ts.cuts : [];
@@ -11035,7 +11059,7 @@ class MultiAnimBuilder {
 					throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is cut $cut, which tileset ' + def.tileset + ' has not ('
 						+ (tsCuts.length > 0 ? [for (x in tsCuts) x.name].join(", ") : "it has no cut") + ')', "tilemap_cut");
 		for (x in tsCuts)
-			for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE])
+			for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE, x.swJoin, x.seJoin])
 				if (list != null)
 					for (piece in list)
 						if (!has(ts.atlas, piece))
@@ -11111,7 +11135,8 @@ class MultiAnimBuilder {
 		}
 		if (def.levels.length > 0) {
 			for (r in ts.rises)
-				for (piece in (r.sides : Array<Null<String>>).concat([r.left, r.right, r.single, r.outerLeft, r.outerRight, r.innerLeft, r.innerRight]))
+				for (piece in (r.sides : Array<Null<String>>).concat([r.left, r.right, r.single, r.outerLeft, r.outerRight, r.innerLeft, r.innerRight, r.singleInnerLeft,
+					r.singleInnerRight, r.singleInner]))
 					if (piece != null && !has(ts.atlas, piece))
 						throw builderErrorAt(node, 'tileset ' + def.tileset + ': rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 			// every rise the map has, in a direction the tileset draws sides toward, needs its rise
@@ -11266,11 +11291,14 @@ class MultiAnimBuilder {
 			return {sources: sources, turned: t != null ? t : [for (_ in sources) 0]};
 		}
 		final tiles:Array<Null<Array<AutotileTile>>> = [];
+		final fellBack:Array<Bool> = [for (_ in 0...count) false];
 		for (i in 0...count) {
 			var found = sourcesOf(i);
 			// corner index 0 is drawn as nothing: never a fallback's
-			if (found == null && partial && i != optionalIndex)
+			if (found == null && partial && i != optionalIndex) {
 				found = sourcesOf(fallbackOf(i));
+				fellBack[i] = true;
+			}
 			if (found == null) {
 				if (i == optionalIndex) {
 					tiles.push(null);
@@ -11320,6 +11348,7 @@ class MultiAnimBuilder {
 			tiles.push(missing ? null : variants);
 		}
 		autotileTileCache.set(name, tiles);
+		autotileFallbackCache.set(name, fellBack);
 		return tiles;
 	}
 

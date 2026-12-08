@@ -1135,6 +1135,14 @@ typedef TilesetTerrainDef = {
 	var ?offsetY:Int;
 	/** How a cell of it collides (`collide: full`): null to leave the shape under it as it is. **/
 	var ?collide:TileCollide;
+	/**
+		`rim: grass`: on a raised level's rim (a cell of the level with a lower neighbour, its 8 or a
+		hex's 6, the map's side counting as lower) a cell of this terrain is that terrain for the map:
+		drawn as it, outlined with its edge, with its sides, metadata and collision. For art whose
+		raised top is one terrain (a grass cliff top with no dirt one). `TileMap.terrainAt` stays the
+		cell's own; `drawnTerrainAt` says the one drawn. Null: itself everywhere.
+	**/
+	var ?rim:String;
 	/** What the game reads of a cell of this terrain: `metadata { cost:int => 2, swim:bool => true }`, as settings are written. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1196,12 +1204,16 @@ typedef TilesetRiseDef = {
 		wedge on the cells just past a run's first/last cell, where the cell beside its end stands
 		lower than its top (a slanted face round an outer corner), not drawn on a cell another side
 		covers; `innerLeft`/`innerRight` the run's end piece in place of `left`/`right` where the run
-		stops against ground as high as its top (an inner corner).
+		stops against ground as high as its top (an inner corner); `singleInnerLeft`/`singleInnerRight`
+		a side one cell wide whose left/right end stops so (the other plain), `singleInner` both.
 	**/
 	var ?outerLeft:String;
 	var ?outerRight:String;
 	var ?innerLeft:String;
 	var ?innerRight:String;
+	var ?singleInnerLeft:String;
+	var ?singleInnerRight:String;
+	var ?singleInner:String;
 	var span:Int;
 	/**
 		Where the side is drawn from the higher cell: down (the default), up, left or right on the
@@ -1325,6 +1337,14 @@ typedef TilesetDef = {
 	var ?cuts:Array<TilesetCutDef>;
 	/** The bridges a map's levels legend may lay over lower cells (`"=": bridge planks`); square grid only. **/
 	var ?bridges:Array<TilesetBridgeDef>;
+	/**
+		`levelBlock: w, h`: levels are whole blocks of w x h cells, the blocks on multiples of w and h
+		(the last ones cut by the map's right and bottom sides): a map's levels rows are one level a
+		block, and `TileMap.setLevel` changes the block a cell is in. For art that cannot draw a ledge
+		or a step narrower than a block. Null: every cell on its own. Square grid only.
+	**/
+	var ?levelBlockW:Int;
+	var ?levelBlockH:Int;
 }
 
 /**
@@ -1369,7 +1389,9 @@ typedef TilesetBridgeDef = {
 	on the cells beside it along the level's rim. Where cuts follow each other as a staircase, the
 	level's inner corners between them are drawn as its middle. `faceSW`/`faceSE` (as many as the
 	corner's pieces) are drawn in place of the side under a bottom corner, a frame a cell of its span.
-	Square grid, an edge drawn by cell (cross, blob47, connect16).
+	`swJoin`/`seJoin` (as many as the corner's pieces) in place of `sw`/`se` where a staircase's slant
+	goes on into the cut above (a same cut's corner a run across and a row up): no outline where the
+	slant leaves the cell. Square grid, an edge drawn by cell (cross, blob47, connect16).
 **/
 @:nullSafety
 typedef TilesetCutDef = {
@@ -1380,6 +1402,8 @@ typedef TilesetCutDef = {
 	var ?se:Array<String>;
 	var ?faceSW:Array<String>;
 	var ?faceSE:Array<String>;
+	var ?swJoin:Array<String>;
+	var ?seJoin:Array<String>;
 }
 
 /**
@@ -1402,6 +1426,22 @@ typedef TilesetRampDef = {
 	var ?topLeft:String;
 	var ?topRight:String;
 	var ?topSingle:String;
+	/**
+		Drawn over what is there, each where it applies: `outerLeft`/`outerRight` on the flight's first/last
+		cells (a frame a cell of the span) where the higher cell beside its end stands lower (the flight at
+		the level's corner), `topOuterLeft`/`topOuterRight` on its top cell there; `besideLeft`/`besideRight`
+		on the side's cells just left/right of the flight, where the higher cell above them is as high as the
+		flight's top, `topBesideLeft`/`topBesideRight` on that higher cell: the outlines a flight lower than
+		the level beside it gives them.
+	**/
+	var ?outerLeft:String;
+	var ?outerRight:String;
+	var ?topOuterLeft:String;
+	var ?topOuterRight:String;
+	var ?besideLeft:String;
+	var ?besideRight:String;
+	var ?topBesideLeft:String;
+	var ?topBesideRight:String;
 	/** How the cells it covers, over the rise's collides (`collide: full`): null to leave the shape under it as it is. **/
 	var ?collide:TileCollide;
 	/** What the game reads of the cells it covers, in place of the rise's: `metadata { climb:bool => true }`. **/

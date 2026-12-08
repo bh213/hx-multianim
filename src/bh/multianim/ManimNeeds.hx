@@ -907,7 +907,7 @@ class ManimNeedsTools {
 					if (r.left != null) addSheet(def.atlas, r.left);
 					if (r.right != null) addSheet(def.atlas, r.right);
 					if (r.single != null) addSheet(def.atlas, r.single);
-					for (corner in [r.outerLeft, r.outerRight, r.innerLeft, r.innerRight])
+					for (corner in [r.outerLeft, r.outerRight, r.innerLeft, r.innerRight, r.singleInnerLeft, r.singleInnerRight, r.singleInner])
 						if (corner != null) addSheet(def.atlas, corner);
 					any = true;
 				}
@@ -918,14 +918,15 @@ class ManimNeedsTools {
 						if (r.left != null) addSheet(def.atlas, r.left);
 						if (r.right != null) addSheet(def.atlas, r.right);
 						if (r.single != null) addSheet(def.atlas, r.single);
-						for (top in [r.top, r.topLeft, r.topRight, r.topSingle])
+						for (top in [r.top, r.topLeft, r.topRight, r.topSingle, r.outerLeft, r.outerRight, r.topOuterLeft, r.topOuterRight,
+							r.besideLeft, r.besideRight, r.topBesideLeft, r.topBesideRight])
 							if (top != null) addSheet(def.atlas, top);
 						any = true;
 					}
 				final cuts = def.cuts;
 				if (cuts != null)
 					for (x in cuts) {
-						for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE])
+						for (list in [x.nw, x.ne, x.sw, x.se, x.faceSW, x.faceSE, x.swJoin, x.seJoin])
 							if (list != null)
 								for (piece in list)
 									addSheet(def.atlas, piece);

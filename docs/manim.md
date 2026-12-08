@@ -2220,6 +2220,7 @@ sorting by feet stays right.
 | `left:`, `right:`, `single:` | Optional: the side's run's first end (left, or top), its last end, and a side one cell wide |
 | `outerLeft:`, `outerRight:` | Optional, square grid: a wedge on the `span` cells just past the run's first / last end, where the cell beside that end stands lower than the top (the face slanting round an outer corner). Not drawn on a cell another side covers, or one as high as the top; `sideAt` and the rise's metadata cover it as the side's own |
 | `innerLeft:`, `innerRight:` | Optional, square grid: the run's first / last end where it stops against ground as high as its top (an inner corner), in place of `left:`/`right:` |
+| `singleInnerLeft:`, `singleInnerRight:`, `singleInner:` | Optional, square grid: a side one cell wide whose left / right / both ends stop so, in place of `single:` |
 | `span: n` | How many cells the side covers |
 | `toward: down` | Which neighbour the side faces: `down` (the default), `up`, `left`, `right`. One rise a number and direction. On the isometric grid `down` (both front faces in one piece), `se` or `sw` (one face); on the hex grid `down` (also `lower`: the whole lower outline), `se`, `sw`, and `s` on flat hexes; `span:` may be left out there |
 | `metadata { … }` | What the game reads of the cells the side covers |
@@ -2231,7 +2232,12 @@ are wedges drawn on the cells past the first/last end at an outer corner, `span`
 where the cell is lower than the top and no side covers it (a side, of this run or another, wins its
 cell; so below a plus-shaped hill the lower arm's wedge gives way to the side arm's face for a cell and
 shows its second frame under it). `innerLeft:`/`innerRight:` take the end piece's place at an inner
-corner. Off the square grid a raised cell is lifted and shows its own faces, so these are refused there.
+corner: where the face ends against something nearer than itself, the top of the cell in front of the
+one past the end, as high as the run's top (looked at first: a face that ends beside a raised cell's
+top has that top's outline, even where the cell past its end is lower), or a cell past the end higher
+than the top (its face stands in front). A side one cell wide takes `singleInnerLeft:`,
+`singleInnerRight:` or `singleInner:` where one end or both stop so (`single:` where they are not
+given). Off the square grid a raised cell is lifted and shows its own faces, so these are refused there.
 `test/examples/192-tilemapRiseCorners` draws each of them in place.
 
 ```manim
@@ -2255,6 +2261,23 @@ there as before; the cell's metadata is the ramp's (in place of the rise's), and
 gives `{name, low, high, toward, x, y}` (`x, y` the ramp cell) for every cell the flight covers, null
 elsewhere. A ramp where no side falls (no higher cell beside it toward a rise's direction), or one the
 tileset has not, is a `tilemap_ramp` error; `setLevel` on a ramp cell makes it plain ground.
+
+A flight's steps stand lower than the level beside it, so the outlines around it change: where the
+level goes on beside the flight its edge and its face show an outline down their side toward the
+flight, and where the flight stands at the level's corner the flight's own end has one against the
+lower ground. Art for these is drawn over what is there, each optional: `outerLeft:`/`outerRight:` on
+the flight's first/last cells (a frame a cell of the span) where the higher cell beside that end is
+lower, `topOuterLeft:`/`topOuterRight:` on its top cell there; `besideLeft:`/`besideRight:` on the
+side's cells just left/right of the flight where the higher cell over them is as high as the flight's
+top, `topBesideLeft:`/`topBesideRight:` on that higher cell, over its edge.
+
+```manim
+ramp stairs {
+    piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1"
+    outerLeft: "stairsOutL" outerRight: "stairsOutR" topOuterLeft: "topOutL" topOuterRight: "topOutR"
+    besideLeft: "faceByL" besideRight: "faceByR" topBesideLeft: "rimByL" topBesideRight: "rimByR"
+}
+```
 
 ```manim
 #stone tileset {
@@ -2291,7 +2314,10 @@ of `nw`/`sw`'s pieces and the last of `ne`/`se`'s). Under a bottom corner (`sw`,
 `faceSW:`/`faceSE:` in its place, as many as the corner's pieces, a frame a cell of the rise's `span`,
 and no `outerLeft`/`outerRight` wedge turns that corner. Cuts marked on a staircase (each step one cell
 up and one or two along) make one long slant: the level's inner corners between them, which the slant
-crosses at their corner, are drawn as its middle. `map.cutAt(cx, cy)` gives `{name, corner, along,
+crosses at their corner, are drawn as its middle; a bottom corner whose slant goes on into the same
+cut's same corner a step up (up-left for `sw`, up-right for `se`: a run across and a row up) takes
+`swJoin:`/`seJoin:` in place of `sw:`/`se:`, as many pieces, where the art has no outline at the
+slant's end. `map.cutAt(cx, cy)` gives `{name, corner, along,
 run, x, y}` (`along` the cell's piece among the corner's `run`, `x, y` the corner cell), null
 elsewhere; `sideAt` and the metadata are a level's and a side's as before. A cut on no corner, on a
 cell one wide (several corners), on a corner the cut has no pieces for, a 2:1 one whose cell beside it
@@ -2857,10 +2883,13 @@ and faces, a platform, animated water and a long building among people.
   has its ends, where the rise names them: `left` is the run's end on the left of the screen, `right`
   on the right, `single` a side one cell long, the middles (`side: "a", "b"`) taken in turn from the
   left end. On the isometric grid an `se` face's run goes along its column, an `sw` face's along its
-  row, and the front of `toward: down` from the `sw` faces up to the corner on to the `se` faces. On
+  row, and the front of `toward: down` from the `sw` faces up to the corner on to the `se` faces, and
+  on into the front of a raised cell beside it on screen, the two meeting in a corner turned away. On
   the hex grid every run follows the raised cells' lower outline, whose faces zigzag: along a row
-  and its neighbours' faces, up a pointy hex's upright side to the row above where the outline turns
-  so, a face's run going on as far as the same face shows. A run is a level of side's: a cell two up
+  and its neighbours' faces, a face's run going on as far as the same face shows. Where the outline
+  goes up a pointy hex's upright side to the row above, the face below ends (its end stands out
+  over the lower ground beside it: `right` or `left`) and the face above goes on down to it (its end
+  hidden behind the lower cell's top). A run is a level of side's: a cell two up
   beside one up goes on with its neighbour's run in its lower piece and ends its own in its upper one,
   and a run never goes on to a cell that stands lower (the outline turns back there).
 - **An opening in a raised cell's side** (`draw: side`, see "An opening in a side" under [Tileset](#tileset)): placed

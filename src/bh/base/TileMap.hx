@@ -54,6 +54,12 @@ typedef TileMapTiles = {
 	/** An autotile's shapes by piece (`collide { }`), or null when it has none. **/
 	var ?autotileCollide:(name:String) -> Null<Map<Int, TileCollide>>;
 
+	/**
+		Whether an autotile has a piece of its own for an index, false where another's stands in for it
+		(`allowPartialMapping`): what `TileMap.artGaps` reports as a missing piece. Taken as true when not given.
+	**/
+	var ?autotileHasPiece:(name:String, index:Int) -> Bool;
+
 	/** The frames of a name in a sheet, each placed in its untrimmed frame (`TileMap.frameOf`), or null when the sheet has no such name. **/
 	var frames:(sheet:String, name:String) -> Null<Array<MapFrame>>;
 
@@ -160,6 +166,36 @@ typedef TilemapBridge = {
 	final runs:String;
 	final from:Int;
 	final to:Int;
+}
+
+/**
+	A cell where the tileset has no art for what the map asks (`TileMap.artGaps`), so it is drawn
+	with less or with another piece:
+	- `edge`: a raised level's rim whose terrain has no edge, where the tileset outlines others
+	  (`edge:`, `edge <terrain>:`): its outline is not drawn;
+	- `side`: a drop the tileset draws sides for (a rise facing that way), with no rise for this
+	  terrain or this many levels: its side is not drawn;
+	- `piece`: an autotile's piece the cells around ask for (a level's edge, or the cell's terrain)
+	  that the autotile has not: a cross set's pattern of its 13 has none for (a ledge one cell wide,
+	  an edge with a notch on its far side, a cell alone), or an index `allowPartialMapping` draws
+	  another's tile for.
+**/
+typedef TilemapArtGap = {
+	final x:Int;
+	final y:Int;
+	/** `edge`, `side` or `piece`. **/
+	final kind:String;
+	/** The terrain the cell is drawn as (`drawnTerrainAt`), null for none. **/
+	final terrain:Null<String>;
+	/** The level whose edge or side it is (an edge's, a side's top); the cell's own for a terrain's piece. **/
+	final level:Int;
+	/** A side's direction (`down`, …), null for the others. **/
+	final toward:Null<String>;
+	/** The autotile of a missing piece, null for the others. **/
+	final autotile:Null<String>;
+	/** The index the cells ask that autotile for (-1 for the others); for a cross set's pattern with no piece, the one drawn in its place. **/
+	final index:Int;
+	final message:String;
 }
 
 /**
@@ -391,6 +427,35 @@ class TileMap extends h2d.Object {
 	public var width(default, null):Int = 0;
 	public var height(default, null):Int = 0;
 
+	/**
+		The tileset's `levelBlock: w, h` (1 and 1 without one): levels are whole blocks of that many
+		cells, the blocks on multiples of it from the map's top left; `setLevel` changes the block a
+		cell is in.
+	**/
+	public var levelBlockW(default, null):Int = 1;
+	public var levelBlockH(default, null):Int = 1;
+
+	/**
+		Whether the cells where the tileset has no art for what the map asks are marked on the map: a
+		magenta frame over each of `artGaps()`, kept up to date as the map changes. Off by default;
+		for a game's editor or a debug key.
+	**/
+	public var showArtGaps(default, set):Bool = false;
+
+	// The marks `showArtGaps` draws, and the rows' version they were drawn at
+	var gapOverlay:Null<h2d.Graphics> = null;
+	var gapOverlayVersion = -1;
+
+	function set_showArtGaps(v:Bool):Bool {
+		showArtGaps = v;
+		if (!v && gapOverlay != null) {
+			gapOverlay.remove();
+			gapOverlay = null;
+		}
+		gapOverlayVersion = -1;
+		return v;
+	}
+
 	/** Cells a side of a chunk: what is drawn again when a cell changes, and what culling keeps or drops. `setChunkSize` changes it. **/
 	public var chunkSize(default, null):Int;
 
@@ -465,6 +530,12 @@ class TileMap extends h2d.Object {
 	// (-1 for none), its level (0 without levels), and its platform's index in `platformNames` (-1
 	// for the ground); the rows are strings, and a character read from one is a string made
 	var terrainIndex:Array<Int> = [];
+	// Per cell: the ground terrain its row says (-1 for none), which `terrainIndex` is but on a raised
+	// level's rim, where a terrain with `rim:` is drawn as that one (`rimGround`); per terrain the
+	// index of its `rim:` terrain, -1 for none; and whether any terrain has one
+	var writtenGround:Array<Int> = [];
+	var rimGround:Array<Int> = [];
+	var anyRim = false;
 	// Per cell, kept as `terrainIndex` is: the overlays on it, one bit an overlay (`overlayBitOf`), and
 	// which of the legend's sets of overlays that is (`overlayComboBits`, 0 for none), for its metadata
 	var overlayBits:Array<Int> = [];
@@ -490,6 +561,11 @@ class TileMap extends h2d.Object {
 	var rampIndex:Array<Int> = [];
 	// Whether a ramp has a `top:` to draw on the higher cells it hangs from (`drawRampTops`)
 	var rampTops = false;
+	// a ramp draws over the level's cells around its top (`topOuterLeft:` … `topBesideRight:`)
+	var rampTopOverlays = false;
+	// the overlays of one cell, filled and read in one loop step of `drawRampTops` (nothing it calls
+	// fills it again): not kept, not shared with another caller
+	final rampOverlayNames:Array<String> = [];
 	// Per cell, worked out with the sides (`scanRises`), as `sides` is: the ramp drawn over it (-1 for
 	// none), and for it the higher cell's level, the side's direction (by its index in `towardNames`)
 	// and the ramp's own cell, the first beyond the higher cell
@@ -704,6 +780,8 @@ class TileMap extends h2d.Object {
 		terrainMetadata = [for (t in tileset.terrains) tiles.metadata(t.metadata)];
 		rampDefs = tileset.ramps != null ? tileset.ramps : [];
 		rampTops = Lambda.exists(rampDefs, r -> r.top != null);
+		rampTopOverlays = Lambda.exists(rampDefs, r -> r.topOuterLeft != null || r.topOuterRight != null || r.topBesideLeft != null
+			|| r.topBesideRight != null);
 		bridgeDefs = tileset.bridges != null ? tileset.bridges : [];
 		bridgeSpan = 0;
 		for (b in bridgeDefs)
@@ -754,7 +832,13 @@ class TileMap extends h2d.Object {
 		final cellClocks:Map<String, Int> = [];
 		final cells = width * height;
 		readLegend();
-		terrainIndex = [for (cy in 0...height) for (cx in 0...width) groundOfChar(this.def.terrain[cy].charAt(cx))];
+		writtenGround = [for (cy in 0...height) for (cx in 0...width) groundOfChar(this.def.terrain[cy].charAt(cx))];
+		terrainIndex = writtenGround.copy();
+		rimGround = [for (t in tileset.terrains) t.rim != null ? terrainIndexOf(t.rim) : -1];
+		anyRim = Lambda.exists(rimGround, r -> r >= 0);
+		levelBlockW = tileset.levelBlockW ?? 1;
+		levelBlockH = tileset.levelBlockH ?? 1;
+		gapOverlayVersion = -1;
 		overlayCombo = [for (cy in 0...height) for (cx in 0...width) overlaysOfChar(this.def.terrain[cy].charAt(cx))];
 		overlayBits = [for (combo in overlayCombo) overlayComboBits[combo]];
 		platformNames = [];
@@ -787,6 +871,7 @@ class TileMap extends h2d.Object {
 					levels.length > 0 && levelBridges != null ? bridgeIndexOf(levelBridges.get(levels[cy].charAt(cx))) : -1
 		];
 		readBridges();
+		checkLevelBlocks();
 		rampCover = [for (_ in 0...cells) -1];
 		rampHigh = [for (_ in 0...cells) -1];
 		rampToward = [for (_ in 0...cells) -1];
@@ -911,6 +996,11 @@ class TileMap extends h2d.Object {
 		cullMargin = (grid.kind == Orthogonal ? (1 + objectReach) * tileSize + Std.int(Math.abs(grid.offsetX) + Math.abs(grid.offsetY)) : marginOffGrid())
 			+ cellOffset;
 		readRises();
+		// the rims, once the rises are known: a ramp counts as the level it climbs to
+		if (anyRim)
+			for (cy in 0...height)
+				for (cx in 0...width)
+					terrainIndex[cy * width + cx] = groundDrawnAt(cx, cy);
 		checkRamps();
 		checkCuts();
 		checkBridges();
@@ -1435,6 +1525,23 @@ class TileMap extends h2d.Object {
 		return -1;
 	}
 
+	/**
+		Whether a bottom corner's cut piece on (cx, cy) (`v` as `cutPieceAt` gives it) goes on up a
+		staircase: the same cut's same corner a run across and a row up (sw to the left, se to the
+		right), so the slant leaves the cell into it.
+	**/
+	function cutJoined(cx:Int, cy:Int, v:Int):Bool {
+		final at = Std.int(v / CUT_RUN);
+		final corner = at % 4;
+		if (corner < 2)
+			return false;
+		final run = cutRunOf(at);
+		final along = v % CUT_RUN;
+		final cornerX = cx - (corner == 2 ? along : along - (run - 1));
+		final x = corner == 2 ? cornerX - run : cornerX + run;
+		return inside(x, cy - 1) && cutCornerAt(x, cy - 1) == at;
+	}
+
 	/** The corner a cell's cut piece cuts (0 nw … 3 se), -1 for none. **/
 	inline function cutCornerOf(cx:Int, cy:Int):Int {
 		final v = cutPieceAt(cx, cy);
@@ -1658,6 +1765,50 @@ class TileMap extends h2d.Object {
 			return end != null ? end : top;
 		}
 		return null;
+	}
+
+	/** The ramp the side of a higher cell (cx, cy) toward a direction falls on; -1 for none. **/
+	function rampOfSide(cx:Int, cy:Int, toward:Int, dx:Int, dy:Int):Int {
+		if (!inside(cx, cy) || !inside(cx + dx, cy + dy))
+			return -1;
+		final ramp = rampIndex[(cy + dy) * width + cx + dx];
+		return ramp >= 0 && riseIndexAt(cx, cy, toward, dx, dy) >= 0 ? ramp : -1;
+	}
+
+	/**
+		The overlays ramps put on a higher cell (cx, cy) at `level`, over its edge or its own top, into
+		`out` (emptied first): on a flight's top `topOuterLeft`/`topOuterRight` where the cell beside its
+		end stands lower; on a cell of the level beside a flight's top `topBesideLeft` (the flight on its
+		right) / `topBesideRight` (on its left).
+	**/
+	function rampTopOverlaysAt(cx:Int, cy:Int, level:Int, out:Array<String>):Void {
+		out.resize(0);
+		for (ti in 0...towardNames.length) {
+			final step = towardStep(towardNames[ti]);
+			final dx = step.dx;
+			final dy = step.dy;
+			final px = dy != 0 ? 1 : 0;
+			final py = dx != 0 ? 1 : 0;
+			final own = rampOfSide(cx, cy, ti, dx, dy);
+			if (own >= 0) {
+				final def = rampDefs[own];
+				if (def.topOuterLeft != null && !rampUnder(cx - px, cy - py, own, ti, dx, dy) && lowerThan(cx - px, cy - py, level))
+					out.push(def.topOuterLeft);
+				if (def.topOuterRight != null && !rampUnder(cx + px, cy + py, own, ti, dx, dy) && lowerThan(cx + px, cy + py, level))
+					out.push(def.topOuterRight);
+				continue;
+			}
+			for (side in 0...2) {
+				final bx = side == 0 ? cx + px : cx - px;
+				final by = side == 0 ? cy + py : cy - py;
+				final ramp = rampOfSide(bx, by, ti, dx, dy);
+				if (ramp < 0 || levelIndex[by * width + bx] != level)
+					continue;
+				final piece = side == 0 ? rampDefs[ramp].topBesideLeft : rampDefs[ramp].topBesideRight;
+				if (piece != null)
+					out.push(piece);
+			}
+		}
 	}
 
 	/** Whether the side of a higher cell (cx, cy) toward a direction falls on a cell of the ramp `ramp`. **/
@@ -1960,12 +2111,72 @@ class TileMap extends h2d.Object {
 		return cx >= 0 && cy >= 0 && cx < width && cy < height;
 	}
 
-	/** The cell's ground terrain's name, or null for `none` (a cell of overlays alone too) and outside the map. **/
+	/**
+		The cell's ground terrain's name, as its row says, or null for `none` (a cell of overlays alone
+		too) and outside the map. On a raised level's rim a terrain with `rim:` is drawn as another:
+		`drawnTerrainAt` says which.
+	**/
 	public function terrainAt(cx:Int, cy:Int):Null<String> {
+		if (!inside(cx, cy))
+			return null;
+		final i = writtenGround[cy * width + cx];
+		return i < 0 ? null : tileset.terrains[i].name;
+	}
+
+	/**
+		The ground terrain a cell is drawn as: `terrainAt`'s, but on a raised level's rim, where a
+		terrain with `rim: t` is `t` (its tiles, its level's edge and sides, its metadata and collision).
+		Null for `none` and outside the map.
+	**/
+	public function drawnTerrainAt(cx:Int, cy:Int):Null<String> {
 		if (!inside(cx, cy))
 			return null;
 		final i = terrainIndex[cy * width + cx];
 		return i < 0 ? null : tileset.terrains[i].name;
+	}
+
+	/** Whether a cell is on the rim of its level: raised, of the ground (no platform, no ramp), with a cell (of 8, a hex's 6) not as high, the map's edge counted so. **/
+	public function onLevelRim(cx:Int, cy:Int):Bool {
+		if (!inside(cx, cy))
+			return false;
+		final i = cy * width + cx;
+		final level = levelIndex[i];
+		if (level <= 0 || platformIndex[i] >= 0 || (rampIndex.length > 0 && rampIndex[i] >= 0))
+			return false;
+		if (grid.kind == Hex) {
+			for (d in 0...6)
+				if (!filledAt(grid.neighbourX(cx, cy, d), grid.neighbourY(cx, cy, d), level)) return true;
+		} else
+			for (dy in -1...2)
+				for (dx in -1...2)
+					if (!filledAt(cx + dx, cy + dy, level)) return true;
+		return false;
+	}
+
+	/** Whether a cell counts as filled for the outline of `level`, as `levelMask` says it: the ground at that level or above, or a ramp up to it. **/
+	function filledAt(cx:Int, cy:Int, level:Int):Bool {
+		if (!inside(cx, cy))
+			return false;
+		final i = cy * width + cx;
+		return (levelIndex[i] >= level && platformIndex[i] < 0) || (rampIndex.length > 0 && rampIndex[i] >= 0 && rampTopAt(cx, cy) >= level);
+	}
+
+	/** The ground a cell is drawn as (`terrainIndex`): its written one, or that one's `rim:` on a rim. **/
+	function groundDrawnAt(cx:Int, cy:Int):Int {
+		final w = writtenGround[cy * width + cx];
+		if (!anyRim || w < 0)
+			return w;
+		final r = rimGround[w];
+		return r >= 0 && onLevelRim(cx, cy) ? r : w;
+	}
+
+	/** The cells around one (and it) drawn again as `groundDrawnAt` says, after a level changed: a rim moved. **/
+	function refreshRimGround(x0:Int, y0:Int, x1:Int, y1:Int):Void {
+		if (!anyRim)
+			return;
+		for (cy in (y0 > 0 ? y0 : 0)...(y1 < height ? y1 : height))
+			for (cx in (x0 > 0 ? x0 : 0)...(x1 < width ? x1 : width))
+				terrainIndex[cy * width + cx] = groundDrawnAt(cx, cy);
 	}
 
 	/** The overlays on a cell (`over: true` terrains, `"=": water + boardwalk`), in the order they are drawn, bottom first; empty for none and outside the map. **/
@@ -2314,22 +2525,31 @@ class TileMap extends h2d.Object {
 		it, a line's or an overlay's its own and those it joins.
 	**/
 	function pieceIndexAt(t:Int, cx:Int, cy:Int):Int {
-		final format:AutotileFormat = cast pieceFormat[t];
+		return pieceIndexOf(t, cast pieceFormat[t], cx, cy);
+	}
+
+	/** Whether a cell (by its index) is in terrain `t`'s autotile mask, as `pieceIndexAt` reads it for an autotile of `format`. **/
+	inline function inPieceMask(t:Int, format:AutotileFormat, n:Int):Bool {
 		final joins = joinBitsOf[t];
+		return format != Connect16 && joins == 0 ? countedAs(n) >= t : joins != 0 ? (overlayBits[n] & joins) != 0 : terrainIndex[n] == t
+			|| joinedIndex[n] == t;
+	}
+
+	/** `pieceIndexAt` for an autotile of `format` (a terrain's autotiles share one); -1 for the corner format, whose pieces are on corners. **/
+	function pieceIndexOf(t:Int, format:AutotileFormat, cx:Int, cy:Int):Int {
 		for (dy in 0...3) {
 			final row = pieceMask[dy];
 			for (dx in 0...3) {
 				final x = cx + dx - 1;
 				final y = cy + dy - 1;
-				if (!inside(x, y)) {
-					row[dx] = 0;
-					continue;
-				}
-				final n = y * width + x;
-				row[dx] = (format != Connect16 && joins == 0 ? countedAs(n) >= t : joins != 0 ? (overlayBits[n] & joins) != 0 : terrainIndex[n] == t
-					|| joinedIndex[n] == t) ? 1 : 0;
+				row[dx] = inside(x, y) && inPieceMask(t, format, y * width + x) ? 1 : 0;
 			}
 		}
+		return indexOverPieceMask(format, cx, cy);
+	}
+
+	/** The index of an autotile of `format` for the cell at the middle of `pieceMask`, the map's cell (cx, cy); -1 for the corner format. **/
+	function indexOverPieceMask(format:AutotileFormat, cx:Int, cy:Int):Int {
 		return switch format {
 			case Cross: Autotile.getCrossIndex(Autotile.getNeighborMask8(pieceMask, 1, 1));
 			case Blob47: Autotile.getBlob47Index(Autotile.getNeighborMask8(pieceMask, 1, 1));
@@ -2371,7 +2591,8 @@ class TileMap extends h2d.Object {
 			throw BuilderError.of('tilemap $mapName: "$char" is not in the legend', "tilemap_legend");
 		def.terrain[cy] = replaceAt(def.terrain[cy], cx, char);
 		final i = cy * width + cx;
-		terrainIndex[i] = groundOfChar(char);
+		writtenGround[i] = groundOfChar(char);
+		terrainIndex[i] = groundDrawnAt(cx, cy);
 		overlayCombo[i] = overlaysOfChar(char);
 		overlayBits[i] = overlayComboBits[overlayCombo[i]];
 		// a rise may be the terrain's own, so a terrain change reaches as far as a level's
@@ -2384,10 +2605,73 @@ class TileMap extends h2d.Object {
 
 	/**
 		Changes a cell's level: the ground raised to `level` (a digit, or a character of the map's
-		levels legend that is not a platform's); the map is drawn again there (see `redraw`).
+		levels legend that is not a platform's); the map is drawn again there (see `redraw`). With the
+		tileset's `levelBlock: w, h` the whole block the cell is in changes (`levelBlockOf`), cut short
+		at the map's sides. A ramp, cut or bridge on a cell changed is taken off it.
 	**/
 	public function setLevel(cx:Int, cy:Int, level:Int):Void {
 		checkInside(cx, cy);
+		final c = levelChar(level);
+		if (levelBlockW == 1 && levelBlockH == 1) {
+			setLevelCell(cx, cy, level, c);
+			return;
+		}
+		final x0 = cx - cx % levelBlockW;
+		final y0 = cy - cy % levelBlockH;
+		for (y in y0...(y0 + levelBlockH < height ? y0 + levelBlockH : height))
+			for (x in x0...(x0 + levelBlockW < width ? x0 + levelBlockW : width))
+				setLevelCell(x, y, level, c);
+	}
+
+	/**
+		With `levelBlock: w, h`, every block of the written levels is whole: its cells of the ground
+		(a ramp's, a cut's and a bridge's cells aside, which mark the cells they are on) at one level and
+		of one platform. `BuilderError` `tilemap_level_block` for the first block that is not.
+	**/
+	function checkLevelBlocks():Void {
+		if ((levelBlockW == 1 && levelBlockH == 1) || def.levels.length == 0)
+			return;
+		var by = 0;
+		while (by < height) {
+			var bx = 0;
+			while (bx < width) {
+				var first = -1;
+				for (y in by...(by + levelBlockH < height ? by + levelBlockH : height))
+					for (x in bx...(bx + levelBlockW < width ? bx + levelBlockW : width)) {
+						final i = y * width + x;
+						if ((rampIndex.length > 0 && rampIndex[i] >= 0) || (cutIndex.length > 0 && cutIndex[i] >= 0)
+							|| (bridgeIndex.length > 0 && bridgeIndex[i] >= 0))
+							continue;
+						if (first < 0) {
+							first = i;
+							continue;
+						}
+						if (levelIndex[i] != levelIndex[first] || platformIndex[i] != platformIndex[first])
+							throw BuilderError.of('tilemap $mapName: its tileset ' + tilesetWords() + ' has levelBlock: $levelBlockW, $levelBlockH, and the block of cells '
+								+ bx + ', ' + by + ' to ' + (bx + levelBlockW - 1) + ', ' + (by + levelBlockH - 1) + ' is not whole: cell ' + (first % width) + ', '
+								+ Std.int(first / width) + ' is ' + levelWords(first) + ' and cell $x, $y ' + levelWords(i)
+								+ ' (the levels rows go in whole blocks, on multiples of the block from the top left)', "tilemap_level_block");
+					}
+				bx += levelBlockW;
+			}
+			by += levelBlockH;
+		}
+	}
+
+	function levelWords(i:Int):String {
+		final p = platformIndex[i];
+		return 'level ' + levelIndex[i] + (p >= 0 ? ' of platform ' + platformNames[p] : '');
+	}
+
+	/** The cells `setLevel` changes for a cell: its `levelBlock` (the cell alone without one), cut short at the map's sides; x1 and y1 past the last. **/
+	public function levelBlockOf(cx:Int, cy:Int):{x0:Int, y0:Int, x1:Int, y1:Int} {
+		final x0 = cx - cx % levelBlockW;
+		final y0 = cy - cy % levelBlockH;
+		return {x0: x0, y0: y0, x1: x0 + levelBlockW < width ? x0 + levelBlockW : width, y1: y0 + levelBlockH < height ? y0 + levelBlockH : height};
+	}
+
+	/** The levels row's character for the ground at `level`; `tilemap_level` when none stands for it. **/
+	function levelChar(level:Int):String {
 		var c:Null<String> = level >= 0 && level <= 9 ? String.fromCharCode("0".code + level) : null;
 		if (c == null)
 			for (key => value in def.levelLegend)
@@ -2399,6 +2683,10 @@ class TileMap extends h2d.Object {
 		if (c == null)
 			throw BuilderError.of('tilemap $mapName: no character stands for the ground at level $level (a digit, or one of the levels legend that is not a platform)',
 				"tilemap_level");
+		return c;
+	}
+
+	function setLevelCell(cx:Int, cy:Int, level:Int, c:String):Void {
 		if (def.levels.length == 0)
 			def.levels = [for (_ in 0...height) StringTools.lpad("", "0", width)];
 		def.levels[cy] = replaceAt(def.levels[cy], cx, c);
@@ -2410,6 +2698,8 @@ class TileMap extends h2d.Object {
 			cutIndex[cy * width + cx] = -1;
 		if (bridgeIndex.length > 0)
 			bridgeIndex[cy * width + cx] = -1;
+		// a rim moved: the cells by it may be drawn as their `rim:` terrain now, or no more
+		refreshRimGround(cx - 1, cy - 1, cx + 2, cy + 2);
 		touchRises(cx, cy);
 		refreshBridges();
 		refreshRules(cx, cy);
@@ -2748,7 +3038,291 @@ class TileMap extends h2d.Object {
 			levelBridges: def.levelBridges != null ? mapToObject(def.levelBridges) : {},
 			layers: [for (l in def.layers) {name: l.name, sheet: l.sheet, draw: l.draw, on: l.on ?? "cells", legend: mapToObject(l.legend), rows: l.rows.copy()}],
 			marks: [for (m in def.marks) m.w != null ? {name: m.name, x: m.x, y: m.y, w: m.w, h: m.h} : {name: m.name, x: m.x, y: m.y}],
+			levelBlock: {w: levelBlockW, h: levelBlockH},
+			artGaps: artGaps(),
 		};
+	}
+
+	/**
+		Where the tileset has no art for what the map asks (`TilemapArtGap`: a rim with no edge, a drop
+		with no side, an autotile piece missing), cell by cell over x0..x1, y0..y1 (x1, y1 past the
+		last; the whole map when left out), row by row. Worked out from the rows, nothing drawn: for an
+		editor to mark (`showArtGaps`), a game to refuse a change (`gapsIfLevel`, `gapsIfTerrain`), a
+		test to hold a map to its art. Sides on the square grid only; a level's edge beside a cut or
+		under a ramp's top step (drawn with their own pieces) is not read.
+	**/
+	public function artGaps(x0 = 0, y0 = 0, ?x1:Int, ?y1:Int):Array<TilemapArtGap> {
+		final out:Array<TilemapArtGap> = [];
+		final xs = x0 > 0 ? x0 : 0;
+		final ys = y0 > 0 ? y0 : 0;
+		final xe:Int = x1 == null || x1 > width ? width : x1;
+		final ye:Int = y1 == null || y1 > height ? height : y1;
+		for (cy in ys...ye)
+			for (cx in xs...xe)
+				gapsOfCell(cx, cy, out);
+		return out;
+	}
+
+	/**
+		The art gaps `setLevel(cx, cy, level)` would make (its whole `levelBlock`), none of those there
+		now: empty when the tileset draws the change whole. Nothing is changed. `tilemap_level` as
+		`setLevel` throws it.
+	**/
+	public function gapsIfLevel(cx:Int, cy:Int, level:Int):Array<TilemapArtGap> {
+		checkInside(cx, cy);
+		levelChar(level);
+		final b = levelBlockOf(cx, cy);
+		final rx0 = b.x0 - 2;
+		final ry0 = b.y0 - 2;
+		final rx1 = b.x1 + 2;
+		final ry1 = b.y1 + 2;
+		final before = artGaps(rx0, ry0, rx1, ry1);
+		final saved:Array<Int> = [];
+		for (y in b.y0...b.y1)
+			for (x in b.x0...b.x1) {
+				final i = y * width + x;
+				saved.push(levelIndex[i]);
+				saved.push(platformIndex[i]);
+				saved.push(rampIndex.length > 0 ? rampIndex[i] : -1);
+				saved.push(cutIndex.length > 0 ? cutIndex[i] : -1);
+				saved.push(bridgeIndex.length > 0 ? bridgeIndex[i] : -1);
+				levelIndex[i] = level;
+				platformIndex[i] = -1;
+				if (rampIndex.length > 0) rampIndex[i] = -1;
+				if (cutIndex.length > 0) cutIndex[i] = -1;
+				if (bridgeIndex.length > 0) bridgeIndex[i] = -1;
+			}
+		final grounds = savedGrounds(b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1);
+		refreshRimGround(b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1);
+		final after = artGaps(rx0, ry0, rx1, ry1);
+		var k = 0;
+		for (y in b.y0...b.y1)
+			for (x in b.x0...b.x1) {
+				final i = y * width + x;
+				levelIndex[i] = saved[k++];
+				platformIndex[i] = saved[k++];
+				final ramp = saved[k++];
+				final cut = saved[k++];
+				final bridge = saved[k++];
+				if (rampIndex.length > 0) rampIndex[i] = ramp;
+				if (cutIndex.length > 0) cutIndex[i] = cut;
+				if (bridgeIndex.length > 0) bridgeIndex[i] = bridge;
+			}
+		restoreGrounds(b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1, grounds);
+		return newGaps(before, after);
+	}
+
+	/**
+		The art gaps `setTerrain(cx, cy, char)` would make, none of those there now: empty when the
+		tileset draws the change whole (dirt on a plateau's rim, where only grass has an edge, is not).
+		Nothing is changed. `tilemap_legend` as `setTerrain` throws it.
+	**/
+	public function gapsIfTerrain(cx:Int, cy:Int, char:String):Array<TilemapArtGap> {
+		checkInside(cx, cy);
+		if (!def.legend.exists(char))
+			throw BuilderError.of('tilemap $mapName: "$char" is not in the legend', "tilemap_legend");
+		final rx0 = cx - 2;
+		final ry0 = cy - 2;
+		final rx1 = cx + 3;
+		final ry1 = cy + 3;
+		final before = artGaps(rx0, ry0, rx1, ry1);
+		final i = cy * width + cx;
+		final written = writtenGround[i];
+		final drawn = terrainIndex[i];
+		final bits = overlayBits[i];
+		writtenGround[i] = groundOfChar(char);
+		terrainIndex[i] = groundDrawnAt(cx, cy);
+		overlayBits[i] = overlayComboBits[overlaysOfChar(char)];
+		final after = artGaps(rx0, ry0, rx1, ry1);
+		writtenGround[i] = written;
+		terrainIndex[i] = drawn;
+		overlayBits[i] = bits;
+		return newGaps(before, after);
+	}
+
+	function savedGrounds(x0:Int, y0:Int, x1:Int, y1:Int):Array<Int> {
+		return [
+			for (y in (y0 > 0 ? y0 : 0)...(y1 < height ? y1 : height))
+				for (x in (x0 > 0 ? x0 : 0)...(x1 < width ? x1 : width))
+					terrainIndex[y * width + x]
+		];
+	}
+
+	function restoreGrounds(x0:Int, y0:Int, x1:Int, y1:Int, grounds:Array<Int>):Void {
+		var k = 0;
+		for (y in (y0 > 0 ? y0 : 0)...(y1 < height ? y1 : height))
+			for (x in (x0 > 0 ? x0 : 0)...(x1 < width ? x1 : width))
+				terrainIndex[y * width + x] = grounds[k++];
+	}
+
+	/** The gaps of `after` that `before` has not (by cell, kind and side). **/
+	static function newGaps(before:Array<TilemapArtGap>, after:Array<TilemapArtGap>):Array<TilemapArtGap> {
+		final known:Map<String, Bool> = [for (g in before) gapKey(g) => true];
+		return [for (g in after) if (!known.exists(gapKey(g))) g];
+	}
+
+	static function gapKey(g:TilemapArtGap):String {
+		return g.x + ',' + g.y + ',' + g.kind + ',' + (g.toward ?? '');
+	}
+
+	/** A cell's gaps, at most one of each kind (a side's one a direction), into `out`. **/
+	function gapsOfCell(cx:Int, cy:Int, out:Array<TilemapArtGap>):Void {
+		final i = cy * width + cx;
+		final t = terrainIndex[i];
+		final terrain:Null<String> = t >= 0 ? tileset.terrains[t].name : null;
+		final level = levelIndex[i];
+		// its level's edge
+		if (edgeNames.length > 0 && onLevelRim(cx, cy) && !nearCut(cx, cy) && !(rampTops && rampTopPiece(cx, cy) != null)) {
+			final edge = edgeOfCell(cx, cy);
+			if (edge == null)
+				out.push({x: cx, y: cy, kind: "edge", terrain: terrain, level: level, toward: null, autotile: null, index: -1,
+					message: 'cell $cx, $cy is on the rim of level $level, ' + (terrain ?? 'no terrain') + ', and tileset ' + tilesetWords()
+					+ ' has no edge for it (edge: for every terrain, or edge ' + (terrain ?? '<terrain>') + ':): its outline is not drawn'});
+			else
+				levelPieceGap(edge, cx, cy, level, terrain, out);
+		}
+		// its sides
+		if (grid.kind == Orthogonal && towardNames.length > 0 && level > 0 && platformIndex[i] < 0 && (cutIndex.length == 0 || cutIndex[i] < 0)
+			&& (rampIndex.length == 0 || rampIndex[i] < 0))
+			for (k in 0...towardNames.length) {
+				final step = towardStep(towardNames[k]);
+				final nx = cx + step.dx;
+				final ny = cy + step.dy;
+				final levels = riseToward(cx, cy, step.dx, step.dy);
+				if (levels <= 0 || (rampIndex.length > 0 && rampIndex[ny * width + nx] >= 0))
+					continue;
+				if (riseOf(i, k, levels) < 0)
+					out.push({x: cx, y: cy, kind: "side", terrain: terrain, level: level, toward: towardNames[k], autotile: null, index: -1,
+						message: 'cell $cx, $cy drops $levels level' + (levels == 1 ? '' : 's') + ' toward ' + towardNames[k] + ' from ' + (terrain ?? 'no terrain')
+						+ ', and tileset ' + tilesetWords() + ' has no rise for it (rise $levels, rise any, or one for the terrain): no side is drawn'});
+			}
+		// its terrain's autotile, and its overlays'
+		if (t >= 0)
+			terrainPieceGap(t, cx, cy, level, terrain, out);
+		final bits = overlayBits[i];
+		if (bits != 0)
+			for (o in 0...tileset.terrains.length)
+				if ((overlayBitOf[o] & bits) != 0) terrainPieceGap(o, cx, cy, level, terrain, out);
+	}
+
+	/** Whether a cut is on the cell or one beside it (8): its pieces stand in for the edge there. **/
+	function nearCut(cx:Int, cy:Int):Bool {
+		if (cutIndex.length == 0 || cutDefs.length == 0)
+			return false;
+		for (dy in -1...2)
+			for (dx in -1...2)
+				if (inside(cx + dx, cy + dy) && cutIndex[(cy + dy) * width + cx + dx] >= 0) return true;
+		return false;
+	}
+
+	/** Whether an autotile has its own piece for an index (`TileMapTiles.autotileHasPiece`). **/
+	inline function hasPiece(autotile:String, index:Int):Bool {
+		final has = tiles.autotileHasPiece;
+		return has == null || has(autotile, index);
+	}
+
+	/** A missing piece of a level's edge on a rim cell, into `out`. **/
+	function levelPieceGap(edge:String, cx:Int, cy:Int, level:Int, terrain:Null<String>, out:Array<TilemapArtGap>):Void {
+		final format = tiles.autotileFormat(edge);
+		if (format == Corner) {
+			for (oy in 0...2)
+				for (ox in 0...2) {
+					final x = cx + ox;
+					final y = cy + oy;
+					final index = (filledAt(x - 1, y - 1, level) ? 1 : 0) | (filledAt(x, y - 1, level) ? 2 : 0) | (filledAt(x - 1, y, level) ? 4 : 0)
+						| (filledAt(x, y, level) ? 8 : 0);
+					if (index != 0 && index != 15 && !hasPiece(edge, index)) {
+						out.push(pieceGap(cx, cy, level, terrain, edge, index, false));
+						return;
+					}
+				}
+			return;
+		}
+		for (dy in 0...3) {
+			final row = pieceMask[dy];
+			for (dx in 0...3)
+				row[dx] = filledAt(cx + dx - 1, cy + dy - 1, level) ? 1 : 0;
+		}
+		final index = indexOverPieceMask(format, cx, cy);
+		final pattern = format == Cross && !Autotile.crossHasPiece(Autotile.getNeighborMask8(pieceMask, 1, 1));
+		if (pattern || !hasPiece(edge, index))
+			out.push(pieceGap(cx, cy, level, terrain, edge, index, pattern));
+	}
+
+	/** A missing piece of terrain `t`'s autotiles on a cell of it, into `out`. **/
+	function terrainPieceGap(t:Int, cx:Int, cy:Int, level:Int, terrain:Null<String>, out:Array<TilemapArtGap>):Void {
+		final autotiles = tileset.terrains[t].autotiles;
+		if (autotiles.length == 0)
+			return;
+		final format = tiles.autotileFormat(autotiles[0]);
+		if (format == Corner) {
+			for (oy in 0...2)
+				for (ox in 0...2) {
+					final x = cx + ox;
+					final y = cy + oy;
+					inline function on(px:Int, py:Int):Bool
+						return inside(px, py) && inPieceMask(t, format, py * width + px);
+					final index = (on(x - 1, y - 1) ? 1 : 0) | (on(x, y - 1) ? 2 : 0) | (on(x - 1, y) ? 4 : 0) | (on(x, y) ? 8 : 0);
+					if (index != 0)
+						for (a in autotiles)
+							if (!hasPiece(a, index)) {
+								out.push(pieceGap(cx, cy, level, terrain, a, index, false));
+								return;
+							}
+				}
+			return;
+		}
+		final index = pieceIndexOf(t, format, cx, cy);
+		final pattern = format == Cross && !Autotile.crossHasPiece(Autotile.getNeighborMask8(pieceMask, 1, 1));
+		for (a in autotiles)
+			if (pattern || !hasPiece(a, index)) {
+				out.push(pieceGap(cx, cy, level, terrain, a, index, pattern));
+				return;
+			}
+	}
+
+	function pieceGap(cx:Int, cy:Int, level:Int, terrain:Null<String>, autotile:String, index:Int, pattern:Bool):TilemapArtGap {
+		return {
+			x: cx,
+			y: cy,
+			kind: "piece",
+			terrain: terrain,
+			level: level,
+			toward: null,
+			autotile: autotile,
+			index: index,
+			message: pattern ? 'cell $cx, $cy: autotile $autotile (cross) has no piece for the cells around it (of its 13, none is a ledge one cell wide, a step of one cell, a cell alone or two notches): piece $index is drawn in its place' : 'cell $cx, $cy: autotile $autotile has no piece $index of its own (allowPartialMapping draws the closest one in its place)',
+		};
+	}
+
+	/** `showArtGaps`'s marks drawn again when the rows changed since. **/
+	function drawGapOverlay():Void {
+		if (gapOverlayVersion == rowsVersion && gapOverlay != null)
+			return;
+		gapOverlayVersion = rowsVersion;
+		var g = gapOverlay;
+		if (g == null) {
+			g = new h2d.Graphics(this);
+			gapOverlay = g;
+		} else
+			g.clear();
+		final w = grid.tileWidth;
+		final h = grid.tileHeight;
+		var lastX = -1;
+		var lastY = -1;
+		for (gap in artGaps()) {
+			if (gap.x == lastX && gap.y == lastY)
+				continue;
+			lastX = gap.x;
+			lastY = gap.y;
+			final c = grid.center(gap.x, gap.y);
+			final x = c.x - w / 2;
+			final y = c.y - h / 2 - liftAt(gap.x, gap.y);
+			g.beginFill(0xFF00FF, 0.3);
+			g.lineStyle(1, 0xFF00FF, 1.0);
+			g.drawRect(x + 0.5, y + 0.5, w - 1, h - 1);
+			g.endFill();
+		}
 	}
 
 	/**
@@ -2871,6 +3445,8 @@ class TileMap extends h2d.Object {
 		applyCulling();
 		drawDirty(true);
 		step(ctx.elapsedTime);
+		if (showArtGaps)
+			drawGapOverlay();
 		super.sync(ctx);
 	}
 
@@ -3851,6 +4427,9 @@ class TileMap extends h2d.Object {
 		front of `down` goes left along the `sw` faces where its `sw` face shows (else along the `se`
 		ones) and right along the `se` faces where its `se` face shows (else along the `sw` ones); a
 		face shows at the level of side `band` where the neighbour there stands no higher than it.
+		Past the end of a front face that shows, the cell beside it on screen (`cx - 1, cy + 1` to the
+		left, `cx + 1, cy - 1` to the right) standing higher goes on: its front turns away from this
+		one's in a corner, so neither ends there.
 	**/
 	function runNeighbour(cx:Int, cy:Int, direction:Int, way:Int, band:Int, out:h2d.col.IPoint):Void {
 		if (grid.kind == Hex) {
@@ -3863,6 +4442,16 @@ class TileMap extends h2d.Object {
 			inline function lower(x:Int, y:Int):Bool
 				return !inside(x, y) || levelIndex[y * width + x] <= band;
 			alongX = way < 0 ? lower(cx, cy + 1) : !lower(cx + 1, cy);
+			// past the end of a face that shows, the cell beside it on screen standing higher: its
+			// front goes on from this one's in a corner turned away (no end there)
+			if (way < 0 && alongX && !lower(cx - 1, cy + 1)) {
+				out.set(cx - 1, cy + 1);
+				return;
+			}
+			if (way > 0 && !alongX && !lower(cx + 1, cy - 1)) {
+				out.set(cx + 1, cy - 1);
+				return;
+			}
 		}
 		if (alongX)
 			out.set(cx + way, cy);
@@ -3876,9 +4465,11 @@ class TileMap extends h2d.Object {
 		face that shows on that side at the level of side `band` (the neighbour below it no higher than
 		`band`, the map's edge counting as lower). Past its outermost face (se going right, sw going
 		left) the outline goes on along the next cell's faces: on a pointy hex the cell beside it (e, w)
-		when that stands higher, else up its upright side to the one above (ne, nw); on a flat hex the
-		one above (ne, nw). Past an inner face (a pointy hex's se hidden, a flat hex's s or se) the
-		cell in front of the hidden face goes on.
+		when that stands higher, else up its upright side, where the run ends (the face's end stands out
+		over the lower ground beside it: none, `out` set to -1, -1); on a flat hex the one above (ne,
+		nw). Past an inner face (a pointy hex's se hidden, a flat hex's s or se) the cell in front of
+		the hidden face goes on: the face above an upright side goes on down to the face below it,
+		its end hidden behind that cell's top.
 	**/
 	function hexRunNeighbour(cx:Int, cy:Int, way:Int, band:Int, out:h2d.col.IPoint):Void {
 		inline function lower(d:Int):Bool {
@@ -3895,14 +4486,21 @@ class TileMap extends h2d.Object {
 			while (d < last && !lower(d))
 				d++;
 			// the outermost face shows (or none but the last): past its right end
-			// (pointy: e 1, else ne 0; flat: ne 1)
-			next = d == first && lower(first) ? (grid.pointy ? (!lower(1) ? 1 : 0) : 1) : d - 1;
+			// (pointy: e 1, else none; flat: ne 1)
+			next = d == first && lower(first) ? (grid.pointy ? (!lower(1) ? 1 : -1) : 1) : d - 1;
 		} else {
 			var d = last;
 			while (d > first && !lower(d))
 				d--;
-			// (pointy: w 4, else nw 5; flat: nw 5)
-			next = d == last && lower(last) ? (grid.pointy && !lower(4) ? 4 : 5) : d + 1;
+			// (pointy: w 4, else none; flat: nw 5)
+			next = d == last && lower(last) ? (grid.pointy ? (!lower(4) ? 4 : -1) : 5) : d + 1;
+		}
+		if (next < 0) {
+			// a pointy hex's face whose outline goes on up its upright side, past lower ground: its
+			// end stands out over that ground, so the run ends there (the face above, behind this
+			// cell's top, still goes on down to it)
+			out.set(-1, -1);
+			return;
 		}
 		out.set(grid.neighbourX(cx, cy, next), grid.neighbourY(cx, cy, next));
 	}
@@ -4373,7 +4971,7 @@ class TileMap extends h2d.Object {
 			}
 			if (cuts)
 				drawCutPieces(c, level);
-			if (rampTops)
+			if (rampTops || rampTopOverlays)
 				drawRampTops(c, level);
 		}
 		// Every platform's top: its own autotile over all of it, on whatever terrain is under it
@@ -4432,23 +5030,34 @@ class TileMap extends h2d.Object {
 		return result;
 	}
 
-	/** The ramps' tops on a level's cells in a chunk, over its edge (`rampTopPiece`). **/
+	/** The ramps' tops on a level's cells in a chunk, over its edge (`rampTopPiece`), and the overlays a ramp puts over them and the level beside them (`rampTopOverlaysAt`). **/
 	function drawRampTops(c:Chunk, level:Int):Void {
 		var groups:Null<TileGroups> = null;
 		for (cy in c.rect.y0...c.rect.y1)
 			for (cx in c.rect.x0...c.rect.x1) {
 				if (levelIndex[cy * width + cx] != level)
 					continue;
-				final piece = rampTopPiece(cx, cy);
-				if (piece == null)
+				final piece = rampTops ? rampTopPiece(cx, cy) : null;
+				final overlays = rampOverlayNames;
+				if (rampTopOverlays)
+					rampTopOverlaysAt(cx, cy, level, overlays);
+				else
+					overlays.resize(0);
+				if (piece == null && overlays.length == 0)
 					continue;
-				final f = pieceFramesOf(piece)[0];
 				var g = groups;
 				if (g == null) {
 					g = new TileGroups(this, c, edgePass);
 					groups = g;
 				}
-				g.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+				if (piece != null) {
+					final f = pieceFramesOf(piece)[0];
+					g.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+				}
+				for (overlay in overlays) {
+					final f = pieceFramesOf(overlay)[0];
+					g.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+				}
 			}
 	}
 
@@ -4463,7 +5072,10 @@ class TileMap extends h2d.Object {
 				if (v < 0)
 					continue;
 				final at = Std.int(v / CUT_RUN);
-				final pieces = cutPieces(cutDefs[Std.int(at / 4)], at % 4);
+				final def = cutDefs[Std.int(at / 4)];
+				final corner = at % 4;
+				final join = corner == 2 ? def.swJoin : corner == 3 ? def.seJoin : null;
+				final pieces = join != null && cutJoined(cx, cy, v) ? join : cutPieces(def, corner);
 				if (pieces == null)
 					continue;
 				final f = pieceFramesOf(pieces[v % CUT_RUN])[0];
@@ -4557,7 +5169,8 @@ class TileMap extends h2d.Object {
 					// as high as its top the inner end piece
 					var innerFirst = false;
 					var innerLast = false;
-					if (rise.outerLeft != null || rise.outerRight != null || rise.innerLeft != null || rise.innerRight != null) {
+					if (rise.outerLeft != null || rise.outerRight != null || rise.innerLeft != null || rise.innerRight != null
+						|| rise.singleInnerLeft != null || rise.singleInnerRight != null || rise.singleInner != null) {
 						// past a cut bottom corner the slant's face turns the corner: no wedge
 						final cutBelow = cutDefs.length > 0 && dy == 1 ? cutCornerOf(cx, cy) : -1;
 						if (!before) {
@@ -4574,6 +5187,10 @@ class TileMap extends h2d.Object {
 						}
 					}
 					var frames:Null<Array<MapFrame>> = null;
+					// drawn over the piece on each cell of the span: a flight's ends beside lower ground
+					// (`outerLeft`/`outerRight`), a side's cells beside a flight (`besideLeft`/`besideRight`)
+					var overLeft:Null<Array<MapFrame>> = null;
+					var overRight:Null<Array<MapFrame>> = null;
 					// a ramp on the first cell beyond: drawn over the side's cells in its place, its ends
 					// where the ramp cells along the side end
 					final ramp = rampDefs.length > 0 && inside(cx + dx, cy + dy) ? rampIndex[(cy + dy) * width + cx + dx] : -1;
@@ -4583,6 +5200,27 @@ class TileMap extends h2d.Object {
 						final def = rampDefs[ramp];
 						final end:Null<String> = rampBefore == rampAfter ? (rampBefore ? null : def.single) : rampBefore ? def.right : def.left;
 						frames = pieceFramesOf(end != null ? end : def.piece);
+						final high = levelIndex[cy * width + cx];
+						final outerLeft = def.outerLeft;
+						if (outerLeft != null && !rampBefore && lowerThan(cx - px, cy - py, high))
+							overLeft = pieceFramesOf(outerLeft);
+						final outerRight = def.outerRight;
+						if (outerRight != null && !rampAfter && lowerThan(cx + px, cy + py, high))
+							overRight = pieceFramesOf(outerRight);
+					} else if (groups != null && rampDefs.length > 0) {
+						final high = levelIndex[cy * width + cx];
+						final onRight = rampOfSide(cx + px, cy + py, ti, dx, dy);
+						if (onRight >= 0 && levelIndex[(cy + py) * width + cx + px] == high) {
+							final piece = rampDefs[onRight].besideLeft;
+							if (piece != null)
+								overLeft = pieceFramesOf(piece);
+						}
+						final onLeft = rampOfSide(cx - px, cy - py, ti, dx, dy);
+						if (onLeft >= 0 && levelIndex[(cy - py) * width + cx - px] == high) {
+							final piece = rampDefs[onLeft].besideRight;
+							if (piece != null)
+								overRight = pieceFramesOf(piece);
+						}
 					}
 					// under a cut bottom corner its faces, slanted, in the side's place
 					if (ramp < 0 && groups != null && cutDefs.length > 0 && dy == 1) {
@@ -4607,6 +5245,8 @@ class TileMap extends h2d.Object {
 								final rf = frames != null ? frames : [];
 								final f = rf[k < rf.length ? k : rf.length - 1];
 								groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
+								addOverlayFrame(groups, overLeft, k, sx, sy);
+								addOverlayFrame(groups, overRight, k, sx, sy);
 							}
 							sides[i] = levels;
 							sideRises[i] = tileset.rises.length + ramp;
@@ -4623,6 +5263,8 @@ class TileMap extends h2d.Object {
 								frames = pieceFramesOf(sidePiece(rise, before, after, along, innerFirst, innerLast));
 							final f = frames[k < frames.length ? k : frames.length - 1];
 							groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
+							addOverlayFrame(groups, overLeft, k, sx, sy);
+							addOverlayFrame(groups, overRight, k, sx, sy);
 						}
 						sides[sy * width + sx] = levels;
 						sideRises[sy * width + sx] = index;
@@ -4733,15 +5375,23 @@ class TileMap extends h2d.Object {
 		return tiles;
 	}
 
+	/** An overlay's frame `k` of a span (its last past its frames) on cell (sx, sy), when there is one. **/
+	inline function addOverlayFrame(groups:TileGroups, frames:Null<Array<MapFrame>>, k:Int, sx:Int, sy:Int):Void {
+		if (frames != null && frames.length > 0) {
+			final f = frames[k < frames.length ? k : frames.length - 1];
+			groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
+		}
+	}
+
 	static inline final OUTER_CORNER = 1;
 	static inline final INNER_CORNER = 2;
 
 	/**
 		What is beside the end of a side's run, its higher cell (cx, cy), the cell past the end
-		(bx, by): `OUTER_CORNER` where that cell stands lower than the top (the ground falls away
-		round the corner), `INNER_CORNER` where it and the cell in front of it stand as high as the
-		top or higher (the run stops against higher ground), else 0 (another rise's run goes on,
-		or the map's edge).
+		(bx, by): `INNER_CORNER` where the cell in front of that one, beside the side, stands as
+		high as the top or higher (the face ends against its top, whatever stands at (bx, by)),
+		else `OUTER_CORNER` where (bx, by) stands lower than the top (the ground falls away round
+		the corner), else 0 (another rise's run goes on, or the map's edge).
 	**/
 	function cornerAt(cx:Int, cy:Int, bx:Int, by:Int, dx:Int, dy:Int):Int {
 		if (!inside(bx, by))
@@ -4750,9 +5400,15 @@ class TileMap extends h2d.Object {
 		if (bridgeDeck[by * width + bx] >= 0)
 			return 0;
 		final top = levelIndex[cy * width + cx];
-		if (levelIndex[by * width + bx] < top)
-			return OUTER_CORNER;
-		return inside(bx + dx, by + dy) && levelIndex[(by + dy) * width + bx + dx] >= top ? INNER_CORNER : 0;
+		// the cell beside the side first: a face that ends against a top as high as its own has
+		// that top's outline at its end, not its own, even where the cell past the end is lower
+		if (inside(bx + dx, by + dy) && levelIndex[(by + dy) * width + bx + dx] >= top)
+			return INNER_CORNER;
+		final beside = levelIndex[by * width + bx];
+		// a higher cell past the end: its face stands in front of this one, which ends against it
+		if (beside > top)
+			return INNER_CORNER;
+		return beside < top ? OUTER_CORNER : 0;
 	}
 
 	function noteWedge(bx:Int, by:Int, dx:Int, dy:Int, top:Int, index:Int, end:Int, levels:Int):Void {
@@ -4958,14 +5614,16 @@ class TileMap extends h2d.Object {
 	/**
 		The piece of a side a cell takes: its ends (`left` the run's first, left or top; `right` its
 		last; `innerLeft`/`innerRight` in their place where that end stops against higher ground,
-		`innerFirst`/`innerLast`), or a side one cell wide, where the rise names them; else its
-		middle, the one whose turn it is `along` the run when the rise has several.
+		`innerFirst`/`innerLast`), or a side one cell wide (`singleInnerLeft`/`singleInnerRight`/
+		`singleInner` where one end or both stop so), where the rise names them; else its middle,
+		the one whose turn it is `along` the run when the rise has several.
 	**/
 	function sidePiece(rise:TilesetRiseDef, before:Bool, after:Bool, along:Int, innerFirst = false, innerLast = false):String {
 		final innerLeft:Null<String> = innerFirst ? rise.innerLeft : null;
 		final innerRight:Null<String> = innerLast ? rise.innerRight : null;
 		final piece:Null<String> = if (before && after) null else if (!before && !after) {
-			rise.single ?? innerLeft ?? innerRight;
+			final inner:Null<String> = innerFirst && innerLast ? rise.singleInner : innerFirst ? rise.singleInnerLeft : innerLast ? rise.singleInnerRight : null;
+			inner ?? rise.single ?? innerLeft ?? innerRight;
 		} else if (before) innerRight ?? rise.right else innerLeft ?? rise.left;
 		if (piece != null)
 			return piece;
