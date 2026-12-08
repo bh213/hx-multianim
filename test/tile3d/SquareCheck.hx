@@ -8,6 +8,8 @@ typedef Case = {
 	?terrain:Array<String>,
 	?roads:Array<String>,
 	?patch:Array<Array<Int>>,
+	/** A layer of cells: doors in a side's place (`draw: side`), cells that count as a terrain (`countsAs:`). **/
+	?things:Array<String>,
 }
 
 typedef Category = {
@@ -98,6 +100,11 @@ class SquareCheck {
 		{name: "pkUL", frames: 1}, {name: "pkUR", frames: 1}, {name: "pkV", frames: 1}, {name: "pkT", frames: 1}, {name: "pkB", frames: 1},
 		{name: "sn", frames: 2}, {name: "snL", frames: 2}, {name: "snR", frames: 2}, {name: "snU", frames: 1},
 		{name: "snUL", frames: 1}, {name: "snUR", frames: 1}, {name: "snV", frames: 1}, {name: "snT", frames: 1}, {name: "snB", frames: 1},
+		{name: "c1side", frames: 1}, {name: "c1left", frames: 1}, {name: "c1right", frames: 1}, {name: "c1single", frames: 1},
+		{name: "c1inL", frames: 1}, {name: "c1inR", frames: 1}, {name: "c1sInL", frames: 1}, {name: "c1sInR", frames: 1}, {name: "c1sIn", frames: 1},
+		{name: "c2side", frames: 2}, {name: "c2left", frames: 2}, {name: "c2right", frames: 2}, {name: "c2single", frames: 2},
+		{name: "c2inL", frames: 2}, {name: "c2inR", frames: 2}, {name: "c2sInL", frames: 2}, {name: "c2sInR", frames: 2}, {name: "c2sIn", frames: 2},
+		{name: "doorA", frames: 1}, {name: "doorB", frames: 1}, {name: "doorC", frames: 1}, {name: "duney", frames: 1}, {name: "muddy", frames: 1},
 	];
 
 	static final TILESET = '
@@ -110,6 +117,8 @@ class SquareCheck {
     terrain sand { autotile: genSand }
     terrain snow { autotile: genSnow }
     terrain dirt { autotile: genDirt }
+    terrain dune { autotile: genDune }
+    terrain mud { autotile: genMud }
     terrain path { autotile: genPath over: true }
     transition grass, sand { autotile: genShore }
     rise 1 { side: "r1side" left: "r1left" right: "r1right" single: "r1single" innerLeft: "r1inL" innerRight: "r1inR"
@@ -142,6 +151,18 @@ class SquareCheck {
         ns: "snV" top: "snT" bottom: "snB" span: 1
     }
     cell road { autotile: genRoad }
+    platform canopy {
+        edge: genCanopy
+        rise 1 { side: "c1side" left: "c1left" right: "c1right" single: "c1single" innerLeft: "c1inL" innerRight: "c1inR"
+            singleInnerLeft: "c1sInL" singleInnerRight: "c1sInR" singleInner: "c1sIn" span: 1 }
+        rise 2 { side: "c2side" left: "c2left" right: "c2right" single: "c2single" innerLeft: "c2inL" innerRight: "c2inR"
+            singleInnerLeft: "c2sInL" singleInnerRight: "c2sInR" singleInner: "c2sIn" span: 2 }
+    }
+    cell doorA { draw: side }
+    cell doorB { draw: side }
+    cell doorC { draw: side }
+    cell duney { countsAs: dune }
+    cell muddy { countsAs: mud }
 }
 ';
 
@@ -159,12 +180,16 @@ class SquareCheck {
 		{name: "genSnow", format: "cross", count: 13, what: "snow", own: "snow"},
 		{name: "genDirt", format: "corner", count: 16, what: "dirt", own: "dirt"},
 		{name: "genPath", format: "corner", count: 16, what: "path (overlay)", own: "path"},
+		// a hair above the ground, so their pieces show a line toward what is not them
+		{name: "genDune", format: "blob47", count: 47, what: "dune (raised a hair)", own: "dune"},
+		{name: "genMud", format: "corner", count: 16, what: "mud (raised a hair)", own: "mud"},
 		// a transition is all the 3D shows where it is drawn: one drawn off its cells shows as a piece of two looks
 		{name: "genShore", format: "blob47", count: 47, what: "grass onto sand (transition)", own: null},
 	];
 
 	/** Each of `TERRAIN_AUTOTILES`' first row in the atlas. **/
 	static var terrainRows:Array<Int> = [];
+	static var canopyRow = 0;
 
 	static function pieceLabel(format:String, i:Int):String {
 		return switch format {
@@ -198,6 +223,11 @@ class SquareCheck {
 					label: a.what + " " + pieceLabel(a.format, i), layer: l});
 			row += Std.int((a.count + 15) / 16);
 		}
+		canopyRow = row;
+		for (i in 0...47)
+			slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: (row + Std.int(i / 16)) * T, w: T, h: T,
+				label: "canopy " + pieceLabel("blob47", i), layer: -1});
+		row += 3;
 		atlasH = row * T;
 	}
 
@@ -216,6 +246,7 @@ class SquareCheck {
 			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: 16 file: "gen/' + file + '" region: [0, ' + terrainRows[i] * T
 				+ ', 256, ' + rows * T + '] }\n');
 		}
+		b.add('#genCanopy autotile { format: blob47 tileSize: 16 file: "gen/' + file + '" region: [0, ' + canopyRow * T + ', 256, 48] }\n');
 		b.add(TILESET);
 		return b.toString();
 	}
@@ -395,6 +426,66 @@ class SquareCheck {
 		return cases;
 	}
 
+	/** A canopy (a platform) for every patch of the raised cases: one level `c`, two `C`. **/
+	static function platforms():Array<Case> {
+		final out = [];
+		for (c in raisedTwo(1).concat(raisedThree(1)))
+			out.push({label: "canopy " + c.label, levels: [for (r in c.levels) StringTools.replace(StringTools.replace(r, "1", "c"), "2", "C")]});
+		return out;
+	}
+
+	/**
+		A door drawn in a side's place (`draw: side`) on each middle cell of a plateau's face, one level
+		high (`doorA`) and two (`doorB` the upper row, `doorC` the lower), and on a step's faces. A door
+		is one picture: on a run's end it could not show the end, so only the middles are checked.
+	**/
+	static function doors():Array<Case> {
+		final cases = [];
+		for (level in [1, 2])
+			for (x in 2...7) {
+				final levels = fill(9, 7, "0");
+				final things = fill(9, 7, " ");
+				for (y in 1...4)
+					put(levels, 1, y, StringTools.rpad("", "" + level, 7));
+				if (level == 1)
+					put(things, x, 4, "A");
+				else {
+					put(things, x, 4, "B");
+					put(things, x, 5, "C");
+				}
+				cases.push({label: "door at " + x + ", wall " + level + " high", levels: levels, things: things});
+			}
+		for (x in 3...6) {
+			final levels = fill(9, 7, "0");
+			final things = fill(9, 7, " ");
+			for (y in 1...5)
+				put(levels, 1, y, "1111111");
+			for (y in 1...3)
+				put(levels, 2, y, "22222");
+			put(things, x, 3, "A");
+			put(things, x + (x == 5 ? -3 : 1), 5, "A");
+			cases.push({label: "doors on a step, at " + x, levels: levels, things: things});
+		}
+		return cases;
+	}
+
+	/**
+		Every 3 x 3 patch of a raised terrain (`t`: dune, blob47, or mud, corner) on grass with its centre a
+		grass cell that counts as it (`countsAs:`): the ground around runs into it as into a cell of it, with
+		no line toward it. The cell is one picture for every patch, so its own pixels are not compared.
+	**/
+	static function countsAs(t:String, cell:String):Array<Case> {
+		final out = [];
+		for (c in terrainPatches(t)) {
+			final terrain = c.terrain.copy();
+			put(terrain, 2, 2, ".");
+			final things = fill(5, 5, " ");
+			put(things, 2, 2, cell);
+			out.push({label: c.label, levels: c.levels, terrain: terrain, things: things});
+		}
+		return out;
+	}
+
 	/** Every 3 x 3 patch of a terrain (`t`) on grass with its centre `t`: the cells flat, levels 0. **/
 	static function terrainPatches(t:String):Array<Case> {
 		final cases = [];
@@ -458,15 +549,26 @@ class SquareCheck {
 			case "sand": 0xD8C27A;
 			case "snow": 0xE8EEF4;
 			case "path": 0xB89A6A;
+			case "dune": 0xC9A86A;
+			case "mud": 0x6B4A30;
 			default: 0x999999;
 		}
 	}
+
+	/** A colour as `Model3D` draws it on a line: half as bright. **/
+	static function lineOf(c:Int):Int
+		return 0xFF000000 | (Std.int(((c >> 16) & 255) * 0.5) << 16) | (Std.int(((c >> 8) & 255) * 0.5) << 8) | Std.int((c & 255) * 0.5);
+
+	/** How high a raised terrain (dune, mud) stands: under a pixel, enough for a line where it meets the ground. **/
+	static inline var MOUND = 0.3;
 
 	static inline var WALL = 0xA07448;
 	static inline var STAIRS = 0xBDB3A0;
 	static inline var PLANKS = 0xB07E48;
 	static inline var STONE_DECK = 0xAAAAAA;
 	static inline var ROAD = 0x5A5A5A;
+	static inline var CANOPY = 0x2F6B3A;
+	static inline var BARK = 0x5A3C28;
 
 	/** The 3D of a rectangle of cells, from what the map says of them. **/
 	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool):Model {
@@ -477,10 +579,19 @@ class SquareCheck {
 				final L = map.levelAt(c, r);
 				// each terrain a flat cut to its cells, an overlay's over its ground's: no line between them
 				final overlays = map.overlaysAt(c, r);
-				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(c, r));
+				// a cell that counts as a terrain is seen as it
+				final thing = map.cellAt("things", c, r);
+				final counts = thing == "duney" ? "dune" : thing == "muddy" ? "mud" : null;
+				final platform = map.platformAt(c, r) != null;
+				final seen = counts ?? (overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(c, r));
+				final top = platform ? CANOPY : terrainColor(seen);
 				final X0:Float = c * T, X1:Float = (c + 1) * T;
 				// a cell's top is seen at its own row: L levels up, it stands L * h rows further south
 				final Y0:Float = (r + L * h) * T, Y1:Float = Y0 + T;
+				if (L == 0 && (seen == "dune" || seen == "mud")) {
+					m.flat([X0, Y0, X1, Y0, X1, Y1, X0, Y1], MOUND, top, 1);
+					continue;
+				}
 				final Z:Float = L * h * T;
 				// what no cell shows (behind a higher cell to the south) filled at this cell's own height
 				var Yend = Y1;
@@ -518,7 +629,7 @@ class SquareCheck {
 					if (L == 0)
 						m.flat(foot, Z, top, 1);
 					else
-						m.prism(foot, 0, Z, top, WALL, 1);
+						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1);
 				}
 				final b = map.bridgeAt(c, r);
 				if (b != null) {
@@ -602,6 +713,30 @@ class SquareCheck {
 				id: "overlays", title: "An overlay (path, corner format)", levelsLegend: null, defaultTerrain: ".", cases: overlays(),
 				about: "Every 2 x 2 of a path over grass, over grass and dirt, and over water and grass (45)."
 			},
+			{
+				id: "platforms", title: "Platforms (a canopy)", levelsLegend: '"c": 1 canopy, "C": 2 canopy', defaultTerrain: ".", cases: platforms(),
+				about: "A canopy with its own top (an edge autotile over all of it) and sides (its own rises) in every patch of the raised cases, one and two levels (337)."
+			},
+			{
+				id: "doors", title: "Doors in a side's place (draw: side)", levelsLegend: null, defaultTerrain: ".", cases: doors(),
+				about: "A door on each middle cell of a plateau's face one and two levels high, and on a step's two faces (13)."
+			},
+			{
+				id: "dune", title: "Terrain: a dune (blob47, raised a hair)", levelsLegend: null, defaultTerrain: ".", cases: terrainPatches("u"),
+				about: "Every 3 x 3 patch of dune on grass with its centre dune; it stands a hair above the grass, so its pieces show a line toward what is not dune (256)."
+			},
+			{
+				id: "countsAsDune", title: "A cell that counts as a dune (countsAs:)", levelsLegend: null, defaultTerrain: ".", cases: countsAs("u", "U"),
+				about: "The dune patches with their centre a grass cell that counts as dune: the dune around runs into it, no line toward it; the cell's own pixels are not compared (256)."
+			},
+			{
+				id: "mud", title: "Terrain: mud (corner format, raised a hair)", levelsLegend: null, defaultTerrain: ".", cases: terrainPatches("m"),
+				about: "Every 3 x 3 patch of mud on grass with its centre mud, a hair above the grass (256)."
+			},
+			{
+				id: "countsAsMud", title: "A cell that counts as mud (countsAs:)", levelsLegend: null, defaultTerrain: ".", cases: countsAs("m", "M"),
+				about: "The mud patches with their centre a grass cell that counts as mud; the cell's own pixels are not compared (256)."
+			},
 		];
 	}
 
@@ -613,6 +748,8 @@ class SquareCheck {
 		final terrain = fill(W, H, cat.defaultTerrain);
 		final roads = fill(W, H, " ");
 		var hasRoads = false;
+		final things = fill(W, H, " ");
+		var hasThings = false;
 		for (i in 0...n) {
 			final c = cat.cases[i];
 			final x0 = (i % PER_ROW) * slotW;
@@ -627,10 +764,15 @@ class SquareCheck {
 				for (y in 0...c.roads.length)
 					put(roads, x0, y0 + y, c.roads[y]);
 			}
+			if (c.things != null) {
+				hasThings = true;
+				for (y in 0...c.things.length)
+					put(things, x0, y0 + y, c.things[y]);
+			}
 		}
 		final q = (a:Array<String>) -> [for (r in a) '"' + r + '"'].join(",\n        ");
 		var s = "#" + name + " tilemap {\n    tileset: gen\n    size: " + W + ", " + H + "\n";
-		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path }\n';
+		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path, "u": dune, "m": mud }\n';
 		s += "    terrain: [\n        " + q(terrain) + "\n    ]\n";
 		if (cat.levelsLegend != null)
 			s += "    levels {\n        legend { " + cat.levelsLegend + " }\n        rows: [\n        " + q(levels) + "\n        ]\n    }\n";
@@ -638,6 +780,8 @@ class SquareCheck {
 			s += "    levels: [\n        " + q(levels) + "\n    ]\n";
 		if (hasRoads)
 			s += '    layer roads {\n        legend { "r": road }\n        rows: [\n        ' + q(roads) + "\n        ]\n    }\n";
+		if (hasThings)
+			s += '    layer things {\n        legend { "A": doorA, "B": doorB, "C": doorC, "U": duney, "M": muddy }\n        rows: [\n        ' + q(things) + "\n        ]\n    }\n";
 		s += "}\n";
 		return s;
 	}
@@ -791,7 +935,7 @@ class SquareCheck {
 					// Where another terrain is drawn over it, that one's pixel says what shows.
 					if (a >= 0 && slots[a >> 16].layer >= 0) {
 						final own = TERRAIN_AUTOTILES[slots[a >> 16].layer].own;
-						vote(a >> 16, a & 0xFFFF, own == null || f == (0xFF000000 | terrainColor(own)) ? f : 0);
+						vote(a >> 16, a & 0xFFFF, own == null || f == (0xFF000000 | terrainColor(own)) || f == lineOf(terrainColor(own)) ? f : 0);
 					}
 					if (a >= 0 && isOverlay(a >> 16)) {
 						pending.push(a);
@@ -913,7 +1057,8 @@ class SquareCheck {
 				for (y in 0...h)
 					for (x in 0...w) {
 						final a = tCrop.getPixel(x, y), b = fCrop.getPixel(x, y);
-						if (a == b) {
+						final thing = cs.things == null ? null : map2.cellAt("things", sx + Std.int(x / T), sy + Std.int(y / T));
+						if (a == b || thing == "duney" || thing == "muddy") {
 							final l = Std.int((((b >> 16) & 255) * 3 + ((b >> 8) & 255) * 6 + (b & 255)) / 10 * 0.4);
 							diff.setPixel(x, y, 0xFF000000 | (l << 16) | (l << 8) | l);
 						} else {
@@ -1046,7 +1191,7 @@ summary{cursor:pointer;margin:12px 0;color:#9ab}
 			+ '<section id="pieces"><h2>Pieces with more than one look in 3D</h2><p>The first look is the one used; hover a look for where it is.</p><div class="grid">' + pieces.toString() + '</div>'
 			+ '<p class="small">One look: ' + esc(clean.join(", ")) + '</p><p class="small">Never drawn: ' + esc(unused.join(", ")) + '</p>'
 			+ (mixed.length > 0 ? '<p class="small">Cells with more than one piece: ' + esc(mixed.slice(0, 40).join("; ")) + '</p>' : '')
-			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges; then the terrains' autotiles (sand, snow, dirt, the path, the transition), each from a row of its own. Checked magenta: never drawn.</p><img src="atlas.png" width="768"></section></body></html>';
+			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges; then the autotiles of the terrains (sand, snow, dirt, the path, the transition), each from a row of its own. Checked magenta: never drawn.</p><img src="atlas.png" width="768"></section></body></html>';
 		sys.io.File.saveContent(OUT + "/index.html", page);
 		Tile3D.log("all: " + allPct + "%, " + conflicted + " conflicted pieces, " + mixed.length + " mixed cells; wrote " + OUT + "/index.html");
 	}

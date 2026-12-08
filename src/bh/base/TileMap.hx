@@ -723,6 +723,8 @@ class TileMap extends h2d.Object {
 	// Each written and read within one call that runs no callbacks, as `sceneRect` is (culling off
 	// the square grid, a lifted piece's run, a layer cell's box): single-threaded, never re-entered
 	static final scratchCell = new h2d.col.IPoint();
+	// faceGoesOn's: never held across a call that uses it (TileMap is drawn on the main thread, not re-entrantly)
+	static final scratchFace = new h2d.col.IPoint();
 	static final scratchBounds = new h2d.col.Bounds();
 	// The width of the columns a standing frame is cut in along its cell's lower outline (`addCut`):
 	// an isometric or hex outline's 2:1 slope moves a row every two pixels
@@ -4402,9 +4404,9 @@ class TileMap extends h2d.Object {
 		inline function goesOn(x:Int, y:Int):Bool
 			return liftedRiseAt(x, y, toward, k) == index;
 		runNeighbour(cx, cy, direction, -1, k, p);
-		final before = goesOn(p.x, p.y);
+		var before = goesOn(p.x, p.y);
 		runNeighbour(cx, cy, direction, 1, k, p);
-		final after = goesOn(p.x, p.y);
+		var after = goesOn(p.x, p.y);
 		// how far along the run, from its left end: each step left moves left on screen (or, on a flat
 		// hex, straight down), so the walk ends; the map's size bounds it all the same
 		var along = 0;
@@ -4420,7 +4422,60 @@ class TileMap extends h2d.Object {
 				along++;
 			}
 		}
+		// one face's run: where it stops but the outline goes on (into the cell's own next face, or in a
+		// corner turned away into a higher cell's face) its end does not show, so no end is drawn there
+		if (direction >= 0) {
+			if (!before)
+				before = faceGoesOn(cx, cy, direction, -1, k);
+			if (!after)
+				after = faceGoesOn(cx, cy, direction, 1, k);
+		}
 		return sidePiece(rise, before, after, along);
+	}
+
+	/**
+		Whether a raised cell's lower outline goes on past the end of one face (`direction`, one of
+		`TileGrid.below()`) to the left on screen (`way` -1) or the right (1), at the level of side `band`,
+		so that end does not show: into the cell's own next face where that is drawn (a corner toward
+		the viewer), or past its outermost face into the face of a cell standing higher where that is
+		drawn (a corner turned away: on the isometric grid the cell beside it on screen, on the hex grid
+		the next along the outline, `hexRunNeighbour`). False where the end stands out over lower
+		ground, meets a higher cell in front of its next face, or the face it meets has no rise to draw
+		it (a tileset with one face's rise alone).
+	**/
+	function faceGoesOn(cx:Int, cy:Int, direction:Int, way:Int, band:Int):Bool {
+		final faces = grid.below();
+		final next = faces.indexOf(direction) - way;
+		if (next >= 0 && next < faces.length)
+			return faceDrawn(cx, cy, faces[next], band);
+		if (grid.kind == Isometric)
+			return way < 0 ? higherThan(cx - 1, cy + 1, band) && faceDrawn(cx - 1, cy + 1, 2, band)
+				: higherThan(cx + 1, cy - 1, band) && faceDrawn(cx + 1, cy - 1, 4, band);
+		final p = scratchFace;
+		hexRunNeighbour(cx, cy, way, band, p);
+		if (p.x < 0 || !higherThan(p.x, p.y, band))
+			return false;
+		// the face of it the outline goes on along: a pointy hex's sw going right, se going left; a flat hex's s
+		return faceDrawn(p.x, p.y, grid.pointy ? (way > 0 ? 3 : 2) : 3, band);
+	}
+
+	inline function higherThan(x:Int, y:Int, band:Int):Bool
+		return inside(x, y) && levelIndex[y * width + x] > band;
+
+	/**
+		Whether a raised cell's face toward `direction` (one of `TileGrid.below()`) is drawn at the level
+		of side `band`: the neighbour there no higher than the band, and a rise toward that face (or
+		`down`) drawing the cell's side there.
+	**/
+	function faceDrawn(cx:Int, cy:Int, direction:Int, band:Int):Bool {
+		if (higherThan(grid.neighbourX(cx, cy, direction), grid.neighbourY(cx, cy, direction), band))
+			return false;
+		for (ti in 0...towardNames.length) {
+			final d = grid.towardDirection(towardNames[ti]);
+			if ((d == direction || d < 0) && liftedRiseAt(cx, cy, ti, band) >= 0)
+				return true;
+		}
+		return false;
 	}
 
 	/**

@@ -60,7 +60,7 @@ test.bat run        # Run all tests
 test.bat run 7      # Run only test #7
 test.bat gen-refs   # Generate reference images
 test.bat report     # Open test report in browser
-test.bat 3d         # Tile maps against 3D renders (test/tile3d), held to its baseline (~65 s)
+test.bat 3d         # Tile maps against 3D renders (test/tile3d), held to its baseline (~3 min)
 test.bat 3d report  # The same, then open build/tile3d/index.html
 test.bat 3d update  # Write test/tile3d/baseline.txt from this run (after a change that improves it)
 ```

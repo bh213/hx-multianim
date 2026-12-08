@@ -2894,7 +2894,11 @@ and faces, a platform, animated water and a long building among people.
   over the lower ground beside it: `right` or `left`) and the face above goes on down to it (its end
   hidden behind the lower cell's top). A run is a level of side's: a cell two up
   beside one up goes on with its neighbour's run in its lower piece and ends its own in its upper one,
-  and a run never goes on to a cell that stands lower (the outline turns back there).
+  and a run never goes on to a cell that stands lower (the outline turns back there). With a rise for
+  each face, a face's run that stops where the wall goes on into another face that is drawn (the
+  cell's own other face at its bottom corner, or a higher cell's face beside it in a corner turned
+  away) shows no end there and takes none: the end pieces go where an end stands out, over lower
+  ground, against a higher cell in front of the next face, or beside a face no rise draws.
 - **An opening in a raised cell's side** (`draw: side`, see "An opening in a side" under [Tileset](#tileset)): placed
   on the raised cell, it is drawn in place of its side's pieces, every face's, and as they are: a
   piece a level, its frames from the top down as a rise's (a door's upper level a window, its lower

@@ -504,6 +504,29 @@ class TileGridTest extends utest.Test {
 		Assert.equals("L", swPiece(1, 3));
 		Assert.equals("side", swPiece(2, 3));
 		Assert.equals("R", swPiece(3, 3));
+		// a rise for each face: where a face's run stops but the outline goes on into a face that is
+		// drawn (the cell's own other face at its bottom corner, or a higher cell's in a corner turned
+		// away) no end shows, so none is drawn; the plateau's left and right corners stand out
+		final ends = 'side: "side" left: "L" right: "R" single: "S"';
+		final both = liftedMap('rise any { $ends toward: se } rise any { $ends toward: sw }', levels);
+		both.redraw();
+		function bothPiece(cx:Int, cy:Int, se:Bool):String
+			return @:privateAccess both.liftedPiece(cx, cy, se ? 0 : 1, se ? 2 : 4, se ? 0 : 1);
+		Assert.equals("side", bothPiece(3, 3, true), "the se face's left end meets its own sw face");
+		Assert.equals("side", bothPiece(3, 3, false), "the sw face's right end meets its own se face");
+		Assert.equals("R", bothPiece(3, 1, true), "the right corner stands out");
+		Assert.equals("L", bothPiece(1, 3, false), "the left corner stands out");
+		Assert.equals("R", bothPiece(4, 5, true), "a lone cell's se face: its left end meets its sw face, its right corner stands out");
+		Assert.equals("L", bothPiece(4, 5, false), "its sw face: its left corner stands out");
+		// two cells side by side on screen: one front, L side | side side | side R
+		final turned = liftedMap('rise any { $ends toward: se } rise any { $ends toward: sw }', ["0000", "0010", "0100", "0000"]);
+		turned.redraw();
+		function turnedPiece(cx:Int, cy:Int, se:Bool):String
+			return @:privateAccess turned.liftedPiece(cx, cy, se ? 0 : 1, se ? 2 : 4, se ? 0 : 1);
+		Assert.equals("L", turnedPiece(1, 2, false));
+		Assert.equals("side", turnedPiece(1, 2, true), "(1, 2)'s se face turns away into (2, 1)'s sw face");
+		Assert.equals("side", turnedPiece(2, 1, false), "(2, 1)'s sw face goes on from (1, 2)'s se face");
+		Assert.equals("R", turnedPiece(2, 1, true));
 		// a run is a level of side's: a cell two up beside one up goes on with its run below and
 		// ends its own above
 		final step = liftedMap('rise any { side: "side" left: "L" right: "R" single: "S" }', ["0000", "0120", "0000"]);
@@ -561,6 +584,20 @@ class TileGridTest extends utest.Test {
 		Assert.equals("L", piece(sw, 1, 2, 3));
 		Assert.equals("side", piece(sw, 2, 2, 3));
 		Assert.equals("R", piece(sw, 3, 2, 3), "(3, 1) above it shows no sw face");
+		// a rise for each face: a face's end where the outline goes on into a drawn face (the cell's own
+		// at its bottom vertex, the next cell's in a corner turned away) shows none; row 2's front is
+		// L side | side side | side side | side R, and (3, 1)'s se face ends at its upright side
+		final both = hexLiftedMap('rise any { side: "side" $ends toward: se } rise any { side: "side" $ends toward: sw }', levels, true);
+		function bothPiece(cx:Int, cy:Int, se:Bool):String
+			return @:privateAccess both.liftedPiece(cx, cy, se ? 0 : 1, se ? 2 : 3, se ? 0 : 1);
+		Assert.equals("L", bothPiece(1, 2, false), "the left end stands out past its upright side");
+		Assert.equals("side", bothPiece(1, 2, true), "turns away into (2, 2)'s sw face");
+		Assert.equals("side", bothPiece(2, 2, false));
+		Assert.equals("side", bothPiece(3, 2, false), "meets its own se face at its bottom vertex");
+		Assert.equals("R", bothPiece(3, 2, true), "ends below its upright side");
+		Assert.equals("R", bothPiece(3, 1, true));
+		Assert.equals("R", bothPiece(4, 4, true), "a lone cell: its se face's left end meets its sw face");
+		Assert.equals("L", bothPiece(4, 4, false));
 		// flat hexes, odd columns pushed down: the pushed columns' faces stand out at the ends, two
 		// cells each, the left ones going on toward the middle and the right ones from it
 		final flat = hexLiftedMap('rise any { side: "side" $ends }', ["00000", "01110", "01110", "00000", "00000"], false);

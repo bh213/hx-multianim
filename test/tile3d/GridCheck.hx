@@ -3,8 +3,8 @@ import bh.base.TileMap;
 import bh.base.TileGrid;
 import bh.multianim.MultiAnimBuilder;
 
-typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>};
-typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>};
+typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>, ?doors:Array<String>, ?platform:Bool};
+typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>, ?probe:Bool};
 
 /** A piece of the generated atlas: an autotile index or an atlas entry's frame, with the pixels it covers. **/
 typedef GSlot = {
@@ -33,6 +33,10 @@ typedef Setup = {
 	cell:Array<Float>,
 	lower:Array<Float>,
 	edgeNames:Array<String>,
+	/** The faces of the lower outline's segments, left to right: a rise each (`toward:`), in place of one `toward: down`. **/
+	?faces:Array<String>,
+	/** The categories run (all when null). **/
+	?only:Array<String>,
 }
 
 /** One placement of a piece in a case: where its frame's top-left landed, the 3D under its visible pixels. **/
@@ -57,12 +61,16 @@ class GridCheck {
 	static inline var LIFT = 8;
 	static inline var GRASS = 0x6FA430;
 	static inline var WALL = 0xA07448;
+	static inline var CANOPY = 0x2F6B3A;
+	static inline var BARK = 0x5A3C28;
 
 	static function terrainColor(t:Null<String>):Int {
 		return switch t {
 			case "sand": 0xD8C27A;
 			case "dirt": 0x8B5A2B;
 			case "path": 0xB89A6A;
+			case "water": 0x3F6FC4;
+			case "river": 0x5FA8E8;
 			default: GRASS;
 		}
 	}
@@ -76,18 +84,36 @@ class GridCheck {
 			{name: "genDirt", format: corner, count: cornerN, what: "dirt", own: "dirt"},
 			{name: "genPath", format: corner, count: cornerN, what: "path (overlay)", own: "path"},
 			{name: "genShore", format: s.edge, count: s.edgeCount, what: "grass onto sand (transition)", own: null},
-		];
+		].concat(s.grid.kind == Hex ? [{name: "genRiver", format: "hex64", count: 64, what: "river (overlay, a line)", own: "river"}] : []);
 	}
 
 	static var terrainRows:Array<Int> = [];
+	static var canopyRow = 0;
 
-	static final PIECES:Array<{name:String, frames:Int, side:Bool}> = [
-		{name: "grass", frames: 1, side: false},
-		{name: "s", frames: 2, side: true},
-		{name: "sL", frames: 2, side: true},
-		{name: "sR", frames: 2, side: true},
-		{name: "s1", frames: 2, side: true},
-	];
+	/**
+		The ground and the side pieces: one rise toward down (`s`, its ends `sL`/`sR`, `s1` one cell long), or
+		with `faces` a rise for each face, its pieces masked to its face (`seg`, a segment of the lower outline).
+	**/
+	static function pieces(s:Setup):Array<{name:String, frames:Int, side:Bool, seg:Int}> {
+		final out = [{name: "grass", frames: 1, side: false, seg: -1}, {name: "water", frames: 1, side: false, seg: -1}];
+		final names = s.faces == null ? [""] : s.faces;
+		for (i in 0...names.length)
+			for (end in ["", "L", "R", "1"])
+				out.push({name: "s" + names[i] + end, frames: 2, side: true, seg: s.faces == null ? -1 : i});
+		out.push({name: "door", frames: 2, side: true, seg: -1});
+		for (end in ["", "L", "R", "1"])
+			out.push({name: "c" + end, frames: 2, side: true, seg: -1});
+		return out;
+	}
+
+	/** The rises of the tileset, one line each. **/
+	static function riseLines(s:Setup):String {
+		final names = s.faces == null ? [""] : s.faces;
+		final b = new StringBuf();
+		for (f in names)
+			b.add('    rise any { ' + (f == "" ? '' : 'toward: ' + f + ' ') + 'side: "s' + f + '" left: "s' + f + 'L" right: "s' + f + 'R" single: "s' + f + '1" }\n');
+		return b.toString();
+	}
 
 	/** Runs the check: its report in `out`, the atlases it makes in `res`/gen; a result a category. **/
 	public static function run(out:String, res:String, results:Array<CheckResult>):Void {
@@ -121,6 +147,26 @@ class GridCheck {
 				cell: [8, 0, 24, 0, 32, 16, 24, 32, 8, 32, 0, 16], lower: [0, 16, 8, 32, 24, 32, 32, 16],
 				edgeNames: ["N", "NE", "SE", "S", "SW", "NW"],
 			},
+		];
+	}
+
+	/** The same grids again: a rise for each face (`toward: sw`, `se`, a flat hex's `s`), and other lifts. **/
+	static function moreSetups():Array<Setup> {
+		final base = setups();
+		final iso = base[0], pointy = base[1], flat = base[2];
+		final lifted = ["raised", "raised3", "hills", "openings"];
+		function variant(b:Setup, id:String, title:String, lift:Int, faces:Null<Array<String>>, ?only:Array<String>):Setup
+			return {
+				id: id, title: title, gridLine: b.gridLine, grid: b.grid, lift: lift, edge: b.edge, edgeCount: b.edgeCount, cell: b.cell,
+				lower: b.lower, edgeNames: b.edgeNames, faces: faces, only: only ?? lifted
+			};
+		return [
+			variant(iso, "iso-faces", "Isometric, a rise for each face (sw, se)", LIFT, ["sw", "se"]),
+			variant(pointy, "pointy-faces", "Hex, pointy, a rise for each face (sw, se)", LIFT, ["sw", "se"]),
+			variant(flat, "flat-faces", "Hex, flat, a rise for each face (sw, s, se)", LIFT, ["sw", "s", "se"]),
+			variant(iso, "iso-lift16", "Isometric, lifted 16 px a level", 16, null, ["raised", "raised3", "hills", "openings"]),
+			variant(pointy, "pointy-lift4", "Hex, pointy, lifted 4 px a level", 4, null, ["raised", "hills", "openings"]),
+			variant(flat, "flat-lift12", "Hex, flat, lifted 12 px a level", 12, null, ["raised", "hills", "openings"]),
 		];
 	}
 
@@ -220,6 +266,178 @@ class GridCheck {
 		return cases;
 	}
 
+	/**
+		Openings in a side (`draw: side`, a door), the candidates: random hills, the raised cases. A door is
+		one picture for every face, so it cannot show a run's end: it goes on the cells whose side is the
+		middle of its runs on every face and level (`placeDoors`, asking the engine), so what is checked is
+		where it is drawn.
+	**/
+	static function openings(s:Setup):Array<GCase> {
+		final cases = [];
+		for (c in raised(s))
+			cases.push({label: "doors, " + c.label, levels: c.levels});
+		for (seed in 1...41) {
+			var st = seed * 15485863;
+			inline function rnd():Float {
+				st = (st * 1103515245 + 12345) & 0x7FFFFFFF;
+				return st / 0x7FFFFFFF;
+			}
+			final w = 9, h = 9;
+			final rows = fill(w, h, "0");
+			// a wall or two: runs of raised cells along a row, a column and the cells beside them
+			for (_ in 0...3) {
+				final horizontal = rnd() < 0.5;
+				final at = 1 + Std.int(rnd() * (h - 2));
+				final from = Std.int(rnd() * 3), to = w - Std.int(rnd() * 3);
+				final level = 1 + Std.int(rnd() * 3);
+				for (i in from...to) {
+					final x = horizontal ? i : at, y = horizontal ? at : i;
+					if (Std.parseInt(rows[y].charAt(x)) < level)
+						setAt(rows, x, y, level);
+				}
+			}
+			cases.push({label: "doors, walls, seed " + seed, levels: rows});
+		}
+		return cases;
+	}
+
+	/**
+		The doors of the openings' cases: on every cell whose side the engine draws with its rise's middle
+		piece on every face and level of side (no run's end), the cases without one left out.
+	**/
+	static function placeDoors(s:Setup, cases:Array<GCase>, builder:MultiAnimBuilder):Array<GCase> {
+		final out = [];
+		for (k in 0...cases.length) {
+			final c = cases[k];
+			final map = builder.buildTilemap("p" + k);
+			final doors = fill(map.width, map.height, " ");
+			var n = 0;
+			for (cy in 0...map.height)
+				for (cx in 0...map.width)
+					if (middleOnly(map, cx, cy)) {
+						doors[cy] = doors[cy].substr(0, cx) + "D" + doors[cy].substr(cx + 1);
+						n++;
+					}
+			if (n > 0)
+				out.push({label: c.label, levels: c.levels, doors: doors});
+		}
+		return out;
+	}
+
+	/** Whether a raised cell shows a side, every piece of it its rise's middle. **/
+	@:access(bh.base.TileMap)
+	static function middleOnly(map:TileMap, cx:Int, cy:Int):Bool {
+		final i = cy * map.width + cx;
+		final level = map.levelIndex[i];
+		var any = false;
+		for (ti in 0...map.towardNames.length) {
+			final d = map.grid.towardDirection(map.towardNames[ti]);
+			final drop = map.dropToward(cx, cy, d);
+			if (drop <= 0)
+				continue;
+			final r = map.riseOf(i, ti, drop);
+			if (r < 0)
+				continue;
+			any = true;
+			for (k in level - drop...level)
+				if (map.liftedPiece(cx, cy, ti, d, r, k) != map.tileset.rises[r].sides[0])
+					return false;
+		}
+		return any;
+	}
+
+	/**
+		A platform (a canopy) over flat ground: a cell of it with every set of its neighbours of it, one
+		level up; two up, each neighbour ground, the canopy one up or two (every seventh on a hex); and
+		random canopies a level or two up.
+	**/
+	static function platforms(s:Setup):Array<GCase> {
+		final cases = [];
+		final n = neighbours(s, 2, 2);
+		for (mask in 0...1 << n.length) {
+			final rows = fill(5, 5, "0");
+			setAt(rows, 2, 2, 0);
+			rows[2] = rows[2].substr(0, 2) + "c" + rows[2].substr(3);
+			final on = [];
+			for (b in 0...n.length)
+				if (mask & (1 << b) != 0) {
+					rows[n[b].y] = rows[n[b].y].substr(0, n[b].x) + "c" + rows[n[b].y].substr(n[b].x + 1);
+					on.push(s.edgeNames[b]);
+				}
+			cases.push({label: "canopy with " + (on.length == 0 ? "none" : on.join(" ")), levels: rows, platform: true});
+		}
+		final hex = s.grid.kind == Hex;
+		final two = raised3(s);
+		for (i in 0...two.length)
+			if (!hex || i % 7 == 0) {
+				final rows = [for (r in two[i].levels) StringTools.replace(StringTools.replace(r, "1", "c"), "2", "C")];
+				cases.push({label: "canopy " + two[i].label, levels: rows, platform: true});
+			}
+		for (seed in 1...13) {
+			var st = seed * 7727;
+			inline function rnd():Float {
+				st = (st * 1103515245 + 12345) & 0x7FFFFFFF;
+				return st / 0x7FFFFFFF;
+			}
+			final rows = fill(9, 9, "0");
+			for (_ in 0...4) {
+				final px = 1 + Std.int(rnd() * 7), py = 1 + Std.int(rnd() * 7), r = 1 + rnd() * 2;
+				final ch = rnd() < 0.5 ? "c" : "C";
+				for (y in 0...9)
+					for (x in 0...9)
+						if ((x - px) * (x - px) + (y - py) * (y - py) <= r * r && (ch == "C" || rows[y].charAt(x) != "C"))
+							rows[y] = rows[y].substr(0, x) + ch + rows[y].substr(x + 1);
+			}
+			cases.push({label: "canopies, seed " + seed, levels: rows, platform: true});
+		}
+		return cases;
+	}
+
+	/** A river cell (an overlay drawn as a line, hex64) with every set of its neighbours river, on grass. **/
+	static function rivers(s:Setup):Array<GCase> {
+		final cases = [];
+		final n = neighbours(s, 2, 2);
+		for (mask in 0...1 << n.length) {
+			final terrain = fill(5, 5, ".");
+			final put = (x:Int, y:Int, t:String) -> terrain[y] = terrain[y].substr(0, x) + t + terrain[y].substr(x + 1);
+			put(2, 2, "v");
+			for (b in 0...n.length)
+				if (mask & (1 << b) != 0)
+					put(n[b].x, n[b].y, "v");
+			cases.push({label: "river with " + dirs(mask, s.edgeNames), levels: fill(5, 5, "0"), terrain: terrain});
+		}
+		return cases;
+	}
+
+	/**
+		A river's end at water (`mouth:`): a river cell with no river neighbour or one, every set of its
+		other neighbours water; each river cell with at most one river neighbour beside water opens one
+		side into it.
+	**/
+	static function mouths(s:Setup):Array<GCase> {
+		final cases = [];
+		final n = neighbours(s, 2, 2);
+		for (from in -1...6)
+			for (mask in 1...64) {
+				if (from >= 0 && mask & (1 << from) != 0)
+					continue;
+				final terrain = fill(5, 5, ".");
+				final put = (x:Int, y:Int, t:String) -> terrain[y] = terrain[y].substr(0, x) + t + terrain[y].substr(x + 1);
+				put(2, 2, "v");
+				if (from >= 0)
+					put(n[from].x, n[from].y, "v");
+				for (b in 0...6)
+					if (mask & (1 << b) != 0)
+						put(n[b].x, n[b].y, "~");
+				cases.push({
+					label: "river " + (from < 0 ? "alone" : "from " + s.edgeNames[from]) + ", water " + dirs(mask, s.edgeNames),
+					levels: fill(5, 5, "0"),
+					terrain: terrain
+				});
+			}
+		return cases;
+	}
+
 	/** A flat centre of a terrain (`t`, by its legend character) with every set of its neighbours of it, on grass. **/
 	static function terrainPatches(s:Setup, t:String, name:String):Array<GCase> {
 		final cases = [];
@@ -259,6 +477,11 @@ class GridCheck {
 	}
 
 	static function categories(s:Setup):Array<GCategory> {
+		final all = allCategories(s);
+		return s.only == null ? all : [for (c in all) if (s.only.contains(c.id)) c];
+	}
+
+	static function allCategories(s:Setup):Array<GCategory> {
 		final iso = s.grid.kind == Isometric;
 		return [
 			{id: "raised", title: "Raised one level", about: "A cell raised, with every set of its neighbours raised with it.", cases: raised(s)},
@@ -269,16 +492,38 @@ class GridCheck {
 			},
 			{id: "hills", title: "Hills", about: "Random hills, levels 0 to 3.", cases: hills(s)},
 			{
+				id: "platforms", title: "Platforms (a canopy)",
+				about: "A canopy with its own top (an edge autotile over all of it) and sides (its own rises), over flat ground: a cell of it one up with every set of its neighbours of it, two up among canopy one and two up, random canopies.",
+				cases: platforms(s)
+			},
+			{
+				id: "openings", title: "Openings in a side (draw: side)",
+				about: "A door (a cell drawn in place of the side, a piece a level) on every raised cell whose side is the middle of its runs: the raised cases, walls a level to three high.",
+				cases: openings(s), probe: true
+			},
+			{
 				id: "terrain", title: iso ? "Terrain: dirt (corner format)" : "Terrain: dirt (hex64)",
 				about: "A flat cell of dirt with every set of its neighbours dirt, on grass; each terrain a flat cut to its cells.",
 				cases: terrainPatches(s, "d", "dirt")
 			},
+		].concat(s.grid.kind != Hex ? [] : [
+			{
+				id: "rivers", title: "A river (an overlay drawn as a line, hex64)",
+				about: "A river cell with every set of its neighbours river, on grass: a band from the centre to each side it joins (64).",
+				cases: rivers(s)
+			},
+			{
+				id: "mouths", title: "A river's mouth (mouth: water)",
+				about: "A river cell alone or with one river neighbour, every set of its other neighbours water: it opens into the water on the side most nearly opposite its neighbour, the first from the top clockwise on a tie (249).",
+				cases: mouths(s)
+			},
+		]).concat([
 			{
 				id: "mixed", title: "Terrains, an overlay and a transition",
 				about: "Random flat grass, sand (" + s.edge + ", the transition grass, sand on its cells that meet grass) and dirt, a path (overlay) over some of the grass and dirt and sand (96).",
 				cases: mixed()
 			},
-		];
+		]);
 	}
 
 	// ======================= the atlas =======================
@@ -351,13 +596,25 @@ class GridCheck {
 		final sideMask = maskOf(side, w, sideH);
 		final cellMask = maskOf(s.cell, w, h);
 		var k = 0;
-		for (p in PIECES)
+		for (p in pieces(s)) {
+			// a face's piece: the band under its segment of the lower outline alone
+			var mask = p.side ? sideMask : cellMask;
+			if (p.seg >= 0) {
+				final x0 = s.lower[p.seg * 2], x1 = s.lower[p.seg * 2 + 2];
+				mask = [for (i in 0...mask.length) mask[i] && (i % w) + 0.5 >= x0 && (i % w) + 0.5 < x1];
+			}
 			for (f in 0...p.frames) {
 				slots.push({entry: p.name, frame: f, x: (k % PER) * PITCH, y: (edgeRows + Std.int(k / PER)) * PITCH, w: w, h: p.side ? sideH : h,
-					mask: p.side ? sideMask : cellMask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : " lower bands") : ""), terrainPiece: false});
+					mask: mask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : " lower bands") : ""), terrainPiece: false});
 				k++;
 			}
+		}
 		var row = edgeRows + Std.int((k + PER - 1) / PER);
+		canopyRow = row;
+		for (i in 0...s.edgeCount)
+			slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH, mask: edgeMask,
+				label: "canopy #" + i, terrainPiece: false});
+		row += edgeRows;
 		// the terrains' autotiles, each from a row of its own; a corner format's tile is a cell's shape centred on a corner
 		terrainRows = [];
 		for (a in terrainAutotiles(s)) {
@@ -379,25 +636,31 @@ class GridCheck {
 		b.add("}\n");
 		b.add('#genEdge autotile { format: ' + s.edge + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, 0, ' + (PER * PITCH) + ', ' + (edgeRows * PITCH) + '] }\n');
 		final terrains = terrainAutotiles(s);
+		b.add('#genCanopy autotile { format: ' + s.edge + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + canopyRow * PITCH + ', '
+			+ (PER * PITCH) + ', ' + Std.int((s.edgeCount + PER - 1) / PER) * PITCH + '] }\n');
 		for (i in 0...terrains.length) {
 			final a = terrains[i];
 			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + terrainRows[i] * PITCH + ', '
 				+ (PER * PITCH) + ', ' + Std.int((a.count + PER - 1) / PER) * PITCH + '] }\n');
 		}
 		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n    atlas: "genA"\n    edge: genEdge\n    terrain grass { cells: "grass" }\n'
-			+ '    terrain sand { autotile: genSand }\n    terrain dirt { autotile: genDirt }\n    terrain path { autotile: genPath over: true }\n'
+			+ '    terrain water { cells: "water" }\n    terrain sand { autotile: genSand }\n    terrain dirt { autotile: genDirt }\n    terrain path { autotile: genPath over: true }\n'
+			+ (s.grid.kind == Hex ? '    terrain river { autotile: genRiver over: true mouth: water }\n' : '')
 			+ '    transition grass, sand { autotile: genShore }\n'
-			+ '    rise any { side: "s" left: "sL" right: "sR" single: "s1" }\n}\n');
+			+ riseLines(s) + '    cell door { draw: side }\n'
+			+ (s.faces != null ? '' : '    platform canopy { edge: genCanopy rise any { side: "c" left: "cL" right: "cR" single: "c1" } }\n') + '}\n');
 		return b.toString();
 	}
 
-	static function mapSource(name:String, c:GCase):String {
+	static function mapSource(s:Setup, name:String, c:GCase):String {
 		final q = (a:Array<String>) -> [for (r in a) '"' + r + '"'].join(", ");
 		final w = c.levels[0].length;
 		final terrain = c.terrain != null ? c.terrain : fill(w, c.levels.length, ".");
 		return "#" + name + " tilemap { tileset: gen size: " + w + ", " + c.levels.length
-			+ ' legend { ".": grass, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path } terrain: ['
-			+ q(terrain) + "] levels: [" + q(c.levels) + "] }\n";
+			+ ' legend { ".": grass, "~": water, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path'
+			+ (s.grid.kind == Hex ? ', "v": grass + river' : '') + ' } terrain: ['
+			+ q(terrain) + "] " + (c.platform == true ? 'levels { legend { "c": 1 canopy, "C": 2 canopy } rows: [' + q(c.levels) + "] }" : "levels: [" + q(c.levels) + "]")
+			+ (c.doors != null ? ' layer doors { legend { "D": door } rows: [' + q(c.doors) + '] }' : '') + " }\n";
 	}
 
 	/** A slot's pixel's own colour in the ID atlas: the slot above 10 bits, v and u 5 bits each (a frame is at most 32 x 32), opaque. **/
@@ -463,13 +726,74 @@ class GridCheck {
 				final poly = shifted(s.cell, s.grid.pixelX(cx, cy) + fr.ox, s.grid.pixelY(cx, cy) + fr.oy);
 				// each terrain a flat cut to its cells, an overlay's over its ground's: no line between them
 				final overlays = map.overlaysAt(cx, cy);
+				if (overlays.contains("river")) {
+					m.flat(poly, 0, terrainColor(map.drawnTerrainAt(cx, cy)), 1);
+					river(s, map, cx, cy, poly, m);
+					continue;
+				}
 				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(cx, cy));
 				if (L == 0)
 					m.flat(poly, 0, top, 1);
+				else if (map.platformAt(cx, cy) != null)
+					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1);
 				else
 					m.prism(poly, 0, L * s.lift, top, WALL, 1);
 			}
 		return m;
+	}
+
+	/**
+		A river cell in 3D: a band 8 px wide from the cell's centre to the middle of each side whose
+		neighbour is river, and one side more into the water where it ends there (`mouth:`): a cell with
+		at most one river neighbour beside water opens toward the water side most nearly opposite that
+		neighbour (any, with none), the first from the top clockwise on a tie. A lone cell a pool.
+	**/
+	static function river(s:Setup, map:TileMap, cx:Int, cy:Int, poly:Array<Float>, m:Model):Void {
+		final isRiver = (x:Int, y:Int) -> map.inside(x, y) && map.overlaysAt(x, y).contains("river");
+		final isWater = (x:Int, y:Int) -> map.inside(x, y) && map.terrainAt(x, y) == "water";
+		final sides = [for (d in 0...6) isRiver(s.grid.neighbourX(cx, cy, d), s.grid.neighbourY(cx, cy, d))];
+		final count = Lambda.count(sides, b -> b);
+		if (count <= 1) {
+			final from = sides.indexOf(true);
+			var best = -1, bestKey = 99;
+			for (d in 0...6)
+				if (isWater(s.grid.neighbourX(cx, cy, d), s.grid.neighbourY(cx, cy, d))) {
+					final off = from < 0 ? 0 : Std.int(Math.abs(((d - (from + 3)) % 6 + 9) % 6 - 3));
+					if (off < bestKey) {
+						bestKey = off;
+						best = d;
+					}
+				}
+			if (best >= 0)
+				sides[best] = true;
+		}
+		var ox = 0.0, oy = 0.0;
+		for (i in 0...6) {
+			ox += poly[i * 2] / 6;
+			oy += poly[i * 2 + 1] / 6;
+		}
+		final hw = 4.0, z = 0.01, col = terrainColor("river");
+		inline function clipped(band:Array<Float>):Array<Float> {
+			var out = band;
+			for (i in 0...6) {
+				final j = (i + 1) % 6;
+				out = Model.clip(out, poly[i * 2], poly[i * 2 + 1], poly[j * 2], poly[j * 2 + 1], ox, oy);
+			}
+			return out;
+		}
+		final pool = [for (k in 0...12) for (c in [ox + Math.cos(k * Math.PI / 6) * hw, oy + Math.sin(k * Math.PI / 6) * hw]) c];
+		m.flat(pool, z, col, 1);
+		for (d in 0...6)
+			if (sides[d]) {
+				final j = (d + 1) % 6;
+				final mx = (poly[d * 2] + poly[j * 2]) / 2, my = (poly[d * 2 + 1] + poly[j * 2 + 1]) / 2;
+				final len = Math.sqrt((mx - ox) * (mx - ox) + (my - oy) * (my - oy));
+				final ux = (mx - ox) / len, uy = (my - oy) / len, nx = -uy * hw, ny = ux * hw;
+				final ex = mx + ux * 8, ey = my + uy * 8;
+				final band = clipped([ox + nx, oy + ny, ex + nx, ey + ny, ex - nx, ey - ny, ox - nx, oy - ny]);
+				if (band.length >= 6)
+					m.flat(band, z, col, 1);
+			}
 	}
 
 	static function save(px:hxd.Pixels, file:String):Void
@@ -493,7 +817,7 @@ class GridCheck {
 		sys.FileSystem.createDirectory(RES + "/gen");
 		final page = new StringBuf();
 		final toc = new StringBuf();
-		for (s in setups())
+		for (s in setups().concat(moreSetups()))
 			runSetup(s, page, toc, results);
 		final html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Isometric and hex tiles captured from 3D</title><style>
 body{background:#1b1d22;color:#ddd;font:14px/1.4 system-ui,sans-serif;margin:24px}
@@ -508,7 +832,7 @@ figure{margin:0}figcaption{font-size:11px;color:#999;text-align:center}
 img{image-rendering:pixelated;background:#14161a;display:block}
 .small{font-size:12px;color:#8a8f99}
 </style></head><body><h1>Isometric and hex tiles captured from 3D</h1>
-<p>As on the square grid: every pixel of every piece (the level edge autotile, the ground, the side pieces a band of a level each) gets a colour of its own; the engine draws every case with it, so each screen pixel says which piece and which of its pixels is there. That pixel takes the colour the 3D has there most often; then the engine draws every case with the captured pieces and each pixel is compared with the 3D. Raised cells are lifted 8 px a level and show their own faces (a rise toward down: one piece for every face below, a level each).</p><ul>'
+<p>As on the square grid: every pixel of every piece (the level edge autotile, the ground, the side pieces a band of a level each) gets a colour of its own; the engine draws every case with it, so each screen pixel says which piece and which of its pixels is there. That pixel takes the colour the 3D has there most often; then the engine draws every case with the captured pieces and each pixel is compared with the 3D. Raised cells are lifted 8 px a level (other lifts below) and show their own faces: a rise toward down, one piece for every face below, a level each; or below, a rise for each face.</p><ul>'
 			+ toc.toString() + '</ul>' + page.toString() + '</body></html>';
 		sys.io.File.saveContent(OUT + "/index.html", html);
 	}
@@ -533,6 +857,17 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 		sys.io.File.saveBytes(RES + "/gen/" + idFile, ids.toPNG());
 
 		final cats = categories(s);
+		// the openings' doors, where the engine draws the side's middle (a map of each candidate, built once)
+		for (cat in cats)
+			if (cat.probe == true) {
+				final b = new StringBuf();
+				b.add("version: 1.0\n");
+				b.add(genSource(s, idFile));
+				for (k in 0...cat.cases.length)
+					b.add(mapSource(s, "p" + k, cat.cases[k]));
+				final probe = MultiAnimBuilder.load(byte.ByteData.ofString(b.toString()), bh.test.TestResourceLoader.createLoader(false), s.id + "-probe.manim");
+				cat.cases = placeDoors(s, cat.cases, probe);
+			}
 		// every case's map in one source
 		function source(file:String):String {
 			final b = new StringBuf();
@@ -540,7 +875,7 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 			b.add(genSource(s, file));
 			for (ci in 0...cats.length)
 				for (k in 0...cats[ci].cases.length)
-					b.add(mapSource("c" + ci + "_" + k, cats[ci].cases[k]));
+					b.add(mapSource(s, "c" + ci + "_" + k, cats[ci].cases[k]));
 			return b.toString();
 		}
 		final src1 = source(idFile);
