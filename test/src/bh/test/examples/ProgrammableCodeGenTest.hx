@@ -1644,6 +1644,94 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(189, "roughEdges", () -> createMp().roughEdges.create(), async, "roughEdges", null, 4.0);
 	}
 
+	// ==================== AutotilePartial: corner and connect16 sets with pieces missing ====================
+
+	@Test
+	public function test190_AutotilePartial(async:utest.Async):Void {
+		simpleMacroTest(190, "autotilePartial", () -> createMp().autotilePartial.create(), async, "autotilePartial", null, 1.0);
+	}
+
+	// ==================== TilemapTerrainOffset: a terrain moved by its own offset, not the tileset's ====================
+
+	@Test
+	public function test191_TilemapTerrainOffset(async:utest.Async):Void {
+		simpleMacroTest(191, "tilemapTerrainOffset", () -> createMp().tilemapTerrainOffset.create(), async, "tilemapTerrainOffset", null, 4.0);
+	}
+
+	// ==================== TilemapRiseCorners: wedges past a side's ends, ends against higher ground ====================
+
+	@Test
+	public function test192_TilemapRiseCorners(async:utest.Async):Void {
+		simpleMacroTest(192, "tilemapRiseCorners", () -> createMp().tilemapRiseCorners.create(), async, "tilemapRiseCorners", null, 4.0);
+	}
+
+	// ==================== TilemapRamps: stairs put in the levels rows, in the side's place ====================
+
+	@Test
+	public function test193_TilemapRamps(async:utest.Async):Void {
+		simpleMacroTest(193, "tilemapRamps", () -> createMp().tilemapRamps.create(), async, "tilemapRamps", null, 4.0);
+	}
+
+	/** A fence on the corners between cells (a layer `on: corners`, a cell drawn by a connect16 autotile), with a set without ends, and the same on cells. **/
+	@Test
+	public function test194_TilemapFences(async:utest.Async):Void {
+		simpleMacroTest(194, "tilemapFences", () -> createMp().tilemapFences.create(), async, "tilemapFences", null, 3.0);
+	}
+
+	/** hex64 sheets numbered as their pack numbers them (`sides:`), a grass island in water on pointy and on flat hexes. **/
+	@Test
+	public function test195_AutotileHexSides(async:utest.Async):Void {
+		simpleMacroTest(195, "autotileHexSides", () -> createMp().autotileHexSides.create(), async, "autotileHexSides", null, 3.0);
+	}
+
+	/** Walls one cell thick with a brick face: a level whose edge is a connect16 wall top, its rise the face, inner ends against a wall going down. **/
+	@Test
+	public function test196_TilemapWallFaces(async:utest.Async):Void {
+		simpleMacroTest(196, "tilemapWallFaces", () -> createMp().tilemapWallFaces.create(), async, "tilemapWallFaces", null, 2.0);
+	}
+
+	/** A cross autotile without its inner corners (`allowPartialMapping`): a raised level's edge from a pack's 3x3 top, an L, a U and a ring. **/
+	@Test
+	public function test197_AutotileCrossPartial(async:utest.Async):Void {
+		simpleMacroTest(197, "autotileCrossPartial", () -> createMp().autotileCrossPartial.create(), async, "autotileCrossPartial", null, 3.0);
+	}
+
+	/** A raised level's corners cut on a slant (`cut`): 45° corners, a diamond of staircases, a hill with 2:1 slopes, faces slanted under them. **/
+	@Test
+	public function test198_TilemapCutCorners(async:utest.Async):Void {
+		simpleMacroTest(198, "tilemapCutCorners", () -> createMp().tilemapCutCorners.create(), async, "tilemapCutCorners", null, 2.0);
+	}
+
+	/** Bridges between two plateaus over a river (`bridge`): planks east-west with legs under, stone two rows wide with arches, planks north-south to an island. **/
+	@Test
+	public function test199_TilemapBridges(async:utest.Async):Void {
+		simpleMacroTest(199, "tilemapBridges", () -> createMp().tilemapBridges.create(), async, "tilemapBridges", null, 2.0);
+	}
+
+	/** A layer of cells placed by rules off the terrain (`rule { }`): reeds and lilies in the water, rocks along the shore, trees and flowers on the grass, a sign of the map's own. **/
+	@Test
+	public function test200_TilemapRules(async:utest.Async):Void {
+		simpleMacroTest(200, "tilemapRules", () -> createMp().tilemapRules.create(), async, "tilemapRules", null, 2.0);
+	}
+
+	/** A layer's cells flipped and turned by its legend (`"q": trackBend rot90`): a loop of track from two pieces, signs, logs and trees each turned another way. **/
+	@Test
+	public function test201_TilemapTurns(async:utest.Async):Void {
+		simpleMacroTest(201, "tilemapTurns", () -> createMp().tilemapTurns.create(), async, "tilemapTurns", null, 3.0);
+	}
+
+	/** Layers at their own speed (`parallax:`) and moved (`offset:`): one map drawn as it stands and 160 px on, its clouds and their shadows moved half as far. **/
+	@Test
+	public function test202_TilemapParallax(async:utest.Async):Void {
+		simpleMacroTest(202, "tilemapParallax", () -> createMp().tilemapParallax.create(), async, "tilemapParallax", null, 2.0);
+	}
+
+	/** One map drawn from two tilesets (`tileset: meadow, marsh`): the marsh's mud and pond over the meadow's grass, its reeds and lilies from its own sheet. **/
+	@Test
+	public function test203_TilemapTilesets(async:utest.Async):Void {
+		simpleMacroTest(203, "tilemapTilesets", () -> createMp().tilemapTilesets.create(), async, "tilemapTilesets", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

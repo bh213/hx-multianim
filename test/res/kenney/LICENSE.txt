@@ -1,0 +1,7 @@
+scifi-roads.png is the block at (576, 0, 320, 192) of Tilesheet/scifi_tilesheet.png from
+"RTS Pack: Sci-Fi" by Kenney Vleugels (Kenney.nl), https://kenney.nl/assets/sci-fi-rts,
+released under CC0 1.0 (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+It is a 5x3 block of 64 px pieces of a channel: the 15 connect16 pieces that join at least one
+side, with no lone piece. Used by the visual test test/examples/190-autotilePartial.

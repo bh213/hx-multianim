@@ -193,6 +193,16 @@ StringTools.rtrim = function(s) {
 StringTools.trim = function(s) {
 	return StringTools.ltrim(StringTools.rtrim(s));
 };
+StringTools.lpad = function(s,c,l) {
+	if(c.length <= 0) {
+		return s;
+	}
+	var buf_b = "";
+	l -= s.length;
+	while(buf_b.length < l) buf_b += c == null ? "null" : "" + c;
+	buf_b += s == null ? "null" : "" + s;
+	return buf_b;
+};
 StringTools.replace = function(s,sub,by) {
 	return s.split(sub).join(by);
 };
@@ -247,6 +257,29 @@ bh_base_Autotile.rotationOf = function(transform) {
 };
 bh_base_Autotile.getConnect16Index = function(grid,x,y) {
 	return bh_base_Autotile.getNeighborMask4(grid,x,y);
+};
+bh_base_Autotile.hexSheetIndex = function(ours,sides,facingOther) {
+	var bits = facingOther ? ~ours & 63 : ours;
+	var sheet = 0;
+	if((bits >> sides[0] & 1) != 0) {
+		sheet |= 1;
+	}
+	if((bits >> sides[1] & 1) != 0) {
+		sheet |= 2;
+	}
+	if((bits >> sides[2] & 1) != 0) {
+		sheet |= 4;
+	}
+	if((bits >> sides[3] & 1) != 0) {
+		sheet |= 8;
+	}
+	if((bits >> sides[4] & 1) != 0) {
+		sheet |= 16;
+	}
+	if((bits >> sides[5] & 1) != 0) {
+		sheet |= 32;
+	}
+	return sheet;
 };
 bh_base_Autotile.getHex64FallbackChain = function(tileIndex,mapping) {
 	if(mapping.h.hasOwnProperty(tileIndex)) {
@@ -314,12 +347,332 @@ bh_base_Autotile.getHex64FallbackChain = function(tileIndex,mapping) {
 	}
 	return { result : tileIndex, skipped : skipped};
 };
+bh_base_Autotile.getConnect16FallbackChain = function(tileIndex,mapping) {
+	if(mapping.h.hasOwnProperty(tileIndex)) {
+		return { result : tileIndex, skipped : []};
+	}
+	var _g = [];
+	if(0 != tileIndex) {
+		_g.push(0);
+	}
+	if(1 != tileIndex) {
+		_g.push(1);
+	}
+	if(2 != tileIndex) {
+		_g.push(2);
+	}
+	if(3 != tileIndex) {
+		_g.push(3);
+	}
+	if(4 != tileIndex) {
+		_g.push(4);
+	}
+	if(5 != tileIndex) {
+		_g.push(5);
+	}
+	if(6 != tileIndex) {
+		_g.push(6);
+	}
+	if(7 != tileIndex) {
+		_g.push(7);
+	}
+	if(8 != tileIndex) {
+		_g.push(8);
+	}
+	if(9 != tileIndex) {
+		_g.push(9);
+	}
+	if(10 != tileIndex) {
+		_g.push(10);
+	}
+	if(11 != tileIndex) {
+		_g.push(11);
+	}
+	if(12 != tileIndex) {
+		_g.push(12);
+	}
+	if(13 != tileIndex) {
+		_g.push(13);
+	}
+	if(14 != tileIndex) {
+		_g.push(14);
+	}
+	if(15 != tileIndex) {
+		_g.push(15);
+	}
+	var candidates = _g;
+	candidates.sort(function(a,b) {
+		var count = 0;
+		var x = tileIndex & ~a;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var dropA = count;
+		var count = 0;
+		var x = tileIndex & ~b;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var dropB = count;
+		if(dropA != dropB) {
+			return dropA - dropB;
+		}
+		var count = 0;
+		var x = a & ~tileIndex;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var addA = count;
+		var count = 0;
+		var x = b & ~tileIndex;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var addB = count;
+		if(addA != addB) {
+			return addA - addB;
+		}
+		var count = 0;
+		var x = a;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var turnA = count >= 2 && (a & 5) != 5 && (a & 10) != 10 ? 1 : 0;
+		var count = 0;
+		var x = b;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var turnB = count >= 2 && (b & 5) != 5 && (b & 10) != 10 ? 1 : 0;
+		if(turnA != turnB) {
+			return turnA - turnB;
+		}
+		return a - b;
+	});
+	var skipped = [];
+	var _g = 0;
+	while(_g < candidates.length) {
+		var c = candidates[_g];
+		++_g;
+		if(mapping.h.hasOwnProperty(c)) {
+			return { result : c, skipped : skipped};
+		}
+		skipped.push(c);
+	}
+	return { result : tileIndex, skipped : skipped};
+};
+bh_base_Autotile.getCornerFallbackChain = function(tileIndex,mapping) {
+	if(mapping.h.hasOwnProperty(tileIndex)) {
+		return { result : tileIndex, skipped : []};
+	}
+	var _g = [];
+	if(1 != tileIndex) {
+		_g.push(1);
+	}
+	if(2 != tileIndex) {
+		_g.push(2);
+	}
+	if(3 != tileIndex) {
+		_g.push(3);
+	}
+	if(4 != tileIndex) {
+		_g.push(4);
+	}
+	if(5 != tileIndex) {
+		_g.push(5);
+	}
+	if(6 != tileIndex) {
+		_g.push(6);
+	}
+	if(7 != tileIndex) {
+		_g.push(7);
+	}
+	if(8 != tileIndex) {
+		_g.push(8);
+	}
+	if(9 != tileIndex) {
+		_g.push(9);
+	}
+	if(10 != tileIndex) {
+		_g.push(10);
+	}
+	if(11 != tileIndex) {
+		_g.push(11);
+	}
+	if(12 != tileIndex) {
+		_g.push(12);
+	}
+	if(13 != tileIndex) {
+		_g.push(13);
+	}
+	if(14 != tileIndex) {
+		_g.push(14);
+	}
+	if(15 != tileIndex) {
+		_g.push(15);
+	}
+	var candidates = _g;
+	candidates.sort(function(a,b) {
+		var count = 0;
+		var x = a ^ tileIndex;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var da = count;
+		var count = 0;
+		var x = b ^ tileIndex;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var db = count;
+		if(da != db) {
+			return da - db;
+		}
+		var count = 0;
+		var x = a;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var ba = count;
+		var count = 0;
+		var x = b;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var bb = count;
+		if(ba != bb) {
+			return bb - ba;
+		}
+		return a - b;
+	});
+	var skipped = [];
+	var _g = 0;
+	while(_g < candidates.length) {
+		var c = candidates[_g];
+		++_g;
+		if(mapping.h.hasOwnProperty(c)) {
+			return { result : c, skipped : skipped};
+		}
+		skipped.push(c);
+	}
+	return { result : tileIndex, skipped : skipped};
+};
+bh_base_Autotile.getCrossFallbackChain = function(tileIndex,mapping) {
+	if(mapping.h.hasOwnProperty(tileIndex)) {
+		return { result : tileIndex, skipped : []};
+	}
+	var wanted = bh_base_Autotile.crossFeatures[tileIndex];
+	var _g = [];
+	if(0 != tileIndex) {
+		_g.push(0);
+	}
+	if(1 != tileIndex) {
+		_g.push(1);
+	}
+	if(2 != tileIndex) {
+		_g.push(2);
+	}
+	if(3 != tileIndex) {
+		_g.push(3);
+	}
+	if(4 != tileIndex) {
+		_g.push(4);
+	}
+	if(5 != tileIndex) {
+		_g.push(5);
+	}
+	if(6 != tileIndex) {
+		_g.push(6);
+	}
+	if(7 != tileIndex) {
+		_g.push(7);
+	}
+	if(8 != tileIndex) {
+		_g.push(8);
+	}
+	if(9 != tileIndex) {
+		_g.push(9);
+	}
+	if(10 != tileIndex) {
+		_g.push(10);
+	}
+	if(11 != tileIndex) {
+		_g.push(11);
+	}
+	if(12 != tileIndex) {
+		_g.push(12);
+	}
+	var candidates = _g;
+	candidates.sort(function(a,b) {
+		var count = 0;
+		var x = bh_base_Autotile.crossFeatures[a] ^ wanted;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var da = count;
+		var count = 0;
+		var x = bh_base_Autotile.crossFeatures[b] ^ wanted;
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var db = count;
+		if(da != db) {
+			return da - db;
+		}
+		var count = 0;
+		var x = bh_base_Autotile.crossFeatures[a];
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var fa = count;
+		var count = 0;
+		var x = bh_base_Autotile.crossFeatures[b];
+		while(x != 0) {
+			count += x & 1;
+			x >>>= 1;
+		}
+		var fb = count;
+		if(fa != fb) {
+			return fa - fb;
+		}
+		return bh_base_Autotile.crossPreference[a] - bh_base_Autotile.crossPreference[b];
+	});
+	var skipped = [];
+	var _g = 0;
+	while(_g < candidates.length) {
+		var c = candidates[_g];
+		++_g;
+		if(mapping.h.hasOwnProperty(c)) {
+			return { result : c, skipped : skipped};
+		}
+		skipped.push(c);
+	}
+	return { result : tileIndex, skipped : skipped};
+};
 bh_base_Autotile.variantAt = function(x,y,count) {
 	if(count <= 1) {
 		return 0;
-	} else {
-		return ((x * 73856093 ^ y * 19349663) & 2147483647) % count;
 	}
+	var h = x * 73856093 ^ y * 19349663;
+	h ^= h >>> 16;
+	h = haxe_Int32._mul(h,-2048144789);
+	h ^= h >>> 13;
+	h = haxe_Int32._mul(h,-1028477387);
+	h ^= h >>> 16;
+	return (h & 2147483647) % count;
 };
 bh_base_Autotile.isFilled = function(grid,x,y) {
 	if(y >= 0 && y < grid.length && x >= 0 && x < grid[y].length) {
@@ -2980,6 +3333,18 @@ bh_multianim_MacroManimParser.tryMatchEasingName = function(s) {
 		return bh_multianim_EasingType.Linear;
 	default:
 		return null;
+	}
+};
+bh_multianim_MacroManimParser.collideNeedsSquare = function(c) {
+	if(c == null) {
+		return false;
+	} else {
+		switch(c._hx_index) {
+		case 0:case 1:
+			return false;
+		default:
+			return true;
+		}
 	}
 };
 bh_multianim_MacroManimParser.refersTo = function(type,recordName) {
@@ -12613,6 +12978,10 @@ bh_multianim_MacroManimParser.prototype = {
 		var rpgKind = null;
 		var blockX = null;
 		var blockY = 0;
+		var sides = null;
+		var hexSides = null;
+		var facingOther = false;
+		var collide = null;
 		var setSource = function(s) {
 			if(source != null) {
 				_gthis.error("autotile has more than one source (use exactly one of sheet:, file:, tiles:, demo:)");
@@ -12771,59 +13140,104 @@ bh_multianim_MacroManimParser.prototype = {
 															allowPartialMapping = this.parseBool();
 														} else {
 															var s12 = _g1;
-															if(bh_multianim_MacroManimParser.isKeyword(s12,"rpgmaker")) {
+															if(bh_multianim_MacroManimParser.isKeyword(s12,"sides")) {
 																this.advance();
 																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																if(rpgKind != null) {
-																	this.error("autotile rpgmaker: already set");
+																if(sides != null) {
+																	this.error("autotile sides: already set");
 																}
-																var kind = this.expectIdentifierOrString().toLowerCase();
-																switch(kind) {
-																case "floor":
-																	rpgKind = bh_multianim_RpgMakerAutotile.RMFloor;
-																	break;
-																case "wall":
-																	rpgKind = bh_multianim_RpgMakerAutotile.RMWall;
-																	break;
-																case "waterfall":
-																	rpgKind = bh_multianim_RpgMakerAutotile.RMWaterfall;
-																	break;
-																default:
-																	rpgKind = this.error("autotile rpgmaker: floor, wall or waterfall, got \"" + kind + "\"");
+																var names = [];
+																while(names.length < 6) {
+																	if(names.length > 0) {
+																		this.eatComma();
+																	}
+																	names.push(this.expectIdentifierOrString().toLowerCase());
 																}
+																var parsedSides = this.hexSidesOf(names);
+																sides = parsedSides.directions;
+																hexSides = parsedSides.orientation;
 															} else {
 																var s13 = _g1;
-																if(bh_multianim_MacroManimParser.isKeyword(s13,"block")) {
+																if(bh_multianim_MacroManimParser.isKeyword(s13,"facing")) {
 																	this.advance();
 																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																	if(blockX != null) {
-																		this.error("autotile block: already set");
-																	}
-																	blockX = this.parseInteger();
-																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																	blockY = this.parseInteger();
-																	if(blockX < 0 || blockY < 0) {
-																		this.error("autotile block: is a place on the sheet, in tiles, 0 or more");
+																	var word = this.expectIdentifierOrString().toLowerCase();
+																	switch(word) {
+																	case "other":
+																		facingOther = true;
+																		break;
+																	case "same":
+																		facingOther = false;
+																		break;
+																	default:
+																		facingOther = this.error("autotile facing: same or other, got \"" + word + "\"");
 																	}
 																} else {
 																	var s14 = _g1;
-																	if(bh_multianim_MacroManimParser.isKeyword(s14,"region")) {
+																	if(bh_multianim_MacroManimParser.isKeyword(s14,"collide")) {
 																		this.advance();
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
-																		region = [];
-																		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
-																			this.eatComma();
-																			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
-																				break;
-																			}
-																			region.push(this.parseIntegerOrReference());
+																		if(collide != null) {
+																			this.error("autotile collide { } is given twice");
 																		}
-																		if(region.length != 4) {
-																			this.error("autotile region: expects [x, y, width, height], got " + region.length + " values");
-																		}
+																		collide = this.parseAutotileCollide();
 																	} else {
-																		this.error("unexpected autotile property: " + Std.string(this.tokens[this.tpos].type));
+																		var s15 = _g1;
+																		if(bh_multianim_MacroManimParser.isKeyword(s15,"rpgmaker")) {
+																			this.advance();
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																			if(rpgKind != null) {
+																				this.error("autotile rpgmaker: already set");
+																			}
+																			var kind = this.expectIdentifierOrString().toLowerCase();
+																			switch(kind) {
+																			case "floor":
+																				rpgKind = bh_multianim_RpgMakerAutotile.RMFloor;
+																				break;
+																			case "wall":
+																				rpgKind = bh_multianim_RpgMakerAutotile.RMWall;
+																				break;
+																			case "waterfall":
+																				rpgKind = bh_multianim_RpgMakerAutotile.RMWaterfall;
+																				break;
+																			default:
+																				rpgKind = this.error("autotile rpgmaker: floor, wall or waterfall, got \"" + kind + "\"");
+																			}
+																		} else {
+																			var s16 = _g1;
+																			if(bh_multianim_MacroManimParser.isKeyword(s16,"block")) {
+																				this.advance();
+																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																				if(blockX != null) {
+																					this.error("autotile block: already set");
+																				}
+																				blockX = this.parseInteger();
+																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																				blockY = this.parseInteger();
+																				if(blockX < 0 || blockY < 0) {
+																					this.error("autotile block: is a place on the sheet, in tiles, 0 or more");
+																				}
+																			} else {
+																				var s17 = _g1;
+																				if(bh_multianim_MacroManimParser.isKeyword(s17,"region")) {
+																					this.advance();
+																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
+																					region = [];
+																					while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+																						this.eatComma();
+																						if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+																							break;
+																						}
+																						region.push(this.parseIntegerOrReference());
+																					}
+																					if(region.length != 4) {
+																						this.error("autotile region: expects [x, y, width, height], got " + region.length + " values");
+																					}
+																				} else {
+																					this.error("unexpected autotile property: " + Std.string(this.tokens[this.tpos].type));
+																				}
+																			}
+																		}
 																	}
 																}
 															}
@@ -12870,9 +13284,6 @@ bh_multianim_MacroManimParser.prototype = {
 				this.error("autotile margin: and spacing: only apply to a file: source (an atlas names its tiles where they are)");
 			}
 		}
-		if(allowPartialMapping && fmt != bh_multianim_AutotileFormat.Blob47 && fmt != bh_multianim_AutotileFormat.Hex64) {
-			this.error("autotile allowPartialMapping: only applies to format: blob47 and hex64");
-		}
 		if(blockX != null && rpgKind == null) {
 			this.error("autotile block: places an RPG Maker block (rpgmaker: floor, wall or waterfall)");
 		}
@@ -12904,6 +13315,56 @@ bh_multianim_MacroManimParser.prototype = {
 						this.error("autotile rpgmaker: tileSize must be even (a quarter piece is half a tile), got " + n);
 					}
 				}
+			}
+		}
+		var shapes = collide;
+		if(shapes != null) {
+			if(fmt == bh_multianim_AutotileFormat.Corner) {
+				this.error("autotile collide { }: the corner format draws its pieces on the corners between cells, so a piece is no cell's; give the terrain a collide:");
+			}
+			var count;
+			switch(fmt._hx_index) {
+			case 0:
+				count = 13;
+				break;
+			case 1:
+				count = 47;
+				break;
+			case 2:
+				count = 16;
+				break;
+			case 3:
+				count = 64;
+				break;
+			case 4:
+				count = 16;
+				break;
+			}
+			var map = shapes;
+			var _g_map = map;
+			var _g_keys = map.keys();
+			while(_g_keys.hasNext()) {
+				var key = _g_keys.next();
+				var _g_value = _g_map.get(key);
+				var _g_key = key;
+				var k = _g_key;
+				var shape = _g_value;
+				if(k < 0 || k >= count) {
+					this.error("autotile collide: index " + k + " is not one of this format's (0-" + (count - 1) + ")");
+				}
+				if(fmt == bh_multianim_AutotileFormat.Hex64 && bh_multianim_MacroManimParser.collideNeedsSquare(shape)) {
+					this.error("autotile collide: index " + k + ": a hex64 piece is full or none; half, slope, oneway and poly are in the square cell's terms");
+				}
+			}
+		}
+		if((sides != null || facingOther) && fmt != bh_multianim_AutotileFormat.Hex64) {
+			this.error("autotile sides: and facing: say how a hex64 sheet numbers its tiles; this autotile is not hex64");
+		}
+		if(sides != null || facingOther) {
+			if(src._hx_index == 4) {
+				var _g = src.edgeColor;
+				var _g = src.fillColor;
+				this.error("autotile demo: draws its own tiles, numbered as the engine numbers them: no sides: or facing:");
 			}
 		}
 		if(mapping != null) {
@@ -12967,6 +13428,38 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
+		if(sides != null || facingOther) {
+			var tmp = sides;
+			var order = tmp != null ? tmp : [0,1,2,3,4,5];
+			var byIndex = new haxe_ds_IntMap();
+			var moreByIndex = new haxe_ds_IntMap();
+			var turnsByIndex = new haxe_ds_IntMap();
+			var _g = 0;
+			while(_g < 64) {
+				var ours = _g++;
+				var sheet = bh_base_Autotile.hexSheetIndex(ours,order,facingOther);
+				if(mapping == null) {
+					byIndex.h[ours] = sheet;
+					continue;
+				}
+				var target = mapping.h[sheet];
+				if(target == null) {
+					continue;
+				}
+				byIndex.h[ours] = target;
+				var more = alternates != null ? alternates.h[sheet] : null;
+				if(more != null) {
+					moreByIndex.h[ours] = more;
+				}
+				var turns = transforms != null ? transforms.h[sheet] : null;
+				if(turns != null) {
+					turnsByIndex.h[ours] = turns;
+				}
+			}
+			mapping = byIndex;
+			alternates = alternates != null ? moreByIndex : null;
+			transforms = transforms != null ? turnsByIndex : null;
+		}
 		var tmp;
 		if(rpgKind == null) {
 			tmp = null;
@@ -12974,7 +13467,33 @@ bh_multianim_MacroManimParser.prototype = {
 			var tmp1 = blockX;
 			tmp = { kind : rpgKind, blockX : tmp1 != null ? tmp1 : 0, blockY : blockY};
 		}
-		return { format : fmt, source : src, tileSize : tileSize, mapping : mapping, alternates : alternates, transforms : transforms, region : region, margin : margin, spacing : spacing, allowPartialMapping : allowPartialMapping, rpgmaker : tmp};
+		return { format : fmt, source : src, tileSize : tileSize, hexSides : hexSides, mapping : mapping, alternates : alternates, transforms : transforms, region : region, margin : margin, spacing : spacing, allowPartialMapping : allowPartialMapping, rpgmaker : tmp, collide : collide};
+	}
+	,hexSidesOf: function(names) {
+		var pointy = names.indexOf("e") != -1 || names.indexOf("w") != -1;
+		var flat = names.indexOf("n") != -1 || names.indexOf("s") != -1;
+		if(pointy && flat) {
+			this.error("autotile sides: are a pointy hex's (ne, e, se, sw, w, nw) or a flat one's (n, ne, se, s, sw, nw), not both: " + names.join(", "));
+		}
+		if(!pointy && !flat) {
+			this.error("autotile sides: name all six sides: a pointy hex's ne, e, se, sw, w, nw or a flat one's n, ne, se, s, sw, nw");
+		}
+		var all = pointy ? ["ne","e","se","sw","w","nw"] : ["n","ne","se","s","sw","nw"];
+		var directions = [];
+		var _g = 0;
+		while(_g < names.length) {
+			var n = names[_g];
+			++_g;
+			var d = all.indexOf(n);
+			if(d < 0) {
+				this.error("autotile sides: \"" + n + "\" is not a side of a " + (pointy ? "pointy" : "flat") + " hex (" + all.join(", ") + ")");
+			}
+			if(directions.indexOf(d) != -1) {
+				this.error("autotile sides: \"" + n + "\" is named twice; each of the six sides once, bit 0 first");
+			}
+			directions.push(d);
+		}
+		return { directions : directions, orientation : pointy ? "pointy" : "flat"};
 	}
 	,parseAutotileMapping: function() {
 		var map = new haxe_ds_IntMap();
@@ -13022,6 +13541,9 @@ bh_multianim_MacroManimParser.prototype = {
 		return { mapping : map, alternates : alternates, transforms : transforms};
 	}
 	,parseAutotileTransform: function(key) {
+		return this.parseTurnWords("autotile mapping " + key);
+	}
+	,parseTurnWords: function(what) {
 		var flipX = false;
 		var flipY = false;
 		var turns = -1;
@@ -13033,7 +13555,7 @@ bh_multianim_MacroManimParser.prototype = {
 				if(bh_multianim_MacroManimParser.isKeyword(s,"flipx")) {
 					this.advance();
 					if(flipX) {
-						this.error("autotile mapping " + key + ": flipX given twice");
+						this.error("" + what + ": flipX given twice");
 					}
 					flipX = true;
 				} else {
@@ -13041,7 +13563,7 @@ bh_multianim_MacroManimParser.prototype = {
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"flipy")) {
 						this.advance();
 						if(flipY) {
-							this.error("autotile mapping " + key + ": flipY given twice");
+							this.error("" + what + ": flipY given twice");
 						}
 						flipY = true;
 					} else {
@@ -13049,7 +13571,7 @@ bh_multianim_MacroManimParser.prototype = {
 						if(bh_multianim_MacroManimParser.isKeyword(s2,"rot90") || bh_multianim_MacroManimParser.isKeyword(s2,"rot180") || bh_multianim_MacroManimParser.isKeyword(s2,"rot270")) {
 							this.advance();
 							if(turns >= 0) {
-								this.error("autotile mapping " + key + ": one rotation only (rot90, rot180 or rot270)");
+								this.error("" + what + ": one rotation only (rot90, rot180 or rot270)");
 							}
 							turns = bh_multianim_MacroManimParser.isKeyword(s2,"rot90") ? 1 : bh_multianim_MacroManimParser.isKeyword(s2,"rot180") ? 2 : 3;
 						} else {
@@ -13060,6 +13582,19 @@ bh_multianim_MacroManimParser.prototype = {
 			} else {
 				return (flipX ? 1 : 0) | (flipY ? 2 : 0) | ((turns < 0 ? 0 : turns) & 3) << 2;
 			}
+		}
+	}
+	,atTurnWord: function() {
+		var _g = this.tokens[this.tpos].type;
+		if(_g._hx_index == 32) {
+			var s = _g.s;
+			if(!(bh_multianim_MacroManimParser.isKeyword(s,"flipx") || bh_multianim_MacroManimParser.isKeyword(s,"flipy") || bh_multianim_MacroManimParser.isKeyword(s,"rot90") || bh_multianim_MacroManimParser.isKeyword(s,"rot180"))) {
+				return bh_multianim_MacroManimParser.isKeyword(s,"rot270");
+			} else {
+				return true;
+			}
+		} else {
+			return false;
 		}
 	}
 	,parseUnitNumber: function() {
@@ -13904,6 +14439,9 @@ bh_multianim_MacroManimParser.prototype = {
 		var rises = [];
 		var platforms = [];
 		var cells = [];
+		var ramps = [];
+		var cuts = [];
+		var bridges = [];
 		var parseRise = function(platform) {
 			var rise = 0;
 			var _g = _gthis.tokens[_gthis.tpos].type;
@@ -14179,7 +14717,55 @@ bh_multianim_MacroManimParser.prototype = {
 															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 															cells.push(this.parseTilesetCell(cellName));
 														} else {
-															this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+															var s11 = _g1;
+															if(bh_multianim_MacroManimParser.isKeyword(s11,"ramp")) {
+																this.advance();
+																var rampName = this.expectIdentifierOrString();
+																var _g10 = 0;
+																while(_g10 < ramps.length) {
+																	var r = ramps[_g10];
+																	++_g10;
+																	if(r.name == rampName) {
+																		this.error("ramp " + rampName + " is defined twice");
+																	}
+																}
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																ramps.push(this.parseTilesetRamp(rampName));
+															} else {
+																var s12 = _g1;
+																if(bh_multianim_MacroManimParser.isKeyword(s12,"cut")) {
+																	this.advance();
+																	var cutName = this.expectIdentifierOrString();
+																	var _g11 = 0;
+																	while(_g11 < cuts.length) {
+																		var x = cuts[_g11];
+																		++_g11;
+																		if(x.name == cutName) {
+																			this.error("cut " + cutName + " is defined twice");
+																		}
+																	}
+																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																	cuts.push(this.parseTilesetCut(cutName));
+																} else {
+																	var s13 = _g1;
+																	if(bh_multianim_MacroManimParser.isKeyword(s13,"bridge")) {
+																		this.advance();
+																		var bridgeName = this.expectIdentifierOrString();
+																		var _g12 = 0;
+																		while(_g12 < bridges.length) {
+																			var x1 = bridges[_g12];
+																			++_g12;
+																			if(x1.name == bridgeName) {
+																				this.error("bridge " + bridgeName + " is defined twice");
+																			}
+																		}
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																		bridges.push(this.parseTilesetBridge(bridgeName));
+																	} else {
+																		this.error("unexpected tileset property: " + Std.string(this.tokens[this.tpos].type));
+																	}
+																}
+															}
 														}
 													}
 												}
@@ -14277,6 +14863,37 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
+		var _g = 0;
+		while(_g < terrains.length) {
+			var t = terrains[_g];
+			++_g;
+			var mouth = t.mouth;
+			if(mouth == null || mouth.length == 0) {
+				continue;
+			}
+			if(gridKind != "hex") {
+				this.error("terrain " + t.name + ": mouth: is for a hex grid (grid: hex, …), where a hex64 river ends in one side toward the water");
+			}
+			var _g1 = 0;
+			while(_g1 < mouth.length) {
+				var m = [mouth[_g1]];
+				++_g1;
+				if(m[0] == t.name) {
+					this.error("terrain " + t.name + ": mouth: " + m[0] + " is the terrain itself; mouth: names the water it runs into");
+				}
+				var i = Lambda.findIndex(terrains,(function(m) {
+					return function(x) {
+						return x.name == m[0];
+					};
+				})(m));
+				if(i < 0) {
+					this.error("terrain " + t.name + ": mouth: tileset has no terrain " + m[0]);
+				}
+				if(terrains[i].over == true) {
+					this.error("terrain " + t.name + ": mouth: " + m[0] + " is an overlay (over: true); a mouth opens toward a cell's ground");
+				}
+			}
+		}
 		var h = edges.h;
 		var edgeTerrain_h = h;
 		var edgeTerrain_keys = Object.keys(h);
@@ -14331,6 +14948,9 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 			if(r.toward == "lower") {
 				r.toward = "down";
+			}
+			if(gridKind != "orthogonal" && (r.outerLeft != null || r.outerRight != null || r.innerLeft != null || r.innerRight != null)) {
+				this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + ": outerLeft:, outerRight:, innerLeft: and innerRight: are for the square grid; off it a raised cell is lifted and shows its own faces");
 			}
 			if(r.span == 0) {
 				if(gridKind == "orthogonal") {
@@ -14415,6 +15035,44 @@ bh_multianim_MacroManimParser.prototype = {
 				this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + (" " + riseTerrain[0] + ": tileset has no terrain " + riseTerrain[0]));
 			}
 		}
+		if(ramps.length > 0 && gridKind != "orthogonal") {
+			this.error("ramp " + ramps[0].name + ": ramps are for the square grid; off it a raised cell is lifted and shows its own faces");
+		}
+		if(cuts.length > 0 && gridKind != "orthogonal") {
+			this.error("cut " + cuts[0].name + ": cuts are for the square grid; off it a raised cell is lifted and shows its own faces");
+		}
+		if(bridges.length > 0 && gridKind != "orthogonal") {
+			this.error("bridge " + bridges[0].name + ": bridges are for the square grid; off it a raised cell is lifted, and a bridge would have to be too");
+		}
+		if(gridKind != "orthogonal") {
+			var squareOnly = function(what) {
+				return _gthis.error(what + (": collide: on the " + gridKind + " grid is full or none; half, slope, oneway and poly are in the square cell's terms"));
+			};
+			var _g = 0;
+			while(_g < terrains.length) {
+				var t = terrains[_g];
+				++_g;
+				if(bh_multianim_MacroManimParser.collideNeedsSquare(t.collide)) {
+					squareOnly("terrain " + t.name);
+				}
+			}
+			var _g = 0;
+			while(_g < rises.length) {
+				var r = rises[_g];
+				++_g;
+				if(bh_multianim_MacroManimParser.collideNeedsSquare(r.collide)) {
+					squareOnly("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise));
+				}
+			}
+			var _g = 0;
+			while(_g < cells.length) {
+				var c = cells[_g];
+				++_g;
+				if(bh_multianim_MacroManimParser.collideNeedsSquare(c.collide)) {
+					squareOnly("cell " + c.name);
+				}
+			}
+		}
 		var _g = 0;
 		while(_g < platforms.length) {
 			var p = [platforms[_g]];
@@ -14444,10 +15102,10 @@ bh_multianim_MacroManimParser.prototype = {
 				this.error("transition " + t[0].from + ", " + t[0].to + ": tileset has no terrain " + t[0].to);
 			}
 			var to = terrains[toIndex];
-			if(to.autotiles.length == 0) {
-				this.error("transition " + t[0].from + ", " + t[0].to + ": terrain " + t[0].to + " is drawn from cells:, not an autotile, so it has no edge to draw otherwise");
+			if(to.autotiles.length == 0 && t[0].autotiles.length != 1) {
+				this.error("transition " + t[0].from + ", " + t[0].to + ": terrain " + t[0].to + " is drawn from cells:, still, so its transition is one autotile, drawn over its cells where they meet " + t[0].from);
 			}
-			if(t[0].autotiles.length != to.autotiles.length) {
+			if(to.autotiles.length > 0 && t[0].autotiles.length != to.autotiles.length) {
 				this.error("transition " + t[0].from + ", " + t[0].to + ": " + t[0].autotiles.length + " autotile(s) for terrain " + t[0].to + ", which has " + to.autotiles.length + " (one a frame)");
 			}
 			if(t[0].from != "none") {
@@ -14492,7 +15150,353 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
-		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells};
+		return { tileSize : grid != null ? grid.width : tileSize, grid : grid, tileOffsetX : tileOffsetX, tileOffsetY : tileOffsetY, lift : lift, atlas : atlas, edge : edge, edges : edges, terrains : terrains, transitions : transitions, rises : rises, platforms : platforms, cells : cells, ramps : ramps, cuts : cuts, bridges : bridges};
+	}
+	,parseTileCollide: function(owner) {
+		var word = this.expectIdentifierOrString().toLowerCase();
+		switch(word) {
+		case "full":
+			return bh_multianim_TileCollide.CollideFull;
+		case "half":
+			return bh_multianim_TileCollide.CollideHalf(this.parseCollideSide(owner,"half"));
+		case "none":
+			return bh_multianim_TileCollide.CollideNone;
+		case "oneway":
+			return bh_multianim_TileCollide.CollideOneWay(this.parseCollideSide(owner,"oneway"));
+		case "poly":
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+			var points = [];
+			while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+				if(points.length > 0) {
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+				}
+				points.push(this.parseFloat_());
+			}
+			if(points.length % 2 != 0) {
+				this.error("" + owner + ": collide: poly( ) is x, y of each point in turn, pixels from the cell's top left; got " + points.length + " numbers");
+			}
+			if(points.length < 6) {
+				this.error("" + owner + ": collide: poly( ) is 3 points or more (x, y in turn), got " + (points.length / 2 | 0));
+			}
+			return bh_multianim_TileCollide.CollidePoly(points);
+		case "slope":
+			var name = this.expectIdentifierOrString().toLowerCase();
+			var corner = bh_multianim_MacroManimParser.COLLIDE_CORNERS.indexOf(name);
+			if(corner < 0) {
+				this.error("" + owner + ": collide: slope is followed by the corner that is solid (nw, ne, se or sw), got " + name);
+			}
+			return bh_multianim_TileCollide.CollideSlope(corner);
+		default:
+			return this.error("" + owner + ": collide: is none, full, half <side>, slope <corner>, oneway <side> or poly(x, y, …), got " + word);
+		}
+	}
+	,parseCollideSide: function(owner,shape) {
+		var name = this.expectIdentifierOrString().toLowerCase();
+		var side = bh_multianim_MacroManimParser.COLLIDE_SIDES.indexOf(name);
+		if(side < 0) {
+			this.error("" + owner + ": collide: " + shape + " is followed by " + (shape == "half" ? "the side of the cell that is solid" : "the side it is solid to what comes in through") + (" (top, right, bottom or left), got " + name));
+		}
+		return side;
+	}
+	,parseAutotileCollide: function() {
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+		var shapes = new haxe_ds_IntMap();
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			this.eatComma();
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+				break;
+			}
+			var keys = [];
+			do {
+				var from = this.parseInteger();
+				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot)) {
+					var to = this.parseInteger();
+					if(to < from) {
+						this.error("autotile collide: " + from + ".." + to + " runs backwards; write the lower index first");
+					}
+					var _g = from;
+					var _g1 = to + 1;
+					while(_g < _g1) {
+						var k = _g++;
+						keys.push(k);
+					}
+				} else {
+					keys.push(from);
+				}
+			} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma));
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+			var shape = this.parseTileCollide("autotile collide " + keys[0]);
+			var _g2 = 0;
+			while(_g2 < keys.length) {
+				var k1 = keys[_g2];
+				++_g2;
+				if(shapes.h.hasOwnProperty(k1)) {
+					this.error("autotile collide: index " + k1 + " is given twice");
+				}
+				shapes.h[k1] = shape;
+			}
+		}
+		return shapes;
+	}
+	,parseTilesetBridge: function(name) {
+		var pieces_h = Object.create(null);
+		var keys = ["ew","left","right","under","underleft","underright","ns","top","bottom"];
+		var written = ["ew","left","right","under","underLeft","underRight","ns","top","bottom"];
+		var span = null;
+		var collide = null;
+		var metadata = new haxe_ds_StringMap();
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(collide != null) {
+						this.error("bridge " + name + ": collide: is given twice");
+					}
+					collide = this.parseTileCollide("bridge " + name);
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"span")) {
+						this.advance();
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(span != null) {
+							this.error("bridge " + name + ": span: is given twice");
+						}
+						var n = this.parseInteger();
+						if(n < 1) {
+							this.error("bridge " + name + ": span: is 1 cell or more, got " + n);
+						}
+						span = n;
+					} else {
+						var s2 = _g1;
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"metadata")) {
+							this.advance();
+							metadata = this.parseTileMetadata();
+						} else {
+							var s3 = _g1;
+							if(keys.indexOf(s3.toLowerCase()) != -1) {
+								var key = s3.toLowerCase();
+								var label = written[keys.indexOf(key)];
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								if(Object.prototype.hasOwnProperty.call(pieces_h,key)) {
+									this.error("bridge " + name + ": " + label + ": is given twice");
+								}
+								pieces_h[key] = this.expectIdentifierOrString();
+							} else {
+								this.error("unexpected bridge property: " + Std.string(this.tokens[this.tpos].type) + " (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom:, collide: and metadata { })");
+							}
+						}
+					}
+				}
+			} else {
+				this.error("unexpected bridge property: " + Std.string(this.tokens[this.tpos].type) + " (ew:, left:, right:, under:, underLeft:, underRight:, span:, ns:, top:, bottom:, collide: and metadata { })");
+			}
+		}
+		if(!Object.prototype.hasOwnProperty.call(pieces_h,"ew") && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + " needs ew: (its deck running east-west) or ns: (north-south), or both: the atlas names drawn on its cells, a frame a row across its width");
+		}
+		var k = "left";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "right";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "under";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "underleft";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "underright";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ew")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is a piece of a bridge running east-west; give ew: too");
+		}
+		var k = "top";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + ": " + k + ": is a piece of a bridge running north-south; give ns: too");
+		}
+		var k = "bottom";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"ns")) {
+			this.error("bridge " + name + ": " + k + ": is a piece of a bridge running north-south; give ns: too");
+		}
+		var k = "underleft";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is an end of under:, which the bridge has not (give under: too)");
+		}
+		var k = "underright";
+		if(Object.prototype.hasOwnProperty.call(pieces_h,k) && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": " + written[keys.indexOf(k)] + ": is an end of under:, which the bridge has not (give under: too)");
+		}
+		if(span != null && !Object.prototype.hasOwnProperty.call(pieces_h,"under")) {
+			this.error("bridge " + name + ": span: is how many cells under: is drawn over; give under: too");
+		}
+		return { name : name, ew : pieces_h["ew"], left : pieces_h["left"], right : pieces_h["right"], under : pieces_h["under"], underLeft : pieces_h["underleft"], underRight : pieces_h["underright"], ns : pieces_h["ns"], top : pieces_h["top"], bottom : pieces_h["bottom"], span : span != null ? span : 1, collide : collide, metadata : metadata};
+	}
+	,parseTilesetRamp: function(name) {
+		var piece = null;
+		var left = null;
+		var right = null;
+		var single = null;
+		var top = null;
+		var topLeft = null;
+		var topRight = null;
+		var topSingle = null;
+		var collide = null;
+		var metadata = new haxe_ds_StringMap();
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(collide != null) {
+						this.error("ramp " + name + ": collide: is given twice");
+					}
+					collide = this.parseTileCollide("ramp " + name);
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"piece")) {
+						this.advance();
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(piece != null) {
+							this.error("ramp " + name + ": piece: is given twice");
+						}
+						piece = this.expectIdentifierOrString();
+					} else {
+						var s2 = _g1;
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"left")) {
+							this.advance();
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+							left = this.expectIdentifierOrString();
+						} else {
+							var s3 = _g1;
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"right")) {
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								right = this.expectIdentifierOrString();
+							} else {
+								var s4 = _g1;
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"single")) {
+									this.advance();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+									single = this.expectIdentifierOrString();
+								} else {
+									var s5 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"top")) {
+										this.advance();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										if(top != null) {
+											this.error("ramp " + name + ": top: is given twice");
+										}
+										top = this.expectIdentifierOrString();
+									} else {
+										var s6 = _g1;
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"topLeft")) {
+											this.advance();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+											topLeft = this.expectIdentifierOrString();
+										} else {
+											var s7 = _g1;
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"topRight")) {
+												this.advance();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+												topRight = this.expectIdentifierOrString();
+											} else {
+												var s8 = _g1;
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"topSingle")) {
+													this.advance();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+													topSingle = this.expectIdentifierOrString();
+												} else {
+													var s9 = _g1;
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+														this.advance();
+														metadata = this.parseTileMetadata();
+													} else {
+														this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, top:, topLeft:, topRight:, topSingle:, collide: and metadata { })");
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			} else {
+				this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, top:, topLeft:, topRight:, topSingle:, collide: and metadata { })");
+			}
+		}
+		if(piece == null) {
+			this.error("ramp " + name + " needs piece: (the atlas name drawn in the side's place, a frame a cell of its span)");
+		}
+		if(top == null && (topLeft != null || topRight != null || topSingle != null)) {
+			this.error("ramp " + name + ": topLeft:, topRight: and topSingle: are the ends of top:, which it needs (the piece on the higher cell over the ramp's middle)");
+		}
+		return { name : name, piece : piece, left : left, right : right, single : single, top : top, topLeft : topLeft, topRight : topRight, topSingle : topSingle, collide : collide, metadata : metadata};
+	}
+	,parseTilesetCut: function(name) {
+		var pieces_h = Object.create(null);
+		var keys = ["nw","ne","sw","se","facesw","facese"];
+		var written = ["nw","ne","sw","se","faceSW","faceSE"];
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var key;
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var s = _g.s;
+				key = keys.indexOf(s.toLowerCase()) != -1 ? s.toLowerCase() : null;
+			} else {
+				key = null;
+			}
+			if(key == null) {
+				this.error("unexpected cut property: " + Std.string(this.tokens[this.tpos].type) + " (nw:, ne:, sw:, se:, faceSW: and faceSE:)");
+			}
+			var k = key;
+			this.advance();
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+			var label = written[keys.indexOf(k)];
+			if(Object.prototype.hasOwnProperty.call(pieces_h,k)) {
+				this.error("cut " + name + ": " + label + ": is given twice (several pieces are one list: " + label + ": \"a\", \"b\")");
+			}
+			var list = [];
+			this.parseNameList(list);
+			if(list.length > 2) {
+				this.error("cut " + name + ": " + label + ": has " + list.length + " pieces; a cut is 45° (one piece) or 2:1 (two)");
+			}
+			pieces_h[k] = list;
+		}
+		if(!Object.prototype.hasOwnProperty.call(pieces_h,"nw") && !Object.prototype.hasOwnProperty.call(pieces_h,"ne") && !Object.prototype.hasOwnProperty.call(pieces_h,"sw") && !Object.prototype.hasOwnProperty.call(pieces_h,"se")) {
+			this.error("cut " + name + " needs a corner's pieces: nw:, ne:, sw: or se: (left to right as drawn, one for 45°, two for 2:1)");
+		}
+		var _g = 0;
+		var _g1 = [["facesw","sw"],["facese","se"]];
+		while(_g < _g1.length) {
+			var pair = _g1[_g];
+			++_g;
+			var face = pieces_h[pair[0]];
+			if(face == null) {
+				continue;
+			}
+			var label = written[keys.indexOf(pair[0])];
+			var corner = pieces_h[pair[1]];
+			if(corner == null) {
+				this.error("cut " + name + ": " + label + ": is the side under the " + pair[1] + " corner, which the cut has not (give " + pair[1] + ": too)");
+			} else if(corner.length != face.length) {
+				this.error("cut " + name + ": " + label + ": has " + face.length + " piece(s), " + pair[1] + ": " + corner.length + "; one a cell, as many as the corner's");
+			}
+		}
+		return { name : name, nw : pieces_h["nw"], ne : pieces_h["ne"], sw : pieces_h["sw"], se : pieces_h["se"], faceSW : pieces_h["facesw"], faceSE : pieces_h["facese"]};
 	}
 	,parseTilesetGrid: function() {
 		var kind = this.expectIdentifierOrString().toLowerCase();
@@ -14541,65 +15545,101 @@ bh_multianim_MacroManimParser.prototype = {
 		var duration = null;
 		var sorted = false;
 		var over = false;
+		var offsetX = null;
+		var offsetY = null;
 		var joins = [];
+		var mouth = [];
+		var collide = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
 			if(_g._hx_index == 32) {
 				var _g1 = _g.s;
 				var s = _g1;
-				if(bh_multianim_MacroManimParser.isKeyword(s,"autotile")) {
+				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
 					this.advance();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-					this.parseNameList(autotiles);
+					if(collide != null) {
+						this.error("terrain " + name + ": collide: is given twice");
+					}
+					collide = this.parseTileCollide("terrain " + name);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"over")) {
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"autotile")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						over = this.parseBool();
+						this.parseNameList(autotiles);
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"joins")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"offset")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							if(joins.length > 0) {
-								this.error("terrain " + name + ": joins: is given twice; name every overlay in one (joins: a, b)");
+							if(offsetX != null) {
+								this.error("terrain " + name + ": offset already set");
 							}
-							this.parseNameList(joins);
+							offsetX = this.parseInteger();
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+							offsetY = this.parseInteger();
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"draw")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"over")) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								var where = this.expectIdentifierOrString();
-								if(where != "ground" && where != "sorted") {
-									this.error("terrain " + name + ": draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got " + where);
-								}
-								sorted = where == "sorted";
+								over = this.parseBool();
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"cells")) {
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"joins")) {
 									this.advance();
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-									cells = this.expectIdentifierOrString();
+									if(joins.length > 0) {
+										this.error("terrain " + name + ": joins: is given twice; name every overlay in one (joins: a, b)");
+									}
+									this.parseNameList(joins);
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"duration")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"mouth")) {
 										this.advance();
 										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-										var ms = this.parseInteger();
-										if(ms <= 0) {
-											this.error("duration must be greater than 0 (milliseconds a frame)");
+										if(mouth.length > 0) {
+											this.error("terrain " + name + ": mouth: is given twice; name every terrain in one (mouth: lake, sea)");
 										}
-										duration = ms;
+										this.parseNameList(mouth);
 									} else {
 										var s6 = _g1;
-										if(bh_multianim_MacroManimParser.isKeyword(s6,"metadata")) {
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"draw")) {
 											this.advance();
-											metadata = this.parseTileMetadata();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+											var where = this.expectIdentifierOrString();
+											if(where != "ground" && where != "sorted") {
+												this.error("terrain " + name + ": draw: is ground (under the actors, the default) or sorted (among them, each row sorted by its bottom), got " + where);
+											}
+											sorted = where == "sorted";
 										} else {
-											this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+											var s7 = _g1;
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"cells")) {
+												this.advance();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+												cells = this.expectIdentifierOrString();
+											} else {
+												var s8 = _g1;
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"duration")) {
+													this.advance();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+													var ms = this.parseInteger();
+													if(ms <= 0) {
+														this.error("duration must be greater than 0 (milliseconds a frame)");
+													}
+													duration = ms;
+												} else {
+													var s9 = _g1;
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+														this.advance();
+														metadata = this.parseTileMetadata();
+													} else {
+														this.error("unexpected terrain property: " + Std.string(this.tokens[this.tpos].type));
+													}
+												}
+											}
 										}
 									}
 								}
@@ -14623,76 +15663,102 @@ bh_multianim_MacroManimParser.prototype = {
 		if(joins.length > 0 && !over) {
 			this.error("terrain " + name + ": joins: is for an overlay (over: true); a ground terrain counts every terrain above it already");
 		}
-		return { name : name, autotiles : autotiles, cells : cells, duration : duration, sorted : sorted, over : over, joins : joins, metadata : metadata};
+		if(mouth.length > 0 && autotiles.length == 0) {
+			this.error("terrain " + name + ": mouth: opens the end of a line drawn by an autotile (a river) into water; this terrain is drawn from cells:");
+		}
+		return { name : name, autotiles : autotiles, cells : cells, duration : duration, sorted : sorted, over : over, joins : joins, mouth : mouth, offsetX : offsetX, offsetY : offsetY, collide : collide, metadata : metadata};
 	}
 	,parseTilesetRise: function(riseLevels,terrain,rise) {
 		var sides = [];
 		var left = null;
 		var right = null;
 		var single = null;
+		var corners_h = Object.create(null);
 		var span = null;
 		var toward = "down";
+		var collide = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
 			if(_g._hx_index == 32) {
 				var _g1 = _g.s;
 				var s = _g1;
-				if(bh_multianim_MacroManimParser.isKeyword(s,"edge")) {
-					this.error("rise " + rise + ": edge: is the tileset's; write it beside tileSize: (edge: name, or edge <terrain>: name for one terrain)");
+				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(collide != null) {
+						this.error("rise " + rise + ": collide: is given twice");
+					}
+					collide = this.parseTileCollide("rise " + rise);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"side")) {
-						this.advance();
-						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						if(sides.length > 0) {
-							this.error("rise " + rise + ": side: is given twice (several are one list: side: \"a\", \"b\")");
-						}
-						this.parseNameList(sides);
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"edge")) {
+						this.error("rise " + rise + ": edge: is the tileset's; write it beside tileSize: (edge: name, or edge <terrain>: name for one terrain)");
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"left")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"side")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							left = this.expectIdentifierOrString();
+							if(sides.length > 0) {
+								this.error("rise " + rise + ": side: is given twice (several are one list: side: \"a\", \"b\")");
+							}
+							this.parseNameList(sides);
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"right")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"left")) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								right = this.expectIdentifierOrString();
+								left = this.expectIdentifierOrString();
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"single")) {
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"right")) {
 									this.advance();
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-									single = this.expectIdentifierOrString();
+									right = this.expectIdentifierOrString();
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"span")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"single")) {
 										this.advance();
 										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-										var cells = this.parseInteger();
-										if(cells <= 0) {
-											this.error("span is 1 cell or more");
-										}
-										span = cells;
+										single = this.expectIdentifierOrString();
 									} else {
 										var s6 = _g1;
-										if(bh_multianim_MacroManimParser.isKeyword(s6,"toward")) {
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"outerleft") || bh_multianim_MacroManimParser.isKeyword(s6,"outerright") || bh_multianim_MacroManimParser.isKeyword(s6,"innerleft") || bh_multianim_MacroManimParser.isKeyword(s6,"innerright")) {
 											this.advance();
 											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-											toward = this.expectIdentifierOrString().toLowerCase();
-											if(["down","up","left","right","se","sw","s","lower"].indexOf(toward) == -1) {
-												this.error("rise " + rise + ": toward: is down, up, left or right (se, sw, s or lower on the isometric and hex grids), got " + toward);
+											var key = s6.toLowerCase();
+											if(Object.prototype.hasOwnProperty.call(corners_h,key)) {
+												this.error("rise " + rise + ": " + s6 + ": is given twice");
 											}
+											corners_h[key] = this.expectIdentifierOrString();
 										} else {
 											var s7 = _g1;
-											if(bh_multianim_MacroManimParser.isKeyword(s7,"metadata")) {
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"span")) {
 												this.advance();
-												metadata = this.parseTileMetadata();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+												var cells = this.parseInteger();
+												if(cells <= 0) {
+													this.error("span is 1 cell or more");
+												}
+												span = cells;
 											} else {
-												this.error("unexpected rise property: " + Std.string(this.tokens[this.tpos].type));
+												var s8 = _g1;
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"toward")) {
+													this.advance();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+													toward = this.expectIdentifierOrString().toLowerCase();
+													if(["down","up","left","right","se","sw","s","lower"].indexOf(toward) == -1) {
+														this.error("rise " + rise + ": toward: is down, up, left or right (se, sw, s or lower on the isometric and hex grids), got " + toward);
+													}
+												} else {
+													var s9 = _g1;
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+														this.advance();
+														metadata = this.parseTileMetadata();
+													} else {
+														this.error("unexpected rise property: " + Std.string(this.tokens[this.tpos].type));
+													}
+												}
 											}
 										}
 									}
@@ -14708,7 +15774,7 @@ bh_multianim_MacroManimParser.prototype = {
 		if(sides.length == 0) {
 			this.error("rise " + rise + " needs side: and span:");
 		}
-		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, span : span != null ? span : 0, toward : toward, metadata : metadata};
+		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, outerLeft : corners_h["outerleft"], outerRight : corners_h["outerright"], innerLeft : corners_h["innerleft"], innerRight : corners_h["innerright"], span : span != null ? span : 0, toward : toward, collide : collide, metadata : metadata};
 	}
 	,parseTilesetCell: function(name) {
 		var draw = null;
@@ -14720,81 +15786,103 @@ bh_multianim_MacroManimParser.prototype = {
 		var offsetY = null;
 		var fps = null;
 		var joins = null;
+		var autotile = null;
+		var collide = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
 			if(_g._hx_index == 32) {
 				var _g1 = _g.s;
 				var s = _g1;
-				if(bh_multianim_MacroManimParser.isKeyword(s,"draw")) {
+				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
 					this.advance();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-					draw = this.parseTilemapDraw("cell " + name);
+					if(collide != null) {
+						this.error("cell " + name + ": collide: is given twice");
+					}
+					collide = this.parseTileCollide("cell " + name);
 				} else {
 					var s1 = _g1;
-					if(bh_multianim_MacroManimParser.isKeyword(s1,"joins")) {
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"draw")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-						if(joins != null) {
-							this.error("cell " + name + ": joins already set");
-						}
-						joins = this.expectIdentifierOrString();
+						draw = this.parseTilemapDraw("cell " + name);
 					} else {
 						var s2 = _g1;
-						if(bh_multianim_MacroManimParser.isKeyword(s2,"offset")) {
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"autotile")) {
 							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							if(offsetX != null) {
-								this.error("cell " + name + ": offset already set");
+							if(autotile != null) {
+								this.error("cell " + name + ": autotile already set");
 							}
-							offsetX = this.parseInteger();
-							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-							offsetY = this.parseInteger();
+							autotile = this.expectIdentifierOrString();
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"fps")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"joins")) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								if(fps != null) {
-									this.error("cell " + name + ": fps already set");
+								if(joins != null) {
+									this.error("cell " + name + ": joins already set");
 								}
-								var rate = this.parseFloat_();
-								if(rate <= 0) {
-									this.error("cell " + name + ": fps is more than 0 (frames a second), got " + rate);
-								}
-								fps = rate;
+								joins = this.expectIdentifierOrString();
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"size")) {
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"offset")) {
 									this.advance();
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-									if(width != null) {
-										this.error("cell " + name + ": size already set");
+									if(offsetX != null) {
+										this.error("cell " + name + ": offset already set");
 									}
-									width = this.parseInteger();
+									offsetX = this.parseInteger();
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-									height = this.parseInteger();
-									if(width <= 0 || height <= 0) {
-										this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
-									}
+									offsetY = this.parseInteger();
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"anchor")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"fps")) {
 										this.advance();
 										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-										if(anchorX != null) {
-											this.error("cell " + name + ": anchor already set");
+										if(fps != null) {
+											this.error("cell " + name + ": fps already set");
 										}
-										anchorX = this.parseInteger();
-										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-										anchorY = this.parseInteger();
+										var rate = this.parseFloat_();
+										if(rate <= 0) {
+											this.error("cell " + name + ": fps is more than 0 (frames a second), got " + rate);
+										}
+										fps = rate;
 									} else {
 										var s6 = _g1;
-										if(bh_multianim_MacroManimParser.isKeyword(s6,"metadata")) {
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"size")) {
 											this.advance();
-											metadata = this.parseTileMetadata();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+											if(width != null) {
+												this.error("cell " + name + ": size already set");
+											}
+											width = this.parseInteger();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+											height = this.parseInteger();
+											if(width <= 0 || height <= 0) {
+												this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
+											}
 										} else {
-											this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+											var s7 = _g1;
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"anchor")) {
+												this.advance();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+												if(anchorX != null) {
+													this.error("cell " + name + ": anchor already set");
+												}
+												anchorX = this.parseInteger();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+												anchorY = this.parseInteger();
+											} else {
+												var s8 = _g1;
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"metadata")) {
+													this.advance();
+													metadata = this.parseTileMetadata();
+												} else {
+													this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+												}
+											}
 										}
 									}
 								}
@@ -14811,6 +15899,20 @@ bh_multianim_MacroManimParser.prototype = {
 		}
 		if(fps != null && draw == "side") {
 			this.error("cell " + name + ": fps: plays its frames, but a cell drawn in place of a side uses them otherwise: on a lifted map its frames are its pieces a level");
+		}
+		if(autotile != null) {
+			if(width != null) {
+				this.error("cell " + name + ": autotile: draws one cell (or corner) a piece; size: is for an object of several cells");
+			}
+			if(fps != null) {
+				this.error("cell " + name + ": autotile: picks its piece by the cells beside it; fps: plays frames of its name");
+			}
+			if(draw == "side") {
+				this.error("cell " + name + ": autotile: is drawn on its cell or corner, not in place of a side (draw: side)");
+			}
+			if(joins != null) {
+				this.error("cell " + name + ": autotile: joins the same cell beside it; joins: is for a cell drawn by its frames");
+			}
 		}
 		if(width != null) {
 			var w = width;
@@ -14830,7 +15932,7 @@ bh_multianim_MacroManimParser.prototype = {
 				draw = "actors";
 			}
 		}
-		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, offsetX : offsetX, offsetY : offsetY, fps : fps, joins : joins, metadata : metadata};
+		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, offsetX : offsetX, offsetY : offsetY, fps : fps, joins : joins, autotile : autotile, collide : collide, metadata : metadata};
 	}
 	,parseTilemapDraw: function(what) {
 		var where = this.expectIdentifierOrString();
@@ -14963,6 +16065,44 @@ bh_multianim_MacroManimParser.prototype = {
 						}
 					}
 					def.tileset = this.expectIdentifierOrString();
+					while(this.tokens[this.tpos].type == bh_multianim__$MacroManimParser_MacroTokenType.TComma) {
+						this.advance();
+						var more = [{ tileset : ""}];
+						var _g3 = this.tokens[this.tpos].type;
+						if(_g3._hx_index == 32) {
+							var s21 = _g3.s;
+							if(bh_multianim_MacroManimParser.isKeyword(s21,"external")) {
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+								more[0].tilesetImport = this.externalAlias();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+							}
+						}
+						more[0].tileset = this.expectIdentifierOrString();
+						var same;
+						if(!(more[0].tileset == def.tileset && more[0].tilesetImport == def.tilesetImport)) {
+							var tmp = def.moreTilesets;
+							same = Lambda.exists(tmp != null ? tmp : [],(function(more) {
+								return function(m) {
+									if(m.tileset == more[0].tileset) {
+										return m.tilesetImport == more[0].tilesetImport;
+									} else {
+										return false;
+									}
+								};
+							})(more));
+						} else {
+							same = true;
+						}
+						if(same) {
+							this.error("tileset: " + more[0].tileset + " is named twice");
+						}
+						if(def.moreTilesets == null) {
+							def.moreTilesets = [];
+						}
+						def.moreTilesets.push(more[0]);
+					}
 				} else {
 					var s1 = _g1;
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"size")) {
@@ -14992,16 +16132,25 @@ bh_multianim_MacroManimParser.prototype = {
 									this.advance();
 									if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen)) {
 										while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-											var _g3 = this.tokens[this.tpos].type;
-											if(_g3._hx_index == 32) {
-												var _g4 = _g3.s;
-												var s21 = _g4;
-												if(bh_multianim_MacroManimParser.isKeyword(s21,"legend")) {
+											var _g4 = this.tokens[this.tpos].type;
+											if(_g4._hx_index == 32) {
+												var _g5 = _g4.s;
+												var s22 = _g5;
+												if(bh_multianim_MacroManimParser.isKeyword(s22,"legend")) {
 													this.advance();
-													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms);
+													if(def.levelRamps == null) {
+														def.levelRamps = new haxe_ds_StringMap();
+													}
+													if(def.levelCuts == null) {
+														def.levelCuts = new haxe_ds_StringMap();
+													}
+													if(def.levelBridges == null) {
+														def.levelBridges = new haxe_ds_StringMap();
+													}
+													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps,def.levelCuts,def.levelBridges);
 												} else {
-													var s22 = _g4;
-													if(bh_multianim_MacroManimParser.isKeyword(s22,"rows")) {
+													var s23 = _g5;
+													if(bh_multianim_MacroManimParser.isKeyword(s23,"rows")) {
 														this.advance();
 														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 														this.parseTilemapRows(def.levels,levelsPos);
@@ -15022,11 +16171,11 @@ bh_multianim_MacroManimParser.prototype = {
 									if(bh_multianim_MacroManimParser.isKeyword(s6,"layer")) {
 										this.advance();
 										var layerName = this.expectIdentifierOrString();
-										var _g5 = 0;
-										var _g6 = def.layers;
-										while(_g5 < _g6.length) {
-											var l = _g6[_g5];
-											++_g5;
+										var _g6 = 0;
+										var _g7 = def.layers;
+										while(_g6 < _g7.length) {
+											var l = _g7[_g6];
+											++_g6;
 											if(l.name == layerName) {
 												this.error("layer " + layerName + " is defined twice");
 											}
@@ -15036,40 +16185,122 @@ bh_multianim_MacroManimParser.prototype = {
 										var rowsAt = [];
 										layerPos_h[layerName] = rowsAt;
 										while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-											var _g7 = this.tokens[this.tpos].type;
-											if(_g7._hx_index == 32) {
-												var _g8 = _g7.s;
-												var s23 = _g8;
-												if(bh_multianim_MacroManimParser.isKeyword(s23,"sheet")) {
+											var _g8 = this.tokens[this.tpos].type;
+											if(_g8._hx_index == 32) {
+												var _g9 = _g8.s;
+												var s24 = _g9;
+												if(bh_multianim_MacroManimParser.isKeyword(s24,"sheet")) {
 													this.advance();
 													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 													layer.sheet = this.expectIdentifierOrString();
 												} else {
-													var s24 = _g8;
-													if(bh_multianim_MacroManimParser.isKeyword(s24,"draw")) {
+													var s25 = _g9;
+													if(bh_multianim_MacroManimParser.isKeyword(s25,"draw")) {
 														this.advance();
 														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 														layer.draw = this.parseTilemapDraw("layer " + layerName);
 													} else {
-														var s25 = _g8;
-														if(bh_multianim_MacroManimParser.isKeyword(s25,"legend")) {
+														var s26 = _g9;
+														if(bh_multianim_MacroManimParser.isKeyword(s26,"on")) {
 															this.advance();
-															this.parseTilemapLegend(layer.legend);
+															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+															var on = this.expectIdentifierOrString();
+															if(on != "cells" && on != "corners") {
+																this.error("layer " + layerName + ": on: is cells (a character a cell, the default) or corners (a character a corner between cells, (width + 1) x (height + 1)), got " + on);
+															}
+															layer.on = on == "corners" ? "corners" : null;
 														} else {
-															var s26 = _g8;
-															if(bh_multianim_MacroManimParser.isKeyword(s26,"rows")) {
+															var s27 = _g9;
+															if(bh_multianim_MacroManimParser.isKeyword(s27,"legend")) {
 																this.advance();
-																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																this.parseTilemapRows(layer.rows,rowsAt);
+																if(layer.turns == null) {
+																	layer.turns = new haxe_ds_StringMap();
+																}
+																this.parseTilemapLegend(layer.legend,false,layer.turns);
+																var h = layer.turns.h;
+																var inlStringMapValueIterator_h = h;
+																var inlStringMapValueIterator_keys = Object.keys(h);
+																var inlStringMapValueIterator_length = inlStringMapValueIterator_keys.length;
+																var inlStringMapValueIterator_current = 0;
+																if(inlStringMapValueIterator_current >= inlStringMapValueIterator_length) {
+																	layer.turns = null;
+																}
 															} else {
-																this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type));
+																var s28 = _g9;
+																if(bh_multianim_MacroManimParser.isKeyword(s28,"rows")) {
+																	this.advance();
+																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																	this.parseTilemapRows(layer.rows,rowsAt);
+																} else {
+																	var s29 = _g9;
+																	if(bh_multianim_MacroManimParser.isKeyword(s29,"seed")) {
+																		this.advance();
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																		if(layer.seed != null) {
+																			this.error("layer " + layerName + ": seed: is given twice");
+																		}
+																		layer.seed = this.parseInteger();
+																	} else {
+																		var s210 = _g9;
+																		if(bh_multianim_MacroManimParser.isKeyword(s210,"offset")) {
+																			this.advance();
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																			if(layer.offsetX != null) {
+																				this.error("layer " + layerName + ": offset: is given twice");
+																			}
+																			layer.offsetX = this.parseInteger();
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																			layer.offsetY = this.parseInteger();
+																		} else {
+																			var s211 = _g9;
+																			if(bh_multianim_MacroManimParser.isKeyword(s211,"parallax")) {
+																				this.advance();
+																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																				if(layer.parallaxX != null) {
+																					this.error("layer " + layerName + ": parallax: is given twice");
+																				}
+																				var px = this.parseFloat_();
+																				var py = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma) ? this.parseFloat_() : px;
+																				if(px < 0 || py < 0) {
+																					this.error("layer " + layerName + ": parallax: is 0 or more (1 scrolls with the map, 0.5 at half its speed, 0 stays on screen), got " + (px < 0 ? px : py));
+																				}
+																				layer.parallaxX = px;
+																				layer.parallaxY = py;
+																			} else {
+																				var s212 = _g9;
+																				if(bh_multianim_MacroManimParser.isKeyword(s212,"rule")) {
+																					this.advance();
+																					if(layer.rules == null) {
+																						layer.rules = [];
+																					}
+																					var rules = layer.rules;
+																					rules.push(this.parseTilemapRule(layerName));
+																				} else {
+																					this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, offset:, parallax:, rule { } and seed:)");
+																				}
+																			}
+																		}
+																	}
+																}
 															}
 														}
 													}
 												}
 											} else {
-												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type));
+												this.error("unexpected tilemap layer property: " + Std.string(this.tokens[this.tpos].type) + " (sheet:, draw:, on:, legend { }, rows:, offset:, parallax:, rule { } and seed:)");
 											}
+										}
+										if(layer.on == "corners" && layer.draw == "side") {
+											this.error("layer " + layerName + ": on: corners draws on the corners between cells, not in place of a side (draw: side)");
+										}
+										if(layer.on == "corners" && layer.rules != null) {
+											this.error("layer " + layerName + ": on: corners has its posts written in its rows; a rule { } places cells on cells");
+										}
+										if(layer.on == "corners" && layer.turns != null) {
+											this.error("layer " + layerName + ": on: corners draws each post by its autotile, joined to the posts beside it; a post is not flipped or turned");
+										}
+										if(layer.seed != null && layer.rules == null) {
+											this.error("layer " + layerName + ": seed: is for its rules' draws, and it has no rule { }");
 										}
 										def.layers.push(layer);
 									} else {
@@ -15085,11 +16316,11 @@ bh_multianim_MacroManimParser.prototype = {
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 												while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 													var markName = this.expectIdentifierOrString();
-													var _g9 = 0;
-													var _g10 = def.marks;
-													while(_g9 < _g10.length) {
-														var m = _g10[_g9];
-														++_g9;
+													var _g10 = 0;
+													var _g11 = def.marks;
+													while(_g10 < _g11.length) {
+														var m = _g11[_g10];
+														++_g10;
 														if(m.name == markName) {
 															this.error("mark " + markName + " is defined twice");
 														}
@@ -15147,18 +16378,38 @@ bh_multianim_MacroManimParser.prototype = {
 		while(_g < _g1.length) {
 			var l = _g1[_g];
 			++_g;
+			if(l.rules != null && l.rows.length == 0) {
+				var _g2 = 0;
+				var _g3 = def.height;
+				while(_g2 < _g3) {
+					var _ = _g2++;
+					l.rows.push(StringTools.lpad(""," ",def.width));
+				}
+			}
 			var legend = [l.legend];
 			var tmp = layerPos_h[l.name];
 			var rowsAt = tmp != null ? tmp : [];
-			this.checkTilemapRows(def,"layer " + l.name,l.rows,rowsAt,(function(legend) {
-				return function(c) {
-					if(c != " ") {
-						return Object.prototype.hasOwnProperty.call(legend[0].h,c);
-					} else {
-						return true;
-					}
-				};
-			})(legend),"is not in the layer's legend (a space is no cell)");
+			if(l.on == "corners") {
+				this.checkTilemapRows(def,"layer " + l.name + " (on corners)",l.rows,rowsAt,(function(legend) {
+					return function(c) {
+						if(c != " ") {
+							return Object.prototype.hasOwnProperty.call(legend[0].h,c);
+						} else {
+							return true;
+						}
+					};
+				})(legend),"is not in the layer's legend (a space is no post)",1);
+			} else {
+				this.checkTilemapRows(def,"layer " + l.name,l.rows,rowsAt,(function(legend) {
+					return function(c) {
+						if(c != " ") {
+							return Object.prototype.hasOwnProperty.call(legend[0].h,c);
+						} else {
+							return true;
+						}
+					};
+				})(legend),"is not in the layer's legend (a space is no cell)");
+			}
 		}
 		var _g = 0;
 		var _g1 = def.marks;
@@ -15172,7 +16423,173 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 		}
 	}
-	,parseTilemapLegend: function(into,overlays) {
+	,parseTilemapRule: function(layer) {
+		var what = "layer " + layer + ": rule";
+		var line = this.tokens[this.tpos].line;
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+		var rule = { on : [], chance : 1.0, cells : [], weights : [], line : line};
+		var chanceSet = false;
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			var _g = this.tokens[this.tpos].type;
+			if(_g._hx_index == 32) {
+				var _g1 = _g.s;
+				var s = _g1;
+				if(bh_multianim_MacroManimParser.isKeyword(s,"on")) {
+					this.advance();
+					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(rule.on.length > 0) {
+						this.error("" + what + ": on: is given twice");
+					}
+					rule.on = this.parseTilemapRuleNames(what,"on");
+				} else {
+					var s1 = _g1;
+					if(bh_multianim_MacroManimParser.isKeyword(s1,"beside")) {
+						this.advance();
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(rule.beside != null) {
+							this.error("" + what + ": beside: is given twice");
+						}
+						rule.beside = this.parseTilemapRuleNames(what,"beside");
+					} else {
+						var s2 = _g1;
+						if(bh_multianim_MacroManimParser.isKeyword(s2,"not")) {
+							this.advance();
+							var _g2 = this.tokens[this.tpos].type;
+							if(_g2._hx_index == 32) {
+								var s21 = _g2.s;
+								if(bh_multianim_MacroManimParser.isKeyword(s21,"beside")) {
+									this.advance();
+								} else {
+									this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+								}
+							} else {
+								this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+							}
+							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+							if(rule.notBeside != null) {
+								this.error("" + what + ": not beside: is given twice");
+							}
+							rule.notBeside = this.parseTilemapRuleNames(what,"not beside");
+						} else {
+							var s3 = _g1;
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"level")) {
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+								if(rule.levelMin != null) {
+									this.error("" + what + ": level: is given twice");
+								}
+								var low = this.parseInteger();
+								var high = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot) ? this.parseInteger() : low;
+								if(high < low) {
+									this.error("" + what + ": level: " + low + ".." + high + " runs backwards; write the lower level first");
+								}
+								rule.levelMin = low;
+								rule.levelMax = high;
+							} else {
+								var s4 = _g1;
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"chance")) {
+									this.advance();
+									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+									if(chanceSet) {
+										this.error("" + what + ": chance: is given twice");
+									}
+									chanceSet = true;
+									var n = this.parseUnitNumber();
+									if(n.unit != "%" && n.unit != "") {
+										this.error("" + what + ": chance: is a percent (8%) or a fraction (0.08), got " + n.value + n.unit);
+									}
+									var chance = n.unit == "%" ? n.value / 100 : n.value;
+									if(chance <= 0 || chance > 1) {
+										this.error("" + what + ": chance: is more than 0 and at most 100% (or 1), got " + n.value + n.unit);
+									}
+									rule.chance = chance;
+								} else {
+									var s5 = _g1;
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"cell")) {
+										this.advance();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										if(rule.cells.length > 0) {
+											this.error("" + what + ": cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)");
+										}
+										do {
+											var name = this.expectIdentifierOrString();
+											var turn = this.parseTurnWords("" + what + ": cell: " + name);
+											var _g3 = 0;
+											var _g4 = rule.cells.length;
+											while(_g3 < _g4) {
+												var k = _g3++;
+												if(rule.cells[k] == name && (rule.turns == null ? 0 : rule.turns[k]) == turn) {
+													this.error("" + what + ": cell: " + name + (turn != 0 ? " turned so" : "") + " is given twice");
+												}
+											}
+											var weight;
+											var _g5 = this.tokens[this.tpos].type;
+											switch(_g5._hx_index) {
+											case 29:
+												var _g6 = _g5.s;
+												weight = this.parseFloat_();
+												break;
+											case 30:
+												var _g7 = _g5.s;
+												weight = this.parseFloat_();
+												break;
+											default:
+												weight = 1.0;
+											}
+											if(weight <= 0) {
+												this.error("" + what + ": cell: " + name + "'s weight is more than 0, got " + weight);
+											}
+											if(turn != 0 && rule.turns == null) {
+												var _g8 = [];
+												var _g9 = 0;
+												var _g10 = rule.cells;
+												while(_g9 < _g10.length) {
+													var _ = _g10[_g9];
+													++_g9;
+													_g8.push(0);
+												}
+												rule.turns = _g8;
+											}
+											var ruleTurns = rule.turns;
+											if(ruleTurns != null) {
+												ruleTurns.push(turn);
+											}
+											rule.cells.push(name);
+											rule.weights.push(weight);
+										} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TPipe));
+									} else {
+										this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+									}
+								}
+							}
+						}
+					}
+				}
+			} else {
+				this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+			}
+		}
+		if(rule.on.length == 0) {
+			this.error("" + what + ": on: is required, the terrains its cells are placed on");
+		}
+		if(rule.cells.length == 0) {
+			this.error("" + what + ": cell: is required, the cells it places (cell: flower 3 | mushroom)");
+		}
+		return rule;
+	}
+	,parseTilemapRuleNames: function(what,key) {
+		var names = [this.expectIdentifierOrString()];
+		while(Type.enumEq(this.tokens[this.tpos].type,bh_multianim__$MacroManimParser_MacroTokenType.TComma) && this.tpos + 2 < this.tokens.length && !Type.enumEq(this.tokens[this.tpos + 2].type,bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
+			this.advance();
+			var name = this.expectIdentifierOrString();
+			if(names.indexOf(name) != -1) {
+				this.error("" + what + ": " + key + ": " + name + " is given twice");
+			}
+			names.push(name);
+		}
+		return names;
+	}
+	,parseTilemapLegend: function(into,overlays,turns) {
 		if(overlays == null) {
 			overlays = false;
 		}
@@ -15208,12 +16625,23 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 				names.push(name);
 			}
+			if(this.atTurnWord()) {
+				var turnsInto = turns;
+				if(turnsInto == null) {
+					this.error("\"" + key + "\": a terrain is not flipped or turned; a layer's cell is (\"<\": tree flipX)");
+				} else {
+					var turn = this.parseTurnWords("\"" + key + "\": " + names[0]);
+					if(turn != 0) {
+						turnsInto.h[key] = turn;
+					}
+				}
+			}
 			var value = names.join("+");
 			into.h[key] = value;
 			this.eatComma();
 		}
 	}
-	,parseTilemapLevelLegend: function(into,platforms) {
+	,parseTilemapLevelLegend: function(into,platforms,ramps,cuts,bridges) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var key;
@@ -15236,10 +16664,12 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 			var level = 1;
+			var levelGiven = false;
 			var _g1 = this.tokens[this.tpos].type;
 			switch(_g1._hx_index) {
 			case 20:
 				level = this.parseInteger();
+				levelGiven = true;
 				if(level < 0) {
 					this.error("a level is 0 or more, got " + level + " for \"" + key + "\"");
 				}
@@ -15247,6 +16677,7 @@ bh_multianim_MacroManimParser.prototype = {
 			case 29:
 				var _g2 = _g1.s;
 				level = this.parseInteger();
+				levelGiven = true;
 				if(level < 0) {
 					this.error("a level is 0 or more, got " + level + " for \"" + key + "\"");
 				}
@@ -15257,19 +16688,85 @@ bh_multianim_MacroManimParser.prototype = {
 			switch(_g3._hx_index) {
 			case 32:
 				var _g4 = _g3.s;
-				if(level < 1) {
-					this.error("\"" + key + "\": a platform is 1 level up or more");
+				var name = this.expectIdentifierOrString();
+				var rampName = null;
+				var cutName = null;
+				var bridgeName = null;
+				if(name == "ramp" || name == "cut" || name == "bridge") {
+					var _g5 = this.tokens[this.tpos].type;
+					if(_g5._hx_index == 32) {
+						var _g6 = _g5.s;
+						if(name == "ramp") {
+							rampName = this.expectIdentifierOrString();
+						} else if(name == "cut") {
+							cutName = this.expectIdentifierOrString();
+						} else {
+							bridgeName = this.expectIdentifierOrString();
+						}
+					}
 				}
-				var value = this.expectIdentifierOrString();
-				platforms.h[key] = value;
+				if(rampName != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					ramps.h[key] = rampName;
+				} else if(bridgeName != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					bridges.h[key] = bridgeName;
+				} else if(cutName != null) {
+					if(level < 1) {
+						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
+					}
+					cuts.h[key] = cutName;
+				} else {
+					if(level < 1) {
+						this.error("\"" + key + "\": a platform is 1 level up or more");
+					}
+					platforms.h[key] = name;
+				}
 				break;
 			case 35:
-				var _g5 = _g3.s;
-				if(level < 1) {
-					this.error("\"" + key + "\": a platform is 1 level up or more");
+				var _g7 = _g3.s;
+				var name1 = this.expectIdentifierOrString();
+				var rampName1 = null;
+				var cutName1 = null;
+				var bridgeName1 = null;
+				if(name1 == "ramp" || name1 == "cut" || name1 == "bridge") {
+					var _g8 = this.tokens[this.tpos].type;
+					if(_g8._hx_index == 32) {
+						var _g9 = _g8.s;
+						if(name1 == "ramp") {
+							rampName1 = this.expectIdentifierOrString();
+						} else if(name1 == "cut") {
+							cutName1 = this.expectIdentifierOrString();
+						} else {
+							bridgeName1 = this.expectIdentifierOrString();
+						}
+					}
 				}
-				var value1 = this.expectIdentifierOrString();
-				platforms.h[key] = value1;
+				if(rampName1 != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					ramps.h[key] = rampName1;
+				} else if(bridgeName1 != null) {
+					if(!levelGiven) {
+						level = 0;
+					}
+					bridges.h[key] = bridgeName1;
+				} else if(cutName1 != null) {
+					if(level < 1) {
+						this.error("\"" + key + "\": a cut is on a raised cell, 1 level up or more");
+					}
+					cuts.h[key] = cutName1;
+				} else {
+					if(level < 1) {
+						this.error("\"" + key + "\": a platform is 1 level up or more");
+					}
+					platforms.h[key] = name1;
+				}
 				break;
 			default:
 			}
@@ -15296,18 +16793,25 @@ bh_multianim_MacroManimParser.prototype = {
 			this.eatComma();
 		}
 	}
-	,checkTilemapRows: function(def,what,rows,pos,ok,bad) {
-		if(rows.length != def.height) {
+	,checkTilemapRows: function(def,what,rows,pos,ok,bad,extra) {
+		if(extra == null) {
+			extra = 0;
+		}
+		var height = def.height + extra;
+		var width = def.width + extra;
+		var ofH = extra > 0 ? ", so " + height + " (its corners, one more than its cells)" : "";
+		var ofW = extra > 0 ? ", so " + width + " (its corners, one more than its cells)" : "";
+		if(rows.length != height) {
 			var at = pos.length > 0 ? pos[pos.length - 1] : { line : def.line != null ? def.line : 0, col : 1};
-			this.errorAtLine(at.line,at.col,"" + what + " has " + rows.length + " rows, the map is " + def.height + " high");
+			this.errorAtLine(at.line,at.col,"" + what + " has " + rows.length + " rows, the map is " + def.height + " high" + ofH);
 		}
 		var _g = 0;
 		var _g1 = rows.length;
 		while(_g < _g1) {
 			var r = _g++;
 			var row = rows[r];
-			if(row.length != def.width) {
-				this.errorAtLine(pos[r].line,pos[r].col,"" + what + " row " + (r + 1) + " is " + row.length + " characters, the map is " + def.width + " wide");
+			if(row.length != width) {
+				this.errorAtLine(pos[r].line,pos[r].col,"" + what + " row " + (r + 1) + " is " + row.length + " characters, the map is " + def.width + " wide" + ofW);
 			}
 			var _g2 = 0;
 			var _g3 = row.length;
@@ -17645,6 +19149,15 @@ var bh_multianim_AutotileSource = $hxEnums["bh.multianim.AutotileSource"] = { __
 	,ATSDemo: ($_=function(edgeColor,fillColor) { return {_hx_index:4,edgeColor:edgeColor,fillColor:fillColor,__enum__:"bh.multianim.AutotileSource",toString:$estr}; },$_._hx_name="ATSDemo",$_.__params__ = ["edgeColor","fillColor"],$_)
 };
 bh_multianim_AutotileSource.__constructs__ = [bh_multianim_AutotileSource.ATSAtlas,bh_multianim_AutotileSource.ATSAtlasIndexed,bh_multianim_AutotileSource.ATSFile,bh_multianim_AutotileSource.ATSTiles,bh_multianim_AutotileSource.ATSDemo];
+var bh_multianim_TileCollide = $hxEnums["bh.multianim.TileCollide"] = { __ename__:true,__constructs__:null
+	,CollideNone: {_hx_name:"CollideNone",_hx_index:0,__enum__:"bh.multianim.TileCollide",toString:$estr}
+	,CollideFull: {_hx_name:"CollideFull",_hx_index:1,__enum__:"bh.multianim.TileCollide",toString:$estr}
+	,CollideHalf: ($_=function(side) { return {_hx_index:2,side:side,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideHalf",$_.__params__ = ["side"],$_)
+	,CollideSlope: ($_=function(corner) { return {_hx_index:3,corner:corner,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideSlope",$_.__params__ = ["corner"],$_)
+	,CollideOneWay: ($_=function(side) { return {_hx_index:4,side:side,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideOneWay",$_.__params__ = ["side"],$_)
+	,CollidePoly: ($_=function(points) { return {_hx_index:5,points:points,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollidePoly",$_.__params__ = ["points"],$_)
+};
+bh_multianim_TileCollide.__constructs__ = [bh_multianim_TileCollide.CollideNone,bh_multianim_TileCollide.CollideFull,bh_multianim_TileCollide.CollideHalf,bh_multianim_TileCollide.CollideSlope,bh_multianim_TileCollide.CollideOneWay,bh_multianim_TileCollide.CollidePoly];
 var bh_multianim_RpgMakerAutotile = $hxEnums["bh.multianim.RpgMakerAutotile"] = { __ename__:true,__constructs__:null
 	,RMFloor: {_hx_name:"RMFloor",_hx_index:0,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
 	,RMWall: {_hx_name:"RMWall",_hx_index:1,__enum__:"bh.multianim.RpgMakerAutotile",toString:$estr}
@@ -22897,6 +24410,7 @@ haxe_Exception.prototype = $extend(Error.prototype,{
 	}
 	,__class__: haxe_Exception
 });
+var haxe_Int32 = {};
 var haxe_ValueException = function(value,previous,native) {
 	haxe_Exception.call(this,String(value),previous,native);
 	this.value = value;
@@ -24653,8 +26167,16 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**@any** — Match when ANY listed condition matches (OR)\n\nBlock form: `@any(cond) { ... }`";
 	case "@if":
 		return "**@if** — Explicit conditional (same as `@()`)\n\nBlock form: `@if(cond) { ... }`";
+	case "bridge":
+		return "**bridge** — In a tileset (square grid): a walk over lower cells between two cells of one higher level. A map marks it on the lower cells in its levels' legend; a run of them across or down with ground of one higher level past both ends stands at that level. East-west: `ew` (`left`, `right` at its ends), `under` below it over `span` cells (`underLeft`, `underRight`); north-south: `ns` (`top`, `bottom`). A piece's frames are its rows across the width. The rim stays whole and no side falls on it; drawn among the actors, so one passes under it (`setActorLevel(actor, level)` draws one on its deck); `bridgeAt(x, y)`\n\n```manim\nbridge planks { ew: \"plank\" left: \"plankL\" right: \"plankR\" under: \"legs\" ns: \"plankV\" }\nlevels { legend { \"=\": bridge planks } rows: [ … ] }\n```";
+	case "collide":
+		return "**collide** — In a tileset's terrain, rise, ramp, bridge or cell: how its cells collide. `full`, `none` (clears what is under it), `half top|right|bottom|left`, `slope nw|ne|se|sw` (the solid corner), `oneway top|right|bottom|left` (solid to what comes in through that side), `poly(x, y, …)` (pixels from the cell's top left). In an autotile, `collide { 46: full, 0..15: half top }` by piece. A later source wins (terrain, overlays, side, layer cells); `map.collisionAt(cx, cy, ?level)`, `map.solidAt(x, y, ?level)`. Off the square grid full or none.\n\n```manim\nterrain water { autotile: shore  collide: full }\ncell fence { collide: half bottom }\n```";
+	case "corners":
+		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
 	case "ctx":
 		return "**$ctx** — Context properties\n\n`$ctx.width`, `$ctx.height`, `$ctx.random(min, max)`";
+	case "cut":
+		return "**cut** — In a tileset (square grid): a raised level's corner cut on a slant. Each corner's pieces left to right as drawn, one for 45°, two for 2:1 (the second on the rim cell beside the corner); `faceSW`/`faceSE` drawn in place of the side under a bottom corner. A map marks it on the corner cell in its levels' legend; cuts on a staircase make one slant\n\n```manim\ncut slope { nw: \"nw\" ne: \"ne\" sw: \"sw\" se: \"se\" faceSW: \"fSW\" faceSE: \"fSE\" }\ncut gentle { nw: \"nw2a\", \"nw2b\" }\nlevels { legend { \"/\": cut slope } rows: [ … ] }\n```";
 	case "@default":case "default":
 		return "**@default** — Final fallback (always matches)\n\nBlock form: `@default { ... }`";
 	case "@else":case "else":
@@ -24663,6 +26185,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**enum** — Named enum type in data block\n\n```manim\n#name enum(val1, val2, ...)\n```";
 	case "export":
 		return "**export** — " + bh_multianim_ManimKeywordInfo.exportDescription + "\n\n```manim\n/// The knight, walking or standing\n#knight export programmable(state:[idle, walk]=idle) {\n  ...\n}\n```";
+	case "facing":
+		return "**facing** — On a `hex64` autotile: `same` (default) sets a bit where that neighbour is the same terrain; `other` where it is another — a shore drawn on land, picked by the sides that face water\n\n```manim\n#coast autotile { format: hex64 tileSize: 32 file: \"coast.png\" sides: e, se, sw, w, nw, ne facing: other }\n```";
 	case "@final":case "final":
 		return "**@final** — Immutable named constant: `@final NAME = 42`";
 	case "fringe":
@@ -24677,14 +26201,28 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**import** — Import external .manim file\n\n```manim\nimport \"file.manim\" as \"name\"\n```";
 	case "joins":
 		return "**joins** — On an overlay (`over: true`): the overlays whose cells its autotile counts as its own, so no edge is drawn toward them. It is still drawn on its own cells alone\n\nOn a tileset `cell` (square grid): the terrain its cells count as for the autotiles around them; that terrain is not drawn under it\n\n```manim\nterrain walkNS { autotile: ns  over: true  joins: walkEW }\ncell slope { size: 1, 2  joins: ground }\n```";
+	case "mouth":
+		return "**mouth** — On a hex tileset's terrain drawn by a hex64 autotile (a river): the grounds its end runs into. A cell of it with at most one neighbour of its own, beside one of them, takes one side more toward it (the one most nearly opposite its own neighbour), so the river opens into the lake instead of ending in a spring pool\n\n```manim\nterrain river { autotile: river  over: true  mouth: shallow, deep }\n```";
+	case "on":
+		return "**on** — In a tile map layer: `on: cells` (a character a cell, the default) or `on: corners` (a character a corner between cells, (width + 1) x (height + 1) rows: fences along the cells' edges)\n\nIn a sound's `layer`: `on: stop`, played as a held sound is stopped";
 	case "over":
 		return "**over** — `over: true` on a tileset's terrain: an overlay, drawn over its own cells alone, on their ground. A map's legend puts it after the ground (`\"=\": water + boardwalk`), several in the tileset's order; nothing is drawn under it but that ground. Listed after every ground terrain\n\n```manim\nterrain boardwalk { autotile: walk  over: true }\n```";
+	case "parallax":
+		return "**parallax** — In a tile map's layer: how fast it scrolls with the view, `parallax: 0.5` or `parallax: 0.5, 1` (x, y). 1 is the map's own speed, 0.5 half of it (far away), 0 held on screen, more than 1 faster (in front): the layer is moved by `(1 - f)` times the view's top-left (`cull`'s, or the scene's seen through the map). Its cells are read where its rows put them. Square grid; its cells drawn under, over or on top (`draw:`). With `offset: x, y` its pictures are moved by whole pixels.\n\n```manim\nlayer clouds {\n    draw: top\n    parallax: 0.5\n    offset: 0, -8\n}\n```";
+	case "ramp":
+		return "**ramp** — In a tileset (square grid): stairs or a ramp drawn in place of a rise's side, over its `span` cells. A map marks it in its levels' legend on the first cell below a higher edge; ramp cells side by side are one flight (`left`, `right` its ends, `single` one cell wide). The edge opens over it\n\n```manim\nramp stairs { piece: \"stairs\" left: \"stairsL\" right: \"stairsR\" single: \"stairs1\" }\nlevels { legend { \"/\": ramp stairs } rows: [ … ] }\n```";
 	case "record":
 		return "**record** — Named record type in data block\n\n```manim\n#name record(field:type, ...)\n```";
+	case "rot180":case "rot270":case "rot90":
+		return "**" + word + "** — A turn clockwise (90, 180 or 270 degrees), with `flipX` / `flipY`, any order, each once: the frame flipped, then turned. In an autotile's `mapping:` after a source index; in a tile map layer's legend after a cell's name (`\"q\": trackBend rot90`) and in a rule's `cell:`: the cell drawn so, its `collide:` shape turned with it, `objectAt(...).turn` the words. A quarter turn on the square grid, of square frames.\r\n\r\n```manim\r\nlegend { \"<\": sign flipX, \"|\": track rot90 }\r\n```";
 	case "rough":
 		return "**rough** — In a graphics shape's `edge:`: `rough(amount, step[, seed: n])`, a point every `step` pixels along the outline, each moved up to `amount` pixels across it, the same every draw for one seed\n\n```manim\nrect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3))\n```";
+	case "rule":
+		return "**rule** — In a tile map's layer: cells it places by the terrain, where its rows leave a space. `on:` the terrains (an overlay where the cell has one, else its ground), `beside:` / `not beside:` its neighbours' terrains, `level:` its level (`0..2`), `chance:` of one at all, `cell:` the cells by weight. Rules go in order, each on the cells no earlier one filled; the rows and `setCell` are the map's own. The layer's `seed:` makes the draws: the same map every build; `setTerrain`/`setLevel` place them again near the change.\n\n```manim\nlayer plants {\n    seed: 3\n    rule { on: water  beside: grass  chance: 45%  cell: reeds }\n    rule { on: grass  chance: 30%  cell: flower 2 | tuft }\n}\n```";
 	case "settings":
 		return "**settings** — Component settings block\n\n```manim\nsettings {\n  key:type => value\n}\n```";
+	case "sides":
+		return "**sides** — On a `hex64` autotile: the side each bit of the sheet's index stands for, bit 0 first, so a sheet numbered its own way is read as it is. `e`/`w` name a pointy hex's sides, `n`/`s` a flat one's; a tile map on the other kind is an error. A `mapping:` beside it is keyed by the sheet's index\n\n```manim\n#grass autotile { format: hex64 tileSize: 16 file: \"grass.png\" sides: e, se, sw, w, nw, ne }\n```";
 	case "@switch":case "switch":
 		return "**@switch** — Switch block on parameter\n\n```manim\n@switch(param) {\n  value1: element(...);\n  value2 | value3: element(...);\n  <= 10: element(...);\n  0..100: element(...);\n  default: element(...);\n}\n```";
 	case "transition":
@@ -25617,6 +27155,8 @@ bh_base_Autotile.BLOB47_TILE_COUNT = 47;
 bh_base_Autotile.CORNER_TILE_COUNT = 16;
 bh_base_Autotile.HEX64_TILE_COUNT = 64;
 bh_base_Autotile.CONNECT16_TILE_COUNT = 16;
+bh_base_Autotile.crossFeatures = [1,8,0,2,4,9,3,12,6,16,32,64,128];
+bh_base_Autotile.crossPreference = [1,3,0,4,2,5,6,7,8,9,10,11,12];
 bh_base_Autotile.blob47ReverseLUT = [0,1,4,5,7,16,17,20,21,23,28,29,31,64,65,68,69,71,80,81,84,85,87,92,93,95,112,113,116,117,119,124,125,127,193,197,199,209,213,215,221,223,241,245,247,253,255];
 bh_base_GridDirection.DIRECTION_RIGHT = 0;
 bh_base_GridDirection.DIRECTION_TOP_RIGHT = 1;
@@ -25639,6 +27179,8 @@ bh_multianim_MacroManimParser.defaultCurveNodeName = "#defaultCurves";
 bh_multianim_MacroManimParser.implicitRefs = ["ctx","grid","hex"];
 bh_multianim_MacroManimParser.FORMAT_MAJOR = 1;
 bh_multianim_MacroManimParser.FORMAT_MINOR = 0;
+bh_multianim_MacroManimParser.COLLIDE_SIDES = ["top","right","bottom","left"];
+bh_multianim_MacroManimParser.COLLIDE_CORNERS = ["nw","ne","se","sw"];
 bh_multianim_ManimKeywordInfo.elementNames = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();
@@ -25820,6 +27362,9 @@ bh_stateanim__$AnimParser_AnimLexerHC.keywordMap = (function($this) {
 	$r = _g;
 	return $r;
 }(this));
+haxe_Int32._mul = Math.imul != null ? Math.imul : function(a,b) {
+	return a * (b & 65535) + (a * (b >>> 16) << 16 | 0) | 0;
+};
 manim_lsp_LspTransport.nodeProcess = (typeof process !== 'undefined' ? process : null);
 manim_lsp_CompletionKind.Keyword = 14;
 manim_lsp_CompletionKind.Property = 10;

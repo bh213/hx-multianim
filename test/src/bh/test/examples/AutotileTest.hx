@@ -148,8 +148,10 @@ class AutotileTest extends BuilderTestBase {
 	}
 
 	@Test
-	public function testParseRejectsPartialMappingOutsideBlob47():Void {
-		assertParseError("#t autotile { format: corner tileSize: 8 demo: #fff, #000 allowPartialMapping: true }", "blob47");
+	public function testEveryFormatMayBePartial():Void {
+		Assert.isTrue(parseExpectingSuccess("#t autotile { format: cross tileSize: 8 demo: #fff, #000 allowPartialMapping: true }"), "cross may be partial");
+		Assert.isTrue(parseExpectingSuccess("#t autotile { format: corner tileSize: 8 demo: #fff, #000 allowPartialMapping: true }"), "corner may be partial");
+		Assert.isTrue(parseExpectingSuccess("#t autotile { format: connect16 tileSize: 8 demo: #fff, #000 allowPartialMapping: true }"), "connect16 may be partial");
 	}
 
 	@Test
@@ -461,6 +463,45 @@ class AutotileTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testVariantPicksFollowNoPatternForAnyCount():Void {
+		// A position's variant: as often the same as a neighbour's, near or far, as chance makes it
+		// (1 in n), whatever n is. A pick from the low bits of an unmixed hash repeated on a grid of
+		// 2, 4 or 8 cells: two variants a checkerboard, four the same every 4 cells.
+		final size = 64;
+		for (n in [2, 3, 4, 5, 6, 8]) {
+			final counts = [for (_ in 0...n) 0];
+			for (y in 0...size)
+				for (x in 0...size)
+					counts[Autotile.variantAt(x - 32, y - 32, n)]++;
+			var least = size * size;
+			var most = 0;
+			for (c in counts) {
+				if (c < least)
+					least = c;
+				if (c > most)
+					most = c;
+			}
+			Assert.isTrue(least > 0 && most / least < 1.25, 'every one of $n variants is picked about as often: $counts');
+			for (offset in [[1, 0], [0, 1], [1, 1], [2, 0], [0, 2], [3, 0], [4, 0], [0, 4], [4, 4], [8, 0], [0, 8], [16, 0]]) {
+				var same = 0;
+				var pairs = 0;
+				for (y in 0...size - offset[1])
+					for (x in 0...size - offset[0]) {
+						pairs++;
+						if (Autotile.variantAt(x, y, n) == Autotile.variantAt(x + offset[0], y + offset[1], n))
+							same++;
+					}
+				final rate = same / pairs;
+				Assert.isTrue(Math.abs(rate - 1 / n) < 0.05,
+					n + " variants, cells " + offset[0] + "," + offset[1] + " apart: the same " + Math.round(rate * 100) + "% of the time, chance is "
+					+ Math.round(100 / n) + "%");
+			}
+		}
+		Assert.equals(Autotile.variantAt(7, -3, 4), Autotile.variantAt(7, -3, 4), "the same position, the same pick");
+		Assert.equals(0, Autotile.variantAt(5, 9, 1), "one variant: always it");
+	}
+
+	@Test
 	public function testPartialBlob47FallbackKeepsTheVariants():Void {
 		// 45 (all neighbours but one diagonal) is not mapped: it falls back to 46, with both of 46's tiles
 		final builder = builderFromSource('#p autotile { format: blob47 tileSize: 8 file: "$TILESET" region: [0, 0, 64, 8] allowPartialMapping: true mapping: [0: 0, 46: 1 | 2] }');
@@ -469,6 +510,93 @@ class AutotileTest extends BuilderTestBase {
 			seen.set(sourceOf(builder.getAutotileTile("p", 45, x, 0)), true);
 		Assert.isTrue(seen.exists(1) && seen.exists(2), "both of the fallback's tiles");
 		Assert.isFalse(seen.exists(0));
+	}
+
+	// ==================== Partial corner and connect16 sets ====================
+
+	@Test
+	public function testConnect16FallbackKeepsTheSidesThenRunsStraight():Void {
+		final allBut = (missing:Array<Int>) -> [for (i in 0...16) if (!missing.contains(i)) i => i];
+		Assert.equals(1, Autotile.getConnect16FallbackChain(0, allBut([0])).result, "a lone cell: the first end");
+		Assert.equals(5, Autotile.getConnect16FallbackChain(0, allBut([0, 1, 2, 4, 8])).result,
+			"a lone cell of a set with no ends: a straight piece, not a turn");
+		Assert.equals(5, Autotile.getConnect16FallbackChain(1, allBut([0, 1, 2, 4, 8])).result, "a missing N end: the straight piece through it");
+		Assert.equals(10, Autotile.getConnect16FallbackChain(8, allBut([0, 1, 2, 4, 8])).result, "a missing W end: the straight piece through it");
+		Assert.equals(7, Autotile.getConnect16FallbackChain(15, allBut([15])).result, "a missing crossing: a T, every side but one kept");
+		Assert.equals(7, Autotile.getConnect16FallbackChain(3, allBut([3])).result, "a missing turn: a T that keeps both its sides");
+		Assert.equals(4, Autotile.getConnect16FallbackChain(0, [4 => 0]).result, "with one piece mapped, that piece");
+		Assert.equals(3, Autotile.getConnect16FallbackChain(3, allBut([])).result, "a mapped index is itself");
+	}
+
+	@Test
+	public function testCornerFallbackJoinsTheDiagonalCells():Void {
+		final allBut = (missing:Array<Int>) -> [for (i in 0...16) if (!missing.contains(i)) i => i];
+		Assert.equals(7, Autotile.getCornerFallbackChain(6, allBut([6, 9])).result, "NE + SW: all but SE, the two cells joined");
+		Assert.equals(11, Autotile.getCornerFallbackChain(9, allBut([6, 9])).result, "NW + SE: all but SW, the two cells joined");
+		Assert.equals(1, Autotile.getCornerFallbackChain(15, [1 => 0]).result, "with one corner mapped, that corner");
+		Assert.equals(15, Autotile.getCornerFallbackChain(14, [15 => 0, 0 => 1]).result, "never the empty corner (0): it draws nothing");
+	}
+
+	@Test
+	public function testCrossFallbackRunsTheTerrainOn():Void {
+		final allBut = (missing:Array<Int>) -> [for (i in 0...13) if (!missing.contains(i)) i => i];
+		for (inner in [9, 10, 11, 12])
+			Assert.equals(2, Autotile.getCrossFallbackChain(inner, allBut([9, 10, 11, 12])).result, 'inner corner $inner: the middle');
+		Assert.equals(2, Autotile.getCrossFallbackChain(0, allBut([0])).result, "a missing N edge: the middle, not a corner");
+		Assert.equals(0, Autotile.getCrossFallbackChain(5, allBut([5])).result, "a missing NW corner: the N edge");
+		Assert.equals(0, Autotile.getCrossFallbackChain(6, allBut([6])).result, "a missing NE corner: the N edge");
+		Assert.equals(4, Autotile.getCrossFallbackChain(7, allBut([7])).result, "a missing SW corner: the S edge");
+		Assert.equals(4, Autotile.getCrossFallbackChain(8, allBut([8])).result, "a missing SE corner: the S edge");
+		Assert.equals(1, Autotile.getCrossFallbackChain(5, allBut([0, 5])).result, "with no N edge either, the W edge");
+		Assert.equals(0, Autotile.getCrossFallbackChain(10, allBut([2, 9, 10, 11, 12])).result,
+			"no middle and no inner corners: the first edge");
+		Assert.equals(3, Autotile.getCrossFallbackChain(3, allBut([])).result, "a mapped index is itself");
+	}
+
+	@Test
+	public function testPartialCrossSetBuilds():Void {
+		// a 3x3 top without the inner corners: each draws the middle (source 4)
+		final builder = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [0, 0, 72, 8] allowPartialMapping: true
+			mapping: [5: 0, 0: 1, 6: 2, 1: 3, 2: 4, 3: 5, 7: 6, 4: 7, 8: 8] }');
+		for (inner in [9, 10, 11, 12])
+			Assert.equals(4, sourceOf(builder.getAutotileTile("t", inner)), 'inner corner $inner draws the middle');
+		Assert.equals(0, sourceOf(builder.getAutotileTile("t", 5)), "a mapped corner draws its own");
+		Assert.equals(8, builder.buildAutotile("t", [[1, 1, 1], [1, 1, 1], [1, 1, 0]]).count(), "every cell of an L is drawn");
+		final without = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [0, 0, 72, 8]
+			mapping: [5: 0, 0: 1, 6: 2, 1: 3, 2: 4, 3: 5, 7: 6, 4: 7, 8: 8] }');
+		try {
+			without.getAutotileTile("t", 9);
+			Assert.fail("a cross set without its inner corners is an error without allowPartialMapping");
+		} catch (e:Dynamic) {
+			Assert.stringContains("allowPartialMapping: true", Std.string(e), "the error says how to allow it");
+		}
+	}
+
+	@Test
+	public function testPartialConnect16AndCornerSetsBuild():Void {
+		// a road set without its lone piece: the lone cell draws the N end (source 1)
+		final road = builderFromSource('#r autotile { format: connect16 tileSize: 8 file: "$TILESET" region: [0, 0, 64, 16] allowPartialMapping: true
+			mapping: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15] }');
+		Assert.equals(1, sourceOf(road.getAutotileTile("r", 0)), "a lone cell draws the first end");
+		Assert.equals(1, road.buildAutotile("r", [[1]]).count(), "and is drawn");
+
+		// a corner set without its diagonals: 6 draws 7's tile, 9 draws 11's
+		final corner = builderFromSource('#c autotile { format: corner tileSize: 8 file: "$TILESET" region: [0, 0, 64, 16] allowPartialMapping: true
+			mapping: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 7: 7, 8: 8, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15] }');
+		Assert.equals(7, sourceOf(corner.getAutotileTile("c", 6)), "NE + SW draws all but SE");
+		Assert.equals(11, sourceOf(corner.getAutotileTile("c", 9)), "NW + SE draws all but SW");
+		Assert.equals(7, corner.buildAutotile("c", [[1, 0], [0, 1]]).count(), "a diagonal pair of cells draws its nine corners but the two that touch neither");
+	}
+
+	@Test
+	public function testPartialCornerAndConnect16NeedTheFlag():Void {
+		final builder = builderFromSource('#r autotile { format: connect16 tileSize: 8 file: "$TILESET" region: [0, 0, 64, 16] mapping: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15] }');
+		try {
+			builder.getAutotileTile("r", 1);
+			Assert.fail("a road set without its lone piece is an error without allowPartialMapping");
+		} catch (e:Dynamic) {
+			Assert.stringContains("allowPartialMapping: true", Std.string(e), "the error says how to allow it");
+		}
 	}
 
 	@Test

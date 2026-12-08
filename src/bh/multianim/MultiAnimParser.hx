@@ -1036,6 +1036,8 @@ typedef AutotileDef = {
 	var format:AutotileFormat;
 	var source:AutotileSource;
 	var tileSize:ReferenceableValue;
+	/** hex64 with `sides:`: the hexes its side names are of, "pointy" or "flat" (a map on the other kind is an error); null otherwise. Its `mapping` is already in the engine's numbering. **/
+	var ?hexSides:Null<String>;
 	var ?mapping:Null<Map<Int, Int>>;     // autotile index -> source index (validated against the format at parse time)
 	/** Autotile index -> more source indices drawn in its place by turns (`mapping: [15: 7 | 8 | 9]` puts 8 and 9 here), chosen by position; `mapping` holds the first. **/
 	var ?alternates:Null<Map<Int, Array<Int>>>;
@@ -1045,11 +1047,38 @@ typedef AutotileDef = {
 	/** File source only: pixels from the region's edge to its first tile (`margin: 1`), and between tiles (`spacing: 2`). **/
 	var ?margin:Null<ReferenceableValue>;
 	var ?spacing:Null<ReferenceableValue>;
-	var ?allowPartialMapping:Bool;        // blob47 only: indices with no tile use the closest mapped tile instead of an error
+	var ?allowPartialMapping:Bool;        // every format: indices with no tile use the closest mapped tile instead of an error
 	/** `rpgmaker: floor | wall | waterfall` with `block: x, y` (tiles): the source image (a `file:`, or a
 	 *  `sheet:` picture by `name:`) is an RPG Maker MV/MZ / VX Ace sheet, the block at `x, y` assembled
 	 *  quarter by quarter into the 47 blob tiles (`format: blob47`). Null: an ordinary source. **/
 	var ?rpgmaker:Null<{kind:RpgMakerAutotile, blockX:Int, blockY:Int}>;
+	/**
+		`collide { 0: full, 1..4: half top, 5, 7: slope ne }`: the shape of the cell a piece is drawn on, by
+		the piece's index (blob47, cross, connect16; full and none for hex64; the corner format draws its
+		pieces between cells and takes none). A tile map's cell of a terrain drawn by it takes its piece's
+		shape over the terrain's `collide:`; an index not listed leaves the terrain's.
+	**/
+	var ?collide:Null<Map<Int, TileCollide>>;
+}
+
+/**
+	A collision shape of a tile map's cell (`collide:` on a terrain, rise, ramp, bridge or cell, or per
+	piece of an autotile), in the cell's own square. A side is 0 top, 1 right, 2 bottom, 3 left; a
+	corner 0 nw, 1 ne, 2 se, 3 sw. `TileMap.collisionAt` gives it with its polygon, `solidAt` tests a
+	point in it.
+**/
+enum TileCollide {
+	/** Nothing: passes over the shape under it (a bridge's deck over water, a ramp over a wall's face). **/
+	CollideNone;
+	CollideFull;
+	/** The half of the cell on that side. **/
+	CollideHalf(side:Int);
+	/** The triangle in that corner, cut from the corner beside it to the one past it: a 45° slope. **/
+	CollideSlope(corner:Int);
+	/** The whole cell, solid only to what comes in through that side (a ledge, a platform jumped through). **/
+	CollideOneWay(side:Int);
+	/** A polygon: pixels from the cell's top left, x, y in turn, 3 points or more. **/
+	CollidePoly(points:Array<Float>);
 }
 
 /** How an RPG Maker autotile block is assembled: a floor (A1/A2, 2x3 tiles: each quarter by its two
@@ -1065,6 +1094,8 @@ enum RpgMakerAutotile {
 @:nullSafety
 typedef TilesetTerrainDef = {
 	var name:String;
+	/** The sheet its `cells:` are in, when a map draws from several tilesets (its tileset's `atlas:`; set by the builder's merge); null: the map's tileset's. **/
+	var ?atlas:String;
 	/** Autotile definitions of the tileset's file; several are the frames of an animated terrain. **/
 	var autotiles:Array<String>;
 	/** Or an atlas name whose frames are variants, each cell taking one by its position. **/
@@ -1087,6 +1118,23 @@ typedef TilesetTerrainDef = {
 	var ?over:Bool;
 	/** `joins: a, b`: the overlays whose cells an overlay's autotile counts as its own (no edge drawn toward them); empty when none. **/
 	var ?joins:Array<String>;
+	/**
+		`mouth: lake, sea` (hex grid): a river's end opens into water. A cell of this terrain with at most
+		one neighbour of its own, beside a cell whose ground is one of these, gets one side more, toward
+		that ground: of those sides, the one most nearly opposite its own neighbour (the first from the
+		top, clockwise, on a tie). Empty when none.
+	**/
+	var ?mouth:Array<String>;
+	/**
+		`offset: x, y`: pixels its tiles, and those of the transitions drawn in its place, are moved past
+		the tileset's `tileOffset`, for art that does not sit in its cell: a wall whose frames are twice
+		as tall as a cell (`offset: 0, -16`, the face standing up from the cell), planks that overhang it.
+		Where it sorts among the actors and which cells it reads stay its own.
+	**/
+	var ?offsetX:Int;
+	var ?offsetY:Int;
+	/** How a cell of it collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of a cell of this terrain: `metadata { cost:int => 2, swim:bool => true }`, as settings are written. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1143,6 +1191,17 @@ typedef TilesetRiseDef = {
 	var ?left:String;
 	var ?right:String;
 	var ?single:String;
+	/**
+		The corners, on the square grid, each `span` frames like a side: `outerLeft`/`outerRight` a
+		wedge on the cells just past a run's first/last cell, where the cell beside its end stands
+		lower than its top (a slanted face round an outer corner), not drawn on a cell another side
+		covers; `innerLeft`/`innerRight` the run's end piece in place of `left`/`right` where the run
+		stops against ground as high as its top (an inner corner).
+	**/
+	var ?outerLeft:String;
+	var ?outerRight:String;
+	var ?innerLeft:String;
+	var ?innerRight:String;
 	var span:Int;
 	/**
 		Where the side is drawn from the higher cell: down (the default), up, left or right on the
@@ -1150,6 +1209,8 @@ typedef TilesetRiseDef = {
 		on the hex one down (the whole lower outline, also `lower`), se, sw, and s for flat hexes.
 	**/
 	var toward:String;
+	/** How the cells its side covers collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	/** What the game reads of the cells a side covers: `metadata { wall:bool => true }`. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }
@@ -1178,6 +1239,8 @@ typedef TilesetPlatformDef = {
 @:nullSafety
 typedef TilesetCellDef = {
 	var name:String;
+	/** The sheet its frames are in, when a map draws from several tilesets (its tileset's `atlas:`; set by the builder's merge); null: the map's tileset's. **/
+	var ?atlas:String;
 	/** Where it is drawn, over the layer's own `draw:`: under, over, top, actors (among them, sorted by its feet; written `sorted` or `actors`), or side (in place of a rise's side it covers). **/
 	var ?draw:String;
 	/** In cells; 1 by 1 when not given. **/
@@ -1197,6 +1260,14 @@ typedef TilesetCellDef = {
 		slope piece that the ground beside it runs into, with no corner or edge drawn against it.
 	**/
 	var ?joins:String;
+	/**
+		`autotile: name`: drawn by a `connect16` autotile in place of frames of its name, the piece
+		joining it to the same cell on each of its four sides (N 1, E 2, S 4, W 8): a fence, a wall, a
+		hedge, a pipe. On a layer `on: corners` it stands on the corners between cells.
+	**/
+	var ?autotile:String;
+	/** How every cell it covers collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
 	var metadata:Map<String, ParsedSettingValue>;
 }
 
@@ -1232,6 +1303,8 @@ typedef TilesetDef = {
 	var ?lift:Int;
 	/** The sheet the named cells are in (an atlas2 file or inline block). **/
 	var atlas:String;
+	/** Every tileset's `atlas:`, in order, when a map draws from several (set by the builder's merge): a layer's cell with no sheet of its own is in the first that has it. **/
+	var ?atlases:Array<String>;
 	/** An autotile drawn along the rim of "level >= L" for every level L above 0: a higher level's outline. **/
 	var ?edge:String;
 	/** By terrain: the outline of a higher level where that terrain is on top (`edge grass: rim`), in place of `edge`. **/
@@ -1245,6 +1318,93 @@ typedef TilesetDef = {
 	/** The kinds of higher level that are not the ground raised. **/
 	var platforms:Array<TilesetPlatformDef>;
 	var cells:Array<TilesetCellDef>;
+	/** The ramps a map's levels legend may put in a side's place (`"/": ramp stairs`); square grid only. **/
+	var ?ramps:Array<TilesetRampDef>;
+	/** The cut corners a map's levels legend may put on a raised cell (`"/": cut slope`); square grid only. **/
+	var ?cuts:Array<TilesetCutDef>;
+	/** The bridges a map's levels legend may lay over lower cells (`"=": bridge planks`); square grid only. **/
+	var ?bridges:Array<TilesetBridgeDef>;
+}
+
+/**
+	`bridge name { ew: "deck" left: "deckL" right: "deckR" under: "legs" span: 1 ns: "deckV" top: "deckT" bottom: "deckB" metadata { … } }`:
+	a walk over lower cells between two cells of one higher level. A map's levels legend puts it on
+	the lower cells (`"=": bridge planks`, their ground at level 0 unless a level is given); a run of
+	them across or down, with ground of the same higher level just past both its ends, is one
+	bridge at that level, the deck. Running east-west its cells take `ew` (`left`, `right` at its
+	ends), and `under` (`underLeft`, `underRight`) is drawn below its last row over `span` cells: the
+	deck's front, its legs or arches; running north-south they take `ns` (`top`, `bottom`). A piece
+	is an atlas name whose frames are the bridge's rows across its width, a frame a row (the last
+	frame for the rest). The higher level's rim stays whole and no side falls on it; it is drawn
+	among the actors, at the bottom of all it draws. Square grid only.
+**/
+@:nullSafety
+typedef TilesetBridgeDef = {
+	var name:String;
+	var ?ew:String;
+	var ?left:String;
+	var ?right:String;
+	var ?under:String;
+	var ?underLeft:String;
+	var ?underRight:String;
+	var ?ns:String;
+	var ?top:String;
+	var ?bottom:String;
+	/** How many cells `under` is drawn over, below an east-west bridge. **/
+	var span:Int;
+	/** How its deck's cells, for a level as high as the deck collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
+	/** What the game reads of its deck's cells, over their ground's: `metadata { walk:bool => true }`. **/
+	var metadata:Map<String, ParsedSettingValue>;
+}
+
+/**
+	`cut name { nw: "a" ne: "b" sw: "c" se: "d" faceSW: "e" faceSE: "f" }`: a raised level's corner cut
+	across on a slant, its rim running diagonally. A map's levels legend puts it on the corner cell of a
+	level (`"/": cut slope`, level 1 unless a level is given): the one corner of the cell whose two
+	sides face lower ground. There the edge is not drawn; the corner's piece is. A corner's pieces are
+	listed left to right as drawn, one a cell: one piece for 45°, two for a slope of 2 cells across a
+	cell up (2:1), the corner cell the first of them for `nw`/`sw` and the last for `ne`/`se`, the rest
+	on the cells beside it along the level's rim. Where cuts follow each other as a staircase, the
+	level's inner corners between them are drawn as its middle. `faceSW`/`faceSE` (as many as the
+	corner's pieces) are drawn in place of the side under a bottom corner, a frame a cell of its span.
+	Square grid, an edge drawn by cell (cross, blob47, connect16).
+**/
+@:nullSafety
+typedef TilesetCutDef = {
+	var name:String;
+	var ?nw:Array<String>;
+	var ?ne:Array<String>;
+	var ?sw:Array<String>;
+	var ?se:Array<String>;
+	var ?faceSW:Array<String>;
+	var ?faceSE:Array<String>;
+}
+
+/**
+	`ramp name { piece: "stairs" left: "stairsL" right: "stairsR" metadata { … } }`: stairs or a slope
+	from one level to the next. A map's levels legend puts it on a cell (`"/": ramp stairs`, level 0
+	unless a level is given) where a higher cell's side falls: the first cell beyond the higher cell
+	toward a rise's direction. There the side is not drawn; the ramp's `piece` is, over the side's
+	`span` cells, a frame a cell; a run of ramp cells along the side takes `left` and `right` at its
+	ends, a ramp one cell wide `single`. The higher level's edge is open toward it. Square grid only.
+**/
+@:nullSafety
+typedef TilesetRampDef = {
+	var name:String;
+	var piece:String;
+	var ?left:String;
+	var ?right:String;
+	var ?single:String;
+	/** On the higher cell the ramp hangs from, in place of the level's edge there: the top step (`top:`), with ends as the ramp's (`topLeft:`, `topRight:`, `topSingle:`). Null: the edge is left open there. **/
+	var ?top:String;
+	var ?topLeft:String;
+	var ?topRight:String;
+	var ?topSingle:String;
+	/** How the cells it covers, over the rise's collides (`collide: full`): null to leave the shape under it as it is. **/
+	var ?collide:TileCollide;
+	/** What the game reads of the cells it covers, in place of the rise's: `metadata { climb:bool => true }`. **/
+	var metadata:Map<String, ParsedSettingValue>;
 }
 
 /** `layer name { legend { "s": skull } rows: [ … ] }`: cells placed as they are; a space is no cell. **/
@@ -1257,6 +1417,59 @@ typedef TilemapLayerDef = {
 	var ?sheet:String;
 	/** `under` the actors (the default; a cell the tileset lists in `over` still goes above them), `over` them, `top`, above everything (shadows), `actors` (written `sorted` or `actors`), or `side`, in place of a rise's side. **/
 	var draw:String;
+	/**
+		`on: corners`: its rows are the corners between the cells, one more each way than the map's
+		((width + 1) x (height + 1)), and each of its cells is drawn by its autotile, centred on its
+		corner: a fence or a wall along the cells' edges. `cells` (the default, null) a character a cell.
+	**/
+	var ?on:String;
+	/**
+		`rule { on: grass  chance: 8%  cell: flower 3 | mushroom }`: cells the layer places by the map's
+		terrain, where its rows leave a space, each rule in turn on the cells no earlier one filled.
+	**/
+	var ?rules:Array<TilemapRuleDef>;
+	/** `seed: 7`: the rules' draws, the same every build for the same seed; 0 when not given. **/
+	var ?seed:Int;
+	/** `offset: x, y`: pixels its cells' pictures are moved, past each cell's own offset; null for none. **/
+	var ?offsetX:Int;
+	var ?offsetY:Int;
+	/**
+		`parallax: 0.5` (or `0.5, 0.8` for x and y): how fast it scrolls with the view, the map's own
+		cells at 1; null for 1. A layer at 0 stays on screen, one at 0.5 moves at half the map's speed.
+	**/
+	var ?parallaxX:Float;
+	var ?parallaxY:Float;
+	/**
+		`"<": tree flipX`: how a legend character's cell is turned, as `Autotile.transform` makes it
+		(flipped, then turned a quarter clockwise as many times); only characters with a turn are in it.
+	**/
+	var ?turns:Map<String, Int>;
+}
+
+/**
+	A layer's `rule { … }`: on every cell whose terrain is one of `on` (its ground, or an overlay on it),
+	that meets the rest, a cell drawn from `cells` by `weights`, with `chance` of one at all.
+**/
+@:nullSafety
+typedef TilemapRuleDef = {
+	/** Terrains (or overlays) the cell is; an object of several cells needs each cell it covers to be one. **/
+	var on:Array<String>;
+	/** `beside: water`: one of the cell's neighbours (8, or 6 on the hex grid) is one of these. **/
+	var ?beside:Array<String>;
+	/** `not beside: water`: none of its neighbours is one of these. **/
+	var ?notBeside:Array<String>;
+	/** `level: 1` or `level: 1..3`: the cell's level within these, both included. **/
+	var ?levelMin:Int;
+	var ?levelMax:Int;
+	/** 0..1, of a cell that meets the rule having a cell at all (`chance: 8%`); 1 when not given. **/
+	var chance:Float;
+	/** The tileset's cells it places (`cell: flower 3 | mushroom`), each drawn by its weight. **/
+	var cells:Array<String>;
+	var weights:Array<Float>;
+	/** How each of `cells` is turned (`cell: tree | tree flipX`), as `TilemapLayerDef.turns`; null when none is. **/
+	var ?turns:Array<Int>;
+	/** Where it is written in its file, for the builder's errors. **/
+	var ?line:Int;
 }
 
 /** A mark the game reads by name, in cells: a point, or a rectangle with `w` and `h`. **/
@@ -1271,10 +1484,22 @@ typedef TilemapMarkDef = {
 
 /** `#name tilemap { … }`: rows of characters, one a cell. **/
 @:nullSafety
+/** A tileset a map names after its first (`tileset: plains, external(lib), swamp`). **/
+typedef TilemapTilesetRef = {
+	var tileset:String;
+	/** `external(name), tileset`: the tileset is in an imported file. **/
+	var ?tilesetImport:String;
+}
+
 typedef TilemapDef = {
 	var tileset:String;
 	/** `tileset: external(name), tileset`: the tileset is in an imported file. **/
 	var ?tilesetImport:String;
+	/**
+		`tileset: plains, swamp`: the tilesets after the first, whose grounds and cells the map draws
+		too, each later one's grounds over the earlier's (`MultiAnimBuilder` merges them); null for one.
+	**/
+	var ?moreTilesets:Array<TilemapTilesetRef>;
 	var width:Int;
 	var height:Int;
 	/** Character -> terrain name, or `none`; with the overlays on it after a `+` each (`water+boardwalk`, `TilemapLegendTools.namesOf`). **/
@@ -1286,6 +1511,12 @@ typedef TilemapDef = {
 	var levelLegend:Map<String, Int>;
 	/** `levels { legend { "c": 1 canopy } … }`: the platform a character of the levels legend stands for, with its level. **/
 	var levelPlatforms:Map<String, String>;
+	/** `levels { legend { "/": ramp stairs } … }`: the ramp of the tileset a character of the levels legend stands for, with its level. **/
+	var ?levelRamps:Map<String, String>;
+	/** `levels { legend { "/": cut slope } … }`: the cut of the tileset a character of the levels legend stands for, with its level. **/
+	var ?levelCuts:Map<String, String>;
+	/** `levels { legend { "=": bridge planks } … }`: the bridge of the tileset a character of the levels legend stands for, with its cells' ground level. **/
+	var ?levelBridges:Map<String, String>;
 	var layers:Array<TilemapLayerDef>;
 	var marks:Array<TilemapMarkDef>;
 	/** Where the map is defined in its file (the DevBridge's `map_list` says it). **/

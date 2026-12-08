@@ -215,6 +215,48 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/189-roughEdges/roughEdges.manim", "roughEdges")
 	public var roughEdges;
 
+	@:manim("test/examples/190-autotilePartial/autotilePartial.manim", "autotilePartial")
+	public var autotilePartial;
+
+	@:manim("test/examples/191-tilemapTerrainOffset/tilemapTerrainOffset.manim", "tilemapTerrainOffset")
+	public var tilemapTerrainOffset;
+
+	@:manim("test/examples/192-tilemapRiseCorners/tilemapRiseCorners.manim", "tilemapRiseCorners")
+	public var tilemapRiseCorners;
+
+	@:manim("test/examples/193-tilemapRamps/tilemapRamps.manim", "tilemapRamps")
+	public var tilemapRamps;
+
+	@:manim("test/examples/194-tilemapFences/tilemapFences.manim", "tilemapFences")
+	public var tilemapFences;
+
+	@:manim("test/examples/195-autotileHexSides/autotileHexSides.manim", "autotileHexSides")
+	public var autotileHexSides;
+
+	@:manim("test/examples/196-tilemapWallFaces/tilemapWallFaces.manim", "tilemapWallFaces")
+	public var tilemapWallFaces;
+
+	@:manim("test/examples/197-autotileCrossPartial/autotileCrossPartial.manim", "autotileCrossPartial")
+	public var autotileCrossPartial;
+
+	@:manim("test/examples/198-tilemapCutCorners/tilemapCutCorners.manim", "tilemapCutCorners")
+	public var tilemapCutCorners;
+
+	@:manim("test/examples/199-tilemapBridges/tilemapBridges.manim", "tilemapBridges")
+	public var tilemapBridges;
+
+	@:manim("test/examples/200-tilemapRules/tilemapRules.manim", "tilemapRules")
+	public var tilemapRules;
+
+	@:manim("test/examples/201-tilemapTurns/tilemapTurns.manim", "tilemapTurns")
+	public var tilemapTurns;
+
+	@:manim("test/examples/202-tilemapParallax/tilemapParallax.manim", "tilemapParallax")
+	public var tilemapParallax;
+
+	@:manim("test/examples/203-tilemapTilesets/tilemapTilesets.manim", "tilemapTilesets")
+	public var tilemapTilesets;
+
 	@:manim("test/examples/187-drawnInteractives/drawnInteractives.manim", "drawnArms")
 	public var drawnArms;
 

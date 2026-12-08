@@ -457,12 +457,12 @@ Autotile is a root-level manim element for procedural terrain generation: a tile
 - **corner** (16 tiles): dual grid. One tile per grid-cell corner, offset by half a tile; index = filled cells around the corner, `NW 1 | NE 2 | SW 4 | SE 8`. Index 0 is never drawn. Matches the common "3x3 patch + inner corners + diagonals" tileset exactly and covers every configuration.
 - **blob47** (47 tiles): one tile per filled cell from 8-direction neighbours (diagonals only count when both adjacent cardinals are present). Tile indices are the 47 reduced masks in ascending order, so real tilesets need a `mapping:`.
 - **cross** (13 tiles): one tile per filled cell. 0=N, 1=W, 2=C, 3=E, 4=S edges, 5-8 outer, 9-12 inner corners.
-- **hex64** (64 tiles): one tile per filled hex, index = its 6 neighbours, bit d for `TileGrid`'s direction d (from the top, clockwise), read through the map's grid (`Autotile.getHexIndex`, the row's push known from the map cell `grid[0][0]` is); `allowPartialMapping` falls back by `getHex64FallbackChain` (fewest sides changed, more of them first, then 63, then 0). Without a map it is laid on pointy hexes of its `tileSize`.
+- **hex64** (64 tiles): one tile per filled hex, index = its 6 neighbours, bit d for `TileGrid`'s direction d (from the top, clockwise), read through the map's grid (`Autotile.getHexIndex`, the row's push known from the map cell `grid[0][0]` is); `allowPartialMapping` falls back by `getHex64FallbackChain` (fewest sides changed, more of them first, then 63, then 0). Without a map it is laid on pointy hexes of its `tileSize`. A sheet numbered another way (`sides:` names the side each of its bits stands for; `facing: other` sets the bits of the sides that face another terrain) is folded into `mapping` by the parser (`Autotile.hexSheetIndex(ours, sides, facingOther)`: the sheet's tile for each of our indices, alternates and turns with it), so nothing past the parse knows; `AutotileDef.hexSides` keeps `pointy`/`flat` for `tilemapParts` to check against the tileset's grid (`tilemap_grid`). On a hex map it is the only format: `tilemapParts` refuses any other a hex tileset names (terrain, transition, edge, platform, cell) with `tilemap_grid`, since `getNeighborMask8`/`getConnect16Index` read a square cell's neighbours, two of which are no hex's.
 
 ### Pipeline
 
-1. **Parse** (`MacroManimParser.parseAutotile`) -> `AUTOTILE(AutotileDef)`: format, one `AutotileSource` (`ATSFile`, `ATSAtlas`, `ATSTiles`, `ATSDemo`), `tileSize`, optional `mapping` / `region` / `allowPartialMapping`. Parse-time validation: mapping keys per format, duplicate keys, `region:` only with `file:`, `allowPartialMapping` only with blob47, no `mapping:` with `demo:`, exactly one source.
-2. **Resolve** (`MultiAnimBuilder.getAutotileTiles`, cached per builder by name): for every autotile index `i`, source index `j = mapping[i]` (identity mapping when absent), with blob47 fallback (`Autotile.applyBlob47FallbackWithMap`) under `allowPartialMapping`; `j` is range-checked against the source and turned into a tile. Missing tiles throw `BuilderError` (`autotile_missing_tile` / `autotile_index` / `autotile_region`). Demo tiles are drawn into one `PixelLines` texture.
+1. **Parse** (`MacroManimParser.parseAutotile`) -> `AUTOTILE(AutotileDef)`: format, one `AutotileSource` (`ATSFile`, `ATSAtlas`, `ATSTiles`, `ATSDemo`), `tileSize`, optional `mapping` / `region` / `allowPartialMapping`. Parse-time validation: mapping keys per format, duplicate keys, `region:` only with `file:`, no `mapping:` with `demo:`, exactly one source, `sides:`/`facing:` with hex64 alone (not `demo:`), the six sides named once each, all of one kind of hex.
+2. **Resolve** (`MultiAnimBuilder.getAutotileTiles`, cached per builder by name): for every autotile index `i`, source index `j = mapping[i]` (identity mapping when absent), under `allowPartialMapping` with the format's fallback (`Autotile.applyBlob47FallbackWithMap`, `getHex64FallbackChain`, `getCornerFallbackChain`: fewest corners changed, more terrain first, never 0; `getConnect16FallbackChain`: most sides kept, fewest added, straight over a turn; `getCrossFallbackChain`: fewest borders and notches changed, fewer first, then centre, N/S, W/E, outer, inner); `j` is range-checked against the source and turned into a tile. Missing tiles throw `BuilderError` (`autotile_missing_tile` / `autotile_index` / `autotile_region`). Demo tiles are drawn into one `PixelLines` texture.
 3. **Place** (`buildAutotile`): index math from `bh.base.Autotile`, one `h2d.TileGroup`.
 
 `generated(autotile(name, index))` (builder: `loadTileSource`; codegen: `ProgrammableBuilder.getAutotileTileByIndex`) returns the same cached tile. `generated(autotileRegionSheet(...))` renders a `file:` region with source indices for authoring mappings.
@@ -500,6 +500,14 @@ builder (`buildTilemap`, `tilemapParts`, `checkTilemap`) resolves the tileset in
 import (`importedBuilder`), checks every name the map uses, and builds `bh.base.TileMap` with
 `TileMapTiles` closures (an autotile over a grid, the frames of a name, a tileset's metadata resolved
 as settings are, `resolveSettingValue`) so the map needs no builder of its own.
+A map of several tilesets (`TilemapDef.moreTilesets`) gets one merged `TilesetDef` from
+`mergeTilesets`: copies of each tileset's terrains (grounds in order, then overlays) and cells, each
+with its tileset's `atlas`, and the levels of the first; `TilesetDef.atlases` lists every sheet. The
+closures route by name: an autotile to its file's builder (`autotiles`, a name another file already
+has renamed `tileset.autotile`), a sheet to the builder of the tileset that names it, a metadata
+block (by identity) to its file's builder; whatever is not routed is the first tileset's file's.
+`TileMap` reads a terrain's `cells:` from `t.atlas`, a layer's cell with no sheet from its cell's
+`atlas` or the first of `atlases` that has it (`tilesetCellFrames`).
 Decor is built with `buildSingleNodeWithParams` into a holder (`buildTilemapDecor`), every object a
 child makes (a `repeatable`'s copies each) an actor of its own. Codegen delegates `tilemap(name)` to
 `ProgrammableBuilder.buildTilemap`, as autotile tiles are.
@@ -607,7 +615,7 @@ the box's bottom and centred off it, then `tileOffset`; `cornerX`/`cornerY` for 
 tile; `bounds` for an object's footprint and a chunk's culling box). On the square grid `tileOffset`
 moves every tile too: `frameX`/`frameY` add it, an autotile's group is moved by it as a whole
 (`autotileGroup`), a layer cell adds it to its place (a `draw: actors` sprite to its tile's `dy`, its
-`y` still the bottom of its cells), and `cullMargin` grows by it. With no offset the square grid's arithmetic is
+`y` still the bottom of its cells), and `cullMargin` grows by it. A terrain's own `offset:` (`terrainOffsetX`/`Y`) is added after it, to that terrain's tiles and its transitions' alone: `autotileGroup(…, terrain)` on the square grid, `placeAutotileTile` and `emitGround` off it, a `cells:` terrain's frames where they are added; `cullMargin` grows by the largest. With no offset the square grid's arithmetic is
 the old one, held by `TilemapTest.testOrthogonalMapsDrawAsBeforeTheGrids` (pixel hashes taken before
 the grid). Off the square grid: `applyCulling` finds the chunks in view from the cells at the view's
 (margined) corners and `inView` tests `bounds`, `cullMargin` is `marginOffGrid` (the biggest frame, the
@@ -663,13 +671,41 @@ index of the cell whose character covers it, its own or the anchor's of an objec
 cells, made by `readLayer` (`placeCover` throws `tilemap_object_outside` /
 `tilemap_object_overlap`, which the builder says at the map's node) and kept by `setCell`, which
 frees the old object's cells, places the new one and puts the old back if that throws. `cellAt`,
-`objectAt`, `drawLayers` and `mergeMetadata` read them.
+`objectAt`, `drawLayers` and `mergeMetadata` read them. A layer's `rule { }`s add entries for the
+cells they name that its legend has not (after the legend's, with no character), and `readRules`
+(last in `setSource`, after the chunks are made, since a rule asks `sideAt`) reads each into a
+`RulePlan` (its terrains by index, ground and overlay bits; its entries and their running weights) and
+places them with `applyRules`: in row order, on a cell neither covered nor the map's own
+(`layerOwn`: a character in the rows, or a `setCell`), the first rule it meets whose draw comes up
+(`RoughEdge.hash` of the seed and rule, and the cell) puts its pick in `layerCell`/`covers` as
+`readLayer` would, an object only where every cell it covers is free and on the rule's terrains.
+The chunks are then touched, since resolving them for `sideAt` read the layers before. `setTerrain`
+and `setLevel` call `refreshRules`: the rules' anchors within `ruleReach + 1` cells taken away and
+placed again, the joins read again there and the chunks touched.
+A layer entry is a cell turned one way (`turn`, `Autotile.transform`'s bits, from `TilemapLayerDef.turns`
+for a legend character and `TilemapRuleDef.turns` for a rule's cell; `entryOf(li, name, turn)`): a half
+turn is made both flips, the flips are baked into the entry's frames (`flippedFrame`, the trimmed
+picture moved within its frame), its shape turned (`turnedCollide`), and its quarter turns (`turns`,
+1 or 3) drawn with `TileSink.addTurned`/`addFrameTurned` (`h2d.TileGroup.addTransform`, the frame
+turned in its square), on the actors' path a `TileGroup` of one.
+A layer's `offset:` is added to each of its entries' `offsetX`/`offsetY`, so every path that draws a
+cell moves it, and `cullMargin` reaches as far. A layer's `parallax:` (`readParallax`; square grid,
+no entry among the actors or in a side's place: `tilemap_layer_parallax`) moves its three passes
+(`underPass`, `overPass`, `topPass` plus its index) by `(1 - f)` times the view's top-left
+(`placeParallax`, from `applyCulling` every frame). `applyCulling` marks the chunks a view reaches
+(`markInView`, `Chunk.stamp` against `cullStamp`) for the map's view and for each parallax layer's
+(the view's top-left times its factor), keeps them as `shownChunks` (`nextShown` the list swapped
+in), hides those it no longer reaches, and `drawDirty` looks at that list alone.
 
 `drawChunk` draws a chunk from the map's own copy of the rows: the terrains (a mask per terrain of the cells
 of it and of every terrain after it; a `transition a, b` adds b's pair autotile over b's own at the
 positions `meetingPositions` finds, where the cells around a position are some of b-or-above and
 otherwise all a, computed in the autotile's own positions by its format, once a format rather than
-once an animation frame, and passed as `where`), each level's edge (along its rim only:
+once an animation frame, and passed as `where`; a b drawn from `cells:` takes one autotile, placed
+over its frames on its own cells there, indexed over `transitionMask(ti, autotileMask(i, format))`,
+in `drawTerrains` on the square grid and through `groundPlans`/`emitGround` off it; a hex64 terrain
+with `mouth:` adds one side to an end cell's index there, toward the water it names: `mouthBit`, from
+`mouthTerrains`, read with the legend), each level's edge (along its rim only:
 `rimPositions`, by the edge's format, of the cells whose terrain has that edge, `edges[terrain]` or
 the tileset's own; a platform's cells are left out, and each platform's own edge is drawn over all
 of its cells), each rise's sides (`scanRises`, per direction, the cells scanned along the run's
@@ -682,7 +718,50 @@ order, and of several `sides` the one whose turn it is along the run, carried fr
 the first cell of a run a scan meets reads where the run starts from what a scan before noted on
 its line (`runAlong`: `runStart`/`runEnd` per direction and line, good while `rowsVersion`, bumped
 by every change, holds) and walks back to it only when none did, so a long cliff costs its length,
-not its square, in any chunk size; a piece's frames are looked up once a name, `pieceFrames`), the
+not its square, in any chunk size; at a run's end `cornerAt` tells an outer corner (the cell past
+the end lower than the top) from an inner one (it and the cell in front of it as high): the inner
+end piece goes in `sidePiece`, an outer end's wedge is noted (`noteWedge`, ints in a reused
+`wedges` array) and drawn by `drawWedges` once every direction's sides are, on the chunk's cells
+lower than the top where `sides` is still 0, so a side always wins its cell; a ramp on the first
+cell beyond (`rampIndex`, from the levels legend's `levelRamps`) takes the side's place, its piece
+chosen by `rampUnder` on the run's neighbours, and notes `rampCover`/`rampHigh`/`rampToward`/
+`rampFrom` on the cells it covers (`rampAt`; `sideRises` past the rises indexes its metadata), and
+`levelMask` counts it up to `rampTopAt` so the edge opens over it (the corner format drops a corner
+whose filled cells are all ramps); a ramp's `top:` goes on the higher cell (`rampTopPiece`, its end
+by `rampUnder` as the ramp's), drawn by `drawRampTops` in the edge pass after the edge, which leaves
+those cells out unless it is of the corner format, as for a cut; `checkRamps` refuses one where no side falls; a cut (`cutIndex`,
+from `levelCuts`) is read from the levels as they are, nothing kept: `cutCornerAt` finds its marked
+cell's one open corner (`openCorner`) and, for 2:1, the rim cell beside it (`cutRunGoesOn`),
+`cutPieceAt` answers for the corner cell and that one (`(cut * 4 + corner) * CUT_RUN + piece`); in
+`drawRises` a level's edge leaves the cut cells out of `where`, reads `notchedMask` (the notch by an
+inner corner whose two neighbours toward a corner are cut toward it counts as filled, so the inner
+corner is the middle), and `drawCutPieces` puts the pieces after it into the edge pass; `scanRises`
+takes a bottom corner's faces for the side's frames and notes no wedge past it; `checkCuts` refuses
+a mark on no corner or several, without its pieces or rim cell, or on a corner-format edge; a bridge
+(`bridgeIndex`, from `levelBridges`) is read once a source and again after every `setLevel`
+(`readBridges`, `refreshBridges` drawing again each cell whose bridge changed): a run of one bridge's
+cells across or down with ground of one higher level past both ends (`bridgeEnds`) gives its cells
+`bridgeDeck`/`bridgeDir`/`bridgeFrom`/`bridgeTo`; a higher cell sees a bridge cell at its deck
+(`seenLevel`, in `riseToward` and `lowerThan`), so no side falls on it (`levelMask` and
+`rimPositions` leave it out: the rim stays whole), `cornerAt` ends a run beside it plainly, and
+`drawBridges`, after the wedges in `scanRises`, puts its pieces (the frame of its row across, `under`
+below an east-west one's last row) into `ColumnTiles` among the actors, one a chunk for each line they
+sort at (`bridgeSortY`: the bottom of an east-west bridge's last row and its `under`, a north-south
+one's own row, less half a pixel), and notes it in `sideRises` past the ramps for its metadata; an
+actor given a level (`setActorLevel`, `actorLevels`) makes `step` sort with `sortActorsOverBridges`
+in place of `ysort`: an insertion sort as Heaps', by `actorSortKey`, the feet's y or, on a bridge
+whose deck is no higher than the level, just past the bridge's line; collision (`collide:`) is read
+when asked, nothing kept per cell: `shapeAt` walks a cell's sources in `mergeMetadata`'s order
+(`terrainCollide` or, when its autotile lists the piece, `pieceCollide` by the index `pieceIndexAt`
+works out over a 3x3 `pieceMask` with `autotileMask`'s rule; the overlays; `riseCollide`, indexed as
+`riseMetadata`, by `sideRises`, a bridge's skipped for a lower level; each layer's cell), noting what
+gave it for `collisionAt`'s `from`; `solidAt` tests the point in the cell's unit square; `checkBridges` refuses a mark that does not stand or a way without pieces; a layer on
+corners (`on: corners`) has no cells (its `layerCell` and `covers` empty) but a `cornerCell` array of
+(width + 1) x (height + 1) entries, drawn by `drawCorners` after the layer's cells into the same
+passes (each chunk owning its cells' top-left corners, the last chunks the map's right and bottom
+ones), a cell drawn by an autotile (`LayerEntry.autotile`, its `frames` every piece for its reach) its
+connect16 index from the same cell beside it (`autotileCellPiece` on cells); a piece's frames are
+looked up once a name, `pieceFrames`), the
 layers into the chunk's parts of that layer's under, over or top pass (a `TileGroups` helper keeps
 one `TileGroup` a texture) or, for `draw: actors`, a bitmap among the map's `actors` standing on
 its feet, shown as its chunk is (a `draw: side` cell into the sides' pass, after the pieces, which

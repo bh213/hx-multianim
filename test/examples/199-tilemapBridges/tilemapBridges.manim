@@ -1,0 +1,116 @@
+version: 1.0
+
+// Bridges between two cells of one higher level, over the lower cells between them. The levels
+// legend marks the bridge on the lower cells ("=" planks, "#" stone); a run of them across or down
+// with the plateau just past both its ends stands at the plateau's level. Running east-west a bridge
+// takes its end pieces at its ends and its under: below its last row (the planks' legs, the stone
+// bridge's arches and abutments); a bridge two rows wide takes a frame of its piece a row. Running
+// north-south (down to the island) it takes its own pieces, and the plateau's face is not drawn
+// where it leaves. The plateaus' rims stay whole, the decks' ends meeting them. A bridge is drawn
+// among the actors at the bottom of all it draws: the two boats on the river (decor, sorted by their
+// feet) pass under the bridges, hidden by their decks and seen between their legs and arches.
+// Art: test/res/bridges (CC0) and test/res/cuts (CC0), drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    water: 0, 0, 16, 16, index: 0
+    water: 16, 0, 16, 16, index: 1
+    plank: 32, 0, 16, 16
+    plankL: 48, 0, 16, 16
+    plankR: 64, 0, 16, 16
+    legs: 80, 0, 16, 16
+    plankV: 96, 0, 16, 16
+    plankT: 112, 0, 16, 16
+    plankB: 128, 0, 16, 16
+    stone: 0, 16, 16, 16, index: 0
+    stone: 0, 32, 16, 16, index: 1
+    stoneL: 16, 16, 16, 16, index: 0
+    stoneL: 16, 32, 16, 16, index: 1
+    stoneR: 32, 16, 16, 16, index: 0
+    stoneR: 32, 32, 16, 16, index: 1
+    arch: 48, 16, 16, 16
+    archL: 64, 16, 16, 16
+    archR: 80, 16, 16, 16
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+    faceL: 32, 48, 16, 16
+    face: 48, 48, 16, 16
+    faceR: 64, 48, 16, 16
+}
+
+// the plateau's top: N W middle E S, NW NE SW SE, the inner corners NE NW SE SW
+#top autotile {
+    format: cross
+    tileSize: 16
+    file: "cuts/cuts.png"
+    region: [0, 0, 208, 16]
+}
+
+#river tileset {
+    tileSize: 16
+    atlas: "br"
+    edge: top
+    terrain water { cells: "water" metadata { swim:bool => true } }
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 1 }
+    bridge planks {
+        ew: "plank" left: "plankL" right: "plankR" under: "legs"
+        ns: "plankV" top: "plankT" bottom: "plankB"
+        metadata { walk:bool => true }
+    }
+    bridge stone {
+        ew: "stone" left: "stoneL" right: "stoneR"
+        under: "arch" underLeft: "archL" underRight: "archR" span: 1
+        metadata { walk:bool => true }
+    }
+}
+
+#land tilemap {
+    tileset: river
+    size: 26, 15
+    legend { ".": grass, "~": water }
+    terrain: [
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~.........~~~~~..........~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~~~~~~~~~~~~~~~~~~......~~",
+            "~~~~~~~~~~~~~~~~~~......~~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~"
+        ]
+    levels {
+        legend { "=": bridge planks, "#": bridge stone }
+        rows: [
+            "00000000000000000000000000",
+            "01111111110000011111111110",
+            "01111111110000011111111110",
+            "0111111111=====11111111110",
+            "01111111110000011111111110",
+            "01111111110000011111111110",
+            "0111111111#####11111111110",
+            "0111111111#####11111111110",
+            "01111111110000011111111110",
+            "00000000000000000000=00000",
+            "00000000000000000000=00000",
+            "00000000000000000000=00000",
+            "00000000000000000011111100",
+            "00000000000000000011111100",
+            "00000000000000000000000000"
+        ]
+    }
+    decor {
+        bitmap(pivot(0.5, 1.0, generated(color(10, 38, #E8C040)))): 196, 78
+        bitmap(pivot(0.5, 1.0, generated(color(10, 52, #D04030)))): 200, 142
+    }
+}
+
+#tilemapBridges programmable() {
+    tilemap(land): 0, 0
+}

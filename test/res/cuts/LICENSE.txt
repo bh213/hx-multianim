@@ -1,0 +1,9 @@
+cuts.png
+  A grass plateau's top as a cross set (13 pieces of 16x16 in a row: N, W, middle, E, S, NW, NE, SW,
+  SE, then the inner corners NE, NW, SE, SW), under it grass (two), the plateau's dirt face (left,
+  middle, right), its corners cut at 45 degrees (nw, ne, sw, se) and the slanted faces under the
+  bottom two, and a row of corners cut 2:1, two cells each (nw, ne, sw, se), with the faces under
+  the bottom two. Drawn for hx-multianim's tile map test of cut corners
+  (test/examples/198-tilemapCutCorners), dedicated to the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

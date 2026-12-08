@@ -1,0 +1,7 @@
+fence.png
+  A wooden fence as a connect16 set (16 pieces of 16x16 in a row, the index N 1 | E 2 | S 4 | W 8:
+  a post and the rails toward each joined side) and a grass tile under them, drawn for hx-multianim's
+  tile map tests of a layer on corners (test/examples/194-tilemapFences, TilemapTest), dedicated to
+  the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

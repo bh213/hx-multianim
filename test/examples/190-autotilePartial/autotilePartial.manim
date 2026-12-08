@@ -1,0 +1,105 @@
+version: 1.0
+
+// Partial corner and connect16 sets (allowPartialMapping: true): an index the art has no piece
+// for draws the closest piece it has.
+//
+// Top: a channel from Kenney's Sci-fi RTS pack, a connect16 set of 15 pieces with no lone piece.
+// Left, as it comes: the two lone cells draw an end (the first the set has, N). Right, with the
+// four ends left out as well: a lone cell draws a straight piece, an end the straight piece
+// through it.
+//
+// Bottom: the Forgotten Plains dirt, a corner set. Left, all 15 pieces; right, without its two
+// diagonal pieces (6 and 9): where two dirt cells touch only at a corner, the corner draws three
+// cells of dirt (7 or 11), the two cells joined.
+//
+// Tiles: Kenney "RTS Pack: Sci-Fi" (CC0); Minifantasy - Forgotten Plains by Krishna Palacio.
+
+#kr atlas2("kenney/scifi-roads.png") {
+    channel: 0, 0, 64, 64
+}
+
+#fp atlas2("Tileset/Minifantasy_ForgottenPlainsTiles.png") {
+    grass: 32, 24, 8, 8
+}
+
+#channel autotile {
+    format: connect16
+    tileSize: 64
+    file: "kenney/scifi-roads.png"
+    allowPartialMapping: true
+    mapping: [1: 13, 2: 12, 3: 10, 4: 14, 5: 0, 6: 5, 7: 9, 8: 7, 9: 11, 10: 1, 11: 4, 12: 6, 13: 8, 14: 3, 15: 2]
+}
+
+#channelNoEnds autotile {
+    format: connect16
+    tileSize: 64
+    file: "kenney/scifi-roads.png"
+    allowPartialMapping: true
+    mapping: [3: 10, 5: 0, 6: 5, 7: 9, 9: 11, 10: 1, 11: 4, 12: 6, 13: 8, 14: 3, 15: 2]
+}
+
+#dirtFull autotile {
+    format: corner
+    tileSize: 8
+    file: "Tileset/Minifantasy_ForgottenPlainsTiles.png"
+    region: [56, 24, 24, 40]
+    mapping: [1:8, 2:6, 3:7, 4:2, 5:5, 6:11, 7:13, 8:0, 9:14, 10:3, 11:12, 12:1, 13:10, 14:9, 15:4]
+}
+
+#dirtNoDiagonals autotile {
+    format: corner
+    tileSize: 8
+    file: "Tileset/Minifantasy_ForgottenPlainsTiles.png"
+    region: [56, 24, 24, 40]
+    allowPartialMapping: true
+    mapping: [1:8, 2:6, 3:7, 4:2, 5:5, 7:13, 8:0, 10:3, 11:12, 12:1, 13:10, 14:9, 15:4]
+}
+
+#channels tileset { tileSize: 64 atlas: "kr" terrain water { autotile: channel } }
+#channelsNoEnds tileset { tileSize: 64 atlas: "kr" terrain water { autotile: channelNoEnds } }
+#plainsFull tileset { tileSize: 8 atlas: "fp" terrain grass { cells: "grass" } terrain dirt { autotile: dirtFull } }
+#plainsNoDiagonals tileset { tileSize: 8 atlas: "fp" terrain grass { cells: "grass" } terrain dirt { autotile: dirtNoDiagonals } }
+
+#channelMap tilemap {
+    tileset: channels
+    size: 6, 3
+    legend { "w": water, ".": none }
+    terrain: ["w..www", "...w..", "ww.w.w"]
+}
+
+#channelNoEndsMap tilemap {
+    tileset: channelsNoEnds
+    size: 6, 3
+    legend { "w": water, ".": none }
+    terrain: ["w..www", "...w..", "ww.w.w"]
+}
+
+#dirtFullMap tilemap {
+    tileset: plainsFull
+    size: 8, 6
+    legend { ".": grass, "d": dirt }
+    terrain: ["........", ".d...dd.", "..d..d..", "...d....", "..d.d.d.", "........"]
+}
+
+#dirtNoDiagonalsMap tilemap {
+    tileset: plainsNoDiagonals
+    size: 8, 6
+    legend { ".": grass, "d": dirt }
+    terrain: ["........", ".d...dd.", "..d..d..", "...d....", "..d.d.d.", "........"]
+}
+
+#autotilePartial programmable() {
+    text(f3x5, "connect16, no lone piece: a lone cell draws an end", #555555, left): 20, 16
+    bitmap(generated(color(384, 192, #3A4A2A))): 20, 30
+    tilemap(channelMap): 20, 30
+
+    text(f3x5, "no lone piece and no ends: a straight piece", #555555, left): 440, 16
+    bitmap(generated(color(384, 192, #3A4A2A))): 440, 30
+    tilemap(channelNoEndsMap): 440, 30
+
+    text(f3x5, "corner, all 15 pieces", #555555, left): 20, 250
+    @scale(4) tilemap(dirtFullMap): 20, 264
+
+    text(f3x5, "corner without its diagonals (6, 9): the cells joined", #555555, left): 320, 250
+    @scale(4) tilemap(dirtNoDiagonalsMap): 320, 264
+}

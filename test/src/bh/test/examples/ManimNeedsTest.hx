@@ -551,6 +551,23 @@ class ManimNeedsTest extends utest.Test {
 	}
 
 	@Test
+	public function testARampsPiecesAndItsTopAreTheAtlasCells() {
+		final n = needs('
+			#rim autotile { format: blob47 tileSize: 16 demo: #00FF00, #008800 }
+			#ts tileset {
+				tileSize: 16
+				atlas: "terrain"
+				edge: rim
+				terrain ground { autotile: rim }
+				rise 1 { side: "cliff" span: 1 }
+				ramp steps { piece: "stairs" single: "stairs1" top: "stairsTop" topLeft: "stairsTopL" topSingle: "stairs1Top" }
+			}
+			#map tilemap { tileset: ts size: 2, 1 legend { "g": ground } terrain: ["gg"] }
+		');
+		Assert.same(["cliff", "stairs", "stairs1", "stairs1Top", "stairsTop", "stairsTopL"], cells(n, "terrain"));
+	}
+
+	@Test
 	public function testATileMapOfAnImportedTilesetListsItsLayerCellsUnderTheImport() {
 		final n = needs('import "world.manim" as "world"
 			#map tilemap {
@@ -579,6 +596,35 @@ class ManimNeedsTest extends utest.Test {
 			final byTileset:Map<String, Array<String>> = (importCells : Map<String, Map<String, Array<String>>>).get("world");
 			Assert.same(["skull"], byTileset?.get("ts"));
 		}
+	}
+
+	@Test
+	public function testAMapOfSeveralTilesetsTakesACellFromTheTilesetThatDeclaresIt() {
+		final n = needs('import "world.manim" as "world"
+			#marsh tileset {
+				tileSize: 16
+				atlas: "swamp"
+				terrain mud { cells: "mud" }
+				cell reed { }
+			}
+			#map tilemap {
+				tileset: external(world), ts, marsh
+				size: 2, 1
+				legend { "g": ground }
+				terrain: ["gg"]
+				layer props {
+					legend { "s": skull "r": reed }
+					rows: ["sr"]
+				}
+			}
+		');
+		Assert.same(["mud", "reed"], cells(n, "swamp"), "marsh declares reed: its sheet");
+		final importCells:Dynamic = Reflect.field(n, "importCells");
+		if (importCells != null) {
+			final byTileset:Map<String, Array<String>> = (importCells : Map<String, Map<String, Array<String>>>).get("world");
+			Assert.same(["skull"], byTileset?.get("ts"), "a cell no tileset here declares: the first's");
+		} else
+			Assert.fail("the cells this file takes from an imported tileset's atlas");
 	}
 
 	@Test
