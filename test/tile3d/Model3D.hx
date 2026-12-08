@@ -1,0 +1,317 @@
+import haxe.ds.Vector;
+
+/** A flat face in world pixels: x east, y south, z up. **/
+class Face {
+	public var pts:Array<Float>; // x, y, z triples, convex
+	public var color:Int;
+	public var id:Int;
+	public var kind:Int; // 1 top, 2 wall, 3 stairs, 4 bridge, 5 road
+
+	public function new(pts, color, id, kind) {
+		this.pts = pts;
+		this.color = color;
+		this.id = id;
+		this.kind = kind;
+	}
+}
+
+/** Solids made of flat-coloured faces, lit by one fixed light. **/
+class Model {
+	public var faces:Array<Face> = [];
+
+	static var keys:Map<String, Int> = new Map();
+	static var nextKey = 1;
+
+	public function new() {}
+
+	static function idOf(key:String):Int {
+		var id = keys.get(key);
+		if (id == null) {
+			id = nextKey++;
+			keys.set(key, id);
+		}
+		return id;
+	}
+
+	static inline var LX = -0.35;
+	static inline var LY = 0.55;
+	static inline var LZ = 0.75;
+
+	public static function shade(color:Int, nx:Float, ny:Float, nz:Float):Int {
+		final len = Math.sqrt(LX * LX + LY * LY + LZ * LZ);
+		final d = Math.max(0, (nx * LX + ny * LY + nz * LZ) / len);
+		final top = 0.45 + 0.55 * (LZ / len);
+		final f = Math.min(1.15, (0.45 + 0.55 * d) / top);
+		final r = Std.int(Math.min(255, ((color >> 16) & 255) * f));
+		final g = Std.int(Math.min(255, ((color >> 8) & 255) * f));
+		final b = Std.int(Math.min(255, (color & 255) * f));
+		return (r << 16) | (g << 8) | b;
+	}
+
+	/** A horizontal polygon at height z (x, y pairs). **/
+	public function flat(foot:Array<Float>, z:Float, color:Int, kind:Int):Void {
+		final pts = [];
+		var i = 0;
+		while (i < foot.length) {
+			pts.push(foot[i]);
+			pts.push(foot[i + 1]);
+			pts.push(z);
+			i += 2;
+		}
+		faces.push(new Face(pts, shade(color, 0, 0, 1), idOf("t" + Math.round(z * 4) + "|" + color + "|" + kind), kind));
+	}
+
+	/** A vertical wall from (ax, ay) to (bx, by), z0 up to z1, facing away from (cx, cy). **/
+	public function wall(ax:Float, ay:Float, bx:Float, by:Float, z0:Float, z1:Float, cx:Float, cy:Float, color:Int, kind:Int):Void {
+		if (z1 - z0 < 1e-6)
+			return;
+		var nx = by - ay;
+		var ny = -(bx - ax);
+		final len = Math.sqrt(nx * nx + ny * ny);
+		if (len < 1e-9)
+			return;
+		nx /= len;
+		ny /= len;
+		// outward: away from the solid's centre
+		if (nx * ((ax + bx) / 2 - cx) + ny * ((ay + by) / 2 - cy) < 0) {
+			nx = -nx;
+			ny = -ny;
+		}
+		final plane = nx * ax + ny * ay;
+		final key = "w" + Math.round(nx * 100) + "," + Math.round(ny * 100) + "," + Math.round(plane * 4) + "|" + color + "|" + kind;
+		faces.push(new Face([ax, ay, z0, bx, by, z0, bx, by, z1, ax, ay, z1], shade(color, nx, ny, 0), idOf(key), kind));
+	}
+
+	/** A solid standing on a convex footprint, z0 up to z1: its top and every side. **/
+	public function prism(foot:Array<Float>, z0:Float, z1:Float, top:Int, side:Int, kind:Int):Void {
+		if (foot.length < 6)
+			return;
+		var cx = 0.0, cy = 0.0;
+		final n = Std.int(foot.length / 2);
+		for (i in 0...n) {
+			cx += foot[i * 2];
+			cy += foot[i * 2 + 1];
+		}
+		cx /= n;
+		cy /= n;
+		flat(foot, z1, top, kind);
+		for (i in 0...n) {
+			final j = (i + 1) % n;
+			wall(foot[i * 2], foot[i * 2 + 1], foot[j * 2], foot[j * 2 + 1], z0, z1, cx, cy, side, kind == 1 ? 2 : kind);
+		}
+	}
+
+	public function box(x0:Float, y0:Float, x1:Float, y1:Float, z0:Float, z1:Float, top:Int, side:Int, kind:Int):Void {
+		prism([x0, y0, x1, y0, x1, y1, x0, y1], z0, z1, top, side, kind);
+	}
+
+	/** A convex polygon (x, y pairs) cut by the line through a and b, keeping the side `keep` is on. **/
+	public static function clip(poly:Array<Float>, ax:Float, ay:Float, bx:Float, by:Float, kx:Float, ky:Float):Array<Float> {
+		inline function side(x:Float, y:Float)
+			return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+		final sk = side(kx, ky) >= 0 ? 1.0 : -1.0;
+		final out = [];
+		final n = Std.int(poly.length / 2);
+		for (i in 0...n) {
+			final px = poly[i * 2], py = poly[i * 2 + 1];
+			final j = (i + 1) % n;
+			final qx = poly[j * 2], qy = poly[j * 2 + 1];
+			final sp = side(px, py) * sk, sq = side(qx, qy) * sk;
+			if (sp >= -1e-9) {
+				out.push(px);
+				out.push(py);
+			}
+			if ((sp > 1e-9 && sq < -1e-9) || (sp < -1e-9 && sq > 1e-9)) {
+				final t = sp / (sp - sq);
+				out.push(px + (qx - px) * t);
+				out.push(py + (qy - py) * t);
+			}
+		}
+		return out;
+	}
+}
+
+/** How world points land on the picture: the tiles' own front-on view, or a turned one. **/
+class View {
+	public var angled:Bool;
+	public var scale:Float;
+	public var ox:Float = 0;
+	public var oy:Float = 0;
+
+	static final yaw = 30 * Math.PI / 180;
+	static final pitch = 50 * Math.PI / 180;
+
+	public function new(angled, scale) {
+		this.angled = angled;
+		this.scale = scale;
+	}
+
+	/** x, y, depth (bigger nearer) into out. **/
+	public inline function project(x:Float, y:Float, z:Float, out:Array<Float>):Void {
+		if (!angled) {
+			out[0] = (x - ox) * scale;
+			out[1] = (y - z - oy) * scale;
+			out[2] = y + z;
+		} else {
+			final f = x * Math.sin(yaw) + y * Math.cos(yaw);
+			out[0] = (x * Math.cos(yaw) - y * Math.sin(yaw)) * scale - ox;
+			out[1] = (f * Math.sin(pitch) - z * Math.cos(pitch)) * scale - oy;
+			out[2] = f * Math.cos(pitch) + z * Math.sin(pitch);
+		}
+	}
+}
+
+/** A depth-buffered rasteriser of flat faces, with a line where two surfaces meet. **/
+class Raster {
+	public final w:Int;
+	public final h:Int;
+	public final rgb:Vector<Int>;
+	public final ids:Vector<Int>;
+	public final kinds:Vector<Int>;
+	final zb:Vector<Float>;
+	// the plane of the face drawn at each pixel: depth = pa * x + pb * y + pc
+	final pa:Vector<Float>;
+	final pb:Vector<Float>;
+	final pc:Vector<Float>;
+
+	public function new(w:Int, h:Int) {
+		this.w = w;
+		this.h = h;
+		rgb = new Vector(w * h);
+		ids = new Vector(w * h);
+		kinds = new Vector(w * h);
+		zb = new Vector(w * h);
+		pa = new Vector(w * h);
+		pb = new Vector(w * h);
+		pc = new Vector(w * h);
+		for (i in 0...w * h) {
+			rgb[i] = -1;
+			ids[i] = 0;
+			kinds[i] = 0;
+			zb[i] = -1e18;
+		}
+	}
+
+	public static function render(model:Model, view:View, w:Int, h:Int):Raster {
+		final r = new Raster(w, h);
+		final p = [0.0, 0.0, 0.0];
+		for (f in model.faces) {
+			final n = Std.int(f.pts.length / 3);
+			final s = [];
+			for (i in 0...n) {
+				view.project(f.pts[i * 3], f.pts[i * 3 + 1], f.pts[i * 3 + 2], p);
+				s.push(p[0]);
+				s.push(p[1]);
+				s.push(p[2]);
+			}
+			for (i in 1...n - 1)
+				r.tri(s[0], s[1], s[2], s[i * 3], s[i * 3 + 1], s[i * 3 + 2], s[i * 3 + 3], s[i * 3 + 4], s[i * 3 + 5], f.color, f.id, f.kind);
+		}
+		return r;
+	}
+
+	/** The box every face of a model lands in, in a view: x0, y0, x1, y1. **/
+	public static function bounds(model:Model, view:View):Array<Float> {
+		final p = [0.0, 0.0, 0.0];
+		var b = [1e18, 1e18, -1e18, -1e18];
+		for (f in model.faces) {
+			final n = Std.int(f.pts.length / 3);
+			for (i in 0...n) {
+				view.project(f.pts[i * 3], f.pts[i * 3 + 1], f.pts[i * 3 + 2], p);
+				if (p[0] < b[0]) b[0] = p[0];
+				if (p[1] < b[1]) b[1] = p[1];
+				if (p[0] > b[2]) b[2] = p[0];
+				if (p[1] > b[3]) b[3] = p[1];
+			}
+		}
+		return b;
+	}
+
+	function tri(x0:Float, y0:Float, d0:Float, x1:Float, y1:Float, d1:Float, x2:Float, y2:Float, d2:Float, color:Int, id:Int, kind:Int):Void {
+		final area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+		if (Math.abs(area) < 1e-9)
+			return;
+		final minX = Std.int(Math.max(0, Math.floor(Math.min(x0, Math.min(x1, x2)))));
+		final maxX = Std.int(Math.min(w - 1, Math.ceil(Math.max(x0, Math.max(x1, x2)))));
+		final minY = Std.int(Math.max(0, Math.floor(Math.min(y0, Math.min(y1, y2)))));
+		final maxY = Std.int(Math.min(h - 1, Math.ceil(Math.max(y0, Math.max(y1, y2)))));
+		final ddx = ((d1 - d0) * (y2 - y0) - (d2 - d0) * (y1 - y0)) / area;
+		final ddy = ((d2 - d0) * (x1 - x0) - (d1 - d0) * (x2 - x0)) / area;
+		final dc = d0 - ddx * x0 - ddy * y0;
+		for (py in minY...maxY + 1)
+			for (px in minX...maxX + 1) {
+				final cx = px + 0.5, cy = py + 0.5;
+				final w0 = ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy)) / area;
+				final w1 = ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy)) / area;
+				final w2 = 1 - w0 - w1;
+				if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9)
+					continue;
+				final d = w0 * d0 + w1 * d1 + w2 * d2;
+				final i = py * w + px;
+				if (d > zb[i] + 1e-6) {
+					zb[i] = d;
+					rgb[i] = color;
+					ids[i] = id;
+					kinds[i] = kind;
+					pa[i] = ddx;
+					pb[i] = ddy;
+					pc[i] = dc;
+				}
+			}
+	}
+
+	/**
+	 * Whether pixel i is drawn darker for its neighbour j: j shows nothing, or j's surface is farther
+	 * and does not meet i's surface between the two pixel centres (a jump in depth, not a fold).
+	 */
+	inline function lineFor(i:Int, j:Int, x:Float, y:Float, dx:Float, dy:Float):Bool {
+		if (ids[j] == ids[i])
+			return false;
+		if (rgb[j] < 0)
+			return true;
+		// the difference of the two planes at i's centre and at j's centre
+		final a = (pa[i] * x + pb[i] * y + pc[i]) - (pa[j] * x + pb[j] * y + pc[j]);
+		final bx = x + dx, by = y + dy;
+		final b = (pa[i] * bx + pb[i] * by + pc[i]) - (pa[j] * bx + pb[j] * by + pc[j]);
+		final EPS = 0.05;
+		return a > EPS && b > EPS;
+	}
+
+	public function toPixels():hxd.Pixels {
+		final px = hxd.Pixels.alloc(w, h, BGRA);
+		for (y in 0...h)
+			for (x in 0...w) {
+				final i = y * w + x;
+				var c = rgb[i];
+				if (c < 0) {
+					px.setPixel(x, y, 0);
+					continue;
+				}
+				final cx = x + 0.5, cy = y + 0.5;
+				final edge = (x > 0 && lineFor(i, i - 1, cx, cy, -1, 0)) || (x < w - 1 && lineFor(i, i + 1, cx, cy, 1, 0))
+					|| (y > 0 && lineFor(i, i - w, cx, cy, 0, -1)) || (y < h - 1 && lineFor(i, i + w, cx, cy, 0, 1));
+				if (edge) {
+					final r = Std.int(((c >> 16) & 255) * 0.5);
+					final g = Std.int(((c >> 8) & 255) * 0.5);
+					final b = Std.int((c & 255) * 0.5);
+					c = (r << 16) | (g << 8) | b;
+				}
+				px.setPixel(x, y, 0xFF000000 | c);
+			}
+		return px;
+	}
+
+	/** How much of a rectangle (in this picture's pixels) shows faces of a kind. **/
+	public function coverage(x0:Int, y0:Int, x1:Int, y1:Int, accept:Int->Bool):Float {
+		var n = 0, all = 0;
+		for (y in y0...y1)
+			for (x in x0...x1) {
+				if (x < 0 || y < 0 || x >= w || y >= h)
+					continue;
+				all++;
+				if (accept(kinds[y * w + x]))
+					n++;
+			}
+		return all == 0 ? 0 : n / all;
+	}
+}

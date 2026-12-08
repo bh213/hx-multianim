@@ -1,0 +1,13 @@
+# 3D tile checks, shared part: included by test/tile3d/tile3d.hxml (Windows, DirectX) and
+# test/tile3d/tile3d-ci.hxml (Linux, SDL). Run with `test.bat 3d`, from the repository root.
+
+-lib heaps
+-cp test/tile3d
+-cp test/src
+-p src
+-main Tile3D
+# the checks write their atlases here while they run; it must be there when Heaps looks at it
+--macro sys.FileSystem.createDirectory('build/tile3d/res/gen')
+-D resourcesPath=build/tile3d/res
+--macro bh.base.AtlasMacroInit.init()
+-D windowSize=640x360

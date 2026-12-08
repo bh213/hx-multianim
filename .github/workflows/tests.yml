@@ -370,3 +370,64 @@ jobs:
       run: |
         echo "${{ matrix.label }} tests failed"
         exit 1
+
+  tile3d:
+    # Tile maps drawn with tiles captured from 3D, compared with the 3D pixel by pixel; each category
+    # held to test/tile3d/baseline.txt. Local equivalent: test.bat 3d (report: build/tile3d/index.html).
+    name: Tile maps against 3D
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Haxe
+      uses: krdlab/setup-haxe@v1
+      with:
+        haxe-version: '4.3.6'
+
+    - name: Setup Lix
+      uses: lix-pm/setup-lix@5d98ddc5d00ee5ebf9bd3095dc36b1c9fb50a98f
+
+    - name: Cache Lix dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/haxe_libraries
+        key: ${{ runner.os }}-lix-${{ hashFiles('**/haxe_libraries/*.hxml') }}
+        restore-keys: |
+          ${{ runner.os }}-lix-
+
+    - name: Install Haxe dependencies
+      run: lix download
+
+    - name: Setup HashLink
+      uses: cedx/setup-hashlink@v8
+      with:
+        version: '1.15'
+
+    - name: Install display and rendering dependencies
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install --no-install-recommends -y \
+          libsdl2-2.0-0 \
+          libgl1-mesa-dri \
+          libopenal1 \
+          xvfb
+
+    - name: Compile
+      run: mkdir -p build && haxe test/tile3d/tile3d-ci.hxml
+
+    - name: Run
+      env:
+        SDL_AUDIODRIVER: dummy
+        LIBGL_ALWAYS_SOFTWARE: '1'
+      run: xvfb-run -a -s "-screen 0 1920x1080x24" hl build/tile3d.hl
+
+    - name: Upload report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: tile3d-report
+        path: build/tile3d/
+        if-no-files-found: warn

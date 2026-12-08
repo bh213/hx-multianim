@@ -1,0 +1,5 @@
+# 3D tile checks (local Windows, DirectX): test.bat 3d
+
+test/tile3d/common.hxml
+-lib hldx
+-hl build/tile3d.hl

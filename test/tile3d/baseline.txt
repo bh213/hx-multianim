@@ -1,0 +1,17 @@
+# 3D tile checks: grid/category, cases exact, cases, per cent of pixels the same.
+# Written by `test.bat 3d update`; `test.bat 3d` fails when a result is worse.
+square/raised        256 256 100
+square/raised3       81 81 100
+square/stairs        21 21 100
+square/cuts          8 14 99.99
+square/bridges       0 19 99.88
+square/roads         16 16 100
+iso/raised           82 256 99.98
+iso/raised3          37 81 99.98
+iso/hills            0 8 99.95
+pointy/raised        64 64 100
+pointy/raised3       729 729 100
+pointy/hills         8 8 100
+flat/raised          0 64 99.97
+flat/raised3         0 729 99.95
+flat/hills           0 8 99.94

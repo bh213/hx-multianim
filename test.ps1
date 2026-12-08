@@ -11,6 +11,9 @@
 #   .\test.ps1 run -s           Run standard tests only (skip dev/hot-reload)
 #   .\test.ps1 run -d           Run dev tests only (skip standard)
 #   .\test.ps1 gen-refs         Generate reference images from latest screenshots
+#   .\test.ps1 3d               Check tile maps against 3D (test/tile3d), held to its baseline
+#   .\test.ps1 3d report        The same, then open build/tile3d/index.html
+#   .\test.ps1 3d update        Write test/tile3d/baseline.txt from this run
 
 param(
     [Parameter(Position = 0)]
@@ -310,6 +313,36 @@ function Do-Run($BaseHxml, $HlBinary, $ResultFileName, $Label) {
     return $hlProc.ExitCode
 }
 
+# The 3D tile checks (test/tile3d): tile maps drawn with tiles captured from 3D, compared with the 3D
+# pixel by pixel, each category held to test/tile3d/baseline.txt. $Sub: "" (check), "update" (write
+# the baseline from this run), "report" (check, then open build/tile3d/index.html).
+function Invoke-Tile3D($Sub) {
+    Push-Location $Root
+    try {
+        Write-Host "Compiling 3D tile checks..." -ForegroundColor Cyan
+        $compileStart = Get-Date
+        $out = & cmd.exe /c "haxe test/tile3d/tile3d.hxml 2>&1"
+        $compileExit = $LASTEXITCODE
+        $compileSeconds = [math]::Round(((Get-Date) - $compileStart).TotalSeconds, 1)
+        if ($compileExit -ne 0) {
+            Write-Host "ERROR: 3D tile checks did not compile (exit code $compileExit)" -ForegroundColor Red
+            if ($out) { Write-Host (($out | Out-String).TrimEnd()) -ForegroundColor Red }
+            return $compileExit
+        }
+        Write-Host "Running 3D tile checks (compile ${compileSeconds}s)..." -ForegroundColor Cyan
+        $hlArgs = "build/tile3d.hl"
+        if ($Sub -eq "update") { $hlArgs += " --update" }
+        & cmd.exe /c "hl $hlArgs 2>&1" | ForEach-Object { Write-Host $_ }
+        $exit = $LASTEXITCODE
+        $report = Join-Path $Root "build\tile3d\index.html"
+        Write-Host "Report: $report"
+        if ($Sub -eq "report" -and (Test-Path $report)) { Start-Process $report }
+        return $exit
+    } finally {
+        Pop-Location
+    }
+}
+
 function Invoke-GenRefs {
     Write-Host "Generating reference images..."
     $screenshotsDir = Join-Path $Root "test\screenshots"
@@ -378,9 +411,18 @@ switch ($Command.ToLower()) {
             Write-Host "Report not found: $reportPath"
         }
     }
+    "3d" {
+        $sub = if ($TestNum) { $TestNum.ToLower() } else { "" }
+        if ($sub -ne "" -and $sub -ne "update" -and $sub -ne "report") {
+            Write-Host "Usage: .\test.ps1 3d [update|report]"
+            $exitCode = 1
+        } else {
+            $exitCode = Invoke-Tile3D $sub
+        }
+    }
     default {
         Write-Host "Unknown command: $Command"
-        Write-Host "Usage: .\test.ps1 [run|gen-refs|report|rr] [testNum] [-v] [-p]"
+        Write-Host "Usage: .\test.ps1 [run|gen-refs|report|rr|3d] [testNum] [-v] [-p]"
         $exitCode = 1
     }
 }

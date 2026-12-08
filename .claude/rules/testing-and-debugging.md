@@ -43,6 +43,16 @@ To add a new visual test:
 - **Macro mismatch vs visual pass**: test output reports `macro_mismatches` for tests where builder OR macro similarity != 1.0 exactly. Both can individually "pass" their threshold but still be flagged as a mismatch.
 - **When the run ends**: no frame count. `TestApp` runs the tests on the first frame, waits until `VisualTestBase.pendingVisualTests` reaches 0, processes the captured images, and exits a few frames later. A 60 s wall-clock timeout (`WALL_CLOCK_TIMEOUT_SEC`) ends the run with `TIMEOUT`, reporting what was captured; raise it if the visual tests outgrow it.
 
+## Tile Maps Against 3D (`test.bat 3d`)
+
+`test/tile3d/` checks the tile map engine's choice of pieces against 3D renders of the same solids, on every grid (square, isometric, pointy and flat hexes). It needs no art: a first pass gives every pixel of every piece its own colour (`idColor`: piece, u, v) and lets the engine draw every case, so each screen pixel says which piece and which of its pixels is there; that pixel takes the colour the 3D (`Model3D.hx`: solids of flat faces, a dark line where a nearer surface meets another) has there most often. A second pass draws every case with those captured pieces and compares each pixel with the 3D. A piece the engine puts where the 3D looks different shows as magenta in the report.
+
+- `SquareCheck.hx`: raised cells (every 3x3 patch, two levels), stairs, cuts, bridges, roads. `GridCheck.hx`: raised cells and hills on the lifted isometric and hex grids. `Tile3D.hx` runs both.
+- Each category is held to `test/tile3d/baseline.txt` (cases exact, per cent of pixels the same): worse fails, better says so. After a change that improves a result, or adds cases, run `test.bat 3d update` and commit the baseline with it.
+- Report `build/tile3d/index.html` (failing cases: engine with captured art, 3D, differing pixels; pieces whose placements disagree; the captured atlases), progress in `build/tile3d/log.txt`. CI runs it as the job "Tile maps against 3D" and uploads the report.
+- What is left is mostly 1-2 px at a vertex where three cells meet, whose owner depends on neighbours a piece cannot know. A larger residue (a whole column or face) means the engine picked the wrong piece, or a piece the tileset cannot name is missing.
+- A new feature gets a category: cases (`Case`: levels, terrain, layers), the 3D of what it is (`model`), its pieces in `PIECES` and the tileset, then `test.bat 3d update`.
+
 ## Allocation Watchdog (`-D MULTIANIM_ALLOC_TRACK`)
 
 Hot-path classes carry static `creationCount` counters (incremented in their constructors) that tests assert against. The flag is in `test-common.hxml` so all test builds have it. Production builds skip the increments entirely — the field declaration and the `count++` line both vanish.
