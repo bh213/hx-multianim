@@ -1017,24 +1017,39 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
-	public function testTheEdgeStaysWholeBesideABridge() {
-		// A bridge is laid over the lower cells: unlike a ramp it does not count as its deck's level
-		// for the rim (corner format), so each plateau's rim runs on past the bridge's end unbroken,
-		// and nothing is drawn round the bridge's own cells.
+	public function testTheRimIsOpenWhereABridgesDeckMeetsIt() {
+		// A bridge's deck is flush with the ground at its ends: like a ramp it counts as its deck's
+		// level for the rim (corner format), so each plateau's rim opens where the deck meets it; the
+		// corners it shares with the plateau are drawn (under the deck), none round its own cells alone.
 		final rim = autotilesWithMasksDrawn(bridgeMap(RIVER)).filter(a -> a.name == "rim");
 		Assert.equals(1, rim.length);
 		if (rim.length != 1)
 			return;
-		Assert.same(["1100011", "1100011", "1100011", "0000000", "0000000"], rowsOf(rim[0].grid), "the bridge's cells are not the level's");
+		Assert.same(["1100011", "1111111", "1100011", "0000000", "0000000"], rowsOf(rim[0].grid), "the bridge's cells count as its deck's level");
 		final where = rim[0].where;
 		Assert.notNull(where);
 		if (where != null) {
-			Assert.equals(1, where[1][2], "the left plateau's rim, beside the bridge's end");
+			Assert.equals(1, where[1][2], "the left plateau's rim, turning at the bridge's end");
 			Assert.equals(1, where[2][2]);
 			Assert.equals(0, where[1][3], "none over the bridge");
 			Assert.equals(0, where[2][4]);
-			Assert.equals(1, where[1][5], "the right plateau's rim, beside its other end");
+			Assert.equals(1, where[1][5], "the right plateau's rim, at its other end");
 		}
+	}
+
+	@Test
+	public function testAFaceEndingBesideABridgesDeckTakesItsInnerEnd() {
+		// A bridge north-south down from a plateau: the plateau's face falls either side of it, and
+		// each run ends behind the deck, which stands in front of its end as a raised cell's top would.
+		final rows = ["1111111", "1111111", "000=000", "000=000", "1111111"];
+		final terrain = [for (r in rows) '"' + StringTools.lpad("", ".", r.length) + '"'].join(", ");
+		final src = source('#m tilemap { tileset: plains size: 7, 5 legend { ".": grass } terrain: [$terrain]
+			levels { legend { "=": bridge planks } rows: [' + [for (r in rows) '"$r"'].join(", ") + '] } }',
+			ENDS_RISE + ' ' + BRIDGE_TILESET, BRIDGE_ATLAS + ' ' + ENDS_ATLAS)
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }').join("");
+		final map = builderFromSource(src).buildTilemap("m");
+		map.redraw();
+		Assert.same(["flower", "roof"], sortedPieces(map, ["roof", "flower"]), "the left run's right end innerRight (flower), the right run's left end innerLeft (roof)");
 	}
 
 	@Test

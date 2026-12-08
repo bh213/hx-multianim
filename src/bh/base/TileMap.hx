@@ -3821,8 +3821,10 @@ class TileMap extends h2d.Object {
 				for (cx in passRect.x0...passRect.x1) {
 					final i = cy * width + cx;
 					// a ramp counts as the higher level its side climbs to, so the edge is open toward it; a
-					// bridge does not: it is laid over the lower cells, its end meeting the level's whole rim
-					row[cx - passRect.x0] = (levelIndex[i] >= level && platformIndex[i] < 0) || (rampIndex[i] >= 0 && rampTopAt(cx, cy) >= level) ? 1 : 0;
+					// standing bridge as its deck, flush with the ground at its ends, so the rim is open
+					// where it meets them
+					row[cx - passRect.x0] = (levelIndex[i] >= level && platformIndex[i] < 0) || (rampIndex[i] >= 0 && rampTopAt(cx, cy) >= level)
+						|| bridgeDeck[i] >= level ? 1 : 0;
 				}
 			}
 			passLevelMasks.set(level, mask);
@@ -5401,8 +5403,9 @@ class TileMap extends h2d.Object {
 			return 0;
 		final top = levelIndex[cy * width + cx];
 		// the cell beside the side first: a face that ends against a top as high as its own has
-		// that top's outline at its end, not its own, even where the cell past the end is lower
-		if (inside(bx + dx, by + dy) && levelIndex[(by + dy) * width + bx + dx] >= top)
+		// that top's outline at its end, not its own, even where the cell past the end is lower; a
+		// bridge's deck there as high stands in front of the face's end as well
+		if (inside(bx + dx, by + dy) && seenLevel((by + dy) * width + bx + dx) >= top)
 			return INNER_CORNER;
 		final beside = levelIndex[by * width + bx];
 		// a higher cell past the end: its face stands in front of this one, which ends against it
@@ -5488,6 +5491,10 @@ class TileMap extends h2d.Object {
 		final ramps = level > 0 && rampDefs.length > 0;
 		inline function rampOn(cx:Int, cy:Int):Bool
 			return ramps && inside(cx, cy) && rampIndex[cy * width + cx] >= 0 && levelIndex[cy * width + cx] < level && filled(cx, cy);
+		// a bridge's deck counted as the level (`levelMask`): no edge drawn on it, its deck drawn there
+		final bridges = level > 0 && bridgeDefs.length > 0;
+		inline function bridgeOn(cx:Int, cy:Int):Bool
+			return bridges && inside(cx, cy) && bridgeDeck[cy * width + cx] >= level && levelIndex[cy * width + cx] < level;
 		final where = gridOver(r);
 		var any = false;
 		for (cy in r.y0...r.y1) {
@@ -5520,10 +5527,13 @@ class TileMap extends h2d.Object {
 						// the ramp's sides and is open over it, as wide as the ramp
 						final rampsAround = ramps ? (rampOn(cx, cy) ? 1 : 0) + (rampOn(cx - 1, cy) ? 1 : 0) + (rampOn(cx, cy - 1) ? 1 : 0)
 							+ (rampOn(cx - 1, cy - 1) ? 1 : 0) : 0;
-						count > 0 && count < 4 && edge == name && rampsAround < count;
+						// likewise round a bridge's deck: the corners it shares with the level are drawn, under the deck
+						final bridgesAround = bridges ? (bridgeOn(cx, cy) ? 1 : 0) + (bridgeOn(cx - 1, cy) ? 1 : 0) + (bridgeOn(cx, cy - 1) ? 1 : 0)
+							+ (bridgeOn(cx - 1, cy - 1) ? 1 : 0) : 0;
+						count > 0 && count < 4 && edge == name && rampsAround + bridgesAround < count;
 					case Cross | Blob47 | Hex64 | Connect16:
 						var rim = false;
-						if (filled(cx, cy) && edgeOfCell(cx, cy) == name && !rampOn(cx, cy)) {
+						if (filled(cx, cy) && edgeOfCell(cx, cy) == name && !rampOn(cx, cy) && !bridgeOn(cx, cy)) {
 							if (grid.kind == Hex) {
 								for (d in 0...6)
 									if (!filled(grid.neighbourX(cx, cy, d), grid.neighbourY(cx, cy, d))) rim = true;

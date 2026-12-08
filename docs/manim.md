@@ -2372,9 +2372,12 @@ ground's: what passes under it); the bridge is drawn over them.
 A piece is an atlas name whose frames are the bridge's rows across its width, a frame a row from the
 top (or the left), the last frame for any more: rows of one bridge side by side, each between the
 same two levels, are one bridge several cells wide, its near parapet on its last row. `under`'s frames
-are its `span` cells from the deck down. A bridge needs `ew` or `ns`, or both. The higher level's
-`edge` stays whole beside a bridge, the deck's ends meeting its rim; no side falls on its cells, and a
-side whose run ends beside it ends with its plain end piece. A bridge that stands both ways (a single
+are its `span` cells from the deck down. A bridge needs `ew` or `ns`, or both. The deck is flush with
+the higher level at its ends, so that level's `edge` is open where the deck meets it, as toward a
+ramp (a corner-format edge keeps the corners it shares with the deck, under it); no side falls on its
+cells; a side whose run ends behind the deck (the higher cell past its end, the deck in front of that)
+takes its inner end, `innerLeft`/`innerRight`, and one whose run ends where a bridge leaves the level
+ends with its plain end piece. A bridge that stands both ways (a single
 cell between ground on four sides) runs east-west.
 
 A bridge is drawn among the actors, so a boat can pass under it. An east-west bridge sorts at the

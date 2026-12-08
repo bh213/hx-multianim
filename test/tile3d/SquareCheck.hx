@@ -29,6 +29,8 @@ typedef Slot = {
 	w:Int,
 	h:Int,
 	label:String,
+	/** Of a terrain's autotile: its index in `TERRAIN_AUTOTILES`, captured a layer at a time; -1 for any other piece. **/
+	layer:Int,
 }
 
 /** One look the 3D has on the cells the engine drew a slot on. **/
@@ -105,6 +107,11 @@ class SquareCheck {
     edge: genEdge
     terrain grass { cells: "grass" }
     terrain water { cells: "water" }
+    terrain sand { autotile: genSand }
+    terrain snow { autotile: genSnow }
+    terrain dirt { autotile: genDirt }
+    terrain path { autotile: genPath over: true }
+    transition grass, sand { autotile: genShore }
     rise 1 { side: "r1side" left: "r1left" right: "r1right" single: "r1single" innerLeft: "r1inL" innerRight: "r1inR"
         singleInnerLeft: "r1sInL" singleInnerRight: "r1sInR" singleInner: "r1sIn" span: 1 }
     rise 2 { side: "r2side" left: "r2left" right: "r2right" single: "r2single" innerLeft: "r2inL" innerRight: "r2inR"
@@ -146,21 +153,52 @@ class SquareCheck {
 		return out.length == 0 ? "none" : out.join(" ");
 	}
 
-	/** Blob47 in rows 0-2, connect16 in row 3, the named pieces from row 4. **/
+	/** The terrains' autotiles, laid out after the named pieces: name, format, pieces, what they are. **/
+	static final TERRAIN_AUTOTILES:Array<{name:String, format:String, count:Int, what:String, own:Null<String>}> = [
+		{name: "genSand", format: "blob47", count: 47, what: "sand", own: "sand"},
+		{name: "genSnow", format: "cross", count: 13, what: "snow", own: "snow"},
+		{name: "genDirt", format: "corner", count: 16, what: "dirt", own: "dirt"},
+		{name: "genPath", format: "corner", count: 16, what: "path (overlay)", own: "path"},
+		// a transition is all the 3D shows where it is drawn: one drawn off its cells shows as a piece of two looks
+		{name: "genShore", format: "blob47", count: 47, what: "grass onto sand (transition)", own: null},
+	];
+
+	/** Each of `TERRAIN_AUTOTILES`' first row in the atlas. **/
+	static var terrainRows:Array<Int> = [];
+
+	static function pieceLabel(format:String, i:Int):String {
+		return switch format {
+			case "blob47": "#" + i + " (same: " + dirs(bh.base.Autotile.getBlob47Mask(i), ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]) + ")";
+			case "corner": "#" + i + " (filled: " + dirs(i, ["NW", "NE", "SW", "SE"]) + ")";
+			default: "#" + i;
+		}
+	}
+
+	/** Blob47 in rows 0-2, connect16 in row 3, the named pieces from row 4, then the terrains' autotiles, each from a row of its own. **/
 	static function layout():Void {
 		for (i in 0...47)
 			slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: Std.int(i / 16) * T, w: T, h: T,
-				label: "edge #" + i + " (same level: " + dirs(bh.base.Autotile.getBlob47Mask(i), ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]) + ")"});
+				label: "edge " + pieceLabel("blob47", i), layer: -1});
 		for (i in 0...16)
-			slots.push({entry: null, frame: 0, frames: 1, x: i * T, y: 3 * T, w: T, h: T, label: "road #" + i + " (joins " + dirs(i, ["N", "E", "S", "W"]) + ")"});
+			slots.push({entry: null, frame: 0, frames: 1, x: i * T, y: 3 * T, w: T, h: T, label: "road #" + i + " (joins " + dirs(i, ["N", "E", "S", "W"]) + ")", layer: -1});
 		var k = 0;
 		for (p in PIECES)
 			for (f in 0...p.frames) {
 				slots.push({entry: p.name, frame: f, frames: p.frames, x: (k % 16) * T, y: (4 + Std.int(k / 16)) * T, w: T, h: T,
-					label: p.name + (p.frames > 1 ? " frame " + f : "")});
+					label: p.name + (p.frames > 1 ? " frame " + f : ""), layer: -1});
 				k++;
 			}
-		atlasH = (4 + Std.int((k + 15) / 16)) * T;
+		var row = 4 + Std.int((k + 15) / 16);
+		terrainRows = [];
+		for (l in 0...TERRAIN_AUTOTILES.length) {
+			final a = TERRAIN_AUTOTILES[l];
+			terrainRows.push(row);
+			for (i in 0...a.count)
+				slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: (row + Std.int(i / 16)) * T, w: T, h: T,
+					label: a.what + " " + pieceLabel(a.format, i), layer: l});
+			row += Std.int((a.count + 15) / 16);
+		}
+		atlasH = row * T;
 	}
 
 	static function genSource(file:String):String {
@@ -172,20 +210,27 @@ class SquareCheck {
 		b.add("}\n");
 		b.add('#genEdge autotile { format: blob47 tileSize: 16 file: "gen/' + file + '" region: [0, 0, 256, 48] }\n');
 		b.add('#genRoad autotile { format: connect16 tileSize: 16 file: "gen/' + file + '" region: [0, 48, 256, 16] }\n');
+		for (i in 0...TERRAIN_AUTOTILES.length) {
+			final a = TERRAIN_AUTOTILES[i];
+			final rows = Std.int((a.count + 15) / 16);
+			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: 16 file: "gen/' + file + '" region: [0, ' + terrainRows[i] * T
+				+ ', 256, ' + rows * T + '] }\n');
+		}
 		b.add(TILESET);
 		return b.toString();
 	}
 
-	/** A slot's pixel's own colour in the ID atlas: the slot in red, v in green, u in blue, opaque. **/
+	/** A slot's pixel's own colour in the ID atlas: the slot in the top 16 bits of the colour, v and u in the low byte's nibbles, opaque. **/
 	static inline function idColor(s:Int, u:Int, v:Int):Int {
-		return 0xFF000000 | (s << 16) | (v << 8) | u;
+		return 0xFF000000 | (s << 8) | (v << 4) | u;
 	}
 
 	/** An ID colour's slot, v and u (`s << 16 | v << 8 | u`); -1 for none. **/
 	static function decode(c:Int):Int {
 		if ((c >>> 24) != 0xFF)
 			return -1;
-		return ((c >> 16) & 0xFF) < slots.length ? c & 0xFFFFFF : -1;
+		final s = (c >> 8) & 0xFFFF;
+		return s < slots.length ? (s << 16) | (((c >> 4) & 15) << 8) | (c & 15) : -1;
 	}
 
 	/** A piece drawn over another: its art only where the 3D differs from what is under it. **/
@@ -350,6 +395,59 @@ class SquareCheck {
 		return cases;
 	}
 
+	/** Every 3 x 3 patch of a terrain (`t`) on grass with its centre `t`: the cells flat, levels 0. **/
+	static function terrainPatches(t:String):Array<Case> {
+		final cases = [];
+		final dx = [0, 1, 1, 1, 0, -1, -1, -1];
+		final dy = [-1, -1, 0, 1, 1, 1, 0, -1];
+		final names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+		for (m in 0...256) {
+			final terrain = fill(5, 5, ".");
+			put(terrain, 2, 2, t);
+			for (b in 0...8)
+				if (m & (1 << b) != 0)
+					put(terrain, 2 + dx[b], 2 + dy[b], t);
+			cases.push({label: dirs(m, names), levels: fill(5, 5, "0"), terrain: terrain});
+		}
+		return cases;
+	}
+
+	/** Every 2 x 2 of grass, sand (blob47), snow (cross) and dirt (corner) in the middle of grass. **/
+	static function mixedCorners():Array<Case> {
+		final kinds = [".", "s", "n", "d"];
+		final cases = [];
+		for (m in 0...256) {
+			final terrain = fill(4, 4, ".");
+			final cell = (k:Int) -> kinds[(m >> (k * 2)) & 3];
+			put(terrain, 1, 1, cell(0) + cell(1));
+			put(terrain, 1, 2, cell(2) + cell(3));
+			cases.push({label: terrain[1].substr(1, 2) + " " + terrain[2].substr(1, 2), levels: fill(4, 4, "0"), terrain: terrain});
+		}
+		return cases;
+	}
+
+	/** Every 2 x 2 of a path (overlay, corner format) over grass, over grass and dirt side by side, and over water and grass. **/
+	static function overlays():Array<Case> {
+		final grounds = [
+			{label: "on grass", rows: ["....", "....", "....", "...."]},
+			{label: "on grass | dirt", rows: ["..dd", "..dd", "..dd", "..dd"]},
+			{label: "on water / grass", rows: ["~~~~", "~~~~", "....", "...."]},
+		];
+		final cases = [];
+		for (g in grounds)
+			for (m in 1...16) {
+				final terrain = g.rows.copy();
+				for (k in 0...4)
+					if (m & (1 << k) != 0) {
+						final x = 1 + (k & 1), y = 1 + (k >> 1);
+						final ground = terrain[y].charAt(x);
+						put(terrain, x, y, ground == "d" ? "q" : ground == "~" ? "w" : "p");
+					}
+				cases.push({label: "path " + dirs(m, ["NW", "NE", "SW", "SE"]) + " " + g.label, levels: fill(4, 4, "0"), terrain: terrain});
+			}
+		return cases;
+	}
+
 	static function terrainColor(t:Null<String>):Int {
 		return switch t {
 			case null: -1;
@@ -357,6 +455,9 @@ class SquareCheck {
 			case "ground": 0x8FA45A;
 			case "water": 0x3F6FC4;
 			case "dirt": 0x8B5A2B;
+			case "sand": 0xD8C27A;
+			case "snow": 0xE8EEF4;
+			case "path": 0xB89A6A;
 			default: 0x999999;
 		}
 	}
@@ -374,7 +475,9 @@ class SquareCheck {
 		for (r in y0...y1)
 			for (c in x0...x1) {
 				final L = map.levelAt(c, r);
-				final top = terrainColor(map.drawnTerrainAt(c, r));
+				// each terrain a flat cut to its cells, an overlay's over its ground's: no line between them
+				final overlays = map.overlaysAt(c, r);
+				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(c, r));
 				final X0:Float = c * T, X1:Float = (c + 1) * T;
 				// a cell's top is seen at its own row: L levels up, it stands L * h rows further south
 				final Y0:Float = (r + L * h) * T, Y1:Float = Y0 + T;
@@ -483,6 +586,22 @@ class SquareCheck {
 				id: "roads", title: "Roads (connect16)", levelsLegend: null, defaultTerrain: ".", cases: roads(),
 				about: "A road cell joined to every set of its four neighbours (16)."
 			},
+			{
+				id: "dirt", title: "Terrain: dirt (corner format)", levelsLegend: null, defaultTerrain: ".", cases: terrainPatches("d"),
+				about: "Every 3 x 3 patch of dirt on grass with its centre dirt; each terrain a flat cut to its cells (256)."
+			},
+			{
+				id: "sand", title: "Terrain: sand (blob47) and its transition onto grass", levelsLegend: null, defaultTerrain: ".", cases: terrainPatches("s"),
+				about: "Every 3 x 3 patch of sand on grass with its centre sand; the transition grass, sand drawn on its cells that meet grass (256)."
+			},
+			{
+				id: "mixed", title: "Terrains meeting at a corner", levelsLegend: null, defaultTerrain: ".", cases: mixedCorners(),
+				about: "Every 2 x 2 of grass, sand (blob47), snow (cross) and dirt (corner), each drawn over the ones before it (256)."
+			},
+			{
+				id: "overlays", title: "An overlay (path, corner format)", levelsLegend: null, defaultTerrain: ".", cases: overlays(),
+				about: "Every 2 x 2 of a path over grass, over grass and dirt, and over water and grass (45)."
+			},
 		];
 	}
 
@@ -511,7 +630,7 @@ class SquareCheck {
 		}
 		final q = (a:Array<String>) -> [for (r in a) '"' + r + '"'].join(",\n        ");
 		var s = "#" + name + " tilemap {\n    tileset: gen\n    size: " + W + ", " + H + "\n";
-		s += '    legend { ".": grass, "~": water }\n';
+		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path }\n';
 		s += "    terrain: [\n        " + q(terrain) + "\n    ]\n";
 		if (cat.levelsLegend != null)
 			s += "    levels {\n        legend { " + cat.levelsLegend + " }\n        rows: [\n        " + q(levels) + "\n        ]\n    }\n";
@@ -596,7 +715,7 @@ class SquareCheck {
 			for (y in 0...slots[i].h)
 				for (x in 0...slots[i].w) {
 					ids.setPixel(slots[i].x + x, slots[i].y + y, idColor(i, x, y));
-					if (!isOverlay(i))
+					if (!isOverlay(i) && slots[i].layer < 0)
 						idsBase.setPixel(slots[i].x + x, slots[i].y + y, idColor(i, x, y));
 				}
 		sys.io.File.saveBytes(RES + "/gen/ids.png", ids.toPNG());
@@ -664,9 +783,16 @@ class SquareCheck {
 					final f = front.getPixel(px, py);
 					final b = decode(idB.getPixel(px, py));
 					final a = decode(idA.getPixel(px, py));
-					// under an overlay the 3D is the overlay's, not the piece's
-					if (b >= 0 && !(a >= 0 && isOverlay(a >> 16)))
+					// under an overlay or a terrain's piece the 3D is theirs, not the piece's
+					if (b >= 0 && !(a >= 0 && (isOverlay(a >> 16) || slots[a >> 16].layer >= 0)))
 						vote(b >> 16, b & 0xFFFF, f);
+					// a terrain's piece where it is the top one drawn: the terrain's own colour where the
+					// 3D has it, else none (what is under it shows); a transition's whatever the 3D has.
+					// Where another terrain is drawn over it, that one's pixel says what shows.
+					if (a >= 0 && slots[a >> 16].layer >= 0) {
+						final own = TERRAIN_AUTOTILES[slots[a >> 16].layer].own;
+						vote(a >> 16, a & 0xFFFF, own == null || f == (0xFF000000 | terrainColor(own)) ? f : 0);
+					}
 					if (a >= 0 && isOverlay(a >> 16)) {
 						pending.push(a);
 						pending.push(b);
@@ -920,7 +1046,7 @@ summary{cursor:pointer;margin:12px 0;color:#9ab}
 			+ '<section id="pieces"><h2>Pieces with more than one look in 3D</h2><p>The first look is the one used; hover a look for where it is.</p><div class="grid">' + pieces.toString() + '</div>'
 			+ '<p class="small">One look: ' + esc(clean.join(", ")) + '</p><p class="small">Never drawn: ' + esc(unused.join(", ")) + '</p>'
 			+ (mixed.length > 0 ? '<p class="small">Cells with more than one piece: ' + esc(mixed.slice(0, 40).join("; ")) + '</p>' : '')
-			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges. Checked magenta: never drawn.</p><img src="atlas.png" width="768"></section></body></html>';
+			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges; then the terrains' autotiles (sand, snow, dirt, the path, the transition), each from a row of its own. Checked magenta: never drawn.</p><img src="atlas.png" width="768"></section></body></html>';
 		sys.io.File.saveContent(OUT + "/index.html", page);
 		Tile3D.log("all: " + allPct + "%, " + conflicted + " conflicted pieces, " + mixed.length + " mixed cells; wrote " + OUT + "/index.html");
 	}

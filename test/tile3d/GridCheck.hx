@@ -3,7 +3,7 @@ import bh.base.TileMap;
 import bh.base.TileGrid;
 import bh.multianim.MultiAnimBuilder;
 
-typedef GCase = {label:String, levels:Array<String>};
+typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>};
 typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>};
 
 /** A piece of the generated atlas: an autotile index or an atlas entry's frame, with the pixels it covers. **/
@@ -16,6 +16,9 @@ typedef GSlot = {
 	h:Int,
 	mask:Array<Bool>,
 	label:String,
+	/** Of a terrain's autotile: the terrain whose colour it is or leaves through, null for a transition (whatever the 3D has). **/
+	?own:String,
+	terrainPiece:Bool,
 }
 
 /** A grid: its tileset line, a cell's outline in its box and its lower outline (left to right). **/
@@ -54,6 +57,29 @@ class GridCheck {
 	static inline var LIFT = 8;
 	static inline var GRASS = 0x6FA430;
 	static inline var WALL = 0xA07448;
+
+	static function terrainColor(t:Null<String>):Int {
+		return switch t {
+			case "sand": 0xD8C27A;
+			case "dirt": 0x8B5A2B;
+			case "path": 0xB89A6A;
+			default: GRASS;
+		}
+	}
+
+	/** The flat terrains' autotiles: on the isometric grid dirt and the path of the corner format, on a hex all hex64. **/
+	static function terrainAutotiles(s:Setup):Array<{name:String, format:String, count:Int, what:String, own:Null<String>}> {
+		final iso = s.grid.kind == Isometric;
+		final corner = iso ? "corner" : "hex64", cornerN = iso ? 16 : 64;
+		return [
+			{name: "genSand", format: s.edge, count: s.edgeCount, what: "sand", own: "sand"},
+			{name: "genDirt", format: corner, count: cornerN, what: "dirt", own: "dirt"},
+			{name: "genPath", format: corner, count: cornerN, what: "path (overlay)", own: "path"},
+			{name: "genShore", format: s.edge, count: s.edgeCount, what: "grass onto sand (transition)", own: null},
+		];
+	}
+
+	static var terrainRows:Array<Int> = [];
 
 	static final PIECES:Array<{name:String, frames:Int, side:Bool}> = [
 		{name: "grass", frames: 1, side: false},
@@ -194,7 +220,46 @@ class GridCheck {
 		return cases;
 	}
 
+	/** A flat centre of a terrain (`t`, by its legend character) with every set of its neighbours of it, on grass. **/
+	static function terrainPatches(s:Setup, t:String, name:String):Array<GCase> {
+		final cases = [];
+		final n = neighbours(s, 2, 2);
+		for (mask in 0...1 << n.length) {
+			final terrain = fill(5, 5, ".");
+			final put = (x:Int, y:Int) -> terrain[y] = terrain[y].substr(0, x) + t + terrain[y].substr(x + 1);
+			put(2, 2);
+			final on = [];
+			for (b in 0...n.length)
+				if (mask & (1 << b) != 0) {
+					put(n[b].x, n[b].y);
+					on.push(s.edgeNames[b]);
+				}
+			cases.push({label: name + " with " + (on.length == 0 ? "none" : on.join(" ")), levels: fill(5, 5, "0"), terrain: terrain});
+		}
+		return cases;
+	}
+
+	/** Random flat ground of grass, sand and dirt, a path over some of it: every terrain, the overlay and the transition meeting. **/
+	static function mixed():Array<GCase> {
+		final cases = [];
+		final kinds = [".", ".", "s", "d", "p", "q", "r"];
+		for (seed in 1...97) {
+			var st = seed * 104729;
+			final terrain = [for (_ in 0...6) {
+				var r = "";
+				for (_ in 0...6) {
+					st = (st * 1103515245 + 12345) & 0x7FFFFFFF;
+					r += kinds[st % kinds.length];
+				}
+				r;
+			}];
+			cases.push({label: "mixed, seed " + seed, levels: fill(6, 6, "0"), terrain: terrain});
+		}
+		return cases;
+	}
+
 	static function categories(s:Setup):Array<GCategory> {
+		final iso = s.grid.kind == Isometric;
 		return [
 			{id: "raised", title: "Raised one level", about: "A cell raised, with every set of its neighbours raised with it.", cases: raised(s)},
 			{
@@ -203,6 +268,16 @@ class GridCheck {
 				cases: raised3(s)
 			},
 			{id: "hills", title: "Hills", about: "Random hills, levels 0 to 3.", cases: hills(s)},
+			{
+				id: "terrain", title: iso ? "Terrain: dirt (corner format)" : "Terrain: dirt (hex64)",
+				about: "A flat cell of dirt with every set of its neighbours dirt, on grass; each terrain a flat cut to its cells.",
+				cases: terrainPatches(s, "d", "dirt")
+			},
+			{
+				id: "mixed", title: "Terrains, an overlay and a transition",
+				about: "Random flat grass, sand (" + s.edge + ", the transition grass, sand on its cells that meet grass) and dirt, a path (overlay) over some of the grass and dirt and sand (96).",
+				cases: mixed()
+			},
 		];
 	}
 
@@ -268,7 +343,8 @@ class GridCheck {
 		final edgeMask = maskOf(shifted(s.cell, 0, PITCH - h), PITCH, PITCH);
 		for (i in 0...s.edgeCount) {
 			final label = s.edge == "blob47" ? "edge #" + i + " (same level: " + dirs(bh.base.Autotile.getBlob47Mask(i), s.edgeNames) + ")" : "edge #" + i;
-			slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: Std.int(i / PER) * PITCH, w: PITCH, h: PITCH, mask: edgeMask, label: label});
+			slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: Std.int(i / PER) * PITCH, w: PITCH, h: PITCH, mask: edgeMask, label: label,
+				terrainPiece: false});
 		}
 		edgeRows = Std.int((s.edgeCount + PER - 1) / PER);
 		final side = sidePoly(s);
@@ -278,10 +354,20 @@ class GridCheck {
 		for (p in PIECES)
 			for (f in 0...p.frames) {
 				slots.push({entry: p.name, frame: f, x: (k % PER) * PITCH, y: (edgeRows + Std.int(k / PER)) * PITCH, w: w, h: p.side ? sideH : h,
-					mask: p.side ? sideMask : cellMask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : " lower bands") : "")});
+					mask: p.side ? sideMask : cellMask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : " lower bands") : ""), terrainPiece: false});
 				k++;
 			}
-		atlasH = (edgeRows + Std.int((k + PER - 1) / PER)) * PITCH;
+		var row = edgeRows + Std.int((k + PER - 1) / PER);
+		// the terrains' autotiles, each from a row of its own; a corner format's tile is a cell's shape centred on a corner
+		terrainRows = [];
+		for (a in terrainAutotiles(s)) {
+			terrainRows.push(row);
+			for (i in 0...a.count)
+				slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH, mask: edgeMask,
+					label: a.what + " #" + i, own: a.own, terrainPiece: true});
+			row += Std.int((a.count + PER - 1) / PER);
+		}
+		atlasH = row * PITCH;
 	}
 
 	static function genSource(s:Setup, file:String):String {
@@ -292,7 +378,15 @@ class GridCheck {
 				b.add("    " + sl.entry + ": " + sl.x + ", " + sl.y + ", " + sl.w + ", " + sl.h + (sl.frame > 0 || sl.entry != "grass" ? ", index: " + sl.frame : "") + "\n");
 		b.add("}\n");
 		b.add('#genEdge autotile { format: ' + s.edge + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, 0, ' + (PER * PITCH) + ', ' + (edgeRows * PITCH) + '] }\n');
+		final terrains = terrainAutotiles(s);
+		for (i in 0...terrains.length) {
+			final a = terrains[i];
+			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + terrainRows[i] * PITCH + ', '
+				+ (PER * PITCH) + ', ' + Std.int((a.count + PER - 1) / PER) * PITCH + '] }\n');
+		}
 		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n    atlas: "genA"\n    edge: genEdge\n    terrain grass { cells: "grass" }\n'
+			+ '    terrain sand { autotile: genSand }\n    terrain dirt { autotile: genDirt }\n    terrain path { autotile: genPath over: true }\n'
+			+ '    transition grass, sand { autotile: genShore }\n'
 			+ '    rise any { side: "s" left: "sL" right: "sR" single: "s1" }\n}\n');
 		return b.toString();
 	}
@@ -300,17 +394,22 @@ class GridCheck {
 	static function mapSource(name:String, c:GCase):String {
 		final q = (a:Array<String>) -> [for (r in a) '"' + r + '"'].join(", ");
 		final w = c.levels[0].length;
-		return "#" + name + " tilemap { tileset: gen size: " + w + ", " + c.levels.length + ' legend { ".": grass } terrain: ['
-			+ q(fill(w, c.levels.length, ".")) + "] levels: [" + q(c.levels) + "] }\n";
+		final terrain = c.terrain != null ? c.terrain : fill(w, c.levels.length, ".");
+		return "#" + name + " tilemap { tileset: gen size: " + w + ", " + c.levels.length
+			+ ' legend { ".": grass, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path } terrain: ['
+			+ q(terrain) + "] levels: [" + q(c.levels) + "] }\n";
 	}
 
+	/** A slot's pixel's own colour in the ID atlas: the slot above 10 bits, v and u 5 bits each (a frame is at most 32 x 32), opaque. **/
 	static inline function idColor(s:Int, u:Int, v:Int):Int
-		return 0xFF000000 | (s << 16) | (v << 8) | u;
+		return 0xFF000000 | (s << 10) | (v << 5) | u;
 
+	/** An ID colour's slot, v and u (`s << 16 | v << 8 | u`); -1 for none. **/
 	static function decode(c:Int):Int {
 		if ((c >>> 24) != 0xFF)
 			return -1;
-		return ((c >> 16) & 0xFF) < slots.length ? c & 0xFFFFFF : -1;
+		final s = (c >> 10) & 0x3FFF;
+		return s < slots.length ? (s << 16) | (((c >> 5) & 31) << 8) | (c & 31) : -1;
 	}
 
 	// ======================= drawing =======================
@@ -352,18 +451,23 @@ class GridCheck {
 		return px;
 	}
 
-	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}):Model {
+	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool):Model {
 		final m = new Model();
-		// a ground past the map's border, so no line is drawn where the map ends
-		m.flat([-1000.0, -1000.0, 3000.0, -1000.0, 3000.0, 3000.0, -1000.0, 3000.0], 0, GRASS, 1);
+		// a ground past the map's border, so no line is drawn where the map ends: a hair below the cells,
+		// so they win where they are (too little for a line)
+		if (ground)
+			m.flat([-1000.0, -1000.0, 3000.0, -1000.0, 3000.0, 3000.0, -1000.0, 3000.0], -0.02, GRASS, 1);
 		for (cy in 0...map.height)
 			for (cx in 0...map.width) {
 				final L = map.levelAt(cx, cy);
 				final poly = shifted(s.cell, s.grid.pixelX(cx, cy) + fr.ox, s.grid.pixelY(cx, cy) + fr.oy);
+				// each terrain a flat cut to its cells, an overlay's over its ground's: no line between them
+				final overlays = map.overlaysAt(cx, cy);
+				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(cx, cy));
 				if (L == 0)
-					m.flat(poly, 0, GRASS, 1);
+					m.flat(poly, 0, top, 1);
 				else
-					m.prism(poly, 0, L * s.lift, GRASS, WALL, 1);
+					m.prism(poly, 0, L * s.lift, top, WALL, 1);
 			}
 		return m;
 	}
@@ -444,22 +548,32 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 		final loader = bh.test.TestResourceLoader.createLoader(false);
 		final b1 = MultiAnimBuilder.load(byte.ByteData.ofString(src1), loader, s.id + ".manim");
 
-		final votes:Array<Map<Int, Map<Int, Int>>> = [for (_ in slots) new Map()];
-		final instances:Array<Instance> = [];
+		// a category's votes (slot -> uv -> 3D colour -> pixels) and placements, read again as layers are peeled
+		final catVotes:Array<Array<Map<Int, Map<Int, Int>>>> = [];
+		final catInstances:Array<Array<Instance>> = [];
 		final fronts:Array<Array<hxd.Pixels>> = [];
-		for (ci in 0...cats.length) {
+		final hasTerrain = [for (cat in cats) Lambda.exists(cat.cases, c -> c.terrain != null)];
+		function read(ci:Int, builder:MultiAnimBuilder, first:Bool):Void {
 			final cat = cats[ci];
-			final fs = [];
+			final votes:Array<Map<Int, Map<Int, Int>>> = [for (_ in slots) new Map()];
+			final instances:Array<Instance> = [];
 			for (k in 0...cat.cases.length) {
-				final map = b1.buildTilemap("c" + ci + "_" + k);
+				final map = builder.buildTilemap("c" + ci + "_" + k);
 				final fr = frameOf(s, map);
 				final idPx = drawMap(map, fr);
-				final front = Raster.render(model(s, map, fr), new View(false, 1), fr.w, fr.h).toPixels();
-				for (py in 0...fr.h)
-					for (px in 0...fr.w)
-						if ((idPx.getPixel(px, py) >>> 24) == 0)
-							front.setPixel(px, py, 0);
-				fs.push(front);
+				if (first) {
+					final front = Raster.render(model(s, map, fr, true), new View(false, 1), fr.w, fr.h).toPixels();
+					// flat terrains are compared on the map's cells alone: a corner format's tiles reach past its border
+					final cellsOnly = cat.cases[k].terrain != null ? Raster.render(model(s, map, fr, false), new View(false, 1), fr.w, fr.h).toPixels() : null;
+					for (py in 0...fr.h)
+						for (px in 0...fr.w)
+							if ((idPx.getPixel(px, py) >>> 24) == 0 || (cellsOnly != null && (cellsOnly.getPixel(px, py) >>> 24) == 0))
+								front.setPixel(px, py, 0);
+					if (fronts.length <= ci)
+						fronts.push([]);
+					fronts[ci].push(front);
+				}
+				final front = fronts[ci][k];
 				final byOrigin = new Map<Int, Instance>();
 				for (py in 0...fr.h)
 					for (px in 0...fr.w) {
@@ -467,7 +581,12 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 						if (code < 0)
 							continue;
 						final si = code >> 16, u = code & 0xFF, v = (code >> 8) & 0xFF;
-						final f = front.getPixel(px, py);
+						var f = front.getPixel(px, py);
+						// a terrain's piece: its terrain's own colour where the 3D has it, else none (what is
+						// under it shows); a transition's whatever the 3D has
+						final sl = slots[si];
+						if (sl.terrainPiece && sl.own != null && f != (0xFF000000 | terrainColor(sl.own)))
+							f = 0;
 						var m = votes[si].get(v << 8 | u);
 						if (m == null) {
 							m = new Map();
@@ -486,9 +605,75 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 						inst.colour.push(f);
 					}
 			}
-			fronts.push(fs);
+			if (catVotes.length <= ci) {
+				catVotes.push(votes);
+				catInstances.push(instances);
+			} else {
+				catVotes[ci] = votes;
+				catInstances[ci] = instances;
+			}
 			Tile3D.log("  " + cat.id + ": " + cat.cases.length + " cases read");
 		}
+		function merged():Array<Map<Int, Map<Int, Int>>> {
+			final all:Array<Map<Int, Map<Int, Int>>> = [for (_ in slots) new Map()];
+			for (cv in catVotes)
+				for (i in 0...slots.length)
+					for (uv => m in cv[i]) {
+						var to = all[i].get(uv);
+						if (to == null) {
+							to = new Map();
+							all[i].set(uv, to);
+						}
+						for (c => n in m)
+							to.set(c, (to.exists(c) ? to.get(c) : 0) + n);
+					}
+			return all;
+		}
+		for (ci in 0...cats.length)
+			read(ci, b1, true);
+		// A terrain's piece is clear where it leaves what is under it showing, and what shows there was
+		// under it when it was read: the pixels voted clear are cleared from the ID atlas and the
+		// terrains read again, until no more are (a lower piece's pixels then voted where they show)
+		final cleared = new Map<Int, Bool>();
+		var votes = merged();
+		for (round in 0...4) {
+			var more = 0;
+			for (i in 0...slots.length) {
+				if (!slots[i].terrainPiece)
+					continue;
+				for (uv => m in votes[i]) {
+					var bc = 0, bn = -1;
+					for (c => n in m)
+						if (n > bn) {
+							bn = n;
+							bc = c;
+						}
+					final key = (i << 16) | uv;
+					if (bc == 0 && !cleared.exists(key)) {
+						cleared.set(key, true);
+						ids.setPixel(slots[i].x + (uv & 0xFF), slots[i].y + (uv >> 8), 0);
+						more++;
+					}
+				}
+			}
+			if (more == 0)
+				break;
+			Tile3D.log("  peeling " + (round + 1) + ": " + more + " terrain pixels cleared");
+			final peelFile = s.id + "-ids-peel.png";
+			sys.io.File.saveBytes(RES + "/gen/" + peelFile, ids.toPNG());
+			final bp = MultiAnimBuilder.load(byte.ByteData.ofString(source(peelFile)), loader, s.id + "-peel.manim");
+			for (ci in 0...cats.length)
+				if (hasTerrain[ci])
+					read(ci, bp, false);
+			// the cleared pixels stay clear (none of them shows now, so they have no votes of their own)
+			votes = merged();
+			for (key in cleared.keys()) {
+				final m = new Map<Int, Int>();
+				m.set(0, 1);
+				votes[key >> 16].set(key & 0xFFFF, m);
+			}
+		}
+		final instances:Array<Instance> = [for (ci in catInstances) for (inst in ci) inst];
 
 		// the atlas: each pixel the colour it has most often
 		final gen = hxd.Pixels.alloc(W, atlasH, BGRA);
