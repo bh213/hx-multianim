@@ -11025,7 +11025,7 @@ class MultiAnimBuilder {
 					throw builderErrorAt(node, 'tilemap $name: "$c" in the levels legend is ramp $ramp, which tileset ' + def.tileset + ' has not ('
 						+ (tsRamps.length > 0 ? [for (r in tsRamps) r.name].join(", ") : "it has no ramp") + ')', "tilemap_ramp");
 		for (r in tsRamps)
-			for (piece in [r.piece, r.left, r.right, r.single])
+			for (piece in [r.piece, r.left, r.right, r.single, r.top, r.topLeft, r.topRight, r.topSingle])
 				if (piece != null && !has(ts.atlas, piece))
 					throw builderErrorAt(node, 'tileset ' + def.tileset + ': ramp ' + r.name + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 		final tsCuts = ts.cuts != null ? ts.cuts : [];

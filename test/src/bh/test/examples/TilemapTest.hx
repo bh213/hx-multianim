@@ -615,6 +615,80 @@ class TilemapTest extends BuilderTestBase {
 		}
 	}
 
+	static final RAMP_TOP_ATLAS = 'topL: 80, 152, 8, 8  topM: 88, 152, 8, 8  topR: 96, 152, 8, 8  topOne: 32, 144, 8, 8';
+
+	static final RAMP_TOP_TILESET = 'ramp steps { piece: "stairs" left: "flower" right: "roof" single: "tree" top: "topM" topLeft: "topL" topRight: "topR" topSingle: "topOne" }';
+
+	@Test
+	public function testARampsTopIsDrawnOnTheHigherCellsItHangsFrom() {
+		// Three ramp cells under a plateau: the higher cells their side falls from take the ramp's
+		// top, its left and right ends where the ramp's own end, the top between them.
+		final wide = builderFromSource(source('#m tilemap { tileset: plains size: 5, 5 legend { ".": grass } terrain: [".....", ".....", ".....", ".....", "....."]
+			levels { legend { "/": ramp steps } rows: ["00000", "01110", "01110", "0///0", "00000"] } }', RAMP_TOP_TILESET, RAMP_TOP_ATLAS)).buildTilemap("m");
+		wide.redraw();
+		Assert.same(["topL", "topM", "topR"], piecesDrawn(wide, ["topL", "topM", "topR", "topOne"]), "on the plateau's bottom row, over the ramp");
+		// a ramp one cell wide: its single top; without one, the top
+		final one = 'tilemap { tileset: plains size: 3, 4 legend { ".": grass } terrain: ["...", "...", "...", "..."] levels { legend { "/": ramp steps } rows: ["010", "0/0", "000", "000"] } }';
+		final single = builderFromSource(source('#m ' + one, RAMP_TOP_TILESET, RAMP_TOP_ATLAS)).buildTilemap("m");
+		single.redraw();
+		Assert.same(["topOne"], piecesDrawn(single, ["topL", "topM", "topR", "topOne"]));
+		final plain = builderFromSource(source('#m ' + one, 'ramp steps { piece: "stairs" top: "topM" }', RAMP_TOP_ATLAS)).buildTilemap("m");
+		plain.redraw();
+		Assert.same(["topM"], piecesDrawn(plain, ["topL", "topM", "topR", "topOne"]), "an end not given is the top");
+		// no top: nothing drawn there, the edge as it was
+		final none = builderFromSource(source(RAMP_MAP, RAMP_TILESET, RAMP_TOP_ATLAS)).buildTilemap("m");
+		none.redraw();
+		Assert.same([], piecesDrawn(none, ["topL", "topM", "topR", "topOne"]));
+	}
+
+	@Test
+	public function testARampsTopTakesTheEdgesPlace() {
+		// A cell-by-cell edge (blob47) is not drawn where the top is; the rim beside it still is.
+		// (A corner set's edge, between cells, stays under the top: see the plains' rim above.)
+		final map = (top:String) -> builderFromSource(source('
+			#top autotile { format: blob47 tileSize: 8 demo: #224422, #446644 }
+			#steps tileset {
+				tileSize: 8
+				atlas: "fp"
+				edge: top
+				terrain grass { cells: "grass" }
+				rise 1 { side: "face" span: 2 }
+				ramp steps { piece: "stairs" $top }
+			}
+			#m tilemap {
+				tileset: steps
+				size: 5, 6
+				legend { ".": grass }
+				terrain: [".....", ".....", ".....", ".....", ".....", "....."]
+				levels { legend { "/": ramp steps } rows: ["00000", "01110", "01110", "00//0", "00000", "00000"] }
+			}', "", RAMP_TOP_ATLAS)).buildTilemap("m");
+		final whereOf = (m:TileMap) -> {
+			final edge = autotilesDrawn(m).filter(a -> a.name == "top");
+			return edge.length == 1 ? edge[0].where : null;
+		};
+		final open = whereOf(map(""));
+		final topped = whereOf(map('top: "topM"'));
+		Assert.notNull(open);
+		Assert.notNull(topped);
+		if (open != null && topped != null) {
+			Assert.equals(1, open[2][2], "without a top the higher cells over the ramp are the rim's");
+			Assert.equals(1, open[2][3]);
+			Assert.equals(0, topped[2][2], "with one, the top in the edge's place");
+			Assert.equals(0, topped[2][3]);
+			Assert.equals(1, topped[2][1], "the rim beside it stays");
+			Assert.equals(positionsSet(open) - 2, positionsSet(topped));
+		}
+	}
+
+	@Test
+	public function testARampsTopsEndsNeedItsTop() {
+		final noTop = parseExpectingError(source('', 'ramp steps { piece: "stairs" topLeft: "flower" }'));
+		Assert.notNull(noTop);
+		if (noTop != null) Assert.stringContains("are the ends of top:", noTop);
+		final missing = builderErrorCode(() -> builderFromSource(source(RAMP_MAP, 'ramp steps { piece: "stairs" top: "nowhere" }')).buildTilemap("m"));
+		Assert.equals("tilemap_missing_cell", missing, "a top the atlas has not");
+	}
+
 	@Test
 	public function testARampMustStandWhereASideFalls() {
 		final nowhere = builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."] levels { legend { "/": ramp steps } rows: ["/00", "000", "010"] } }',

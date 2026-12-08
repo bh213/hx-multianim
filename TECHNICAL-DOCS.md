@@ -727,7 +727,9 @@ cell beyond (`rampIndex`, from the levels legend's `levelRamps`) takes the side'
 chosen by `rampUnder` on the run's neighbours, and notes `rampCover`/`rampHigh`/`rampToward`/
 `rampFrom` on the cells it covers (`rampAt`; `sideRises` past the rises indexes its metadata), and
 `levelMask` counts it up to `rampTopAt` so the edge opens over it (the corner format drops a corner
-whose filled cells are all ramps); `checkRamps` refuses one where no side falls; a cut (`cutIndex`,
+whose filled cells are all ramps); a ramp's `top:` goes on the higher cell (`rampTopPiece`, its end
+by `rampUnder` as the ramp's), drawn by `drawRampTops` in the edge pass after the edge, which leaves
+those cells out unless it is of the corner format, as for a cut; `checkRamps` refuses one where no side falls; a cut (`cutIndex`,
 from `levelCuts`) is read from the levels as they are, nothing kept: `cutCornerAt` finds its marked
 cell's one open corner (`openCorner`) and, for 2:1, the rim cell beside it (`cutRunGoesOn`),
 `cutPieceAt` answers for the corner cell and that one (`(cut * 4 + corner) * CUT_RUN + piece`); in

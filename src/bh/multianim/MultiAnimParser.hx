@@ -1396,6 +1396,11 @@ typedef TilesetRampDef = {
 	var ?left:String;
 	var ?right:String;
 	var ?single:String;
+	/** On the higher cell the ramp hangs from, in place of the level's edge there: the top step (`top:`), with ends as the ramp's (`topLeft:`, `topRight:`, `topSingle:`). Null: the edge is left open there. **/
+	var ?top:String;
+	var ?topLeft:String;
+	var ?topRight:String;
+	var ?topSingle:String;
 	/** How the cells it covers, over the rise's collides (`collide: full`): null to leave the shape under it as it is. **/
 	var ?collide:TileCollide;
 	/** What the game reads of the cells it covers, in place of the rise's: `metadata { climb:bool => true }`. **/

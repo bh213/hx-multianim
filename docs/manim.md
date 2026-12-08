@@ -2245,7 +2245,11 @@ side's direction, where the side would fall. There the side is not drawn: the ra
 the side's `span` cells, a frame a cell. Several ramp cells side by side are one flight: `left:` at its
 first end, `right:` at its last, `piece` between, `single:` for a flight one cell wide (each optional;
 `piece` where one is left out). The higher level's `edge` treats the ramp as up to the top's level,
-so the outline is open over the flight and turns down at its sides. A ramp cell's own level is its
+so the outline is open over the flight and turns down at its sides. Art that has a top step (the
+stairs' first row, on the higher ground) gives it as `top:`: it is drawn on each higher cell the
+flight hangs from, in the edge's place there (an edge of the corner format, drawn between cells,
+stays under it), with ends as the flight's own: `topLeft:`, `topRight:`, `topSingle:` (each optional,
+`top` where one is left out; an end without `top:` is a parse error). A ramp cell's own level is its
 legend's (0 when the legend gives none), the level of what walks off its foot. `sideAt` is the side
 there as before; the cell's metadata is the ramp's (in place of the rise's), and `map.rampAt(cx, cy)`
 gives `{name, low, high, toward, x, y}` (`x, y` the ramp cell) for every cell the flight covers, null
@@ -2256,7 +2260,11 @@ tileset has not, is a `tilemap_ramp` error; `setLevel` on a ramp cell makes it p
 #stone tileset {
     …
     rise 1 { side: "face" left: "faceL" right: "faceR" span: 2 metadata { wall:bool => true } }
-    ramp stairs { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" metadata { climb:bool => true } }
+    ramp stairs {
+        piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1"
+        top: "stairsTop" topLeft: "stairsTopL" topRight: "stairsTopR" topSingle: "stairs1Top"
+        metadata { climb:bool => true }
+    }
 }
 #hill tilemap {
     tileset: stone
@@ -2269,7 +2277,7 @@ tileset has not, is a `tilemap_ramp` error; `setLevel` on a ramp cell makes it p
 ```
 
 [test/examples/193-tilemapRamps/](../test/examples/193-tilemapRamps/) draws a raised level with a flight
-one cell wide and one three cells wide.
+one cell wide and one three cells wide, each with its top step.
 
 **A corner cut on a slant** (square grid): a raised level whose rim runs diagonally at a corner, at
 45° or 2:1 (two cells across for one up), its face slanting below it. A tileset's `cut` names the

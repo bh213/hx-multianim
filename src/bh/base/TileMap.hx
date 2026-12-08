@@ -488,6 +488,8 @@ class TileMap extends h2d.Object {
 	// The tileset's ramps, and per cell the one its levels character stands for (-1 for none)
 	var rampDefs:Array<TilesetRampDef> = [];
 	var rampIndex:Array<Int> = [];
+	// Whether a ramp has a `top:` to draw on the higher cells it hangs from (`drawRampTops`)
+	var rampTops = false;
 	// Per cell, worked out with the sides (`scanRises`), as `sides` is: the ramp drawn over it (-1 for
 	// none), and for it the higher cell's level, the side's direction (by its index in `towardNames`)
 	// and the ramp's own cell, the first beyond the higher cell
@@ -701,6 +703,7 @@ class TileMap extends h2d.Object {
 		height = def.height;
 		terrainMetadata = [for (t in tileset.terrains) tiles.metadata(t.metadata)];
 		rampDefs = tileset.ramps != null ? tileset.ramps : [];
+		rampTops = Lambda.exists(rampDefs, r -> r.top != null);
 		bridgeDefs = tileset.bridges != null ? tileset.bridges : [];
 		bridgeSpan = 0;
 		for (b in bridgeDefs)
@@ -1626,6 +1629,35 @@ class TileMap extends h2d.Object {
 		for (i in 0...width * height)
 			if (deck[i] != bridgeDeck[i] || dir[i] != bridgeDir[i] || from[i] != bridgeFrom[i] || to[i] != bridgeTo[i])
 				touchRises(i % width, Std.int(i / width));
+	}
+
+	/**
+		The piece a ramp's `top:` puts on a higher cell whose side falls on the ramp, in place of the
+		level's edge there: its ends as the ramp's own (`topLeft:`, `topRight:`, `topSingle:`, the top
+		where one is not given); null for a cell no ramp with a top hangs from.
+	**/
+	function rampTopPiece(cx:Int, cy:Int):Null<String> {
+		for (ti in 0...towardNames.length) {
+			final step = towardStep(towardNames[ti]);
+			final dx = step.dx;
+			final dy = step.dy;
+			if (!inside(cx + dx, cy + dy))
+				continue;
+			final ramp = rampIndex[(cy + dy) * width + cx + dx];
+			if (ramp < 0)
+				continue;
+			final def = rampDefs[ramp];
+			final top = def.top;
+			if (top == null || riseIndexAt(cx, cy, ti, dx, dy) < 0)
+				continue;
+			final px = dy != 0 ? 1 : 0;
+			final py = dx != 0 ? 1 : 0;
+			final before = rampUnder(cx - px, cy - py, ramp, ti, dx, dy);
+			final after = rampUnder(cx + px, cy + py, ramp, ti, dx, dy);
+			final end:Null<String> = before == after ? (before ? null : def.topSingle) : before ? def.topRight : def.topLeft;
+			return end != null ? end : top;
+		}
+		return null;
 	}
 
 	/** Whether the side of a higher cell (cx, cy) toward a direction falls on a cell of the ramp `ramp`. **/
@@ -4324,16 +4356,21 @@ class TileMap extends h2d.Object {
 			for (name in edgeNames) {
 				final format = tiles.autotileFormat(name);
 				final where = rimPositions(mask, name, format, positionsOf(c, format), level);
-				if (where != null && cuts && format != Corner)
+				// a cut's pieces and a ramp's top in the edge's place (a corner set's edge, between
+				// cells, stays under them)
+				if (where != null && (cuts || rampTops) && format != Corner)
 					for (cy in c.rect.y0...c.rect.y1)
 						for (cx in c.rect.x0...c.rect.x1)
-							if (levelIndex[cy * width + cx] == level && cutPieceAt(cx, cy) >= 0)
+							if (levelIndex[cy * width + cx] == level
+								&& ((cuts && cutPieceAt(cx, cy) >= 0) || (rampTops && rampTopPiece(cx, cy) != null)))
 								where[cy - passRect.y0][cx - passRect.x0] = 0;
 				if (where != null)
 					partOf(c, edgePass).addChild(autotileGroup(name, drawn, where, passRect.x0, passRect.y0));
 			}
 			if (cuts)
 				drawCutPieces(c, level);
+			if (rampTops)
+				drawRampTops(c, level);
 		}
 		// Every platform's top: its own autotile over all of it, on whatever terrain is under it
 		for (platform in tileset.platforms) {
@@ -4389,6 +4426,26 @@ class TileMap extends h2d.Object {
 		final result = notched != null ? notched : mask;
 		passLevelMasks.set(key, result);
 		return result;
+	}
+
+	/** The ramps' tops on a level's cells in a chunk, over its edge (`rampTopPiece`). **/
+	function drawRampTops(c:Chunk, level:Int):Void {
+		var groups:Null<TileGroups> = null;
+		for (cy in c.rect.y0...c.rect.y1)
+			for (cx in c.rect.x0...c.rect.x1) {
+				if (levelIndex[cy * width + cx] != level)
+					continue;
+				final piece = rampTopPiece(cx, cy);
+				if (piece == null)
+					continue;
+				final f = pieceFramesOf(piece)[0];
+				var g = groups;
+				if (g == null) {
+					g = new TileGroups(this, c, edgePass);
+					groups = g;
+				}
+				g.add(grid.frameX(cx, cy, f.width), grid.frameY(cx, cy, f.height), f.tile);
+			}
 	}
 
 	/** The cut pieces of a level's cells in a chunk, over its edge. **/

@@ -9042,12 +9042,20 @@ class MacroManimParser {
 		};
 	}
 
-	/** `ramp name { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" metadata { … } }`: drawn in a rise's side's place where a map's levels put it. **/
+	/**
+		`ramp name { piece: "stairs" left: "stairsL" right: "stairsR" single: "stairs1" top: "stairsTop" metadata { … } }`:
+		drawn in a rise's side's place where a map's levels put it; `top:` (with `topLeft:`, `topRight:`, `topSingle:`) on
+		the higher cell it hangs from, in place of the level's edge there.
+	**/
 	function parseTilesetRamp(name:String):TilesetRampDef {
 		var piece:Null<String> = null;
 		var left:Null<String> = null;
 		var right:Null<String> = null;
 		var single:Null<String> = null;
+		var top:Null<String> = null;
+		var topLeft:Null<String> = null;
+		var topRight:Null<String> = null;
+		var topSingle:Null<String> = null;
 		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
@@ -9074,16 +9082,48 @@ class MacroManimParser {
 					advance();
 					expect(TColon);
 					single = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "top")):
+					advance();
+					expect(TColon);
+					if (top != null) error('ramp $name: top: is given twice');
+					top = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "topLeft")):
+					advance();
+					expect(TColon);
+					topLeft = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "topRight")):
+					advance();
+					expect(TColon);
+					topRight = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "topSingle")):
+					advance();
+					expect(TColon);
+					topSingle = expectIdentifierOrString();
 				case TIdentifier(s) if (isKeyword(s, "metadata")):
 					advance();
 					metadata = parseTileMetadata();
 				default:
-					error('unexpected ramp property: ' + peek() + ' (piece:, left:, right:, single:, collide: and metadata { })');
+					error('unexpected ramp property: ' + peek()
+						+ ' (piece:, left:, right:, single:, top:, topLeft:, topRight:, topSingle:, collide: and metadata { })');
 			}
 		}
 		if (piece == null)
 			error('ramp $name needs piece: (the atlas name drawn in the side\'s place, a frame a cell of its span)');
-		return {name: name, piece: cast piece, left: left, right: right, single: single, collide: collide, metadata: metadata};
+		if (top == null && (topLeft != null || topRight != null || topSingle != null))
+			error('ramp $name: topLeft:, topRight: and topSingle: are the ends of top:, which it needs (the piece on the higher cell over the ramp\'s middle)');
+		return {
+			name: name,
+			piece: cast piece,
+			left: left,
+			right: right,
+			single: single,
+			top: top,
+			topLeft: topLeft,
+			topRight: topRight,
+			topSingle: topSingle,
+			collide: collide,
+			metadata: metadata
+		};
 	}
 
 	/**

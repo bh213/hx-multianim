@@ -15345,6 +15345,10 @@ bh_multianim_MacroManimParser.prototype = {
 		var left = null;
 		var right = null;
 		var single = null;
+		var top = null;
+		var topLeft = null;
+		var topRight = null;
+		var topSingle = null;
 		var collide = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
@@ -15388,11 +15392,42 @@ bh_multianim_MacroManimParser.prototype = {
 									single = this.expectIdentifierOrString();
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"metadata")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"top")) {
 										this.advance();
-										metadata = this.parseTileMetadata();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+										if(top != null) {
+											this.error("ramp " + name + ": top: is given twice");
+										}
+										top = this.expectIdentifierOrString();
 									} else {
-										this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, collide: and metadata { })");
+										var s6 = _g1;
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"topLeft")) {
+											this.advance();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+											topLeft = this.expectIdentifierOrString();
+										} else {
+											var s7 = _g1;
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"topRight")) {
+												this.advance();
+												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+												topRight = this.expectIdentifierOrString();
+											} else {
+												var s8 = _g1;
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"topSingle")) {
+													this.advance();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+													topSingle = this.expectIdentifierOrString();
+												} else {
+													var s9 = _g1;
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+														this.advance();
+														metadata = this.parseTileMetadata();
+													} else {
+														this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, top:, topLeft:, topRight:, topSingle:, collide: and metadata { })");
+													}
+												}
+											}
+										}
 									}
 								}
 							}
@@ -15400,13 +15435,16 @@ bh_multianim_MacroManimParser.prototype = {
 					}
 				}
 			} else {
-				this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, collide: and metadata { })");
+				this.error("unexpected ramp property: " + Std.string(this.tokens[this.tpos].type) + " (piece:, left:, right:, single:, top:, topLeft:, topRight:, topSingle:, collide: and metadata { })");
 			}
 		}
 		if(piece == null) {
 			this.error("ramp " + name + " needs piece: (the atlas name drawn in the side's place, a frame a cell of its span)");
 		}
-		return { name : name, piece : piece, left : left, right : right, single : single, collide : collide, metadata : metadata};
+		if(top == null && (topLeft != null || topRight != null || topSingle != null)) {
+			this.error("ramp " + name + ": topLeft:, topRight: and topSingle: are the ends of top:, which it needs (the piece on the higher cell over the ramp's middle)");
+		}
+		return { name : name, piece : piece, left : left, right : right, single : single, top : top, topLeft : topLeft, topRight : topRight, topSingle : topSingle, collide : collide, metadata : metadata};
 	}
 	,parseTilesetCut: function(name) {
 		var pieces_h = Object.create(null);

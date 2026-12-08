@@ -918,6 +918,8 @@ class ManimNeedsTools {
 						if (r.left != null) addSheet(def.atlas, r.left);
 						if (r.right != null) addSheet(def.atlas, r.right);
 						if (r.single != null) addSheet(def.atlas, r.single);
+						for (top in [r.top, r.topLeft, r.topRight, r.topSingle])
+							if (top != null) addSheet(def.atlas, top);
 						any = true;
 					}
 				final cuts = def.cuts;
