@@ -101,6 +101,27 @@ class Model {
 		}
 	}
 
+	/**
+		The report's level view: each level's band of wall its own colour (red, yellow, blue, …), a top
+		the light tint of its level's. Shown beside the compared 3D, never compared: a piece is chosen by
+		the drop and the band from the top, not by how high the cell stands, so no art could match it.
+	**/
+	static final LEVEL_WALLS = [0xC03030, 0xD0A010, 0x3060D0, 0x9040C0, 0x20A0A0, 0xE07020];
+
+	static final LEVEL_TOPS = [0xF09090, 0xF0D070, 0x90B0F0, 0xD0A0F0, 0x90E0E0, 0xF0B080];
+
+	public static inline function levelWall(level:Int):Int
+		return LEVEL_WALLS[(level - 1) % LEVEL_WALLS.length];
+
+	public static inline function levelTop(level:Int):Int
+		return LEVEL_TOPS[(level - 1) % LEVEL_TOPS.length];
+
+	/** A raised cell in the level view: a prism a level, bottom first (the lower ones' tops inside the solid). **/
+	public function levelPrism(foot:Array<Float>, levels:Int, bandHeight:Float, kind:Int):Void {
+		for (band in 0...levels)
+			prism(foot, band * bandHeight, (band + 1) * bandHeight, levelTop(levels), levelWall(band + 1), kind);
+	}
+
 	public function box(x0:Float, y0:Float, x1:Float, y1:Float, z0:Float, z1:Float, top:Int, side:Int, kind:Int):Void {
 		prism([x0, y0, x1, y0, x1, y1, x0, y1], z0, z1, top, side, kind);
 	}

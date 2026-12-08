@@ -714,7 +714,8 @@ class GridCheck {
 		return px;
 	}
 
-	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool):Model {
+	/** The 3D of a case's map; `levels` the report's level view (`Model.levelPrism`), never compared. **/
+	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool, levels = false):Model {
 		final m = new Model();
 		// a ground past the map's border, so no line is drawn where the map ends: a hair below the cells,
 		// so they win where they are (too little for a line)
@@ -734,6 +735,8 @@ class GridCheck {
 				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(cx, cy));
 				if (L == 0)
 					m.flat(poly, 0, top, 1);
+				else if (levels)
+					m.levelPrism(poly, L, s.lift, 1);
 				else if (map.platformAt(cx, cy) != null)
 					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1);
 				else
@@ -1090,9 +1093,18 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 				save(scaled(w.tiles, w.z), base + "-tiles.png");
 				save(scaled(w.front, w.z), base + "-flat.png");
 				save(scaled(w.diff, w.z), base + "-diff.png");
+				// the level view: the same solids, a colour a level, where the map draws
+				final map = b2.buildTilemap("c" + ci + "_" + w.k);
+				final fr = frameOf(s, map);
+				final lv = Raster.render(model(s, map, fr, true, true), new View(false, 1), fr.w, fr.h).toPixels();
+				for (y in 0...fr.h)
+					for (x in 0...fr.w)
+						if ((w.tiles.getPixel(x, y) >>> 24) == 0)
+							lv.setPixel(x, y, 0);
+				save(scaled(lv, w.z), base + "-levels.png");
 				var card = '<div class="card flag"><div class="lab">' + esc(cat.cases[w.k].label) + '  <b>' + w.bad + ' px</b>\n'
 					+ esc(cat.cases[w.k].levels.join("\n")) + '</div><div class="imgs">';
-				for (p in [["tiles", "tiles (engine, captured art)"], ["flat", "3D"], ["diff", "different pixels"]])
+				for (p in [["tiles", "tiles (engine, captured art)"], ["flat", "3D"], ["diff", "different pixels"], ["levels", "3D, a colour a level"]])
 					card += '<figure><img src="' + base + '-' + p[0] + '.png"><figcaption>' + p[1] + '</figcaption></figure>';
 				sec.add(card + '</div></div>');
 			}

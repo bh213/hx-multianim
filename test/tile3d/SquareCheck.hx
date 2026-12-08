@@ -570,8 +570,8 @@ class SquareCheck {
 	static inline var CANOPY = 0x2F6B3A;
 	static inline var BARK = 0x5A3C28;
 
-	/** The 3D of a rectangle of cells, from what the map says of them. **/
-	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool):Model {
+	/** The 3D of a rectangle of cells, from what the map says of them; `levels` the report's level view (`Model.levelPrism`), never compared. **/
+	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool, levels = false):Model {
 		final m = new Model();
 		final T = map.tileSize;
 		for (r in y0...y1)
@@ -623,11 +623,16 @@ class SquareCheck {
 					// the ground the cut lays bare, at the foot of the slant
 					if (top >= 0)
 						m.flat([X0, r * T, X1, r * T, X1, Y1, X0, Y1], 0, top, 1);
-					m.prism(foot, 0, Z, top < 0 ? 0x888888 : top, WALL, 1);
+					if (levels)
+						m.levelPrism(foot, L, h * T, 1);
+					else
+						m.prism(foot, 0, Z, top < 0 ? 0x888888 : top, WALL, 1);
 				} else if (top >= 0) {
 					final foot = [X0, Y0, X1, Y0, X1, Yend, X0, Yend];
 					if (L == 0)
 						m.flat(foot, Z, top, 1);
+					else if (levels)
+						m.levelPrism(foot, L, h * T, 1);
 					else
 						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1);
 				}
@@ -1088,7 +1093,7 @@ class SquareCheck {
 						}
 				final am = model(map2, bx1 > bx0 ? Std.int(Math.max(sx, bx0 - 1)) : sx, bx1 > bx0 ? Std.int(Math.max(sy, by0 - 1)) : sy,
 					bx1 > bx0 ? Std.int(Math.min(sx + r.slotW, bx1 + 1)) : sx + r.slotW, bx1 > bx0 ? Std.int(Math.min(sy + r.slotH, by1 + 1)) : sy + r.slotH, 1,
-					cs.roads != null);
+					cs.roads != null, true);
 				final angView = new View(true, 2);
 				final bb = Raster.bounds(am, angView);
 				angView.ox = Math.floor(bb[0]) - 2;
@@ -1100,6 +1105,11 @@ class SquareCheck {
 				save(fCrop, base + "-flat.png");
 				save(diff, base + "-diff.png");
 				save(ang.toPixels(), base + "-angle.png");
+				// the level view as the tiles look at it: the case's cells, a colour a level
+				final lvView = new View(false, 1);
+				lvView.ox = sx * T;
+				lvView.oy = sy * T;
+				save(Raster.render(model(map2, sx, sy, sx + r.slotW, sy + r.slotH, 1, cs.roads != null, true), lvView, w, h).toPixels(), base + "-levels.png");
 				final dw = w * 2, dh = h * 2;
 				final pct = 100.0 * (w * h - bad) / (w * h);
 				var card = '<div class="card' + (bad > 0 ? " flag" : "") + '"><div class="lab">' + esc(cs.label) + '  <b>'
@@ -1107,7 +1117,8 @@ class SquareCheck {
 				card += '<figure><img src="' + base + '-tiles.png" width="' + dw + '" height="' + dh + '"><figcaption>tiles (engine, captured art)</figcaption></figure>';
 				card += '<figure><img src="' + base + '-flat.png" width="' + dw + '" height="' + dh + '"><figcaption>3D solids</figcaption></figure>';
 				card += '<figure><img src="' + base + '-diff.png" width="' + dw + '" height="' + dh + '"><figcaption>different pixels</figcaption></figure>';
-				card += '<figure><img src="' + base + '-angle.png" width="' + aw + '" height="' + ah + '"><figcaption>3D solids, turned</figcaption></figure></div></div>';
+				card += '<figure><img src="' + base + '-levels.png" width="' + dw + '" height="' + dh + '"><figcaption>3D, a colour a level</figcaption></figure>';
+				card += '<figure><img src="' + base + '-angle.png" width="' + aw + '" height="' + ah + '"><figcaption>3D, a colour a level, turned</figcaption></figure></div></div>';
 				cards.push({html: card, bad: bad});
 			}
 			allBad += catBad;
