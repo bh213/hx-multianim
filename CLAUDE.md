@@ -169,6 +169,7 @@ animation animationName {
 
 - **`docs/manim.md`**: Full language documentation for `.manim` and `.anim` formats, particles, animated paths, UI components.
 - **`docs/anim.md`**: The `.anim` guide, with worked examples (`docs/anim-reference.md` is the quick lookup). Keep the two in step when `.anim` changes.
+- **`docs/tilemaps.md`**: The tile maps tutorial, seven lessons from a sheet to a playable map, with an error table; pictures are the tile tests' references. Keep it in step with `manim-reference.md`'s "Autotile" and "Tilesets and Tile Maps" when tile-map syntax changes.
 - **`docs/animpaths.md`**: The animated paths guide: curves, timing, events, looping, colour (the reference rows are in `manim-reference.md`).
 - **`docs/manim-reference.md`**: Comprehensive quick-lookup reference of ALL `.manim` elements, properties, and operations. **Always update this file** when adding/changing parser elements, builder features, filters, blend modes, coordinate systems, particle properties, path commands, or any other `.manim` language construct.
 - **`docs/anim-reference.md`**: Quick-lookup reference for the `.anim` state animation format — declarations, conditionals, filters, metadata API, and `AnimationSM` Haxe API. **Always update this file** when adding/changing `.anim` parser features.
