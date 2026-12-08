@@ -2814,8 +2814,10 @@ and faces, a platform, animated water and a long building among people.
   `rot90`/`rot180`/`rot270` in an autotile's mapping is not drawn there (a diamond or a hex turned a
   quarter is not one); flips are.
 - **Autotiles**: `blob47`, `cross` and `corner` read the 8 neighbours in cells on the isometric grid as
-  on the square one (the art is diamonds); a hex grid takes `hex64` (and `blob47`/`cross`, read as
-  squares), never `corner`, which has no hex form (`tilemap_grid`).
+  on the square one (the art is diamonds); a hex grid takes `hex64` only, everywhere the tileset
+  names an autotile (terrains, transitions, edges, platforms, cells): `blob47`, `cross`, `corner` and
+  `connect16` read a square cell's neighbours, two of which are no neighbours of a hex
+  (`tilemap_grid`).
 - **What stands up is among the actors**: a cell with `draw: actors` and an object of several cells
   are sorted with the actors by the middle of the cells they cover (an actor's `y` is its feet: in
   front of a house, after it; behind, before it). An object of several cells is drawn in strips, each

@@ -10805,6 +10805,40 @@ class MultiAnimBuilder {
 					for (a in t.autotiles)
 						if (tiles.autotileFormat(a) != AutotileFormat.Hex64)
 							throw builderErrorAt(node, 'tilemap $name: terrain ' + t.name + ' has mouth:, which opens a side of a hex64 tile, and its autotile $a is not hex64', "tilemap_grid");
+			// a hex has six sides: only a hex64 autotile reads them; the others read the cells around a
+			// square one, two of which are no neighbours of a hex, and would pick their tiles by row
+			function hexOnly(what:String, a:String, ?why:String):Void {
+				final format = tiles.autotileFormat(a);
+				if (format == AutotileFormat.Hex64)
+					return;
+				final formatAndReads = switch format {
+					case Blob47: "blob47 format, which reads the 8 cells around a square cell";
+					case Cross: "cross format, which reads the 8 cells around a square cell";
+					case Corner: "corner format, which reads the 4 cells around a square grid's corner";
+					case Connect16: "connect16 format, which reads a square cell's 4 sides";
+					case Hex64: "";
+				}
+				final more = def.moreTilesets;
+				final tsName = more != null && more.length > 0 ? def.tileset + ' + ' + [for (m in more) m.tileset].join(' + ') : def.tileset;
+				throw builderErrorAt(node, 'tilemap $name: $what: autotile $a is of the $formatAndReads; tileset $tsName is on hex cells, whose 6 sides a hex64 autotile reads'
+					+ (why != null ? why : ""), "tilemap_grid");
+			}
+			for (t in ts.terrains)
+				for (a in t.autotiles)
+					hexOnly('terrain ' + t.name, a);
+			for (t in ts.transitions)
+				for (a in t.autotiles)
+					hexOnly('transition ' + t.from + ', ' + t.to, a);
+			if (ts.edge != null)
+				hexOnly('edge', ts.edge);
+			for (terrain => edge in ts.edges)
+				hexOnly('edge $terrain', edge);
+			for (p in ts.platforms)
+				if (p.edge != null)
+					hexOnly('platform ' + p.name + ' edge', p.edge);
+			for (c in ts.cells)
+				if (c.autotile != null)
+					hexOnly('cell ' + c.name, c.autotile, '; a cell is drawn by a connect16 autotile, so only on the square grid');
 		}
 		return {tileset: ts, tiles: tiles};
 	}

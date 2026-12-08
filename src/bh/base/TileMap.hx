@@ -3996,8 +3996,8 @@ class TileMap extends h2d.Object {
 			final autotile = terrain.autotiles[0];
 			final format = tiles.autotileFormat(autotile);
 			final mask = autotileMask(i, format);
-			if ((format == Corner || format == Connect16) && grid.kind == Hex)
-				throw BuilderError.of('tilemap $mapName: terrain ' + terrain.name + ': autotile $autotile is of the ' + (format == Corner ? "corner" : "connect16") + ' format, which has no hex form (blob47, cross or hex64 are)',
+			if (format != Hex64 && grid.kind == Hex)
+				throw BuilderError.of('tilemap $mapName: terrain ' + terrain.name + ': autotile $autotile is of the ' + Std.string(format).toLowerCase() + ' format, which reads a square cell\'s neighbours; on hex cells a hex64 autotile reads the 6 sides',
 					"tilemap_grid");
 			final where = drawnPositions(drawMask(i, mask), format, positionsOf(c, format));
 			if (where == null)

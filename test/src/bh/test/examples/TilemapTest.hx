@@ -4381,6 +4381,42 @@ class TilemapTest extends BuilderTestBase {
 			layer p { draw: top parallax: 0 legend { "f": flower } rows: ["f "] } }'), "on top, held on screen");
 	}
 
+	/** On hex cells only a hex64 autotile reads a cell's sides: blob47, cross and connect16 read a square cell's neighbours, two of which are no neighbours of a hex, wherever the tileset names them. **/
+	public function testAHexMapTakesHex64AutotilesOnly() {
+		final autotiles = '#hex autotile { format: hex64 tileSize: 16 demo: #224422, #44AA44 }
+			#blob autotile { format: blob47 tileSize: 16 demo: #442222, #AA4444 }
+			#crs autotile { format: cross tileSize: 16 demo: #222244, #4444AA }
+			#line autotile { format: connect16 tileSize: 16 demo: #444422, #AAAA44 }';
+		function messageOf(tileset:String):Null<String> {
+			try {
+				builderFromSource(autotiles + '
+					#t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" ' + tileset + ' }
+					#m tilemap { tileset: t size: 3, 2 legend { ".": moss, "m": mud } terrain: [".m.", "..."] }').buildTilemap("m").redraw();
+				return null;
+			} catch (e:bh.multianim.BuilderError) {
+				Assert.equals("tilemap_grid", e.code);
+				return e.message;
+			}
+		}
+		function expect(fragment:String, tileset:String, ?pos:haxe.PosInfos) {
+			final message = messageOf(tileset);
+			Assert.notNull(message, 'expected an error with "$fragment"', pos);
+			if (message != null) {
+				Assert.stringContains(fragment, message, pos);
+				Assert.stringContains("hex64", message, pos);
+			}
+		}
+		final grounds = 'terrain moss { autotile: hex } terrain mud { autotile: hex }';
+		Assert.isNull(messageOf(grounds), "hex64 reads a hex's six sides");
+		expect("terrain mud: autotile blob is of the blob47 format", 'terrain moss { autotile: hex } terrain mud { autotile: blob }');
+		expect("terrain mud: autotile crs is of the cross format", 'terrain moss { autotile: hex } terrain mud { autotile: crs }');
+		expect("transition moss, mud: autotile blob is of the blob47 format", grounds + ' transition moss, mud { autotile: blob }');
+		expect("edge: autotile blob is of the blob47 format", 'edge: blob ' + grounds);
+		expect("edge mud: autotile crs is of the cross format", 'edge mud: crs ' + grounds);
+		expect("platform canopy edge: autotile blob", grounds + ' platform canopy { edge: blob }');
+		expect("cell road: autotile line is of the connect16 format", grounds + ' cell road { autotile: line }');
+	}
+
 	/** A second tileset of its own sheet: a red ground, a ground of a sheet's cells, an overlay and a cell its sheet draws its own way. **/
 	static final MARSH = '#red autotile { format: corner tileSize: 8 demo: #AA3333, #AA3333 }
 		#sw atlas2("$TILESET_PNG") { reed: 24, 8, 8, 8  flower: 0, 0, 8, 8 }
