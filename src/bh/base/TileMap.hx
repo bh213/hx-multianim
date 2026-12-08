@@ -730,7 +730,7 @@ class TileMap extends h2d.Object {
 		}
 		mergedSettings = [];
 		mergedByKey = [];
-		terrainFrames = [for (t in tileset.terrains) t.cells != null ? framesOf(tileset.atlas, t.cells) : null];
+		terrainFrames = [for (t in tileset.terrains) t.cells != null ? framesOf(t.atlas ?? tileset.atlas, t.cells) : null];
 		terrainOffsetX = [for (t in tileset.terrains) t.offsetX ?? 0];
 		terrainOffsetY = [for (t in tileset.terrains) t.offsetY ?? 0];
 		pieceFrames = [];
@@ -826,7 +826,7 @@ class TileMap extends h2d.Object {
 				final turn = turnOf[n];
 				final cell = cellDef(name);
 				final autotile = cell != null ? cell.autotile : null;
-				final plain = autotile != null ? autotilePieces(autotile) : ownSheet != null ? framesOf(ownSheet, name, true) : framesOf(tileset.atlas, name);
+				final plain = autotile != null ? autotilePieces(autotile) : ownSheet != null ? framesOf(ownSheet, name, true) : tilesetCellFrames(cell, name);
 				// flipped, then turned: a half turn is both flips
 				var flipX = (turn & Autotile.FLIP_X) != 0;
 				var flipY = (turn & Autotile.FLIP_Y) != 0;
@@ -1117,7 +1117,7 @@ class TileMap extends h2d.Object {
 			final i = terrainIndexOf(name);
 			if (i < 0)
 				throw BuilderError.of('tilemap $mapName: layer $layer: the rule' + (rule.line != null ? ' on line ' + rule.line : '') + ' has $key: $name, which is not a terrain of tileset '
-					+ def.tileset + ' (' + [for (t in tileset.terrains) t.name].join(", ") + ')', "tilemap_rule");
+					+ tilesetWords() + ' (' + [for (t in tileset.terrains) t.name].join(", ") + ')', "tilemap_rule");
 			if (overlayBitOf[i] != 0)
 				overlays |= overlayBitOf[i];
 			else
@@ -2688,6 +2688,12 @@ class TileMap extends h2d.Object {
 		return span;
 	}
 
+	/** The map's tileset as a message names it: `plains + swamp` for a map of several. **/
+	function tilesetWords():String {
+		final more = def.moreTilesets;
+		return more != null && more.length > 0 ? def.tileset + ' + ' + [for (m in more) m.tileset].join(' + ') : def.tileset;
+	}
+
 	/** The map as the DevBridge's `map_get` says it: the rows as written, and where it is. **/
 	public function describe():Dynamic {
 		return {
@@ -2699,6 +2705,7 @@ class TileMap extends h2d.Object {
 			tileSize: tileSize,
 			grid: grid.describe(),
 			tileset: def.tileset,
+			tilesets: [def.tileset].concat([for (m in def.moreTilesets ?? []) m.tileset]),
 			legend: mapToObject(def.legend),
 			terrain: def.terrain.copy(),
 			levels: def.levels.copy(),
@@ -5442,6 +5449,24 @@ class TileMap extends h2d.Object {
 		return frames;
 	}
 
+	/**
+		The frames of a layer's cell with no sheet of its own: in the sheet of the tileset that has the
+		cell, or (a map of several tilesets) the first of their sheets that has its name.
+	**/
+	function tilesetCellFrames(cell:Null<TilesetCellDef>, name:String):Array<MapFrame> {
+		final own = cell != null ? cell.atlas : null;
+		if (own != null)
+			return framesOf(own, name);
+		final atlases = tileset.atlases;
+		if (atlases != null)
+			for (a in atlases) {
+				final frames = tiles.frames(a, name);
+				if (frames != null && frames.length > 0)
+					return frames;
+			}
+		return framesOf(tileset.atlas, name);
+	}
+
 	/** The frames of a name, which the builder checked were there; `layersOwn` for a layer's own sheet. **/
 	function framesOf(sheet:String, name:String, layersOwn = false):Array<MapFrame> {
 		final frames = layersOwn && tiles.layerFrames != null ? tiles.layerFrames(sheet, name) : tiles.frames(sheet, name);
@@ -5482,6 +5507,7 @@ class TileMap extends h2d.Object {
 		return {
 			tileset: def.tileset,
 			tilesetImport: def.tilesetImport,
+			moreTilesets: def.moreTilesets,
 			width: def.width,
 			height: def.height,
 			legend: def.legend,

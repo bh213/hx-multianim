@@ -1094,6 +1094,8 @@ enum RpgMakerAutotile {
 @:nullSafety
 typedef TilesetTerrainDef = {
 	var name:String;
+	/** The sheet its `cells:` are in, when a map draws from several tilesets (its tileset's `atlas:`; set by the builder's merge); null: the map's tileset's. **/
+	var ?atlas:String;
 	/** Autotile definitions of the tileset's file; several are the frames of an animated terrain. **/
 	var autotiles:Array<String>;
 	/** Or an atlas name whose frames are variants, each cell taking one by its position. **/
@@ -1237,6 +1239,8 @@ typedef TilesetPlatformDef = {
 @:nullSafety
 typedef TilesetCellDef = {
 	var name:String;
+	/** The sheet its frames are in, when a map draws from several tilesets (its tileset's `atlas:`; set by the builder's merge); null: the map's tileset's. **/
+	var ?atlas:String;
 	/** Where it is drawn, over the layer's own `draw:`: under, over, top, actors (among them, sorted by its feet; written `sorted` or `actors`), or side (in place of a rise's side it covers). **/
 	var ?draw:String;
 	/** In cells; 1 by 1 when not given. **/
@@ -1299,6 +1303,8 @@ typedef TilesetDef = {
 	var ?lift:Int;
 	/** The sheet the named cells are in (an atlas2 file or inline block). **/
 	var atlas:String;
+	/** Every tileset's `atlas:`, in order, when a map draws from several (set by the builder's merge): a layer's cell with no sheet of its own is in the first that has it. **/
+	var ?atlases:Array<String>;
 	/** An autotile drawn along the rim of "level >= L" for every level L above 0: a higher level's outline. **/
 	var ?edge:String;
 	/** By terrain: the outline of a higher level where that terrain is on top (`edge grass: rim`), in place of `edge`. **/
@@ -1473,10 +1479,22 @@ typedef TilemapMarkDef = {
 
 /** `#name tilemap { … }`: rows of characters, one a cell. **/
 @:nullSafety
+/** A tileset a map names after its first (`tileset: plains, external(lib), swamp`). **/
+typedef TilemapTilesetRef = {
+	var tileset:String;
+	/** `external(name), tileset`: the tileset is in an imported file. **/
+	var ?tilesetImport:String;
+}
+
 typedef TilemapDef = {
 	var tileset:String;
 	/** `tileset: external(name), tileset`: the tileset is in an imported file. **/
 	var ?tilesetImport:String;
+	/**
+		`tileset: plains, swamp`: the tilesets after the first, whose grounds and cells the map draws
+		too, each later one's grounds over the earlier's (`MultiAnimBuilder` merges them); null for one.
+	**/
+	var ?moreTilesets:Array<TilemapTilesetRef>;
 	var width:Int;
 	var height:Int;
 	/** Character -> terrain name, or `none`; with the overlays on it after a `+` each (`water+boardwalk`, `TilemapLegendTools.namesOf`). **/

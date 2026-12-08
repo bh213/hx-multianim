@@ -10741,17 +10741,51 @@ class MultiAnimBuilder {
 
 	function tilemapParts(name:String, node:Null<Node>, def:TilemapDef):{tileset:TilesetDef, tiles:bh.base.TileMap.TileMapTiles} {
 		final tsBuilder = importedBuilder(def.tilesetImport, node);
-		final ts = tsBuilder.getTilesetDef(def.tileset).def;
+		final first = tsBuilder.getTilesetDef(def.tileset).def;
+		final more = def.moreTilesets;
+		final merged = more != null && more.length > 0 ? mergeTilesets(name, node, def, tsBuilder, first, more) : null;
+		final ts = merged != null ? merged.tileset : first;
+		// the builder and name an autotile of the tileset is drawn by (a merge may rename one two files share)
+		function routeOf(autotileName:String):{builder:MultiAnimBuilder, name:String} {
+			final r = merged != null ? merged.autotiles.get(autotileName) : null;
+			return r != null ? r : {builder: tsBuilder, name: autotileName};
+		}
+		function sheetBuilder(sheet:String):MultiAnimBuilder {
+			final b = merged != null ? merged.sheets.get(sheet) : null;
+			return b != null ? b : tsBuilder;
+		}
+		function metadataBuilder(metadata:Map<String, ParsedSettingValue>):MultiAnimBuilder {
+			if (merged != null)
+				for (m in merged.metadata)
+					if (m.metadata == metadata)
+						return m.builder;
+			return tsBuilder;
+		}
 		final tiles:bh.base.TileMap.TileMapTiles = {
-			autotile: (autotileName, grid, where, x0, y0) -> tsBuilder.buildAutotile(autotileName, grid, where, x0, y0),
-			autotileOn: (autotileName, grid, where, x0, y0, on) -> tsBuilder.buildAutotile(autotileName, grid, where, x0, y0, on),
-			autotileTile: (autotileName, index, x, y) -> tsBuilder.autotileTileAt(autotileName, index, x, y),
-			autotileFormat: autotileName -> tsBuilder.autotileFormat(autotileName),
-			autotileCollide: autotileName -> tsBuilder.autotileCollide(autotileName),
-			frames: (sheet, cell) -> tsBuilder.atlasFrames(sheet, cell),
+			autotile: (autotileName, grid, where, x0, y0) -> {
+				final r = routeOf(autotileName);
+				r.builder.buildAutotile(r.name, grid, where, x0, y0);
+			},
+			autotileOn: (autotileName, grid, where, x0, y0, on) -> {
+				final r = routeOf(autotileName);
+				r.builder.buildAutotile(r.name, grid, where, x0, y0, on);
+			},
+			autotileTile: (autotileName, index, x, y) -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileTileAt(r.name, index, x, y);
+			},
+			autotileFormat: autotileName -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileFormat(r.name);
+			},
+			autotileCollide: autotileName -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileCollide(r.name);
+			},
+			frames: (sheet, cell) -> sheetBuilder(sheet).atlasFrames(sheet, cell),
 			// a layer's own sheet is the map's, written in this file
 			layerFrames: (sheet, cell) -> atlasFrames(sheet, cell),
-			metadata: metadata -> tsBuilder.resolveMetadata(metadata),
+			metadata: metadata -> metadataBuilder(metadata).resolveMetadata(metadata),
 		};
 		checkTilemap(name, node, def, ts, tiles);
 		// a hex64 sheet whose sides: are named for the other kind of hex reads every hex wrong
@@ -10760,18 +10794,146 @@ class MultiAnimBuilder {
 			final kind = tsGrid.pointy == false ? "flat" : "pointy";
 			final named = [for (t in ts.terrains) for (a in t.autotiles) a].concat([for (t in ts.transitions) for (a in t.autotiles) a]);
 			for (a in named) {
-				final sides = tsBuilder.getAutotileDef(a).def.hexSides;
+				final r = routeOf(a);
+				final sides = r.builder.getAutotileDef(r.name).def.hexSides;
 				if (sides != null && sides != kind)
-					throw builderErrorAt(node, 'tilemap $name: autotile $a names the sides of a $sides hex (sides:), and tileset ' + def.tileset + ' is on $kind hexes', "tilemap_grid");
+					throw builderErrorAt(node, 'tilemap $name: autotile ' + r.name + ' names the sides of a $sides hex (sides:), and tileset ' + def.tileset + ' is on $kind hexes', "tilemap_grid");
 			}
 			// a mouth is one side more of a hex64 index
 			for (t in ts.terrains)
 				if (t.mouth != null && t.mouth.length > 0)
 					for (a in t.autotiles)
-						if (tsBuilder.autotileFormat(a) != AutotileFormat.Hex64)
+						if (tiles.autotileFormat(a) != AutotileFormat.Hex64)
 							throw builderErrorAt(node, 'tilemap $name: terrain ' + t.name + ' has mouth:, which opens a side of a hex64 tile, and its autotile $a is not hex64', "tilemap_grid");
 		}
 		return {tileset: ts, tiles: tiles};
+	}
+
+	/**
+		`tileset: plains, swamp`: one tileset made of several, for a map. Their ground terrains in order,
+		each tileset's after the one before (drawn over it and counting as it, as a later terrain of one
+		tileset does), then their overlays in order; their transitions, cells and `edge <terrain>:`
+		outlines; the levels (rises, `edge:`, platforms, ramps, cuts, bridges, `lift:`) of the first.
+		Every terrain and cell keeps its own tileset's sheet (`atlas`), every autotile, sheet and
+		metadata its own file (an autotile two files name alike is renamed `tileset.autotile`). One grid:
+		the same `tileSize`, `grid:` and `tileOffset:`; a name in two tilesets is an error
+		(`tilemap_tilesets`).
+	**/
+	function mergeTilesets(name:String, node:Null<Node>, def:TilemapDef, firstBuilder:MultiAnimBuilder, first:TilesetDef,
+			more:Array<TilemapTilesetRef>):{
+		tileset:TilesetDef,
+		autotiles:Map<String, {builder:MultiAnimBuilder, name:String}>,
+		sheets:Map<String, MultiAnimBuilder>,
+		metadata:Array<{metadata:Map<String, ParsedSettingValue>, builder:MultiAnimBuilder}>
+	} {
+		final what = 'tilemap $name';
+		final sources:Array<{builder:MultiAnimBuilder, name:String, def:TilesetDef}> = [{builder: firstBuilder, name: def.tileset, def: first}];
+		for (m in more) {
+			final b = importedBuilder(m.tilesetImport, node);
+			final d = try b.getTilesetDef(m.tileset).def catch (e:BuilderError)
+				throw builderErrorAt(node, '$what: ' + e.message, e.code);
+			sources.push({builder: b, name: m.tileset, def: d});
+		}
+		function gridWords(ts:TilesetDef):String {
+			final g = ts.grid;
+			final grid = g == null ? 'orthogonal' : g.kind + ' ' + g.width + 'x' + g.height
+				+ (g.kind == "hex" ? (g.pointy == false ? ' flat' : ' pointy') + (g.odd == false ? ' even' : ' odd') + (g.side != null ? ' side ' + g.side : '') : '');
+			return 'tileSize ' + ts.tileSize + ', grid ' + grid + ', tileOffset ' + (ts.tileOffsetX ?? 0) + ', ' + (ts.tileOffsetY ?? 0);
+		}
+		for (k in 1...sources.length) {
+			final s = sources[k];
+			if (gridWords(s.def) != gridWords(first))
+				throw builderErrorAt(node, '$what: tilesets ' + def.tileset + ' and ' + s.name + ' lay their tiles on different grids ('
+					+ gridWords(first) + '; ' + gridWords(s.def) + '): the tilesets of one map share its grid', "tilemap_tilesets");
+		}
+		final autotiles:Map<String, {builder:MultiAnimBuilder, name:String}> = [];
+		// an autotile by the name the merged tileset knows it by: its own, unless another file has that name
+		function routed(k:Int, autotile:String):String {
+			final b = sources[k].builder;
+			final known = autotiles.get(autotile);
+			final taken = known != null ? known.builder != b || known.name != autotile : b != firstBuilder
+				&& firstBuilder.multiParserResult.nodes.exists(autotile);
+			if (!taken) {
+				autotiles.set(autotile, {builder: b, name: autotile});
+				return autotile;
+			}
+			final key = sources[k].name + '.' + autotile;
+			autotiles.set(key, {builder: b, name: autotile});
+			return key;
+		}
+		final sheets:Map<String, MultiAnimBuilder> = [];
+		final metadata:Array<{metadata:Map<String, ParsedSettingValue>, builder:MultiAnimBuilder}> = [];
+		final terrainOf:Map<String, String> = [];
+		final cellOf:Map<String, String> = [];
+		final grounds:Array<TilesetTerrainDef> = [];
+		final overlays:Array<TilesetTerrainDef> = [];
+		final transitions:Array<TilesetTransitionDef> = [];
+		final cells:Array<TilesetCellDef> = [];
+		final edges:Map<String, String> = [];
+		for (k in 0...sources.length) {
+			final s = sources[k];
+			if (!sheets.exists(s.def.atlas))
+				sheets.set(s.def.atlas, s.builder);
+			for (t in s.def.terrains) {
+				final other = terrainOf.get(t.name);
+				if (other != null)
+					throw builderErrorAt(node, '$what: terrain ' + t.name + ' is in tilesets $other and ' + s.name + ': a map\'s terrains are named once', "tilemap_tilesets");
+				terrainOf.set(t.name, s.name);
+				final copy:TilesetTerrainDef = cast Reflect.copy(t);
+				copy.autotiles = [for (a in t.autotiles) routed(k, a)];
+				if (copy.atlas == null)
+					copy.atlas = s.def.atlas;
+				metadata.push({metadata: t.metadata, builder: s.builder});
+				(t.over == true ? overlays : grounds).push(copy);
+			}
+			for (t in s.def.transitions)
+				transitions.push({from: t.from, to: t.to, autotiles: [for (a in t.autotiles) routed(k, a)], ignore: t.ignore});
+			for (c in s.def.cells) {
+				final other = cellOf.get(c.name);
+				if (other != null)
+					throw builderErrorAt(node, '$what: cell ' + c.name + ' is in tilesets $other and ' + s.name + ': a map\'s cells are named once', "tilemap_tilesets");
+				cellOf.set(c.name, s.name);
+				final copy:TilesetCellDef = cast Reflect.copy(c);
+				final autotile = c.autotile;
+				if (autotile != null)
+					copy.autotile = routed(k, autotile);
+				if (copy.atlas == null)
+					copy.atlas = s.def.atlas;
+				metadata.push({metadata: c.metadata, builder: s.builder});
+				cells.push(copy);
+			}
+			for (terrain => edge in s.def.edges)
+				edges.set(terrain, routed(k, edge));
+		}
+		if (overlays.length > bh.multianim.MultiAnimParser.TilemapLegendTools.MAX_OVERLAYS)
+			throw builderErrorAt(node, '$what: its tilesets have ' + overlays.length + ' overlays (over: true), and a map draws at most '
+				+ bh.multianim.MultiAnimParser.TilemapLegendTools.MAX_OVERLAYS, "tilemap_tilesets");
+		// the levels are the first tileset's: its autotiles keep their names (no later one takes a name
+		// of the first's file), and what is not routed is the first's
+		return {
+			tileset: {
+				tileSize: first.tileSize,
+				grid: first.grid,
+				tileOffsetX: first.tileOffsetX,
+				tileOffsetY: first.tileOffsetY,
+				lift: first.lift,
+				atlas: first.atlas,
+				atlases: [for (s in sources) s.def.atlas],
+				edge: first.edge,
+				edges: edges,
+				terrains: grounds.concat(overlays),
+				transitions: transitions,
+				rises: first.rises,
+				platforms: first.platforms,
+				cells: cells,
+				ramps: first.ramps,
+				cuts: first.cuts,
+				bridges: first.bridges,
+			},
+			autotiles: autotiles,
+			sheets: sheets,
+			metadata: metadata,
+		};
 	}
 
 	/** What the parse cannot know, since the tileset may be in another file: every name the map uses is there, and every rise has its cliff. */
@@ -10784,6 +10946,23 @@ class MultiAnimBuilder {
 		function has(sheet:String, cell:String, layersOwn = false):Bool {
 			final frames = framesIn(sheet, cell, layersOwn);
 			return frames != null && frames.length > 0;
+		}
+		// the tileset as messages name it: several, when the map draws from several
+		final more = def.moreTilesets;
+		final tsName = more != null && more.length > 0 ? def.tileset + ' + ' + [for (m in more) m.tileset].join(' + ') : def.tileset;
+		// a cell of a layer with no sheet of its own: in its tileset's sheet, or the first of the
+		// tilesets' sheets that has it
+		function tilesetSheetOf(cell:String):String {
+			final declared = Lambda.find(ts.cells, x -> x.name == cell);
+			final own = declared != null ? declared.atlas : null;
+			if (own != null)
+				return own;
+			final atlases = ts.atlases;
+			if (atlases != null)
+				for (a in atlases)
+					if (has(a, cell))
+						return a;
+			return ts.atlas;
 		}
 		// Every autotile the tileset names is in its file (missing_ref otherwise), before any is drawn
 		for (t in ts.terrains)
@@ -10849,35 +11028,36 @@ class MultiAnimBuilder {
 					continue;
 				final t = Lambda.find(ts.terrains, x -> x.name == terrain);
 				if (t == null)
-					throw builderErrorAt(node, 'tilemap $name: "$c" is terrain $terrain, which tileset ' + def.tileset + ' has not (' + terrainNames.join(", ") + ', or none)', "tilemap_terrain");
+					throw builderErrorAt(node, 'tilemap $name: "$c" is terrain $terrain, which tileset ' + tsName + ' has not (' + terrainNames.join(", ") + ', or none)', "tilemap_terrain");
 				if (k > 0 && t.over != true)
 					throw builderErrorAt(node, 'tilemap $name: "$c" is ' + names.join(" + ") + ': $terrain is a ground terrain, and a cell has one ground, written first; what follows a "+" is an overlay (over: true)', "tilemap_terrain");
 			}
 		}
 		for (t in ts.terrains) {
 			final cells = t.cells;
-			if (cells != null && !has(ts.atlas, cells))
-				throw builderErrorAt(node, 'tileset ' + def.tileset + ': terrain ' + t.name + ': sheet ' + ts.atlas + ' has no cell $cells', "tilemap_missing_cell");
+			final sheet = t.atlas ?? ts.atlas;
+			if (cells != null && !has(sheet, cells))
+				throw builderErrorAt(node, 'tileset ' + tsName + ': terrain ' + t.name + ': sheet ' + sheet + ' has no cell $cells', "tilemap_missing_cell");
 		}
 		for (l in def.layers) {
-			final sheet = l.sheet != null ? l.sheet : ts.atlas;
 			final layersOwn = l.sheet != null;
 			final onCorners = l.on == "corners";
 			if (onCorners && ts.grid != null && ts.grid.kind != "orthogonal")
 				throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners, which are for the square grid; on the ' + ts.grid.kind + ' grid put its cells on cells', "tilemap_grid");
 			for (c => cell in l.legend) {
+				final sheet = l.sheet != null ? l.sheet : tilesetSheetOf(cell);
 				// a cell drawn by an autotile: a connect16 one of the tileset's file, no frames of its name
 				final drawnBy = Lambda.find(ts.cells, x -> x.name == cell && x.autotile != null);
 				if (drawnBy != null) {
 					final autotile:String = drawnBy.autotile ?? "";
 					final format = try tiles.autotileFormat(autotile) catch (e:BuilderError)
-						throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell: ' + e.message, e.code);
+						throw builderErrorAt(node, 'tileset ' + tsName + ': cell $cell: ' + e.message, e.code);
 					if (format != AutotileFormat.Connect16)
-						throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell: autotile $autotile is not of the connect16 format: a cell drawn by an autotile joins the same cell on its four sides (N 1, E 2, S 4, W 8)', "tilemap_cell_autotile");
+						throw builderErrorAt(node, 'tileset ' + tsName + ': cell $cell: autotile $autotile is not of the connect16 format: a cell drawn by an autotile joins the same cell on its four sides (N 1, E 2, S 4, W 8)', "tilemap_cell_autotile");
 					continue;
 				}
 				if (onCorners)
-					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners: "$c" is $cell, which is drawn by frames of its name; a cell on corners is drawn by an autotile (cell $cell { autotile: … } in tileset ' + def.tileset + ')', "tilemap_cell_autotile");
+					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners: "$c" is $cell, which is drawn by frames of its name; a cell on corners is drawn by an autotile (cell $cell { autotile: … } in tileset ' + tsName + ')', "tilemap_cell_autotile");
 				if (!has(sheet, cell, layersOwn))
 					throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ': "$c" is $cell, which sheet $sheet has not', "tilemap_missing_cell");
 				// an object of several cells is as wide as its size says, and at least as tall, in every
@@ -10892,7 +11072,7 @@ class MultiAnimBuilder {
 					if (frames != null)
 						for (f in frames)
 							if (f.width != w || f.height < h)
-								throw builderErrorAt(node, 'tileset ' + def.tileset + ': cell $cell is ' + sized.width + 'x' + sized.height + ' cells, ' + w + 'x$h pixels (as wide, at least as tall), but sheet $sheet draws it ' + f.width + 'x' + f.height, "tilemap_cell_size");
+								throw builderErrorAt(node, 'tileset ' + tsName + ': cell $cell is ' + sized.width + 'x' + sized.height + ' cells, ' + w + 'x$h pixels (as wide, at least as tall), but sheet $sheet draws it ' + f.width + 'x' + f.height, "tilemap_cell_size");
 				}
 			}
 		}

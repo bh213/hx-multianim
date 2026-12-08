@@ -4380,4 +4380,101 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isNull(buildError('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
 			layer p { draw: top parallax: 0 legend { "f": flower } rows: ["f "] } }'), "on top, held on screen");
 	}
+
+	/** A second tileset of its own sheet: a red ground, a ground of a sheet's cells, an overlay and a cell its sheet draws its own way. **/
+	static final MARSH = '#red autotile { format: corner tileSize: 8 demo: #AA3333, #AA3333 }
+		#sw atlas2("$TILESET_PNG") { reed: 24, 8, 8, 8  flower: 0, 0, 8, 8 }
+		#marsh tileset { tileSize: 8 atlas: "sw"
+			terrain mud { autotile: red metadata { cost:int => 5 } }
+			terrain bog { cells: "reed" }
+			terrain mat { autotile: red over: true }
+			cell flower { metadata { marsh:bool => true } }
+		}';
+
+	@Test
+	public function testAMapDrawsTheGroundsOfSeveralTilesets() {
+		final map = builderFromSource(source(MARSH + ' #m tilemap { tileset: plains, marsh size: 5, 3
+			legend { ".": grass "d": dirt "m": mud "b": bog "w": water + mat }
+			terrain: [".dmm.", ".dmmb", "....w"] }', 'terrain plank { autotile: dirt over: true }')).buildTilemap("m");
+		Assert.same(["grass", "dirt", "water", "mud", "bog", "plank", "mat"], [for (t in map.tileset.terrains) t.name],
+			"the grounds of each tileset after the one before, then the overlays");
+		Assert.equals("mud", map.terrainAt(2, 0));
+		Assert.equals(5, map.metadataAt(2, 0).getIntOrDefault("cost", 0), "its own tileset's metadata");
+		Assert.equals(2, map.metadataAt(1, 0).getIntOrDefault("cost", 0));
+		Assert.same(["mat"], map.overlaysAt(4, 2));
+		final pixels = pixelsOf(map);
+		Assert.equals(0xAA3333, pixels.getPixel(24, 8) & 0xFFFFFF, "the second tileset's ground drawn by its own autotile");
+		final reed = @:privateAccess map.terrainFrames[4][0].tile;
+		Assert.equals(24.0, reed.x, "a ground of cells finds them in its own tileset's sheet");
+		Assert.equals(8.0, reed.y);
+	}
+
+	@Test
+	public function testALayersCellIsFoundInItsTilesetsSheet() {
+		// a cell the second tileset declares is in its sheet; one no tileset declares, in the first sheet that has it
+		function make(layer:String):hxd.Pixels {
+			return pixelsOf(builderFromSource(source(MARSH + ' #m tilemap { tileset: plains, marsh size: 3, 1 legend { ".": grass } terrain: ["..."]
+				layer things { ' + layer + ' } }')).buildTilemap("m"));
+		}
+		function same(a:hxd.Pixels, b:hxd.Pixels):Bool {
+			for (y in 0...a.height)
+				for (x in 0...a.width)
+					if (a.getPixel(x, y) != b.getPixel(x, y)) return false;
+			return true;
+		}
+		final declared = make('legend { "f": flower } rows: [" f "]');
+		Assert.isTrue(same(declared, make('sheet: "sw" legend { "f": flower } rows: [" f "]')), "marsh declares flower: drawn from its sheet");
+		Assert.isFalse(same(declared, make('sheet: "fp" legend { "f": flower } rows: [" f "]')), "not the first sheet's flower");
+		Assert.isTrue(same(make('legend { "r": reed } rows: [" r "]'), make('sheet: "sw" legend { "r": reed } rows: [" r "]')),
+			"reed is in the second sheet alone");
+		Assert.isTrue(same(make('legend { "s": stairs } rows: [" s "]'), make('sheet: "fp" legend { "s": stairs } rows: [" s "]')),
+			"the first tileset's cell in the first's sheet");
+		final map = builderFromSource(source(MARSH + ' #m tilemap { tileset: plains, marsh size: 3, 1 legend { ".": grass } terrain: ["..."]
+			layer things { legend { "f": flower } rows: [" f "] } }')).buildTilemap("m");
+		Assert.isTrue(map.metadataAt(1, 0).getBoolOrDefault("marsh", false), "and its tileset's metadata");
+	}
+
+	@Test
+	public function testTwoFilesAutotilesOfOneNameStayApart() {
+		// the import's plains draws water by its autotile water; this file's marsh draws mud by its own water
+		final map = builderFromSource('import "test/examples/155-tilemap/tilemap.manim" as "tiles"\n'
+			+ '#water autotile { format: corner tileSize: 8 demo: #AA3333, #AA3333 }\n'
+			+ '#marsh tileset { tileSize: 8 atlas: "fp" terrain mud { autotile: water metadata { cost:int => 5 } } }\n'
+			+ '#m tilemap { tileset: external(tiles), plains, marsh size: 6, 3 legend { ".": grass "w": water "m": mud }'
+			+ ' terrain: ["......", ".ww.mm", ".ww.mm"] }').buildTilemap("m");
+		Assert.same(["water", "waterB"], map.tileset.terrains[2].autotiles, "the first tileset's autotiles keep their names");
+		Assert.same(["marsh.water"], map.tileset.terrains[3].autotiles, "another file's of the same name is renamed for the map");
+		final pixels = pixelsOf(map);
+		Assert.equals(0xAA3333, pixels.getPixel(40, 16) & 0xFFFFFF, "mud drawn by this file's water");
+		Assert.notEquals(0xAA3333, pixels.getPixel(16, 16) & 0xFFFFFF, "water by the import's");
+		Assert.equals(5, map.metadataAt(4, 1).getIntOrDefault("cost", 0));
+		Assert.isTrue(map.metadataAt(1, 1).getBoolOrDefault("swim", false), "metadata of the import's tileset");
+	}
+
+	@Test
+	public function testSeveralTilesetsErrors() {
+		final twice = parseExpectingError(source('#m tilemap { tileset: plains, plains size: 2, 1 legend { ".": grass } terrain: [".."] }'));
+		Assert.stringContains("tileset: plains is named twice", twice ?? "");
+		function buildError(tilesets:String, extra:String, legend = '".": grass'):Null<BuilderError> {
+			return builderErrorOf(() -> builderFromSource(source(extra + ' #m tilemap { tileset: ' + tilesets + ' size: 2, 1 legend { ' + legend + ' } terrain: [".."] }'))
+				.buildTilemap("m"));
+		}
+		final grid = buildError("plains, big", '#big tileset { tileSize: 16 atlas: "fp" terrain lava { autotile: dirt } }');
+		Assert.equals("tilemap_tilesets", grid?.code);
+		Assert.stringContains("tilesets plains and big lay their tiles on different grids (tileSize 8, grid orthogonal, tileOffset 0, 0; tileSize 16", grid?.message ?? "");
+		final offset = buildError("plains, shifted", '#shifted tileset { tileSize: 8 tileOffset: 0, -4 atlas: "fp" terrain lava { autotile: dirt } }');
+		Assert.equals("tilemap_tilesets", offset?.code);
+		final terrain = buildError("plains, again", '#again tileset { tileSize: 8 atlas: "fp" terrain dirt { autotile: dirt } }');
+		Assert.equals("tilemap_tilesets", terrain?.code);
+		Assert.stringContains("terrain dirt is in tilesets plains and again", terrain?.message ?? "");
+		final cell = buildError("plains, again", '#again tileset { tileSize: 8 atlas: "fp" terrain lava { autotile: dirt } cell stairs { } }');
+		Assert.equals("tilemap_tilesets", cell?.code);
+		Assert.stringContains("cell stairs is in tilesets plains and again", cell?.message ?? "");
+		final missing = buildError("plains, nowhere", "");
+		Assert.equals("missing_ref", missing?.code);
+		Assert.stringContains("nowhere", missing?.message ?? "");
+		final unknown = buildError("plains, marsh", MARSH, '".": lava');
+		Assert.equals("tilemap_terrain", unknown?.code);
+		Assert.stringContains("which tileset plains + marsh has not (grass, dirt, water, mud, bog, mat, or none)", unknown?.message ?? "");
+	}
 }

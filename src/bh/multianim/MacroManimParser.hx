@@ -9586,6 +9586,26 @@ class MacroManimParser {
 						default:
 					}
 					def.tileset = expectIdentifierOrString();
+					// `tileset: plains, swamp`: the grounds of several tilesets, each later one's over the earlier's
+					while (peek() == TComma) {
+						advance();
+						var more:TilemapTilesetRef = {tileset: ""};
+						switch (peek()) {
+							case TIdentifier(s2) if (isKeyword(s2, "external")):
+								advance();
+								expect(TOpen);
+								more.tilesetImport = externalAlias();
+								expect(TClosed);
+								expect(TComma);
+							default:
+						}
+						more.tileset = expectIdentifierOrString();
+						final same = more.tileset == def.tileset && more.tilesetImport == def.tilesetImport
+							|| Lambda.exists(def.moreTilesets ?? [], m -> m.tileset == more.tileset && m.tilesetImport == more.tilesetImport);
+						if (same) error('tileset: ' + more.tileset + ' is named twice');
+						if (def.moreTilesets == null) def.moreTilesets = [];
+						def.moreTilesets.push(more);
+					}
 				case TIdentifier(s) if (isKeyword(s, "size")):
 					advance();
 					expect(TColon);

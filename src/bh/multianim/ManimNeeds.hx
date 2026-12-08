@@ -941,31 +941,47 @@ class ManimNeedsTools {
 			case TILEMAP(def):
 				// a layer's cells are in its own sheet, else the tileset's atlas: of this file, or of
 				// an import, whose atlas only the import names (`importCells`)
-				for (l in def.layers) {
-					final importAlias = def.tilesetImport;
-					if (l.sheet == null && importAlias != null) {
-						var byTileset = importCells.get(importAlias);
-						if (byTileset == null) {
-							byTileset = [];
-							importCells.set(importAlias, byTileset);
+				// a map of several tilesets: a cell is its tileset's that declares it (`cell name { … }`, one of
+				// this file), else the first's
+				final refs:Array<TilemapTilesetRef> = [{tileset: def.tileset, tilesetImport: def.tilesetImport}];
+				final more = def.moreTilesets;
+				if (more != null)
+					for (m in more)
+						refs.push(m);
+				for (l in def.layers)
+					for (_ => cell in l.legend) {
+						var ref = refs[0];
+						for (r in refs)
+							if (r.tilesetImport == null && declaresCell(r.tileset, cell)) {
+								ref = r;
+								break;
+							}
+						final ownSheet = l.sheet;
+						if (ownSheet != null) {
+							if (!drawnByAutotile(ref.tileset, cell))
+								addSheet(ownSheet, cell);
+							continue;
 						}
-						var cells = byTileset.get(def.tileset);
-						if (cells == null) {
-							cells = [];
-							byTileset.set(def.tileset, cells);
-						}
-						for (_ => cell in l.legend)
+						final importAlias = ref.tilesetImport;
+						if (importAlias != null) {
+							var byTileset = importCells.get(importAlias);
+							if (byTileset == null) {
+								byTileset = [];
+								importCells.set(importAlias, byTileset);
+							}
+							var cells = byTileset.get(ref.tileset);
+							if (cells == null) {
+								cells = [];
+								byTileset.set(ref.tileset, cells);
+							}
 							add(cells, cell);
-						continue;
-					}
-					final sheet = l.sheet ?? atlasOfTileset(def.tileset);
-					if (sheet == null)
-						continue;
-					for (_ => cell in l.legend)
+							continue;
+						}
+						final sheet = atlasOfTileset(ref.tileset);
 						// a cell drawn by an autotile (`autotile:`) is no frame of its name: its autotile's art is the autotile's own
-						if (!drawnByAutotile(def.tileset, cell))
+						if (sheet != null && !drawnByAutotile(ref.tileset, cell))
 							addSheet(sheet, cell);
-				}
+					}
 			case FINAL_VAR(_, value): rv(value);
 			case SWITCH(_, arms):
 				for (arm in arms) {
@@ -1010,6 +1026,21 @@ class ManimNeedsTools {
 					case TILESET(def):
 						for (c in def.cells)
 							if (c.name == cell && c.autotile != null) return true;
+					default:
+				}
+		}
+		return false;
+	}
+
+	/** Whether a tileset of this file declares a cell (`cell name { … }`). **/
+	function declaresCell(tileset:String, cell:String):Bool {
+		if (rootNodes != null) {
+			final ts = rootNodes.get(tileset);
+			if (ts != null)
+				switch ts.type {
+					case TILESET(def):
+						for (c in def.cells)
+							if (c.name == cell) return true;
 					default:
 				}
 		}

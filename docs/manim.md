@@ -2732,6 +2732,41 @@ layer clouds {
 [test/examples/202-tilemapParallax/](../test/examples/202-tilemapParallax/) draws one map as it
 stands and 160 px on: the ground moves the whole way, the clouds and their shadows half as far.
 
+**A map drawn from several tilesets.** A meadow pack and a swamp pack, each written as a tileset of
+its own sheet: one map draws the grounds of both, with no tileset written again from the two.
+
+```manim
+#fen tilemap {
+    tileset: meadow, marsh            // each may be external(lib), name
+    size: 24, 12
+    legend { ".": grass, "m": mud, "p": pond }
+    terrain: [ … ]
+    layer plants {
+        legend { "r": reed, "l": lily }   // cells the marsh declares: found in its sheet
+        rows: [ … ]
+    }
+}
+```
+
+- The ground terrains of each tileset come after those of the one before: a later tileset's
+  grounds are drawn over the earlier's and count as them, as a later terrain of one tileset does
+  (the mud's edge is drawn against the grass, the pond's against the mud). The overlays of every
+  tileset come after all the grounds, in order.
+- Each tileset's transitions, cells and `edge <terrain>:` outlines are the map's. The levels (rises,
+  `edge:`, platforms, ramps, cuts, bridges, `lift:`) are the first tileset's. A transition joins
+  terrains of one tileset.
+- Every terrain and cell is drawn from its own tileset's sheet; every autotile and metadata is
+  read from its own file. An autotile that two files name alike is renamed `tileset.autotile` for
+  the map (the second file's).
+- A layer's cell with no `sheet:` is in the sheet of the tileset that declares it
+  (`cell reed { }`), else in the first of the tilesets' sheets that has it.
+- The tilesets share one grid. Build errors `tilemap_tilesets`: another `tileSize`, `grid:` or
+  `tileOffset:`, a terrain or cell named in two, more than 30 overlays together. Parse error: a
+  tileset named twice.
+
+[test/examples/203-tilemapTilesets/](../test/examples/203-tilemapTilesets/) draws a marsh's mud and
+pond over a meadow's grass, the marsh's reeds and lily pads from its own sheet.
+
 ### Isometric and hex grids
 
 A tileset says the grid its tiles are laid on, and a map drawn with it is laid on that grid; its rows

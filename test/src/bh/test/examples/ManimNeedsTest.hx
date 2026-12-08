@@ -582,6 +582,35 @@ class ManimNeedsTest extends utest.Test {
 	}
 
 	@Test
+	public function testAMapOfSeveralTilesetsTakesACellFromTheTilesetThatDeclaresIt() {
+		final n = needs('import "world.manim" as "world"
+			#marsh tileset {
+				tileSize: 16
+				atlas: "swamp"
+				terrain mud { cells: "mud" }
+				cell reed { }
+			}
+			#map tilemap {
+				tileset: external(world), ts, marsh
+				size: 2, 1
+				legend { "g": ground }
+				terrain: ["gg"]
+				layer props {
+					legend { "s": skull "r": reed }
+					rows: ["sr"]
+				}
+			}
+		');
+		Assert.same(["mud", "reed"], cells(n, "swamp"), "marsh declares reed: its sheet");
+		final importCells:Dynamic = Reflect.field(n, "importCells");
+		if (importCells != null) {
+			final byTileset:Map<String, Array<String>> = (importCells : Map<String, Map<String, Array<String>>>).get("world");
+			Assert.same(["skull"], byTileset?.get("ts"), "a cell no tileset here declares: the first's");
+		} else
+			Assert.fail("the cells this file takes from an imported tileset's atlas");
+	}
+
+	@Test
 	public function testAFillNeedsItsTilesetsSheetsAsAPlacedMapDoes() {
 		// tilemap(fill(…)) of a tileset of this file: the tileset's atlas with its cells and its
 		// autotiles' files, as for tilemap(name); of an imported tileset: the import, whose own

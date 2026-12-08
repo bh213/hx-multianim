@@ -16027,6 +16027,44 @@ bh_multianim_MacroManimParser.prototype = {
 						}
 					}
 					def.tileset = this.expectIdentifierOrString();
+					while(this.tokens[this.tpos].type == bh_multianim__$MacroManimParser_MacroTokenType.TComma) {
+						this.advance();
+						var more = [{ tileset : ""}];
+						var _g3 = this.tokens[this.tpos].type;
+						if(_g3._hx_index == 32) {
+							var s21 = _g3.s;
+							if(bh_multianim_MacroManimParser.isKeyword(s21,"external")) {
+								this.advance();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+								more[0].tilesetImport = this.externalAlias();
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+							}
+						}
+						more[0].tileset = this.expectIdentifierOrString();
+						var same;
+						if(!(more[0].tileset == def.tileset && more[0].tilesetImport == def.tilesetImport)) {
+							var tmp = def.moreTilesets;
+							same = Lambda.exists(tmp != null ? tmp : [],(function(more) {
+								return function(m) {
+									if(m.tileset == more[0].tileset) {
+										return m.tilesetImport == more[0].tilesetImport;
+									} else {
+										return false;
+									}
+								};
+							})(more));
+						} else {
+							same = true;
+						}
+						if(same) {
+							this.error("tileset: " + more[0].tileset + " is named twice");
+						}
+						if(def.moreTilesets == null) {
+							def.moreTilesets = [];
+						}
+						def.moreTilesets.push(more[0]);
+					}
 				} else {
 					var s1 = _g1;
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"size")) {
@@ -16056,11 +16094,11 @@ bh_multianim_MacroManimParser.prototype = {
 									this.advance();
 									if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen)) {
 										while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-											var _g3 = this.tokens[this.tpos].type;
-											if(_g3._hx_index == 32) {
-												var _g4 = _g3.s;
-												var s21 = _g4;
-												if(bh_multianim_MacroManimParser.isKeyword(s21,"legend")) {
+											var _g4 = this.tokens[this.tpos].type;
+											if(_g4._hx_index == 32) {
+												var _g5 = _g4.s;
+												var s22 = _g5;
+												if(bh_multianim_MacroManimParser.isKeyword(s22,"legend")) {
 													this.advance();
 													if(def.levelRamps == null) {
 														def.levelRamps = new haxe_ds_StringMap();
@@ -16073,8 +16111,8 @@ bh_multianim_MacroManimParser.prototype = {
 													}
 													this.parseTilemapLevelLegend(def.levelLegend,def.levelPlatforms,def.levelRamps,def.levelCuts,def.levelBridges);
 												} else {
-													var s22 = _g4;
-													if(bh_multianim_MacroManimParser.isKeyword(s22,"rows")) {
+													var s23 = _g5;
+													if(bh_multianim_MacroManimParser.isKeyword(s23,"rows")) {
 														this.advance();
 														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 														this.parseTilemapRows(def.levels,levelsPos);
@@ -16095,11 +16133,11 @@ bh_multianim_MacroManimParser.prototype = {
 									if(bh_multianim_MacroManimParser.isKeyword(s6,"layer")) {
 										this.advance();
 										var layerName = this.expectIdentifierOrString();
-										var _g5 = 0;
-										var _g6 = def.layers;
-										while(_g5 < _g6.length) {
-											var l = _g6[_g5];
-											++_g5;
+										var _g6 = 0;
+										var _g7 = def.layers;
+										while(_g6 < _g7.length) {
+											var l = _g7[_g6];
+											++_g6;
 											if(l.name == layerName) {
 												this.error("layer " + layerName + " is defined twice");
 											}
@@ -16109,23 +16147,23 @@ bh_multianim_MacroManimParser.prototype = {
 										var rowsAt = [];
 										layerPos_h[layerName] = rowsAt;
 										while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-											var _g7 = this.tokens[this.tpos].type;
-											if(_g7._hx_index == 32) {
-												var _g8 = _g7.s;
-												var s23 = _g8;
-												if(bh_multianim_MacroManimParser.isKeyword(s23,"sheet")) {
+											var _g8 = this.tokens[this.tpos].type;
+											if(_g8._hx_index == 32) {
+												var _g9 = _g8.s;
+												var s24 = _g9;
+												if(bh_multianim_MacroManimParser.isKeyword(s24,"sheet")) {
 													this.advance();
 													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 													layer.sheet = this.expectIdentifierOrString();
 												} else {
-													var s24 = _g8;
-													if(bh_multianim_MacroManimParser.isKeyword(s24,"draw")) {
+													var s25 = _g9;
+													if(bh_multianim_MacroManimParser.isKeyword(s25,"draw")) {
 														this.advance();
 														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 														layer.draw = this.parseTilemapDraw("layer " + layerName);
 													} else {
-														var s25 = _g8;
-														if(bh_multianim_MacroManimParser.isKeyword(s25,"on")) {
+														var s26 = _g9;
+														if(bh_multianim_MacroManimParser.isKeyword(s26,"on")) {
 															this.advance();
 															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 															var on = this.expectIdentifierOrString();
@@ -16134,8 +16172,8 @@ bh_multianim_MacroManimParser.prototype = {
 															}
 															layer.on = on == "corners" ? "corners" : null;
 														} else {
-															var s26 = _g8;
-															if(bh_multianim_MacroManimParser.isKeyword(s26,"legend")) {
+															var s27 = _g9;
+															if(bh_multianim_MacroManimParser.isKeyword(s27,"legend")) {
 																this.advance();
 																if(layer.turns == null) {
 																	layer.turns = new haxe_ds_StringMap();
@@ -16150,14 +16188,14 @@ bh_multianim_MacroManimParser.prototype = {
 																	layer.turns = null;
 																}
 															} else {
-																var s27 = _g8;
-																if(bh_multianim_MacroManimParser.isKeyword(s27,"rows")) {
+																var s28 = _g9;
+																if(bh_multianim_MacroManimParser.isKeyword(s28,"rows")) {
 																	this.advance();
 																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 																	this.parseTilemapRows(layer.rows,rowsAt);
 																} else {
-																	var s28 = _g8;
-																	if(bh_multianim_MacroManimParser.isKeyword(s28,"seed")) {
+																	var s29 = _g9;
+																	if(bh_multianim_MacroManimParser.isKeyword(s29,"seed")) {
 																		this.advance();
 																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 																		if(layer.seed != null) {
@@ -16165,8 +16203,8 @@ bh_multianim_MacroManimParser.prototype = {
 																		}
 																		layer.seed = this.parseInteger();
 																	} else {
-																		var s29 = _g8;
-																		if(bh_multianim_MacroManimParser.isKeyword(s29,"offset")) {
+																		var s210 = _g9;
+																		if(bh_multianim_MacroManimParser.isKeyword(s210,"offset")) {
 																			this.advance();
 																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 																			if(layer.offsetX != null) {
@@ -16176,8 +16214,8 @@ bh_multianim_MacroManimParser.prototype = {
 																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 																			layer.offsetY = this.parseInteger();
 																		} else {
-																			var s210 = _g8;
-																			if(bh_multianim_MacroManimParser.isKeyword(s210,"parallax")) {
+																			var s211 = _g9;
+																			if(bh_multianim_MacroManimParser.isKeyword(s211,"parallax")) {
 																				this.advance();
 																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 																				if(layer.parallaxX != null) {
@@ -16191,8 +16229,8 @@ bh_multianim_MacroManimParser.prototype = {
 																				layer.parallaxX = px;
 																				layer.parallaxY = py;
 																			} else {
-																				var s211 = _g8;
-																				if(bh_multianim_MacroManimParser.isKeyword(s211,"rule")) {
+																				var s212 = _g9;
+																				if(bh_multianim_MacroManimParser.isKeyword(s212,"rule")) {
 																					this.advance();
 																					if(layer.rules == null) {
 																						layer.rules = [];
@@ -16240,11 +16278,11 @@ bh_multianim_MacroManimParser.prototype = {
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 												while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 													var markName = this.expectIdentifierOrString();
-													var _g9 = 0;
-													var _g10 = def.marks;
-													while(_g9 < _g10.length) {
-														var m = _g10[_g9];
-														++_g9;
+													var _g10 = 0;
+													var _g11 = def.marks;
+													while(_g10 < _g11.length) {
+														var m = _g11[_g10];
+														++_g10;
 														if(m.name == markName) {
 															this.error("mark " + markName + " is defined twice");
 														}

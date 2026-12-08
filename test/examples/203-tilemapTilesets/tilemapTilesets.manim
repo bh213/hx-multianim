@@ -1,0 +1,100 @@
+version: 1.0
+
+// One map drawn from two tilesets: tileset: meadow, marsh. The meadow's grass is cells of its sheet
+// (test/res/bridges); the marsh's mud and pond are corner autotiles of its own sheet
+// (test/res/marsh). The marsh is named second, so its grounds are drawn over the meadow's and count
+// as them: the mud's edge is drawn against the grass, the pond's against the mud. The reeds and lily
+// pads are cells the marsh declares, found in its sheet though the layer names none; the trees are
+// a layer's own sheet (test/res/decor). Art: CC0, drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+}
+
+#dc atlas2("decor/decor.png") {
+    tree: 0, 16, 32, 32
+}
+
+#ms atlas2("marsh/marsh.png") {
+    reed: 0, 32, 16, 16
+    lily: 16, 32, 16, 16
+}
+
+#mudCorners autotile { format: corner tileSize: 16 file: "marsh/marsh.png" region: [0, 0, 256, 16] }
+#pondCorners autotile { format: corner tileSize: 16 file: "marsh/marsh.png" region: [0, 16, 256, 16] }
+
+#meadow tileset {
+    tileSize: 16
+    atlas: "br"
+    terrain grass { cells: "grass" }
+    cell tree { size: 2, 2 }
+}
+
+#marsh tileset {
+    tileSize: 16
+    atlas: "ms"
+    terrain mud { autotile: mudCorners }
+    terrain pond { autotile: pondCorners }
+    cell reed { }
+    cell lily { }
+}
+
+#fen tilemap {
+    tileset: meadow, marsh
+    size: 24, 12
+    legend { ".": grass, "m": mud, "p": pond }
+    terrain: [
+        "........................",
+        "..........mmmmmm........",
+        "........mmmmmmmmmm......",
+        ".......mmmmppppmmmm.....",
+        "......mmmmpppppppmmm....",
+        "......mmmppppppppmmm....",
+        ".......mmmpppppppmm.....",
+        "........mmmmpppmmmm.....",
+        ".........mmmmmmmmm......",
+        "...........mmmmm........",
+        "........................",
+        "........................"
+    ]
+    layer plants {
+        legend { "r": reed, "l": lily }
+        rows: [
+            "                        ",
+            "           r  r         ",
+            "         r       r      ",
+            "       r          r     ",
+            "      r      l          ",
+            "           l    l  r    ",
+            "       r      l         ",
+            "             l   r      ",
+            "         r      r       ",
+            "            r           ",
+            "                        ",
+            "                        "
+        ]
+    }
+    layer trees {
+        sheet: "dc"
+        legend { "t": tree }
+        rows: [
+            "                        ",
+            "                        ",
+            "  t                     ",
+            "                        ",
+            "                      t ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "  t                     ",
+            "                        ",
+            "                     t  ",
+            "                        "
+        ]
+    }
+}
+
+#tilemapTilesets programmable() {
+    tilemap(fen): 0, 0
+}

@@ -500,6 +500,14 @@ builder (`buildTilemap`, `tilemapParts`, `checkTilemap`) resolves the tileset in
 import (`importedBuilder`), checks every name the map uses, and builds `bh.base.TileMap` with
 `TileMapTiles` closures (an autotile over a grid, the frames of a name, a tileset's metadata resolved
 as settings are, `resolveSettingValue`) so the map needs no builder of its own.
+A map of several tilesets (`TilemapDef.moreTilesets`) gets one merged `TilesetDef` from
+`mergeTilesets`: copies of each tileset's terrains (grounds in order, then overlays) and cells, each
+with its tileset's `atlas`, and the levels of the first; `TilesetDef.atlases` lists every sheet. The
+closures route by name: an autotile to its file's builder (`autotiles`, a name another file already
+has renamed `tileset.autotile`), a sheet to the builder of the tileset that names it, a metadata
+block (by identity) to its file's builder; whatever is not routed is the first tileset's file's.
+`TileMap` reads a terrain's `cells:` from `t.atlas`, a layer's cell with no sheet from its cell's
+`atlas` or the first of `atlases` that has it (`tilesetCellFrames`).
 Decor is built with `buildSingleNodeWithParams` into a holder (`buildTilemapDecor`), every object a
 child makes (a `repeatable`'s copies each) an actor of its own. Codegen delegates `tilemap(name)` to
 `ProgrammableBuilder.buildTilemap`, as autotile tiles are.

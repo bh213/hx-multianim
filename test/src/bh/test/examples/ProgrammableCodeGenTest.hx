@@ -1726,6 +1726,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(202, "tilemapParallax", () -> createMp().tilemapParallax.create(), async, "tilemapParallax", null, 2.0);
 	}
 
+	/** One map drawn from two tilesets (`tileset: meadow, marsh`): the marsh's mud and pond over the meadow's grass, its reeds and lilies from its own sheet. **/
+	@Test
+	public function test203_TilemapTilesets(async:utest.Async):Void {
+		simpleMacroTest(203, "tilemapTilesets", () -> createMp().tilemapTilesets.create(), async, "tilemapTilesets", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test
