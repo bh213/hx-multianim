@@ -3654,6 +3654,20 @@ class BuilderUnitTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testARoughFurryCircleIsDrawnInOneWalkAlongItsOutline():Void {
+		// A circle of radius 200 is ~840 arc segments; rough and fringe every 2 px, ~630 points and
+		// ~630 tufts. Finding each along the outline from where the last one was is a few thousand
+		// steps; searching from the start for each is hundreds of thousands.
+		final g = new h2d.Graphics();
+		final spec = new bh.base.RoughEdge.RoughEdgeSpec(1, 2, 1, 3, 2, 1);
+		bh.base.RoughEdge.ellipse(g, 0, 0, 200, 200, 0xFF000000, -1, spec);
+		final before = bh.base.RoughEdge.searchSteps;
+		bh.base.RoughEdge.ellipse(g, 0, 0, 200, 200, 0xFF000000, -1, spec);
+		final steps = bh.base.RoughEdge.searchSteps - before;
+		Assert.isTrue(steps < 5000, "steps along the outline for one draw: " + steps);
+	}
+
+	@Test
 	public function testFringeTuftsReachOutwardFromTheShape():Void {
 		final b = graphicsBoundsOf("
 			#test programmable() {

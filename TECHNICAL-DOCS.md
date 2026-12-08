@@ -124,7 +124,7 @@ Codegen generates per-style setters: `setStyleColor_<name>()`, `setStyleFont_<na
 ### Graphics & Pixels
 
 Two primitive drawing elements:
-- **`graphics(color, lineWidth) { ... }`** — creates `h2d.Graphics` with shapes: `rect`, `circle`, `ellipse`, `arc`, `line`, `roundrect`, `polygon`. Supports conditional color via ternary expressions. Each shape takes an optional last argument `edge: rough(amount, step[, seed: n]) fringe(length, step[, seed: n])` (either or both; `PositionedGraphicsElement.edge`, a `GraphicsEdge`). A shape with an edge is drawn by `bh.base.RoughEdge` from both backends (builder `drawRoughGraphicsElement`, codegen `roughGraphicsElementExpr`, the values resolved into a `RoughEdgeSpec`): the outline is cut into pieces (a rect's 4 sides, a curve sampled about every 1.5 px), a point every `step` px along each piece, moved along its normal by a hash of (seed, piece, index), so it draws the same every time and on every target; the fringe's tufts are triangles pointing outward (by the outline's signed area), on a line on both sides. The edge's params are tracked like the shape's own (`collectGraphicsEdgeParamRefs`).
+- **`graphics(color, lineWidth) { ... }`** — creates `h2d.Graphics` with shapes: `rect`, `circle`, `ellipse`, `arc`, `line`, `roundrect`, `polygon`. Supports conditional color via ternary expressions. Each shape takes an optional last argument `edge: rough(amount, step[, seed: n]) fringe(length, step[, seed: n])` (either or both; `PositionedGraphicsElement.edge`, a `GraphicsEdge`). A shape with an edge is drawn by `bh.base.RoughEdge` from both backends (builder `drawRoughGraphicsElement`, codegen `roughGraphicsElementExpr`, the values resolved into a `RoughEdgeSpec`): the outline is cut into pieces (a rect's 4 sides, a curve sampled about every 1.5 px), a point every `step` px along each piece, moved along its normal by a hash of (seed, piece, index), so it draws the same every time and on every target; the fringe's tufts are triangles pointing outward (by the outline's signed area), on a line on both sides. The edge's params are tracked like the shape's own (`collectGraphicsEdgeParamRefs`). A draw is one walk along each piece (`at` and the tufts carry on from where the last point stood: `searchSteps` counts the steps) and allocates nothing once its static flat buffers (`src`/`pieceStart`, the moved `mx`/`my`/`md`/`movedStart`) have grown to the largest shape (`bufferGrowths`); codegen's redraw takes `RoughEdgeSpec.shared(…)` (`creationCount` stays) and gives a polygon corner by corner (`beginPolygon`/`polygonPoint`/`endPolygon`), not as a fresh array. A filled shape's `amount` past half its `step` (or a curve's radius) can make the moved outline cross itself: documented, not prevented.
 - **`pixels(...)`** — pixel-perfect primitives: `pixel`, `line`, `rect`, `filledRect`.
 
 ### Tilegroup
@@ -582,14 +582,17 @@ terrain adds its variants to the row as `ColumnTiles` tiles; `addObject` ends th
 so what is added later is drawn over it. Every sorted terrain of a row shares the object, keeping the
 tileset's order whatever the sort does with equal keys.
 
-**A cell that joins a terrain** (`cell x { joins: t }`, `TilesetCellDef.joins`, square grid only).
-`LayerEntry.joins` is the terrain's index; `readJoins` keeps, per cell, the highest terrain a layer cell
-covering it joins (`joinedIndex`, -1; read only when some layer has one, `anyJoins`). A ground's mask
+**A cell that counts as a terrain** (`cell x { countsAs: t }`, `TilesetCellDef.countsAs`, square grid
+only, a ground terrain: the parser refuses an overlay, which comes after every ground and would count
+as all of them). `LayerEntry.countsAs` is the terrain's index; `readJoins` keeps, per cell, the highest
+terrain a layer cell covering it counts as (`joinedIndex`, -1; read only when some layer has one,
+`anyJoins`; the internal names are from when the word was `joins:`). A ground's mask
 and `meetingPositions` read `countedAs` (the higher of the cell's own and the joined), a line's own
 mask counts its joined cells, and `withoutJoined` takes the joined cells out of where the terrains it
 joins over draw (for the corner format, corners with no cell of the terrain's own about them).
 `setCell` reads the joins again and draws one cell around. `drawnOn` (`cells:` terrains, animated
-frames) does not read them.
+frames) does not read them: it draws a ground only on cells whose own terrain is at or above it, so a
+counted terrain above the cell's own is not drawn there either way.
 
 **Overlays** (`over: true`, `TilesetTerrainDef.over`/`joins`; the parser refuses a ground terrain after
 an overlay, more than `TilemapLegendTools.MAX_OVERLAYS`, an overlay in a transition, an `edge x:` or a

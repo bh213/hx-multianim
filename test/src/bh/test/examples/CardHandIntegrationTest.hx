@@ -2021,6 +2021,51 @@ class CardHandIntegrationTest extends BuilderTestBase {
 		Assert.floatEquals(rest - 40 * 0.0025 * 1000, h.helper.cards[1].layoutPos.x, 0.01, "off: the old 0.0025 of the path a pixel");
 	}
 
+	@Test
+	public function testAHoverSettingSetToTheValueItHasLeavesARearrangeRunning():Void {
+		// A game may write the settings every frame; one that does not change them must not snap the
+		// cards still sliding to their new places.
+		final builder = BuilderTestBase.builderFromSource(CARD_WITH_PATHS_MANIM
+			+ "#rearrangePath animatedPath { path: cardArc  type: time  duration: 1.0 }");
+		final helper = new UICardHandHelper(new UITestScreen(), builder, {anchorX: 400, anchorY: 600, rearrangePathName: "rearrangePath",
+			hoverPopDistance: 20, hoverScale: 1.1, hoverNeighborSpread: 10});
+		helper.setHand([desc("a"), desc("b"), desc("c")]);
+		helper.discardCard("a");
+		final sliding = helper.activeAnimations.length;
+		Assert.isTrue(sliding > 0, "precondition: the cards left slide to their new places");
+		helper.hoverPopDistance = 20;
+		helper.hoverScale = 1.1;
+		helper.hoverNeighborSpread = 10;
+		helper.pathSpreadInPixels = helper.pathSpreadInPixels;
+		Assert.equals(sliding, helper.activeAnimations.length, "the same values: the slides go on");
+	}
+
+	@Test
+	public function testATargetingCardMovesWithItsSlotWhenAHoverSettingChanges():Void {
+		// The targeting card stands raised on its slot and the arrow starts there; a setting changed
+		// meanwhile lays the hand out again, and the card goes with its slot.
+		final h = createHelper({layoutMode: Linear, anchorX: 400, anchorY: 600, hoverPopDistance: 20, hoverScale: 1.1});
+		h.helper.setHand([desc("a"), desc("b"), desc("c")]);
+		final entry = h.helper.cards[1];
+		h.helper.startDragFromInteractive(entry);
+		h.helper.enterTargetingMode(entry);
+		h.helper.hoverPopDistance = 50;
+		h.helper.hoverScale = 1.3;
+		final pos = entry.layoutPos;
+		Assert.floatEquals(pos.x + pos.normalX * 50, entry.container.x, 0.01, "raised by the new distance on its slot");
+		Assert.floatEquals(pos.y + pos.normalY * 50, entry.container.y, 0.01);
+		Assert.floatEquals(1.3, entry.container.scaleX, 0.001, "at the new scale");
+	}
+
+	@Test
+	public function testALayoutPathOutsidePathLayoutIsAnError():Void {
+		// setLayoutPath refuses a hand not laid out along a path; the config does the same, rather
+		// than leave the path unused
+		Assert.raises(() -> createHelper({layoutMode: Linear, layoutPath: straightPath(0, 0, 100, 0)}), null,
+			"a layoutPath on a Linear hand");
+		Assert.raises(() -> createHelper({layoutPath: straightPath(0, 0, 100, 0)}), null, "on a Fan hand (the default)");
+	}
+
 }
 
 /** An element over (0, 0) to (100, 100) with the cursor it is given. **/

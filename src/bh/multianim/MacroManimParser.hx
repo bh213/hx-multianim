@@ -8807,13 +8807,16 @@ class MacroManimParser {
 		for (edgeTerrain in edges.keys())
 			if (Lambda.findIndex(terrains, x -> x.name == edgeTerrain) < 0) error('edge $edgeTerrain: tileset has no terrain $edgeTerrain');
 		for (c in cells) {
-			final joined = c.joins;
-			if (joined == null)
+			final counted = c.countsAs;
+			if (counted == null)
 				continue;
-			if (Lambda.findIndex(terrains, x -> x.name == joined) < 0)
-				error('cell ' + c.name + ': joins: tileset has no terrain $joined');
+			if (Lambda.findIndex(terrains, x -> x.name == counted) < 0)
+				error('cell ' + c.name + ': countsAs: tileset has no terrain $counted');
+			// overlays come after every ground: a cell counted as one would be every ground at once
+			if (overlayNames.contains(counted))
+				error('cell ' + c.name + ': countsAs: $counted is an overlay (over: true); a cell counts as a ground terrain for the autotiles around it');
 			if (gridKind != "orthogonal")
-				error('cell ' + c.name + ': joins: is for the square grid; off it a cell is drawn back to front with the ground');
+				error('cell ' + c.name + ': countsAs: is for the square grid; off it a cell is drawn back to front with the ground');
 		}
 		for (r in rises) {
 			final riseTerrain = r.terrain;
@@ -9409,7 +9412,7 @@ class MacroManimParser {
 		var offsetX:Null<Int> = null;
 		var offsetY:Null<Int> = null;
 		var fps:Null<Float> = null;
-		var joins:Null<String> = null;
+		var countsAs:Null<String> = null;
 		var autotile:Null<String> = null;
 		var collide:Null<TileCollide> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
@@ -9430,12 +9433,14 @@ class MacroManimParser {
 					expect(TColon);
 					if (autotile != null) error('cell $name: autotile already set');
 					autotile = expectIdentifierOrString();
-				case TIdentifier(s) if (isKeyword(s, "joins")):
-					// its cells count as that terrain for the autotiles around them, which is not drawn under it
+				case TIdentifier(s) if (isKeyword(s, "countsAs")):
+					// its cells count as that ground terrain for the autotiles around them, which is not drawn under it
 					advance();
 					expect(TColon);
-					if (joins != null) error('cell $name: joins already set');
-					joins = expectIdentifierOrString();
+					if (countsAs != null) error('cell $name: countsAs already set');
+					countsAs = expectIdentifierOrString();
+				case TIdentifier(s) if (isKeyword(s, "joins")):
+					error('cell $name: joins: is an overlay terrain\'s (the overlays its autotile counts as its own); a cell names the ground terrain it counts as with countsAs:');
 				case TIdentifier(s) if (isKeyword(s, "offset")):
 					// pixels its picture is moved, past the tileset's tileOffset
 					advance();
@@ -9483,7 +9488,7 @@ class MacroManimParser {
 			if (width != null) error('cell $name: autotile: draws one cell (or corner) a piece; size: is for an object of several cells');
 			if (fps != null) error('cell $name: autotile: picks its piece by the cells beside it; fps: plays frames of its name');
 			if (draw == "side") error('cell $name: autotile: is drawn on its cell or corner, not in place of a side (draw: side)');
-			if (joins != null) error('cell $name: autotile: joins the same cell beside it; joins: is for a cell drawn by its frames');
+			if (countsAs != null) error('cell $name: autotile: joins the same cell beside it; countsAs: is for a cell drawn by its frames');
 		}
 		if (width != null) {
 			final w:Int = width;
@@ -9509,7 +9514,7 @@ class MacroManimParser {
 			offsetX: offsetX,
 			offsetY: offsetY,
 			fps: fps,
-			joins: joins,
+			countsAs: countsAs,
 			autotile: autotile,
 			collide: collide,
 			metadata: metadata

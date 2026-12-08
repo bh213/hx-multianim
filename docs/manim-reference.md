@@ -292,7 +292,7 @@ Graphics shapes can also be used as standalone elements (shorthand for `graphics
 
 | Edge | Description |
 |------|-------------|
-| `rough(amount, step[, seed: n])` | A point every `step` px along the outline, each moved up to `amount` px across it (the corners too); `seed` (default 0, also positional) picks the wobble, the same on every draw |
+| `rough(amount, step[, seed: n])` | A point every `step` px along the outline, each moved up to `amount` px across it (the corners too); `seed` (default 0, also positional) picks the wobble, the same on every draw. Filled: keep `amount` below half the `step` and below a curve's radius, or the moved outline can cross itself and the fill leave holes |
 | `fringe(length, step[, seed: n])` | Tufts up to `length` px long (past the stroke's edge on an outlined shape) every `step` px along the outline, pointing outward, in the shape's colour; on a `line`, on both sides (alternating); an `arc` is edged along all it draws, its two radii too |
 
 A literal step at or below 0 is a parse error; one from a parameter is a `BuilderError` `graphics_edge` when drawn, as is a step that cuts one side into more than 20000 points. `rough` or `fringe` given twice in one `edge:` is a parse error.
@@ -1164,7 +1164,7 @@ Every index must resolve to a tile (build-time `BuilderError` codes `autotile_mi
 | `cell name { offset: x, y }` | Pixels its picture is moved, past the tileset's `tileOffset` (decor drawn a little lower than the walls it hangs on); where it sorts among the actors does not move with it (the tileset's offset and its cells, as above) |
 | `cell name { fps: n }` | Its frames are an animation, played in a loop, `n` a second (a float), instead of variants by position: every placed cell shows the same frame, one clock a cell shared by every layer and chunk. Drawn `under`/`over`/`top` (and on a raised cell's column) its frames are a run in the pass, as an animated terrain's; drawn `sorted`, each frame's object among the actors is held in one, shown in turn. Not with `draw: side` (its frames are its pieces: a parse error, or `tilemap_cell_fps` when a layer draws it so); `fps` more than 0 |
 | `cell name { size: w, h anchor: x, y }` | An object of several cells, `w` by `h`, the layer's character at its anchor (bottom-left by default); on the square grid its frames are `w` cells wide and at least `h` tall (a taller one reaches past its cells: over the cells behind it with `tileOffset: 0, -n`, a 3/4 view's top); drawn among the actors unless `draw:` says; its name and metadata on every cell it covers (`cellAt`, `metadataAt`, `objectAt`); inside the map, over no other cell of its layer (`tilemap_object_outside`, `tilemap_object_overlap`) |
-| `cell name { joins: terrain }` | Square grid: the cells it covers count as that terrain for the autotiles (and transitions) of the cells around them, and that terrain, and any between it and the cell's own, is not drawn under it; the cell's own terrain is. A slope piece the ground beside it runs into: the ground's top beside a slope is drawn as a top, not a corner. The corner format draws a corner where a cell of the terrain's own is about it, so a corner it shares with the ground reaches over the joining cell. Parse errors: a terrain the tileset has not, off the square grid, given twice |
+| `cell name { countsAs: terrain }` | Square grid: the cells it covers count as that ground terrain for the autotiles (and transitions) of the cells around them, and that terrain, and any between it and the cell's own, is not drawn under it; the cell's own terrain is. A slope piece the ground beside it runs into: the ground's top beside a slope is drawn as a top, not a corner. The corner format draws a corner where a cell of the terrain's own is about it, so a corner it shares with the ground reaches over the counted cell. Parse errors: a terrain the tileset has not, an overlay (`over: true`), off the square grid, given twice; `joins:` on a cell (an overlay terrain's word) |
 | `metadata { key:type => value, key => value }` | As `settings { }` are written, literals only; read with `metadataAt(x, y)`, a `BuilderResolvedSettings`; the engine gives no key a meaning |
 
 | Tile map | Description |
@@ -2135,7 +2135,7 @@ All fields are optional. Used with `UICardHandHelper` / `addCardHand()`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `layoutPathName` | String | Name of path in `paths{}` block |
-| `layoutPath` | `Path` | A path made in code, used in place of `layoutPathName`'s; `hand.setLayoutPath(path)` changes it on a live hand (null goes back to the named one; a hand not `PathLayout` throws) |
+| `layoutPath` | `Path` | A path made in code, used in place of `layoutPathName`'s; `hand.setLayoutPath(path)` changes it on a live hand (null goes back to the named one; a hand not `PathLayout` throws, and so does the constructor given one) |
 | `pathSpreadInPixels` | Bool | `hoverNeighborSpread` in pixels along the path (the next card moves that far along it). Default false: 0.0025 of the path a pixel, whatever its length |
 | `pathDistribution` | `PathDistribution` | `EvenArcLength` (uniform visual spacing) or `EvenRate` (equal rate increments) |
 | `pathOrientation` | `PathOrientation` | `Tangent`, `Straight`, or `TangentClamped(maxDeg)` |

@@ -2136,7 +2136,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `cell name { offset: x, y }` | Pixels its picture is moved, past the tileset's `tileOffset`: a banner drawn a few pixels lower than the wall it hangs on, in the wall's tileset. Where it sorts among the actors stays on its cells |
 | `cell name { fps: n }` | Its frames play in a loop, `n` a second, instead of being variants by position: a fountain's water, a torch. Every placed cell shows the same frame (one clock a cell, shared by every layer and chunk); drawn `sorted`, its frames take turns where the cell stands among the actors. Not with `draw: side`, whose frames are its pieces |
 | `cell name { size: w, h anchor: x, y }` | An object of several cells (a tree, a house) whose frames are `w` by `h` cells: the layer's character marks its `anchor` cell (its bottom-left one unless given, counted from its top-left), it is drawn among the actors standing on its feet unless `draw:` says otherwise, and every cell it covers is it (`cellAt`, `metadataAt`; `objectAt` says where its anchor is). It must lie inside the map and cover no other cell of its layer |
-| `cell name { joins: terrain }` | The cells it covers count as that terrain for the autotiles of the cells around them, and that terrain is not drawn under it (the cell's own terrain is): a slope piece seen from the side, a cell by two placed where the ground steps down a cell, its top cell over the sky. The ground beside it is drawn running into it, a top and not a corner. Square grid only |
+| `cell name { countsAs: terrain }` | The cells it covers count as that ground terrain for the autotiles of the cells around them, and that terrain is not drawn under it (the cell's own terrain is): a slope piece seen from the side, a cell by two placed where the ground steps down a cell, its top cell over the sky. The ground beside it is drawn running into it, a top and not a corner. Square grid only; a ground terrain, not an overlay. (An overlay's `joins:` is another thing: the overlays its autotile counts as its own; `joins:` on a cell is a parse error naming `countsAs:`.) |
 
 | In a terrain | |
 |---|---|
@@ -3528,7 +3528,10 @@ graphics (
 
 * `rough(amount, step[, seed: n])`: a point every `step` pixels along the outline (from each side's
   start, corners included), each moved up to `amount` pixels across the outline. A filled shape stays
-  filled to its moved outline, an outlined one is stroked along it.
+  filled to its moved outline, an outlined one is stroked along it. For a filled shape keep `amount`
+  below half the `step`, and below the radius of a curve (a small circle, a round rectangle's
+  corners): past that two neighbouring points can cross, the moved outline crosses itself and the
+  fill leaves holes where it does. An outline is only drawn jagged then, not wrong.
 * `fringe(length, step[, seed: n])`: tufts, small triangles up to `length` pixels long, every `step`
   pixels along the outline, pointing outward, in the shape's colour; on an outlined shape they reach
   `length` past the stroke's edge. On a `line` they alternate between its two sides. An `arc` is

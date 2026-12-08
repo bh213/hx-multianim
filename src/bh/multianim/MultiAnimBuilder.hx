@@ -6912,13 +6912,12 @@ class MultiAnimBuilder {
 				bh.base.RoughEdge.pie(g, at.x, at.y, resolveAsNumber(radius), hxd.Math.degToRad(resolveAsNumber(startAngle)),
 					hxd.Math.degToRad(resolveAsNumber(arcAngle)), resolveAsColorInteger(color), lw, spec);
 			case GEPolygon(color, style, points):
-				final flat:Array<Float> = [];
+				bh.base.RoughEdge.beginPolygon();
 				for (p in points) {
 					final pos = calculatePosition(p, gridCoordinateSystem, hexCoordinateSystem);
-					flat.push(pos.x + at.x);
-					flat.push(pos.y + at.y);
+					bh.base.RoughEdge.polygonPoint(pos.x + at.x, pos.y + at.y);
 				}
-				bh.base.RoughEdge.polygon(g, flat, resolveAsColorInteger(color), widthOf(style), spec);
+				bh.base.RoughEdge.endPolygon(g, resolveAsColorInteger(color), widthOf(style), spec);
 			case GELine(color, lineWidth, start, end):
 				final s = calculatePosition(start, gridCoordinateSystem, hexCoordinateSystem);
 				final e = calculatePosition(end, gridCoordinateSystem, hexCoordinateSystem);

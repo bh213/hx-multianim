@@ -15007,19 +15007,22 @@ bh_multianim_MacroManimParser.prototype = {
 		while(_g < cells.length) {
 			var c = cells[_g];
 			++_g;
-			var joined = [c.joins];
-			if(joined[0] == null) {
+			var counted = [c.countsAs];
+			if(counted[0] == null) {
 				continue;
 			}
-			if(Lambda.findIndex(terrains,(function(joined) {
+			if(Lambda.findIndex(terrains,(function(counted) {
 				return function(x) {
-					return x.name == joined[0];
+					return x.name == counted[0];
 				};
-			})(joined)) < 0) {
-				this.error("cell " + c.name + (": joins: tileset has no terrain " + joined[0]));
+			})(counted)) < 0) {
+				this.error("cell " + c.name + (": countsAs: tileset has no terrain " + counted[0]));
+			}
+			if(overlayNames.indexOf(counted[0]) != -1) {
+				this.error("cell " + c.name + (": countsAs: " + counted[0] + " is an overlay (over: true); a cell counts as a ground terrain for the autotiles around it"));
 			}
 			if(gridKind != "orthogonal") {
-				this.error("cell " + c.name + ": joins: is for the square grid; off it a cell is drawn back to front with the ground");
+				this.error("cell " + c.name + ": countsAs: is for the square grid; off it a cell is drawn back to front with the ground");
 			}
 		}
 		var _g = 0;
@@ -15785,7 +15788,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var offsetX = null;
 		var offsetY = null;
 		var fps = null;
-		var joins = null;
+		var countsAs = null;
 		var autotile = null;
 		var collide = null;
 		var metadata = new haxe_ds_StringMap();
@@ -15818,69 +15821,74 @@ bh_multianim_MacroManimParser.prototype = {
 							autotile = this.expectIdentifierOrString();
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"joins")) {
+							if(bh_multianim_MacroManimParser.isKeyword(s3,"countsAs")) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								if(joins != null) {
-									this.error("cell " + name + ": joins already set");
+								if(countsAs != null) {
+									this.error("cell " + name + ": countsAs already set");
 								}
-								joins = this.expectIdentifierOrString();
+								countsAs = this.expectIdentifierOrString();
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"offset")) {
-									this.advance();
-									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-									if(offsetX != null) {
-										this.error("cell " + name + ": offset already set");
-									}
-									offsetX = this.parseInteger();
-									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-									offsetY = this.parseInteger();
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"joins")) {
+									this.error("cell " + name + ": joins: is an overlay terrain's (the overlays its autotile counts as its own); a cell names the ground terrain it counts as with countsAs:");
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"fps")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"offset")) {
 										this.advance();
 										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-										if(fps != null) {
-											this.error("cell " + name + ": fps already set");
+										if(offsetX != null) {
+											this.error("cell " + name + ": offset already set");
 										}
-										var rate = this.parseFloat_();
-										if(rate <= 0) {
-											this.error("cell " + name + ": fps is more than 0 (frames a second), got " + rate);
-										}
-										fps = rate;
+										offsetX = this.parseInteger();
+										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+										offsetY = this.parseInteger();
 									} else {
 										var s6 = _g1;
-										if(bh_multianim_MacroManimParser.isKeyword(s6,"size")) {
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"fps")) {
 											this.advance();
 											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-											if(width != null) {
-												this.error("cell " + name + ": size already set");
+											if(fps != null) {
+												this.error("cell " + name + ": fps already set");
 											}
-											width = this.parseInteger();
-											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-											height = this.parseInteger();
-											if(width <= 0 || height <= 0) {
-												this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
+											var rate = this.parseFloat_();
+											if(rate <= 0) {
+												this.error("cell " + name + ": fps is more than 0 (frames a second), got " + rate);
 											}
+											fps = rate;
 										} else {
 											var s7 = _g1;
-											if(bh_multianim_MacroManimParser.isKeyword(s7,"anchor")) {
+											if(bh_multianim_MacroManimParser.isKeyword(s7,"size")) {
 												this.advance();
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-												if(anchorX != null) {
-													this.error("cell " + name + ": anchor already set");
+												if(width != null) {
+													this.error("cell " + name + ": size already set");
 												}
-												anchorX = this.parseInteger();
+												width = this.parseInteger();
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-												anchorY = this.parseInteger();
+												height = this.parseInteger();
+												if(width <= 0 || height <= 0) {
+													this.error("cell " + name + ": size is a width and a height in cells, each 1 or more");
+												}
 											} else {
 												var s8 = _g1;
-												if(bh_multianim_MacroManimParser.isKeyword(s8,"metadata")) {
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"anchor")) {
 													this.advance();
-													metadata = this.parseTileMetadata();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+													if(anchorX != null) {
+														this.error("cell " + name + ": anchor already set");
+													}
+													anchorX = this.parseInteger();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+													anchorY = this.parseInteger();
 												} else {
-													this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+													var s9 = _g1;
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+														this.advance();
+														metadata = this.parseTileMetadata();
+													} else {
+														this.error("unexpected cell property: " + Std.string(this.tokens[this.tpos].type));
+													}
 												}
 											}
 										}
@@ -15910,8 +15918,8 @@ bh_multianim_MacroManimParser.prototype = {
 			if(draw == "side") {
 				this.error("cell " + name + ": autotile: is drawn on its cell or corner, not in place of a side (draw: side)");
 			}
-			if(joins != null) {
-				this.error("cell " + name + ": autotile: joins the same cell beside it; joins: is for a cell drawn by its frames");
+			if(countsAs != null) {
+				this.error("cell " + name + ": autotile: joins the same cell beside it; countsAs: is for a cell drawn by its frames");
 			}
 		}
 		if(width != null) {
@@ -15932,7 +15940,7 @@ bh_multianim_MacroManimParser.prototype = {
 				draw = "actors";
 			}
 		}
-		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, offsetX : offsetX, offsetY : offsetY, fps : fps, joins : joins, autotile : autotile, collide : collide, metadata : metadata};
+		return { name : name, draw : draw, width : width, height : height, anchorX : anchorX, anchorY : anchorY, offsetX : offsetX, offsetY : offsetY, fps : fps, countsAs : countsAs, autotile : autotile, collide : collide, metadata : metadata};
 	}
 	,parseTilemapDraw: function(what) {
 		var where = this.expectIdentifierOrString();
@@ -26173,6 +26181,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**collide** — In a tileset's terrain, rise, ramp, bridge or cell: how its cells collide. `full`, `none` (clears what is under it), `half top|right|bottom|left`, `slope nw|ne|se|sw` (the solid corner), `oneway top|right|bottom|left` (solid to what comes in through that side), `poly(x, y, …)` (pixels from the cell's top left). In an autotile, `collide { 46: full, 0..15: half top }` by piece. A later source wins (terrain, overlays, side, layer cells); `map.collisionAt(cx, cy, ?level)`, `map.solidAt(x, y, ?level)`. Off the square grid full or none.\n\n```manim\nterrain water { autotile: shore  collide: full }\ncell fence { collide: half bottom }\n```";
 	case "corners":
 		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
+	case "countsAs":
+		return "**countsAs** — On a tileset `cell` (square grid): the ground terrain its cells count as for the autotiles around them; that terrain is not drawn under it. Not an overlay\n\n```manim\ncell slope { size: 1, 2  countsAs: ground }\n```";
 	case "ctx":
 		return "**$ctx** — Context properties\n\n`$ctx.width`, `$ctx.height`, `$ctx.random(min, max)`";
 	case "cut":
@@ -26200,7 +26210,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "import":
 		return "**import** — Import external .manim file\n\n```manim\nimport \"file.manim\" as \"name\"\n```";
 	case "joins":
-		return "**joins** — On an overlay (`over: true`): the overlays whose cells its autotile counts as its own, so no edge is drawn toward them. It is still drawn on its own cells alone\n\nOn a tileset `cell` (square grid): the terrain its cells count as for the autotiles around them; that terrain is not drawn under it\n\n```manim\nterrain walkNS { autotile: ns  over: true  joins: walkEW }\ncell slope { size: 1, 2  joins: ground }\n```";
+		return "**joins** — On an overlay (`over: true`): the overlays whose cells its autotile counts as its own, so no edge is drawn toward them. It is still drawn on its own cells alone. A tileset `cell` says `countsAs:` instead\n\n```manim\nterrain walkNS { autotile: ns  over: true  joins: walkEW }\n```";
 	case "mouth":
 		return "**mouth** — On a hex tileset's terrain drawn by a hex64 autotile (a river): the grounds its end runs into. A cell of it with at most one neighbour of its own, beside one of them, takes one side more toward it (the one most nearly opposite its own neighbour), so the river opens into the lake instead of ending in a spring pool\n\n```manim\nterrain river { autotile: river  over: true  mouth: shallow, deep }\n```";
 	case "on":

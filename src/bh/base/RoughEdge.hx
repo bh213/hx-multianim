@@ -7,20 +7,52 @@ import bh.multianim.BuilderError;
 	`graphics()` shape, resolved: a NaN step is no rough outline (or no fringe); a step given is above 0.
 **/
 class RoughEdgeSpec {
-	public final roughAmount:Float;
-	public final roughStep:Float;
-	public final roughSeed:Int;
-	public final fringeLength:Float;
-	public final fringeStep:Float;
-	public final fringeSeed:Int;
+	public var roughAmount(default, null):Float;
+	public var roughStep(default, null):Float;
+	public var roughSeed(default, null):Int;
+	public var fringeLength(default, null):Float;
+	public var fringeStep(default, null):Float;
+	public var fringeSeed(default, null):Int;
+
+	// Watchdog for tests, gated behind MULTIANIM_ALLOC_TRACK so production builds carry no count: a
+	// codegen redraw (every setParameter of an animated width) takes the shared spec, never a new one.
+	#if MULTIANIM_ALLOC_TRACK
+	public static var creationCount:Int = 0;
+	#end
 
 	public function new(roughAmount:Float, roughStep:Float, roughSeed:Int, fringeLength:Float, fringeStep:Float, fringeSeed:Int) {
+		set(roughAmount, roughStep, roughSeed, fringeLength, fringeStep, fringeSeed);
+		#if MULTIANIM_ALLOC_TRACK
+		creationCount++;
+		#end
+	}
+
+	public function set(roughAmount:Float, roughStep:Float, roughSeed:Int, fringeLength:Float, fringeStep:Float, fringeSeed:Int):RoughEdgeSpec {
 		this.roughAmount = roughAmount;
 		this.roughStep = roughStep;
 		this.roughSeed = roughSeed;
 		this.fringeLength = fringeLength;
 		this.fringeStep = fringeStep;
 		this.fringeSeed = fringeSeed;
+		return this;
+	}
+
+	// One spec for a draw that sets it and passes it straight on (codegen's redraw): single-threaded,
+	// and a draw reads it before it returns, never keeping it, so one instance serves every shape.
+	static var sharedSpec:Null<RoughEdgeSpec>;
+
+	/**
+		The shared spec set to these values, for a draw that passes it on at once (a redraw makes no spec).
+		Never keep it: the next call sets it again.
+	**/
+	public static function shared(roughAmount:Float, roughStep:Float, roughSeed:Int, fringeLength:Float, fringeStep:Float, fringeSeed:Int):RoughEdgeSpec {
+		var s = sharedSpec;
+		if (s == null) {
+			s = new RoughEdgeSpec(roughAmount, roughStep, roughSeed, fringeLength, fringeStep, fringeSeed);
+			sharedSpec = s;
+			return s;
+		}
+		return s.set(roughAmount, roughStep, roughSeed, fringeLength, fringeStep, fringeSeed);
 	}
 }
 
@@ -38,13 +70,85 @@ class RoughEdgeSpec {
 	pixels long or down to half that (past a stroke's edge on an outlined shape); on a line, on either
 	side in turn. Tufts stand on the rough outline
 	when there is one.
+
+	Drawing allocates nothing once its buffers have grown to the largest shape drawn: the outline and
+	the moved points are kept in static flat buffers (`src`, `mx`/`my`/`md`), written by index.
 **/
 class RoughEdge {
 	/** The most points a piece may be cut into: a step far smaller than the piece is a mistake, not a look. **/
 	static inline final MAX_POINTS = 20000;
 
+	// Watchdogs for tests, gated behind MULTIANIM_ALLOC_TRACK so production builds carry no count:
+	// `searchSteps`, the steps taken along a piece finding where a point or a tuft stands, and
+	// `bufferGrowths`, the writes past a buffer's end (each may grow it), both of which a redraw on
+	// every setParameter (an animated width) pays each time.
+	#if MULTIANIM_ALLOC_TRACK
+	public static var searchSteps:Int = 0;
+	public static var bufferGrowths:Int = 0;
+	#end
+
+	// The buffers a draw works in. Written and read within one public call, which calls nothing back
+	// (Heaps' Graphics only): single-threaded, never re-entered, so one set serves every shape.
+	// The outline: every piece's points (x, y, …) one after another, a piece's last point repeated as
+	// the next one's first; piece `s` is `src[pieceStart[s] ... pieceStart[s + 1]]`.
+	static final src:Array<Float> = [];
+	static var srcLen = 0;
+	static final pieceStart:Array<Int> = [0];
+	static var pieceCount = 0;
+	// Each piece's length, found once.
+	static final pieceLen:Array<Float> = [];
+	// The moved points, and how far along its piece each stands; piece `s`'s are `movedStart[s] ... movedStart[s + 1]`.
+	static final mx:Array<Float> = [];
+	static final my:Array<Float> = [];
+	static final md:Array<Float> = [];
+	static final movedStart:Array<Int> = [0];
+	// A polygon's corners given one by one (`beginPolygon`, `polygonPoint`), x, y, …
+	static final poly:Array<Float> = [];
+	static var polyLen = 0;
+
+	static inline function putF(a:Array<Float>, i:Int, v:Float):Void {
+		#if MULTIANIM_ALLOC_TRACK
+		if (i >= a.length) bufferGrowths++;
+		#end
+		a[i] = v;
+	}
+
+	static inline function putI(a:Array<Int>, i:Int, v:Int):Void {
+		#if MULTIANIM_ALLOC_TRACK
+		if (i >= a.length) bufferGrowths++;
+		#end
+		a[i] = v;
+	}
+
+	static inline function beginShape():Void {
+		srcLen = 0;
+		pieceCount = 0;
+		pieceStart[0] = 0;
+	}
+
+	static inline function point(x:Float, y:Float):Void {
+		putF(src, srcLen++, x);
+		putF(src, srcLen++, y);
+	}
+
+	static inline function endPiece():Void {
+		pieceCount++;
+		putI(pieceStart, pieceCount, srcLen);
+	}
+
+	static inline function segment(x0:Float, y0:Float, x1:Float, y1:Float):Void {
+		point(x0, y0);
+		point(x1, y1);
+		endPiece();
+	}
+
 	public static function rect(g:h2d.Graphics, x:Float, y:Float, w:Float, h:Float, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
-		render(g, [[x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]], true, color, lineWidth, spec);
+		beginShape();
+		segment(x, y, x + w, y);
+		segment(x + w, y, x + w, y + h);
+		segment(x + w, y + h, x, y + h);
+		segment(x, y + h, x, y);
+		render(g, true, color, lineWidth, spec);
 	}
 
 	public static function roundRect(g:h2d.Graphics, x:Float, y:Float, w:Float, h:Float, radius:Float, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
@@ -55,65 +159,102 @@ class RoughEdge {
 			rect(g, x, y, w, h, color, lineWidth, spec);
 			return;
 		}
-		final pieces:Array<Array<Float>> = [];
+		beginShape();
 		inline function side(x0:Float, y0:Float, x1:Float, y1:Float)
-			if (x0 != x1 || y0 != y1) pieces.push([x0, y0, x1, y1]);
+			if (x0 != x1 || y0 != y1) segment(x0, y0, x1, y1);
 		side(x + r, y, x + w - r, y);
-		pieces.push(arcPoints(x + w - r, y + r, r, r, -Math.PI / 2, Math.PI / 2));
+		arcPiece(x + w - r, y + r, r, r, -Math.PI / 2, Math.PI / 2);
 		side(x + w, y + r, x + w, y + h - r);
-		pieces.push(arcPoints(x + w - r, y + h - r, r, r, 0, Math.PI / 2));
+		arcPiece(x + w - r, y + h - r, r, r, 0, Math.PI / 2);
 		side(x + w - r, y + h, x + r, y + h);
-		pieces.push(arcPoints(x + r, y + h - r, r, r, Math.PI / 2, Math.PI / 2));
+		arcPiece(x + r, y + h - r, r, r, Math.PI / 2, Math.PI / 2);
 		side(x, y + h - r, x, y + r);
-		pieces.push(arcPoints(x + r, y + r, r, r, Math.PI, Math.PI / 2));
-		render(g, pieces, true, color, lineWidth, spec);
+		arcPiece(x + r, y + r, r, r, Math.PI, Math.PI / 2);
+		render(g, true, color, lineWidth, spec);
 	}
 
 	/** An ellipse (a circle when `rx == ry`) about (`cx`, `cy`), one piece from its rightmost point, clockwise. **/
 	public static function ellipse(g:h2d.Graphics, cx:Float, cy:Float, rx:Float, ry:Float, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
-		render(g, [arcPoints(cx, cy, rx, ry, 0, Math.PI * 2)], true, color, lineWidth, spec);
+		beginShape();
+		arcPiece(cx, cy, rx, ry, 0, Math.PI * 2);
+		render(g, true, color, lineWidth, spec);
 	}
 
 	/** What `drawPie` draws: from the centre to the arc's start, the arc, and back (angles in radians). **/
 	public static function pie(g:h2d.Graphics, cx:Float, cy:Float, radius:Float, start:Float, arc:Float, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
-		final curve = arcPoints(cx, cy, radius, radius, start, arc);
-		final n = curve.length;
-		render(g, [[cx, cy, curve[0], curve[1]], curve, [curve[n - 2], curve[n - 1], cx, cy]], true, color, lineWidth, spec);
+		beginShape();
+		// the centre to the arc's first point, filled in once the arc is written
+		point(cx, cy);
+		final spoke = srcLen;
+		point(0, 0);
+		endPiece();
+		final arcFrom = srcLen;
+		arcPiece(cx, cy, radius, radius, start, arc);
+		final arcTo = srcLen;
+		src[spoke] = src[arcFrom];
+		src[spoke + 1] = src[arcFrom + 1];
+		segment(src[arcTo - 2], src[arcTo - 1], cx, cy);
+		render(g, true, color, lineWidth, spec);
 	}
 
 	/** A polygon of `points` (x, y, x, y, …), closed. **/
 	public static function polygon(g:h2d.Graphics, points:Array<Float>, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
-		final n = points.length >> 1;
+		polyLen = 0;
+		for (v in points)
+			putF(poly, polyLen++, v);
+		endPolygon(g, color, lineWidth, spec);
+	}
+
+	/**
+		A polygon given corner by corner, with no array of its own (codegen's redraw): `beginPolygon()`,
+		`polygonPoint(x, y)` for each corner, then `endPolygon(…)` draws it, closed. Nothing else is drawn
+		by `RoughEdge` between the first and the last.
+	**/
+	public static function beginPolygon():Void {
+		polyLen = 0;
+	}
+
+	public static function polygonPoint(x:Float, y:Float):Void {
+		putF(poly, polyLen++, x);
+		putF(poly, polyLen++, y);
+	}
+
+	public static function endPolygon(g:h2d.Graphics, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
+		final n = polyLen >> 1;
 		if (n < 2)
 			return;
-		final pieces = [for (i in 0...n) [points[i * 2], points[i * 2 + 1], points[((i + 1) % n) * 2], points[((i + 1) % n) * 2 + 1]]];
-		render(g, pieces, true, color, lineWidth, spec);
+		beginShape();
+		for (i in 0...n) {
+			final k = ((i + 1) % n) * 2;
+			segment(poly[i * 2], poly[i * 2 + 1], poly[k], poly[k + 1]);
+		}
+		render(g, true, color, lineWidth, spec);
 	}
 
 	public static function line(g:h2d.Graphics, x0:Float, y0:Float, x1:Float, y1:Float, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
-		render(g, [[x0, y0, x1, y1]], false, color, lineWidth, spec);
+		beginShape();
+		segment(x0, y0, x1, y1);
+		render(g, false, color, lineWidth, spec);
 	}
 
-	/** Points along an elliptic arc, about one every pixel and a half, from `start` over `arc` radians (clockwise on screen). **/
-	static function arcPoints(cx:Float, cy:Float, rx:Float, ry:Float, start:Float, arc:Float):Array<Float> {
+	/** A piece of points along an elliptic arc, about one every pixel and a half, from `start` over `arc` radians (clockwise on screen). **/
+	static function arcPiece(cx:Float, cy:Float, rx:Float, ry:Float, start:Float, arc:Float):Void {
 		final length = Math.abs(arc) * (Math.abs(rx) + Math.abs(ry)) / 2;
 		var n = Math.ceil(length / 1.5);
 		if (n < 8) n = 8;
 		if (n > MAX_POINTS) n = MAX_POINTS;
-		final out:Array<Float> = [];
 		for (i in 0...n + 1) {
 			final a = start + arc * i / n;
-			out.push(cx + Math.cos(a) * rx);
-			out.push(cy + Math.sin(a) * ry);
+			point(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
 		}
-		return out;
+		endPiece();
 	}
 
 	/**
-		The outline of `pieces` (each a run of points, x, y, …, its last the next one's first), moved as
+		The outline in `src` (its pieces, each a run of points, its last the next one's first), moved as
 		`spec` says, drawn: filled (`lineWidth` below 0) or stroked, and the fringe's tufts over it.
 	**/
-	static function render(g:h2d.Graphics, pieces:Array<Array<Float>>, closed:Bool, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
+	static function render(g:h2d.Graphics, closed:Bool, color:Int, lineWidth:Float, spec:RoughEdgeSpec):Void {
 		// a NaN step: that style is not given; one given is above 0
 		final rough = spec.roughStep > 0;
 		final fringe = spec.fringeStep > 0;
@@ -121,27 +262,28 @@ class RoughEdge {
 			throw BuilderError.of('graphics edge: ' + (spec.roughStep <= 0 ? 'rough' : 'fringe') + '\'s step is pixels between points, above 0, got '
 				+ (spec.roughStep <= 0 ? spec.roughStep : spec.fringeStep), "graphics_edge");
 		// outward is to the right of the way the outline runs where it runs clockwise on screen
-		final outward = signedArea(pieces) >= 0 ? 1.0 : -1.0;
+		final outward = signedArea() >= 0 ? 1.0 : -1.0;
 		// per piece: its moved points and how far along the piece each one stands
-		final px:Array<Array<Float>> = [];
-		final py:Array<Array<Float>> = [];
-		final pd:Array<Array<Float>> = [];
-		for (s in 0...pieces.length) {
-			final piece = pieces[s];
-			final length = pieceLength(piece);
-			final xs:Array<Float> = [];
-			final ys:Array<Float> = [];
-			final ds:Array<Float> = [];
+		var moved = 0;
+		movedStart[0] = 0;
+		for (s in 0...pieceCount) {
+			final ps = pieceStart[s];
+			final pe = pieceStart[s + 1];
+			final length = pieceLength(ps, pe);
+			putF(pieceLen, s, length);
 			if (rough) {
 				final step = spec.roughStep;
 				if (length / step > MAX_POINTS)
 					throw BuilderError.of('graphics edge: rough step $step cuts a piece ' + Math.round(length) + ' pixels long into more than $MAX_POINTS points', "graphics_edge");
 				var j = 0;
+				// the points go along the piece in order: each found from where the last one was
+				atSeg = ps;
+				atStart = 0.0;
 				// the last point stands at least half a step before the piece's end (the next corner): one
 				// closer turns the outline so sharply there that a stroke's join spikes out
 				while (j * step < length - step * 0.5 || j == 0) {
 					final d = j * step;
-					at(piece, d);
+					at(ps, pe, d);
 					var x = atX;
 					var y = atY;
 					final off = (hash(spec.roughSeed, s, j) * 2 - 1) * spec.roughAmount;
@@ -153,36 +295,35 @@ class RoughEdge {
 						x += atNY * off;
 						y -= atNX * off;
 					}
-					xs.push(x);
-					ys.push(y);
-					ds.push(d);
+					putF(mx, moved, x);
+					putF(my, moved, y);
+					putF(md, moved, d);
+					moved++;
 					j++;
 				}
 			} else {
 				var d = 0.0;
-				var i = 0;
-				while (i + 3 < piece.length) {
-					xs.push(piece[i]);
-					ys.push(piece[i + 1]);
-					ds.push(d);
-					d += Math.sqrt(sq(piece[i + 2] - piece[i]) + sq(piece[i + 3] - piece[i + 1]));
+				var i = ps;
+				while (i + 3 < pe) {
+					putF(mx, moved, src[i]);
+					putF(my, moved, src[i + 1]);
+					putF(md, moved, d);
+					moved++;
+					d += Math.sqrt(sq(src[i + 2] - src[i]) + sq(src[i + 3] - src[i + 1]));
 					i += 2;
 				}
 			}
-			px.push(xs);
-			py.push(ys);
-			pd.push(ds);
+			putI(movedStart, s + 1, moved);
 		}
 		// an open outline ends at its last piece's end, moved as a piece's first point is
 		var endX = 0.0;
 		var endY = 0.0;
 		if (!closed) {
-			final last = pieces[pieces.length - 1];
-			endX = last[last.length - 2];
-			endY = last[last.length - 1];
+			endX = src[srcLen - 2];
+			endY = src[srcLen - 1];
 			if (rough) {
-				endX += (hash(spec.roughSeed, pieces.length, 0) * 2 - 1) * spec.roughAmount;
-				endY += (hash(spec.roughSeed ^ 0x5BD1E995, pieces.length, 0) * 2 - 1) * spec.roughAmount;
+				endX += (hash(spec.roughSeed, pieceCount, 0) * 2 - 1) * spec.roughAmount;
+				endY += (hash(spec.roughSeed ^ 0x5BD1E995, pieceCount, 0) * 2 - 1) * spec.roughAmount;
 			}
 		}
 
@@ -194,21 +335,19 @@ class RoughEdge {
 		var first = true;
 		var lastX = 0.0;
 		var lastY = 0.0;
-		for (s in 0...px.length) {
-			final xs = px[s];
-			final ys = py[s];
-			for (i in 0...xs.length) {
-				if (first) {
-					g.moveTo(xs[i], ys[i]);
-					first = false;
-				} else if (xs[i] != lastX || ys[i] != lastY)
-					g.lineTo(xs[i], ys[i]);
-				lastX = xs[i];
-				lastY = ys[i];
-			}
+		for (i in 0...moved) {
+			final x = mx[i];
+			final y = my[i];
+			if (first) {
+				g.moveTo(x, y);
+				first = false;
+			} else if (x != lastX || y != lastY)
+				g.lineTo(x, y);
+			lastX = x;
+			lastY = y;
 		}
 		if (closed)
-			g.lineTo(px[0][0], py[0][0]);
+			g.lineTo(mx[0], my[0]);
 		else
 			g.lineTo(endX, endY);
 		if (lineWidth < 0)
@@ -221,30 +360,34 @@ class RoughEdge {
 		g.beginFill(color, alpha);
 		// a stroked outline's tufts reach their length past the stroke's edge, not half hidden in it
 		final reach = lineWidth > 0 ? lineWidth / 2 : 0.0;
-		for (s in 0...pieces.length) {
-			final length = pieceLength(pieces[s]);
+		for (s in 0...pieceCount) {
+			final length = pieceLen[s];
 			final step = spec.fringeStep;
 			if (length / step > MAX_POINTS)
 				throw BuilderError.of('graphics edge: fringe step $step cuts a piece ' + Math.round(length) + ' pixels long into more than $MAX_POINTS tufts', "graphics_edge");
-			final xs = px[s];
-			final ys = py[s];
-			final ds = pd[s];
+			final ms = movedStart[s];
+			final me = movedStart[s + 1];
 			// where the piece ends: the next piece's first point (or the open outline's end)
-			final nextX = s + 1 < px.length ? px[s + 1][0] : (closed ? px[0][0] : endX);
-			final nextY = s + 1 < py.length ? py[s + 1][0] : (closed ? py[0][0] : endY);
+			final nextX = s + 1 < pieceCount ? mx[me] : (closed ? mx[0] : endX);
+			final nextY = s + 1 < pieceCount ? my[me] : (closed ? my[0] : endY);
 			var j = 0;
+			// the tufts go along the piece in order: each found from the point the last one stood after
+			var k = ms;
 			while ((j + 0.5) * step < length) {
 				final d = (j + 0.5) * step;
 				// the moved outline's point at d, and its way there
-				var k = 0;
-				while (k + 1 < ds.length && ds[k + 1] <= d)
+				while (k + 1 < me && md[k + 1] <= d) {
+					#if MULTIANIM_ALLOC_TRACK
+					searchSteps++;
+					#end
 					k++;
-				final ax = xs[k];
-				final ay = ys[k];
-				final bx = k + 1 < xs.length ? xs[k + 1] : nextX;
-				final by = k + 1 < ys.length ? ys[k + 1] : nextY;
-				final bd = k + 1 < ds.length ? ds[k + 1] : length;
-				final f = bd > ds[k] ? (d - ds[k]) / (bd - ds[k]) : 0;
+				}
+				final ax = mx[k];
+				final ay = my[k];
+				final bx = k + 1 < me ? mx[k + 1] : nextX;
+				final by = k + 1 < me ? my[k + 1] : nextY;
+				final bd = k + 1 < me ? md[k + 1] : length;
+				final f = bd > md[k] ? (d - md[k]) / (bd - md[k]) : 0;
 				final baseX = ax + (bx - ax) * f;
 				final baseY = ay + (by - ay) * f;
 				var tx = bx - ax;
@@ -277,47 +420,61 @@ class RoughEdge {
 	static var atY = 0.0;
 	static var atNX = 1.0;
 	static var atNY = 0.0;
+	// Where `at` left off: the segment it found (its first number's index in `src`) and how far along
+	// the piece that segment starts. Set to the piece's start before its first point; `d` only grows.
+	static var atSeg = 0;
+	static var atStart = 0.0;
 
-	/** The point `d` pixels along a piece (its last past its end) and the way it runs there, into `atX`, `atY`, `atNX`, `atNY`. **/
-	static function at(piece:Array<Float>, d:Float):Void {
-		var left = d;
-		var i = 0;
-		while (i + 3 < piece.length) {
-			final dx = piece[i + 2] - piece[i];
-			final dy = piece[i + 3] - piece[i + 1];
+	/**
+		The point `d` pixels along the piece `src[ps ... pe]` (its last past its end) and the way it runs
+		there, into `atX`, `atY`, `atNX`, `atNY`; looked for from where the last call found its point
+		(`atSeg`, `atStart`), so the points of a piece in order are one walk along it.
+	**/
+	static function at(ps:Int, pe:Int, d:Float):Void {
+		var i = atSeg;
+		var start = atStart;
+		while (i + 3 < pe) {
+			#if MULTIANIM_ALLOC_TRACK
+			searchSteps++;
+			#end
+			final dx = src[i + 2] - src[i];
+			final dy = src[i + 3] - src[i + 1];
 			final l = Math.sqrt(dx * dx + dy * dy);
-			if (l > 0 && (left <= l || i + 5 >= piece.length)) {
-				final f = left / l;
-				atX = piece[i] + dx * f;
-				atY = piece[i + 1] + dy * f;
+			if (l > 0 && (d - start <= l || i + 5 >= pe)) {
+				final f = (d - start) / l;
+				atX = src[i] + dx * f;
+				atY = src[i + 1] + dy * f;
 				atNX = dx / l;
 				atNY = dy / l;
+				atSeg = i;
+				atStart = start;
 				return;
 			}
-			left -= l;
+			start += l;
 			i += 2;
 		}
-		atX = piece[0];
-		atY = piece[1];
+		atX = src[ps];
+		atY = src[ps + 1];
 	}
 
-	static function pieceLength(piece:Array<Float>):Float {
+	static function pieceLength(ps:Int, pe:Int):Float {
 		var length = 0.0;
-		var i = 0;
-		while (i + 3 < piece.length) {
-			length += Math.sqrt(sq(piece[i + 2] - piece[i]) + sq(piece[i + 3] - piece[i + 1]));
+		var i = ps;
+		while (i + 3 < pe) {
+			length += Math.sqrt(sq(src[i + 2] - src[i]) + sq(src[i + 3] - src[i + 1]));
 			i += 2;
 		}
 		return length;
 	}
 
 	/** Twice the outline's area, positive where it runs clockwise on screen (y down). **/
-	static function signedArea(pieces:Array<Array<Float>>):Float {
+	static function signedArea():Float {
 		var area = 0.0;
-		for (piece in pieces) {
-			var i = 0;
-			while (i + 3 < piece.length) {
-				area += piece[i] * piece[i + 3] - piece[i + 2] * piece[i + 1];
+		for (s in 0...pieceCount) {
+			final pe = pieceStart[s + 1];
+			var i = pieceStart[s];
+			while (i + 3 < pe) {
+				area += src[i] * src[i + 3] - src[i + 2] * src[i + 1];
 				i += 2;
 			}
 		}

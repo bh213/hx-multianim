@@ -1184,7 +1184,7 @@ class TilemapTest extends BuilderTestBase {
 		final side = parseExpectingError(source(fenceMap('["+    ", "     ", "     ", "     "]', 'draw: side'), ''));
 		Assert.notNull(side);
 		if (side != null) Assert.stringContains("not in place of a side", side);
-		for (bad in ['size: 2, 1', 'fps: 4', 'draw: side', 'joins: grass']) {
+		for (bad in ['size: 2, 1', 'fps: 4', 'draw: side', 'countsAs: grass']) {
 			final e = parseExpectingError(source('', 'cell fence { autotile: fence16 $bad }'));
 			Assert.notNull(e, bad);
 			if (e != null) Assert.stringContains("autotile:", e);
@@ -1682,7 +1682,7 @@ class TilemapTest extends BuilderTestBase {
 		Assert.same(["0000", "0110", "0000"], rowsOf(drawn.filter(a -> a.name == "water")[0].grid), "the water's own is its own cells");
 	}
 
-	// ===== A cell that joins a terrain (`joins:`) =====
+	// ===== A cell that counts as a terrain (`countsAs:`) =====
 
 	/**
 		Ground seen from the side, stepping down a cell at column 1, with a slope piece of one cell by
@@ -1705,9 +1705,9 @@ class TilemapTest extends BuilderTestBase {
 		if (plain.length == 0)
 			return;
 		Assert.same(["00000", "10000", "11111", "11111"], rowsOf(plain[0].grid),
-			"without joins: the slope's top cell is sky to the ground beside it, which draws a corner there");
+			"without countsAs: the slope's top cell is sky to the ground beside it, which draws a corner there");
 		Assert.equals(0, Autotile.getNeighborMask8(plain[0].grid, 0, 1) & Autotile.E);
-		final joined = autotilesWithMasksDrawn(slopeMap("joins: ground", " s   ")).filter(a -> a.name == "ground");
+		final joined = autotilesWithMasksDrawn(slopeMap("countsAs: ground", " s   ")).filter(a -> a.name == "ground");
 		Assert.equals(1, joined.length);
 		if (joined.length == 0)
 			return;
@@ -1726,7 +1726,7 @@ class TilemapTest extends BuilderTestBase {
 			#m tilemap { tileset: plains size: 3, 3 legend { ".": grass, "d": dirt, "~": water } terrain: ["...", ".d~", "..."]
 				layer things { legend { "w": wet } rows: ["   ", " w ", "   "] } }
 		',
-			'cell wet { joins: water }', 'wet: 16, 8, 8, 8');
+			'cell wet { countsAs: water }', 'wet: 16, 8, 8, 8');
 		final drawn = autotilesWithMasksDrawn(builderFromSource(source2).buildTilemap("m"));
 		final water = drawn.filter(a -> a.name == "water");
 		Assert.isTrue(water.length >= 1);
@@ -1743,7 +1743,7 @@ class TilemapTest extends BuilderTestBase {
 
 	@Test
 	public function testAJoiningCellPlacedOrTakenAwayDrawsTheCellsAroundItAgain() {
-		final map = slopeMap("joins: ground", "     ");
+		final map = slopeMap("countsAs: ground", "     ");
 		map.redraw();
 		Assert.equals(-1, @:privateAccess map.joinedIndex[1 * 5 + 1], "no slope, no join");
 		map.setCell("slopes", 1, 2, "s");
@@ -1757,12 +1757,30 @@ class TilemapTest extends BuilderTestBase {
 
 	@Test
 	public function testJoinsIsCheckedWhenParsed() {
-		Assert.stringContains("joins: tileset has no terrain rock", parseExpectingError(source("", "cell slope { joins: rock }")));
-		Assert.stringContains("joins: is for the square grid", parseExpectingError('
+		Assert.stringContains("countsAs: tileset has no terrain rock", parseExpectingError(source("", "cell slope { countsAs: rock }")));
+		Assert.stringContains("countsAs: is for the square grid", parseExpectingError('
 			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8 }
-			#t tileset { grid: isometric, 16, 8 atlas: "fp" terrain grass { cells: "grass" } cell slope { joins: grass } }
+			#t tileset { grid: isometric, 16, 8 atlas: "fp" terrain grass { cells: "grass" } cell slope { countsAs: grass } }
 		'));
-		Assert.stringContains("joins already set", parseExpectingError(source("", "cell slope { joins: dirt joins: dirt }")));
+		Assert.stringContains("countsAs already set", parseExpectingError(source("", "cell slope { countsAs: dirt countsAs: dirt }")));
+	}
+
+	@Test
+	public function testACellCannotCountAsAnOverlay() {
+		// An overlay is listed after every ground terrain: a cell counted as one would count as every
+		// ground at once, and the overlay's own autotile never reads it.
+		final error = parseExpectingError(source("", "terrain walk { autotile: dirt  over: true } cell plank { countsAs: walk }"));
+		Assert.notNull(error, "a cell's countsAs: naming an overlay is refused when parsed");
+		if (error != null) Assert.stringContains("cell plank: countsAs: walk is an overlay (over: true)", error);
+	}
+
+	@Test
+	public function testACellsJoinsIsAnErrorNamingCountsAs() {
+		// joins: is an overlay terrain's word (the overlays its autotile counts as its own); a cell's
+		// was renamed countsAs:, and the old spelling says so
+		final error = parseExpectingError(source("", "cell slope { joins: dirt }"));
+		Assert.notNull(error);
+		if (error != null) Assert.stringContains("a cell names the ground terrain it counts as with countsAs:", error);
 	}
 
 	/** The coast map off the square grid: what tile an autotile puts on which cell, recorded as the map draws them back to front. **/

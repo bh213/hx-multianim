@@ -93,4 +93,24 @@ class CodegenIncrementalGfxPxTest extends BuilderTestBase {
 		Assert.notNull(pl, "PixelLines should still exist after setVal");
 		assertPixelRect(pl, 50, RED, "after setVal(50) — requires codegen redraw");
 	}
+
+	@Test
+	public function testARoughEdgeRedrawMakesNoSpecAndGrowsNoBuffer():Void {
+		// test 189's rect has a rough edge of $w, $amount and $seed: each setParameter redraws it. Once
+		// RoughEdge's buffers have grown to the widest rect, a redraw makes no spec and no array.
+		final inst = createMp().roughEdges.create();
+		inst.setParameter("w", 80);
+		inst.setParameter("w", 40);
+		final specs = bh.base.RoughEdge.RoughEdgeSpec.creationCount;
+		final growths = bh.base.RoughEdge.bufferGrowths;
+		for (i in 0...20) {
+			inst.setParameter("w", 40 + i * 2);
+			inst.setParameter("amount", 0.5 + i * 0.1);
+			inst.setParameter("seed", i);
+		}
+		Assert.equals(0, bh.base.RoughEdge.RoughEdgeSpec.creationCount - specs,
+			"a codegen redraw takes the shared spec. Made " + (bh.base.RoughEdge.RoughEdgeSpec.creationCount - specs) + " across 60 redraws.");
+		Assert.equals(0, bh.base.RoughEdge.bufferGrowths - growths,
+			"a redraw no larger than one before writes only within RoughEdge's buffers. Grew " + (bh.base.RoughEdge.bufferGrowths - growths) + " times across 60 redraws.");
+	}
 }

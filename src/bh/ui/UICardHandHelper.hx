@@ -358,6 +358,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		// Path layout
 		layoutPathName = config != null ? config.layoutPathName : null;
 		codeLayoutPath = config != null ? config.layoutPath : null;
+		if (codeLayoutPath != null && layoutMode != PathLayout)
+			throw 'CardHandConfig.layoutPath: the hand is laid out ' + layoutMode + ', not PathLayout (config layoutMode), so the path would go unused';
 		pathSpreadInPixels = config != null && config.pathSpreadInPixels == true;
 		pathDistribution = config != null && config.pathDistribution != null ? config.pathDistribution : EvenArcLength;
 		pathOrientation = config != null && config.pathOrientation != null ? config.pathOrientation : Tangent;
@@ -707,25 +709,35 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		relayout();
 	}
 
+	// A value set again as it is changes nothing: a game may write these every frame, and laying the
+	// hand out again would snap the cards still sliding to their places.
 	function set_hoverPopDistance(v:Float):Float {
+		if (v == hoverPopDistance)
+			return v;
 		hoverPopDistance = v;
 		relayout();
 		return v;
 	}
 
 	function set_hoverScale(v:Float):Float {
+		if (v == hoverScale)
+			return v;
 		hoverScale = v;
 		relayout();
 		return v;
 	}
 
 	function set_hoverNeighborSpread(v:Float):Float {
+		if (v == hoverNeighborSpread)
+			return v;
 		hoverNeighborSpread = v;
 		relayout();
 		return v;
 	}
 
 	function set_pathSpreadInPixels(v:Bool):Bool {
+		if (v == pathSpreadInPixels)
+			return v;
 		pathSpreadInPixels = v;
 		relayout();
 		return v;
@@ -1121,8 +1133,17 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			var pos = positions[i];
 			entry.layoutPos = pos;
 
-			if (entry.state == Dragging || entry.state == Targeting)
+			if (entry.state == Dragging)
 				continue;
+			if (entry.state == Targeting) {
+				// it stands raised on its slot, the arrow starting there: it goes with the slot (as in
+				// rearrangeCards), at the hover's distance and scale as they are now
+				entry.container.setPosition(pos.x + pos.normalX * hoverPopDistance, pos.y + pos.normalY * hoverPopDistance);
+				entry.container.rotation = pos.rotation;
+				entry.container.scaleX = hoverScale;
+				entry.container.scaleY = hoverScale;
+				continue;
+			}
 
 			if (animated && entry.state == InHand) {
 				animateCardTo(entry, entry.container.x, entry.container.y, pos.x, pos.y, entry.container.rotation,

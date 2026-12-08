@@ -1255,11 +1255,12 @@ typedef TilesetCellDef = {
 	/** `fps: n`: its frames are an animation played in a loop, n a second, instead of variants by position. **/
 	var ?fps:Float;
 	/**
-		`joins: terrain`: the cells it covers count as that terrain for the autotiles of the cells
-		around them, and that terrain (and any between it and the cell's own) is not drawn under it: a
-		slope piece that the ground beside it runs into, with no corner or edge drawn against it.
+		`countsAs: terrain`: the cells it covers count as that ground terrain for the autotiles of the
+		cells around them, and that terrain (and any between it and the cell's own) is not drawn under
+		it: a slope piece that the ground beside it runs into, with no corner or edge drawn against it.
+		(An overlay terrain's `joins:` is another thing: the overlays its autotile counts as its own.)
 	**/
-	var ?joins:String;
+	var ?countsAs:String;
 	/**
 		`autotile: name`: drawn by a `connect16` autotile in place of frames of its name, the piece
 		joining it to the same cell on each of its four sides (N 1, E 2, S 4, W 8): a fence, a wall, a

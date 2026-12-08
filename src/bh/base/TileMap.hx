@@ -180,8 +180,8 @@ private typedef LayerEntry = {
 	final offsetY:Int;
 	/** The clock its frames play by (`fps:` on its cell), an index into the map's clocks; -1: its frames are variants by position. **/
 	final clock:Int;
-	/** The terrain its cells count as for the autotiles around them (`joins:` on its cell), by index; -1 for none. **/
-	final joins:Int;
+	/** The ground terrain its cells count as for the autotiles around them (`countsAs:` on its cell), by index; -1 for none. **/
+	final countsAs:Int;
 	/** The connect16 autotile it is drawn by (`autotile:` on its cell), its piece picked by the same cell beside it; null: by its frames. Its `frames` are then every piece, for how far it reaches. **/
 	final autotile:Null<String>;
 	/** Its turn as the legend or a rule writes it (`Autotile.transform`'s bits), 0 for none. **/
@@ -479,7 +479,7 @@ class TileMap extends h2d.Object {
 	// Per character of the terrain legend: the ground's index (-1 for none) and the set of overlays
 	var legendGround:Map<String, Int> = [];
 	var legendOverlays:Map<String, Int> = [];
-	// Per cell: the highest terrain a layer cell over it joins (`joins:`), -1 for none; and whether any
+	// Per cell: the highest terrain a layer cell over it counts as (`countsAs:`), -1 for none; and whether any
 	// layer's legend has a cell that joins, so a map without one is read and drawn as it always was
 	var joinedIndex:Array<Int> = [];
 	var anyJoins = false;
@@ -856,7 +856,7 @@ class TileMap extends h2d.Object {
 					offsetX: (cell != null && cell.offsetX != null ? cell.offsetX : 0) + layerDx,
 					offsetY: (cell != null && cell.offsetY != null ? cell.offsetY : 0) + layerDy,
 					clock: cellClockOf(cell, frames, cellClocks),
-					joins: cell != null && cell.joins != null ? terrainIndexOf(cell.joins) : -1,
+					countsAs: cell != null && cell.countsAs != null ? terrainIndexOf(cell.countsAs) : -1,
 					autotile: autotile,
 				});
 			}
@@ -888,7 +888,7 @@ class TileMap extends h2d.Object {
 		anyJoins = false;
 		for (entries in layerEntries)
 			for (e in entries)
-				if (e.joins >= 0) anyJoins = true;
+				if (e.countsAs >= 0) anyJoins = true;
 		joinedIndex = [for (_ in 0...cells) -1];
 		if (anyJoins)
 			readJoins({x0: 0, y0: 0, x1: width, y1: height});
@@ -2470,7 +2470,7 @@ class TileMap extends h2d.Object {
 		final autotiled = (at[i] >= 0 && entries[at[i]].autotile != null) || (newEntry >= 0 && entries[newEntry].autotile != null);
 		at[i] = newEntry;
 		// a cell that joins a terrain changes the autotiles of the cells around it too
-		final joining = anyJoins && ((old != null && joinsAny(old)) || (newEntry >= 0 && entries[newEntry].joins >= 0));
+		final joining = anyJoins && ((old != null && joinsAny(old)) || (newEntry >= 0 && entries[newEntry].countsAs >= 0));
 		if (anyJoins) {
 			if (old != null)
 				readJoins(old);
@@ -2489,7 +2489,7 @@ class TileMap extends h2d.Object {
 
 	/**
 		The terrain each cell of a rectangle joins, worked out again from every layer: the highest that
-		a layer cell covering it says (`joins:`), -1 where none does.
+		a layer cell covering it says (`countsAs:`), -1 where none does.
 	**/
 	function readJoins(r:CellRect):Void {
 		for (y in r.y0...r.y1)
@@ -2500,7 +2500,7 @@ class TileMap extends h2d.Object {
 					final anchor = covers[li][index];
 					if (anchor < 0)
 						continue;
-					final j = entryAt(li, anchor).joins;
+					final j = entryAt(li, anchor).countsAs;
 					if (j > joined) joined = j;
 				}
 				joinedIndex[index] = joined;
@@ -2529,7 +2529,7 @@ class TileMap extends h2d.Object {
 
 	/**
 		Positions terrain `i`'s autotile draws at (`drawnPositions`) with those taken out where a
-		layer cell joins it in place of a cell of its own (`joins:`): a cell there, or for the corner
+		layer cell joins it in place of a cell of its own (`countsAs:`): a cell there, or for the corner
 		format a corner whose every cell of the terrain about it is such a cell. The same rows, changed.
 	**/
 	function withoutJoined(where:Null<Array<Array<Int>>>, i:Int, format:AutotileFormat, r:CellRect):Null<Array<Array<Int>>> {
@@ -2783,9 +2783,13 @@ class TileMap extends h2d.Object {
 			final duration = clock.seconds;
 			clock.time += dt;
 			var index = clock.index;
-			while (clock.time >= duration) {
-				clock.time -= duration;
-				index = (index + 1) % frames;
+			if (clock.time >= duration) {
+				// every frame passed at once, so a long step (after a pause) costs no more than a short one
+				final passed = Math.ffloor(clock.time / duration);
+				clock.time -= passed * duration;
+				if (clock.time < 0)
+					clock.time = 0;
+				index = (index + Std.int(passed % frames)) % frames;
 			}
 			if (index != clock.index) {
 				clock.index = index;
@@ -3161,7 +3165,7 @@ class TileMap extends h2d.Object {
 				for (cx in passRect.x0...passRect.x1) {
 					final index = cy * width + cx;
 					// an overlay: its own cells and those of the overlays it joins; a line: its own cells and
-					// those a layer cell joins it on (`joins:` on a cell)
+					// those a layer cell joins it on (`countsAs:` on a cell)
 					row[cx - passRect.x0] = (joins != 0 ? (overlayBits[index] & joins) != 0 : terrainIndex[index] == i || joinedIndex[index] == i) ? 1 : 0;
 				}
 			}

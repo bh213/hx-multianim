@@ -6577,7 +6577,8 @@ class ProgrammableCodeGen {
 		final fSize = fringe != null ? rvToExpr(fringe.size) : macro 0.0;
 		final fStep = fringe != null ? rvToExpr(fringe.step) : macro Math.NaN;
 		final fSeed = fringe != null ? rvToExprInt(fringe.seed) : macro 0;
-		final specExpr = macro new bh.base.RoughEdge.RoughEdgeSpec($rSize, $rStep, $rSeed, $fSize, $fStep, $fSeed);
+		// the shared spec: a redraw (every setParameter of a param the shape uses) makes none
+		final specExpr = macro bh.base.RoughEdge.RoughEdgeSpec.shared($rSize, $rStep, $rSeed, $fSize, $fStep, $fSeed);
 		inline function widthOf(style:GraphicsStyle):Expr
 			return switch style {
 				case GSFilled: macro -1.0;
@@ -6625,16 +6626,16 @@ class ProgrammableCodeGen {
 			case GEPolygon(color, style, points):
 				final c = rvToExpr(color);
 				final lw = widthOf(style);
-				final flat:Array<Expr> = [];
+				// corner by corner into RoughEdge's own buffer, so a redraw makes no array
+				final corners:Array<Expr> = [macro bh.base.RoughEdge.beginPolygon()];
 				for (p in points) {
 					final xy = coordsToXYExprs(p, pos, node);
 					final x = xy.x;
 					final y = xy.y;
-					flat.push(macro $px + $x);
-					flat.push(macro $py + $y);
+					corners.push(macro bh.base.RoughEdge.polygonPoint($px + $x, $py + $y));
 				}
-				final arr:Expr = {expr: EArrayDecl(flat), pos: pos};
-				macro bh.base.RoughEdge.polygon(_g, ($arr : Array<Float>), $c, $lw, _spec);
+				corners.push(macro bh.base.RoughEdge.endPolygon(_g, $c, $lw, _spec));
+				macro $b{corners};
 			case GELine(color, lineWidth, start, end):
 				final c = rvToExpr(color);
 				final lw = rvToExpr(lineWidth);
