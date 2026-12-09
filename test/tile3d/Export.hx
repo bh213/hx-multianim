@@ -99,6 +99,63 @@ class Export {
 	static function crop(rows:Array<String>, x0:Int, y0:Int, w:Int, h:Int):Array<String>
 		return [for (y in y0...y0 + h) rows[y].substr(x0, w)];
 
+	/**
+		A case's `things` rows with an object of several cells left out where it would reach past them: one
+		of the case beside it, anchored in the ring, whose other cells the cut left out (the check's map has
+		them all). Each character's footprint as `SquareCheck`'s tileset says (`size:`, `anchor:`, the
+		character bottom-left by default).
+	**/
+	static function fitted(rows:Array<String>):Array<String> {
+		final out = rows.copy();
+		for (y in 0...rows.length)
+			for (x in 0...rows[y].length) {
+				// width, height, and the character's cell in the footprint
+				final f:Null<Array<Int>> = switch rows[y].charAt(x) {
+					case "H": [2, 2, 0, 1];
+					case "K": [2, 2, 1, 0];
+					case "G": [2, 1, 0, 0];
+					case "P": [1, 2, 0, 1];
+					default: null;
+				};
+				if (f == null)
+					continue;
+				final left = x - f[2], top = y - f[3];
+				if (left < 0 || top < 0 || left + f[0] > rows[y].length || top + f[1] > rows.length)
+					out[y] = out[y].substr(0, x) + " " + out[y].substr(x + 1);
+			}
+		return out;
+	}
+
+	/**
+		A case's levels rows with the ring's ramps, cuts and bridges (any cell not a digit) made the level
+		beside them in the row: they belong to the cases beside it, and the cut leaves out the higher cells
+		they stand against, so the map would not build.
+	**/
+	static function plainRing(rows:Array<String>):Array<String> {
+		final digit = (c:String) -> c >= "0" && c <= "9";
+		return [
+			for (y in 0...rows.length) {
+				final r = rows[y];
+				final b = new StringBuf();
+				for (x in 0...r.length) {
+					final c = r.charAt(x);
+					final ring = x < MARGIN || y < MARGIN || x >= r.length - MARGIN || y >= rows.length - MARGIN;
+					if (!ring || digit(c)) {
+						b.add(c);
+						continue;
+					}
+					var level = "0";
+					for (d in 1...r.length) {
+						if (x - d >= 0 && digit(r.charAt(x - d))) { level = r.charAt(x - d); break; }
+						if (x + d < r.length && digit(r.charAt(x + d))) { level = r.charAt(x + d); break; }
+					}
+					b.add(level);
+				}
+				b.toString();
+			}
+		];
+	}
+
 	/** `rows` with `MARGIN` cells of `fill` all round. **/
 	static function padded(rows:Array<String>, fill:String):Array<String> {
 		final side = StringTools.lpad("", fill, MARGIN);
@@ -152,11 +209,11 @@ class Export {
 						case "things": rows.things;
 						default: rows.fences;
 					};
-					Reflect.setField(caseLayers, name, l.corners ? crop(all, x0, y0, w + 1, h + 1) : crop(all, x0, y0, w, h));
+					Reflect.setField(caseLayers, name, l.corners ? crop(all, x0, y0, w + 1, h + 1) : name == "things" ? fitted(crop(all, x0, y0, w, h)) : crop(all, x0, y0, w, h));
 				}
 				cases.push({
 					label: cat.cases[i].label,
-					levels: crop(rows.levels, x0, y0, w, h),
+					levels: plainRing(crop(rows.levels, x0, y0, w, h)),
 					terrain: crop(rows.terrain, x0, y0, w, h),
 					layers: caseLayers,
 				});
