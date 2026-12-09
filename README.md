@@ -18,6 +18,8 @@ Browse all rendered examples: **[Visual Test Report](https://bh213.github.io/hx-
 
 90+ visual tests covering UI components, layouts, filters, particles, animated paths, and more. Tests run automatically on every push via GitHub Actions.
 
+Tile maps against 3D renders of the same solids, on every grid: **[Tile Maps Report](https://bh213.github.io/hx-multianim/tile3d-report/index.html)**
+
 ## Documentation
 
 - **[.manim Format Reference](docs/manim.md)** — UI elements, programmables, layouts, graphics, particles, and data blocks

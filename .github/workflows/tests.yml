@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
   workflow_call:
     inputs:
@@ -294,14 +294,14 @@ jobs:
         # Disable Jekyll processing
         touch _report/.nojekyll
 
-    - name: Deploy test report to GitHub Pages (main)
+    - name: Deploy test report to GitHub Pages (push; dev under dev/)
       if: always() && github.event_name == 'push' && matrix.mode == 'standard' && !inputs.skip-report-deploy
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./_report
         publish_branch: gh-pages
-        destination_dir: test-report
+        destination_dir: ${{ github.ref_name == 'main' && 'test-report' || format('{0}/test-report', github.ref_name) }}
         keep_files: true
 
     - name: Deploy test report to GitHub Pages (PR)
@@ -376,7 +376,8 @@ jobs:
     # held to test/tile3d/baseline.txt. Local equivalent: test.bat 3d (report: build/tile3d/index.html).
     name: Tile maps against 3D
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # about 6.5 min on a fast desktop; a runner with software GL is slower
+    timeout-minutes: 40
 
     steps:
     - name: Checkout code
@@ -431,3 +432,80 @@ jobs:
         name: tile3d-report
         path: build/tile3d/
         if-no-files-found: warn
+
+  tile3d-publish:
+    # The tile3d report on GitHub Pages, as the test report is: tile3d-report/ on a push to main
+    # (dev/tile3d-report/ on one to dev),
+    # pr-<n>/tile3d-report/ on a pull request (with a comment linking it). After the test job,
+    # so the two never push gh-pages at once.
+    name: Publish tile maps report
+    needs: [tile3d, test]
+    if: always() && needs.tile3d.result != 'skipped' && needs.tile3d.result != 'cancelled' && ((github.event_name == 'push' && !inputs.skip-report-deploy) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Download report
+      uses: actions/download-artifact@v4
+      with:
+        name: tile3d-report
+        path: _tile3d
+
+    - name: Prepare report for deployment
+      id: report
+      run: |
+        # the generated tilesets and atlases the run read: no page shows them
+        rm -rf _tile3d/res
+        find _tile3d -name '*.manim' -delete
+        touch _tile3d/.nojekyll
+        RESULT=$(tail -n 1 _tile3d/result.txt 2>/dev/null || echo "The run produced no result (result.txt missing)")
+        echo "result=$RESULT" >> $GITHUB_OUTPUT
+
+    - name: Deploy report to GitHub Pages (push; dev under dev/)
+      if: github.event_name == 'push'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: ${{ github.ref_name == 'main' && 'tile3d-report' || format('{0}/tile3d-report', github.ref_name) }}
+        keep_files: true
+
+    - name: Deploy report to GitHub Pages (PR)
+      if: github.event_name == 'pull_request'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: pr-${{ github.event.pull_request.number }}/tile3d-report
+        keep_files: true
+
+    - name: Comment PR with the report
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      env:
+        RESULT: ${{ steps.report.outputs.result }}
+      with:
+        script: |
+          const prNumber = context.payload.pull_request.number;
+          const { owner, repo } = context.repo;
+          const reportUrl = `https://${owner}.github.io/${repo}/pr-${prNumber}/tile3d-report/index.html`;
+          const result = (process.env.RESULT || '').trim();
+          const passed = result.startsWith('PASS');
+          const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number: prNumber });
+          const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('## Tile Maps Against 3D'));
+          const body = [
+            '## Tile Maps Against 3D',
+            '',
+            `${passed ? ':white_check_mark:' : ':x:'} **Result:** ${result}`,
+            '',
+            `**[View Full Report](${reportUrl})**`,
+            '',
+            '_Each category against test/tile3d/baseline.txt; failing cases pictured with the 3D and the differing pixels._',
+            '_Note: GitHub Pages may take up to a minute to update after deployment._'
+          ].join('\n');
+          if (botComment)
+            await github.rest.issues.updateComment({ owner, repo, comment_id: botComment.id, body });
+          else
+            await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
