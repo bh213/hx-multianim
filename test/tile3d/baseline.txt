@@ -98,10 +98,10 @@ pointy-faces/collide-raised3 729 729 100
 pointy-faces/collide-hills 8 8 100
 pointy-faces/chunks  857 857 100
 pointy-faces/changes 857 857 100
-flat-faces/raised    0 64 99.97
-flat-faces/raised3   0 729 99.95
-flat-faces/hills     0 8 99.94
-flat-faces/openings  0 65 99.94
+flat-faces/raised    5 64 99.98
+flat-faces/raised3   14 729 99.97
+flat-faces/hills     0 8 99.96
+flat-faces/openings  3 65 99.98
 flat-faces/collide-raised 64 64 100
 flat-faces/collide-raised3 729 729 100
 flat-faces/collide-hills 8 8 100

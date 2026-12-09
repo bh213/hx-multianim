@@ -681,7 +681,10 @@ lift: 16                               // px a cell one level up is drawn higher
 - The size is the diamond's or hexagon's own, not the picture's. A taller picture stands on its
   cell, bottom to bottom; `tileOffset` moves every picture after that.
 - Off the square grid the ground is drawn back to front, raised cells are **lifted** and sorted
-  among the actors, and they show their own faces. Rise corners, ramps, cuts, bridges,
+  among the actors, and they show their own faces: a rise's piece a level, its frames from the top
+  down, the last again below. A pack whose cliff has a bottom row (rubble, a shadow where it meets
+  the ground) says `rise any { side: "cliff" foot: yes }`: the piece's last frame is drawn on the
+  band that meets the ground, so a cliff one level high is its foot alone. Rise corners, ramps, cuts, bridges,
   parallax and quarter turns are square-grid only; corner layers are square and isometric.
 - An isometric grid's cells are squares turned on a corner, so every square format works there. A
   hex grid takes `hex64` only (`tilemap_grid` otherwise).

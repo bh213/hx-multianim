@@ -2886,7 +2886,9 @@ and faces, a platform, animated water and a long building among people.
 - **Levels are lifted**: a cell `n` levels up is drawn `n · lift` pixels higher, its side from the level
   of its neighbour in front (the lowest of them for `toward: down`, the map's edge counting as 0) up to
   its own, a frame of the rise's piece a level (its frames from the top down, the last again below
-  them), and needs no `edge:`. It is a stack: its terrain's frame on top, whose own side (a block's) is
+  them; with `foot: yes` on the rise its last frame is the foot, drawn on the band that meets the
+  ground in front, the frames before it above: a side one level high is its foot alone), and needs
+  no `edge:`. It is a stack: its terrain's frame on top, whose own side (a block's) is
   the top level of side, and a rise's piece each level under it; the lowest piece, as any block's
   side, reaches below the ground and is drawn with it in its place, under the cells in front. So a
   cell one level up shows one level of side, and a rise's pieces show from its second level down. The

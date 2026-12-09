@@ -1216,6 +1216,13 @@ typedef TilesetRiseDef = {
 	var ?singleInner:String;
 	var span:Int;
 	/**
+		On the isometric and hex grids (`foot: yes`): each piece's last frame is its foot, drawn on the
+		band of the side that meets the ground in front, the frames before it from the top down above
+		it (the last of those again); a side one level high is its foot alone. Null or false: the
+		frames from the top down, the last again below them.
+	**/
+	var ?foot:Bool;
+	/**
 		Where the side is drawn from the higher cell: down (the default), up, left or right on the
 		orthogonal grid; on the isometric one down (both front faces in one piece), se or sw (one face);
 		on the hex one down (the whole lower outline, also `lower`), se, sw, and s for flat hexes.

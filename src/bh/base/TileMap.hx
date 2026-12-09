@@ -4605,7 +4605,7 @@ class TileMap extends h2d.Object {
 	/**
 		The raised cells of a chunk, drawn lifted. Each cell's side, from the level of the neighbour
 		in front of it up to its own, a rise's piece a level (`span` frames from the top down, the
-		last again below them), and on it the cell's terrains lifted by its level. The lowest level of
+		last again below them; with `foot: yes` the last on the lowest band, `liftedFrame`), and on it the cell's terrains lifted by its level. The lowest level of
 		its side is drawn with the ground, back to front, where what stands in front covers what of it
 		reaches past its cell; the rest, its top and the layers' cells on it (`drawLayers`) are a
 		column among the actors, sorted by the middle of the cell on the ground less half a pixel, so
@@ -4717,10 +4717,21 @@ class TileMap extends h2d.Object {
 					continue;
 				final frames = pieceFramesOf(liftedPiece(cx, cy, ti, d, r, k));
 				final j = level - 1 - k;
-				final f = frames[j < frames.length ? j : frames.length - 1];
+				final f = frames[liftedFrame(j, drop, frames.length, tileset.rises[r].foot == true)];
 				final x = d < 0 ? grid.frameX(cx, cy, f.width) : grid.faceX(cx, cy, d, f.width);
 				sink.add(x, grid.frameY(cx, cy, f.height) - k * lift, f.tile);
 			}
+	}
+
+	/**
+		Which of a lifted side piece's `count` frames is drawn on band `j` from the top of a side `drop`
+		levels high: the frames from the top down, the last again below them; with `foot` the last
+		frame on the lowest band (where the side meets the ground in front), the ones before it above.
+	**/
+	static inline function liftedFrame(j:Int, drop:Int, count:Int, foot:Bool):Int {
+		if (foot && count > 1)
+			return j >= drop - 1 ? count - 1 : (j < count - 2 ? j : count - 2);
+		return j < count ? j : count - 1;
 	}
 
 	/** Whether a layer's cell drawn in place of a rise's side (`draw: side`) covers a cell (by its index): its own, or an object's of several cells. **/

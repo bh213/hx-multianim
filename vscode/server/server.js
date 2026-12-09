@@ -14994,6 +14994,9 @@ bh_multianim_MacroManimParser.prototype = {
 			if(gridKind != "orthogonal" && (r.outerLeft != null || r.outerRight != null || r.innerLeft != null || r.innerRight != null || r.singleInnerLeft != null || r.singleInnerRight != null || r.singleInner != null)) {
 				this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + ": outerLeft:, outerRight:, innerLeft:, innerRight:, singleInnerLeft:, singleInnerRight: and singleInner: are for the square grid; off it a raised cell is lifted and shows its own faces");
 			}
+			if(r.foot == true && gridKind == "orthogonal") {
+				this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + ": foot: is for the isometric and hex grids, where a side is a piece a level; on the square grid a rise of that many levels draws its own foot in its span: frames");
+			}
 			if(r.span == 0) {
 				if(gridKind == "orthogonal") {
 					this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + " needs side: and span:");
@@ -15775,6 +15778,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var single = null;
 		var corners_h = Object.create(null);
 		var span = null;
+		var foot = null;
 		var toward = "down";
 		var collide = null;
 		var collidePieces = null;
@@ -15851,20 +15855,30 @@ bh_multianim_MacroManimParser.prototype = {
 												span = cells;
 											} else {
 												var s8 = _g1;
-												if(bh_multianim_MacroManimParser.isKeyword(s8,"toward")) {
+												if(bh_multianim_MacroManimParser.isKeyword(s8,"foot")) {
 													this.advance();
 													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-													toward = this.expectIdentifierOrString().toLowerCase();
-													if(["down","up","left","right","se","sw","s","lower"].indexOf(toward) == -1) {
-														this.error("rise " + rise + ": toward: is down, up, left or right (se, sw, s or lower on the isometric and hex grids), got " + toward);
+													if(foot != null) {
+														this.error("rise " + rise + ": foot: is given twice");
 													}
+													foot = this.parseBool();
 												} else {
 													var s9 = _g1;
-													if(bh_multianim_MacroManimParser.isKeyword(s9,"metadata")) {
+													if(bh_multianim_MacroManimParser.isKeyword(s9,"toward")) {
 														this.advance();
-														metadata = this.parseTileMetadata();
+														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+														toward = this.expectIdentifierOrString().toLowerCase();
+														if(["down","up","left","right","se","sw","s","lower"].indexOf(toward) == -1) {
+															this.error("rise " + rise + ": toward: is down, up, left or right (se, sw, s or lower on the isometric and hex grids), got " + toward);
+														}
 													} else {
-														this.error("unexpected rise property: " + Std.string(this.tokens[this.tpos].type));
+														var s10 = _g1;
+														if(bh_multianim_MacroManimParser.isKeyword(s10,"metadata")) {
+															this.advance();
+															metadata = this.parseTileMetadata();
+														} else {
+															this.error("unexpected rise property: " + Std.string(this.tokens[this.tpos].type));
+														}
 													}
 												}
 											}
@@ -15912,7 +15926,7 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
-		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, outerLeft : corners_h["outerleft"], outerRight : corners_h["outerright"], innerLeft : corners_h["innerleft"], innerRight : corners_h["innerright"], singleInnerLeft : corners_h["singleinnerleft"], singleInnerRight : corners_h["singleinnerright"], singleInner : corners_h["singleinner"], span : span != null ? span : 0, toward : toward, collide : collide, collidePieces : collidePieces, metadata : metadata};
+		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, outerLeft : corners_h["outerleft"], outerRight : corners_h["outerright"], innerLeft : corners_h["innerleft"], innerRight : corners_h["innerright"], singleInnerLeft : corners_h["singleinnerleft"], singleInnerRight : corners_h["singleinnerright"], singleInner : corners_h["singleinner"], span : span != null ? span : 0, foot : foot, toward : toward, collide : collide, collidePieces : collidePieces, metadata : metadata};
 	}
 	,parseRiseCollide: function(rise) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
@@ -26352,7 +26366,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "corners":
 		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
 	case "countsAs":
-		return "**countsAs** — On a tileset `cell` (square grid): the ground terrain its cells count as for the autotiles around them; that terrain is not drawn under it. Not an overlay\n\n```manim\ncell slope { size: 1, 2  countsAs: ground }\n```";
+		return "**countsAs** — On a tileset `cell` (every grid): the ground terrain its cells count as for the autotiles around them; that terrain is not drawn under it. Not an overlay\n\n```manim\ncell slope { size: 1, 2  countsAs: ground }\n```";
 	case "ctx":
 		return "**$ctx** — Context properties\n\n`$ctx.width`, `$ctx.height`, `$ctx.random(min, max)`";
 	case "cut":
@@ -26369,6 +26383,8 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 		return "**facing** — On a `hex64` autotile: `same` (default) sets a bit where that neighbour is the same terrain; `other` where it is another — a shore drawn on land, picked by the sides that face water\n\n```manim\n#coast autotile { format: hex64 tileSize: 32 file: \"coast.png\" sides: e, se, sw, w, nw, ne facing: other }\n```";
 	case "@final":case "final":
 		return "**@final** — Immutable named constant: `@final NAME = 42`";
+	case "foot":
+		return "**foot** — In a rise (isometric and hex grids): `foot: yes` draws each piece's last frame on the band of the side that meets the ground in front, the frames before it from the top down above it (the last of those again); a side one level high is its foot alone. Without it the frames go from the top down, the last again below them. Not on the square grid, where a rise of that many levels draws its own foot in its `span:` frames\n\n```manim\nrise any { side: \"cliff\" foot: yes }\n```";
 	case "fringe":
 		return "**fringe** — In a graphics shape's `edge:`: `fringe(length, step[, seed: n])`, tufts up to `length` pixels long every `step` pixels along the outline, outward, in the shape's colour (on a line, on both sides)\n\n```manim\nroundrect(#40A040, filled, 40, 24, 6, edge: fringe(3, 4))\n```";
 	case "grid":

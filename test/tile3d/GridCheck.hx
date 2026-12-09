@@ -247,7 +247,8 @@ class GridCheck {
 
 	/**
 		The ground and the side pieces: one rise toward down (`s`, its ends `sL`/`sR`, `s1` one cell long), or
-		with `faces` a rise for each face, its pieces masked to its face (`seg`, a segment of the lower outline).
+		with `faces` a rise for each face, its pieces masked to its face (`seg`, a segment of the lower outline)
+		and a third frame, its foot (`foot: yes`): the band that meets the ground in front.
 	**/
 	static function pieces(s:Setup):Array<{name:String, frames:Int, side:Bool, seg:Int}> {
 		final out = [{name: "grass", frames: 1, side: false, seg: -1}, {name: "water", frames: 1, side: false, seg: -1}];
@@ -257,7 +258,7 @@ class GridCheck {
 		final names = s.faces == null ? [""] : s.faces;
 		for (i in 0...names.length)
 			for (end in ["", "L", "R", "1"])
-				out.push({name: "s" + names[i] + end, frames: 2, side: true, seg: s.faces == null ? -1 : i});
+				out.push({name: "s" + names[i] + end, frames: s.faces == null ? 2 : 3, side: true, seg: s.faces == null ? -1 : i});
 		out.push({name: "door", frames: 2, side: true, seg: -1});
 		out.push({name: "duney", frames: 1, side: false, seg: -1});
 		for (end in ["", "L", "R", "1"])
@@ -270,7 +271,7 @@ class GridCheck {
 		final names = s.faces == null ? [""] : s.faces;
 		final b = new StringBuf();
 		for (f in names)
-			b.add('    rise any { ' + (f == "" ? '' : 'toward: ' + f + ' ') + 'side: "s' + f + '" left: "s' + f + 'L" right: "s' + f + 'R" single: "s' + f + '1" collide: full }\n');
+			b.add('    rise any { ' + (f == "" ? '' : 'toward: ' + f + ' foot: yes ') + 'side: "s' + f + '" left: "s' + f + 'L" right: "s' + f + 'R" single: "s' + f + '1" collide: full }\n');
 		return b.toString();
 	}
 
@@ -837,7 +838,8 @@ class GridCheck {
 			}
 			for (f in 0...p.frames) {
 				slots.push({entry: p.name, frame: f, x: (k % PER) * PITCH, y: (edgeRows + Std.int(k / PER)) * PITCH, w: w, h: p.side ? sideH : h,
-					mask: mask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : " lower bands") : ""), terrainPiece: false});
+					mask: mask, label: p.name + (p.frames > 1 ? (f == 0 ? " top band" : f == 2 ? " foot" : p.frames > 2 ? " bands between" : " lower bands") : ""),
+					terrainPiece: false});
 				k++;
 			}
 		}
@@ -1258,8 +1260,9 @@ class GridCheck {
 	/** The 3D of a case's map; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool, levels = false):Model {
 		final m = new Model();
-		// sides banded a line a level, their feet not shaded: a lifted side has no piece for its bottom band
-		m.footShade = false;
+		// sides banded a line a level; their feet shaded where a rise for each face draws its foot (`foot: yes`):
+		// one toward down is one piece for every face below, its foot on the lowest neighbour's band alone
+		m.footShade = s.faces != null;
 		// a ground past the map's border, so no line is drawn where the map ends: a hair below the cells,
 		// so they win where they are (too little for a line)
 		if (ground)
@@ -1305,7 +1308,12 @@ class GridCheck {
 					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1, s.lift, footOf);
 				else {
 					final at = m.faces.length;
+					// a door is one picture a level in the side's place, with no foot of its own
+					final shade = m.footShade;
+					if (map.cellAt("doors", cx, cy) == "door")
+						m.footShade = false;
 					m.prism(poly, 0, L * s.lift, top, WALL, 1, s.lift, footOf);
+					m.footShade = shade;
 					// the top fades into the level below's terrain where a lower cell is beside (the map's edge
 					// counted level 0), as its edge piece knows: a higher one is no rim
 					final under = fadeTo(terrain);

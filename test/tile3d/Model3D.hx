@@ -115,8 +115,9 @@ class Model {
 	public static inline var FOOT = 2;
 
 	/**
-		Whether a banded wall's feet are shaded. Off on the lifted grids: their sides are a top band and
-		the same band again below it (`span`), no piece for the bottom one, so a foot could not be drawn.
+		Whether a banded wall's feet are shaded. Off on the lifted grids' rises toward down (one piece for
+		every face below, its foot on the lowest neighbour's band alone) and on a door (one picture a
+		level, no foot); on with a rise for each face, whose `foot: yes` draws a piece's last frame there.
 	**/
 	public var footShade = true;
 

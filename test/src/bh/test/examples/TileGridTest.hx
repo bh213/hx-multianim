@@ -453,6 +453,32 @@ class TileGridTest extends utest.Test {
 		return map;
 	}
 
+	public function testALiftedSidesFootIsItsLastFrameOnTheLowestBand() {
+		// band j from the top of a side `drop` levels high, a piece of `count` frames
+		function frame(j:Int, drop:Int, count:Int, foot:Bool):Int
+			return @:privateAccess bh.base.TileMap.liftedFrame(j, drop, count, foot);
+		// without foot: the frames from the top down, the last again below them
+		Assert.equals(0, frame(0, 1, 3, false));
+		Assert.equals(1, frame(1, 3, 3, false));
+		Assert.equals(2, frame(4, 5, 3, false));
+		// with foot: the last frame on the lowest band, a side one level high its foot alone
+		Assert.equals(2, frame(0, 1, 3, true), "one level high: the foot");
+		Assert.equals(0, frame(0, 2, 3, true), "two high: the top");
+		Assert.equals(2, frame(1, 2, 3, true), "two high: the foot");
+		Assert.equals(1, frame(1, 4, 3, true), "the bands between: the frame before the foot");
+		Assert.equals(1, frame(2, 4, 3, true));
+		Assert.equals(2, frame(3, 4, 3, true));
+		Assert.equals(0, frame(0, 2, 2, true), "two frames: the top above the foot");
+		Assert.equals(0, frame(1, 3, 2, true), "and again between");
+		Assert.equals(0, frame(0, 2, 1, true), "one frame: everywhere");
+
+		// a map whose rise says it, drawn
+		final map = liftedMap('rise any { side: "side" foot: yes }', ["000", "020", "000"]);
+		map.redraw();
+		Assert.isTrue(@:privateAccess map.tileset.rises[0].foot == true, "the rise says it");
+		Assert.equals(2, map.sideAt(1, 1));
+	}
+
 	public function testALiftedCellsSideIsInTheWayOfWhatIsBelowIt() {
 		final map = liftedMap('rise any { side: "side" collide: full }', ["000", "010", "000"]);
 		Assert.equals("full", map.collisionAt(1, 1, 0)?.shape, "a walker on the ground meets its side");
@@ -951,6 +977,8 @@ class TileGridTest extends utest.Test {
 			{grid: "tileSize: 8 grid: isometric, 32, 16", says: "tileSize: and grid: both say the size"},
 			{grid: "tileSize: 8 lift: 4", says: "lift: is for the isometric and hex grids"},
 			{grid: "grid: isometric, 32, 16 edge: e rise 1 { side: \"x\" toward: left }", says: "toward: on the isometric grid is down, se or sw"},
+			{grid: "tileSize: 8 edge: e rise 1 { side: \"x\" span: 1 foot: yes }", says: "foot: is for the isometric and hex grids"},
+			{grid: "grid: isometric, 32, 16 rise 1 { side: \"x\" foot: yes foot: no }", says: "foot: is given twice"},
 		]) {
 			final message = parseExpectingError(tileset(bad.grid));
 			Assert.notNull(message, bad.grid);

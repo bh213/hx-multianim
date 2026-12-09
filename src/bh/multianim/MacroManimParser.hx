@@ -8803,6 +8803,8 @@ class MacroManimParser {
 			if (gridKind != "orthogonal" && (r.outerLeft != null || r.outerRight != null || r.innerLeft != null || r.innerRight != null
 				|| r.singleInnerLeft != null || r.singleInnerRight != null || r.singleInner != null))
 				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': outerLeft:, outerRight:, innerLeft:, innerRight:, singleInnerLeft:, singleInnerRight: and singleInner: are for the square grid; off it a raised cell is lifted and shows its own faces');
+			if (r.foot == true && gridKind == "orthogonal")
+				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': foot: is for the isometric and hex grids, where a side is a piece a level; on the square grid a rise of that many levels draws its own foot in its span: frames');
 			if (r.span == 0) {
 				if (gridKind == "orthogonal")
 					error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ' needs side: and span:');
@@ -9395,6 +9397,7 @@ class MacroManimParser {
 		// end piece of a run that stops against ground as high as its top (inner)
 		final corners:Map<String, String> = [];
 		var span:Null<Int> = null;
+		var foot:Null<Bool> = null;
 		var toward = "down";
 		var collide:Null<TileCollide> = null;
 		var collidePieces:Null<Map<String, TileCollide>> = null;
@@ -9444,6 +9447,12 @@ class MacroManimParser {
 					final cells = parseInteger();
 					if (cells <= 0) error("span is 1 cell or more");
 					span = cells;
+				case TIdentifier(s) if (isKeyword(s, "foot")):
+					// foot: yes - each piece's last frame is drawn where the side meets the ground (lifted grids)
+					advance();
+					expect(TColon);
+					if (foot != null) error('rise $rise: foot: is given twice');
+					foot = parseBool();
 				case TIdentifier(s) if (isKeyword(s, "toward")):
 					advance();
 					expect(TColon);
@@ -9489,6 +9498,7 @@ class MacroManimParser {
 			singleInnerRight: corners.get("singleinnerright"),
 			singleInner: corners.get("singleinner"),
 			span: span != null ? span : 0,
+			foot: foot,
 			toward: toward,
 			collide: collide,
 			collidePieces: collidePieces,
