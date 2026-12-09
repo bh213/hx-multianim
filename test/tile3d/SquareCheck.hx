@@ -125,6 +125,43 @@ class SquareCheck {
 	static final HEIGHT_EDGES = ["heath", "rock"];
 	static var heightEdgeRows:Array<Int> = [];
 
+	/**
+		The ground terrains in the tileset's order, each drawn under every one after it. Snow and dirt (and
+		the path over them) fade into what is under them where a cell not of them is beside (`Dither`):
+		they come right after grass, so grass, or the faded terrain under them, shows through, as a pack
+		drawn so would show. Sand stays a clear cut: its transitions (onto grass, a rim onto water that
+		counts grass as sand) cover its every cell next to another, and one of them cannot know the cells
+		the other faces. The terrains of cells (heath, rock, water) come after the faded ones.
+	**/
+	static final GROUND = ["grass", "snow", "dirt", "heath", "rock", "water", "sand", "dune", "mud"];
+
+	static inline function dithered(t:Int):Bool
+		return t == 1 || t == 2;
+
+	/** A raised top's colour toward its rim where a lower cell is beside: the level below's terrain. **/
+	static function fadeTo(t:Null<String>):Int {
+		return switch t {
+			case "heath": terrainColor("grass");
+			case "rock": terrainColor("heath");
+			default: -1;
+		}
+	}
+
+	/**
+		How far pixel (u, v) of cell (c, r) (0 to T - 1 from its top-left) is from a side whose cell beside
+		`other` says looks otherwise, along the axes only (an autotile of 4 neighbours cannot see the
+		diagonal one): 1 for the pixels along it, up to `Dither.REACH`; 0 for none that near.
+	**/
+	static function reachOf(T:Int, c:Int, r:Int, u:Int, v:Int, other:(Int, Int) -> Bool):Int {
+		var best = 0;
+		for (d in [[-1, 0, u + 1], [1, 0, T - u], [0, -1, v + 1], [0, 1, T - v]]) {
+			final k = d[2];
+			if (k <= Dither.REACH && (best == 0 || k < best) && other(c + d[0], r + d[1]))
+				best = k;
+		}
+		return best;
+	}
+
 	/** Rows of terrain from rows of levels: each digit's terrain, anything else grass. **/
 	static function byLevel(levels:Array<String>):Array<String> {
 		return [for (r in levels) [for (i in 0...r.length) {
@@ -141,12 +178,12 @@ class SquareCheck {
     edge heath: genEdgeHeath
     edge rock: genEdgeRock
     terrain grass { cells: "grass" }
+    terrain snow { autotile: genSnow }
+    terrain dirt { autotile: genDirt }
     terrain heath { cells: "heath" }
     terrain rock { cells: "rock" }
     terrain water { cells: "water" }
     terrain sand { autotile: genSand }
-    terrain snow { autotile: genSnow }
-    terrain dirt { autotile: genDirt }
     terrain dune { autotile: genDune }
     terrain mud { autotile: genMud }
     terrain path { autotile: genPath over: true }
@@ -823,6 +860,34 @@ class SquareCheck {
 		m.wall(c * T + T / 4, y, (c + 1) * T - T / 4, y, z0, z1, (c + 0.5) * T, face - T, DOOR, 2);
 	}
 
+	/**
+		A ground cell in 3D (its foot reaching down to `Yend` where a higher cell to the south hides the
+		rest): each terrain a flat cut to its cells, an overlay's over its ground's, no line between them.
+		As the engine draws them, in layers: the highest terrain at or under the cell's that does not fade
+		(grass, water, sand) whole, then each faded one up to the cell's own, over every cell of it or after
+		it, fading (nothing drawn: `Dither`) toward a cell before it; then the overlay, fading toward a cell
+		without it. Each a hair above the last (too little for a line).
+	**/
+	static function ground(m:Model, map:TileMap, c:Int, r:Int, foot:Array<Float>, Z:Float, X0:Float, Y0:Float, Y1:Float, overlays:Array<String>):Void {
+		final T = map.tileSize;
+		final indexOf = (x:Int, y:Int) -> map.inside(x, y) ? Std.int(Math.max(0, GROUND.indexOf(map.drawnTerrainAt(x, y) ?? "grass"))) : 0;
+		final g = indexOf(c, r);
+		var b = g;
+		while (b > 0 && dithered(b))
+			b--;
+		m.flat(foot, Z, terrainColor(GROUND[b]), 1);
+		final fade = (colour:Int, other:(Int, Int) -> Bool) -> (wx:Float, wy:Float) -> {
+			if (wy >= Y1)
+				return colour;
+			final k = reachOf(T, c, r, Math.floor(wx - X0), Math.floor(wy - Y0), other);
+			return k > 0 && Dither.other(Math.floor(wx), Math.floor(wy), k) ? -1 : colour;
+		};
+		for (t in b + 1...g + 1)
+			m.flatPattern(foot, Z + 0.001 * t, terrainColor(GROUND[t]), 1, fade(terrainColor(GROUND[t]), (x, y) -> indexOf(x, y) < t));
+		for (ov in overlays)
+			m.flatPattern(foot, Z + 0.004, terrainColor(ov), 1, fade(terrainColor(ov), (x, y) -> !map.inside(x, y) || !map.overlaysAt(x, y).contains(ov)));
+	}
+
 	/** The 3D of a rectangle of cells, from what the map says of them; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool, levels = false):Model {
 		final m = new Model();
@@ -887,11 +952,26 @@ class SquareCheck {
 				} else if (top >= 0) {
 					final foot = [X0, Y0, X1, Y0, X1, Yend, X0, Yend];
 					if (L == 0)
-						m.flat(foot, Z, top, 1);
+						ground(m, map, c, r, foot, Z, X0, Y0, Y1, overlays);
 					else if (levels)
 						m.levelPrism(foot, L, h * T, 1);
-					else
+					else {
+						final at = m.faces.length;
 						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1);
+						// the top fades into the level below's terrain where a lower cell is beside (the map's
+						// edge counted level 0), as its edge piece knows: a higher one is no rim
+						final under = platform ? -1 : fadeTo(seen);
+						if (under >= 0) {
+							final lower = (x:Int, y:Int) -> !map.inside(x, y) || map.levelAt(x, y) < L;
+							m.faces[at].pattern = (wx, wy) -> {
+								if (wy >= Y1)
+									return top;
+								final u = Math.floor(wx - X0), v = Math.floor(wy - Y0);
+								final k = reachOf(T, c, r, u, v, lower);
+								return k > 0 && Dither.other(Math.floor(wx), Math.floor(wy), k) ? under : top;
+							};
+						}
+					}
 					if (!levels && L > 0)
 						door(m, map, c, r, L, h, Yend);
 				}

@@ -115,6 +115,95 @@ class GridCheck {
 	static final HEIGHT_CHARS = [".", "h", "k", "n"];
 	static var heightEdgeRows:Array<Int> = [];
 
+	/**
+		The ground terrains in the tileset's order, each drawn under every one after it. Sand and dirt (and
+		the path over them) fade into what is under them where a cell not of them is beside (`Dither`):
+		they come right after grass, so what shows through is grass, or the faded terrain under them, as a
+		pack drawn so would show. The terrains of cells (heath, rock, snow, water) come after: one of them
+		under a dithered terrain would show through it.
+	**/
+	static final GROUND = ["grass", "sand", "dirt", "heath", "rock", "snow", "water"];
+
+	/**
+		Whether sand and dirt fade into what is under them, in the order above. Not where they are moved up
+		(`terrainOffset`): drawn under a raised heath top they would show above it, so they come after the
+		terrains of cells there, as flat cuts (what those setups test is the offset). Nor on the isometric
+		grid: there the ground is drawn position by position, and dirt (of the corner format) counts as
+		sand, so a later position's shore transition, drawn under dirt, shows through any piece clear in
+		places, and teaches the shore the wrong colours; the path over them still fades.
+	**/
+	static inline function dithersGround(s:Setup):Bool
+		return s.terrainOffset == null && s.grid.kind != Isometric;
+
+	static inline function dithered(s:Setup, t:Int):Bool
+		return dithersGround(s) && (t == 1 || t == 2);
+
+	/** A raised top's colour toward its rim where a lower cell is beside: the level below's terrain. **/
+	static function fadeTo(t:Null<String>):Int {
+		return switch t {
+			case "heath": GRASS;
+			case "rock": terrainColor("heath");
+			case "snow": terrainColor("rock");
+			default: -1;
+		}
+	}
+
+	/**
+		How far a point of a cell is from a cell beside it that `other` says looks otherwise, along the
+		picture's axes only (so a cell's corner never depends on its diagonal neighbour, which an autotile
+		of 4 neighbours cannot see): 1 when the next pixel's centre over is in it, up to `Dither.REACH`;
+		0 when none is that near. Looking left, right, up and down from (x, y) (the map's own pixels), the
+		cell the ray crosses into from this one is the one asked about.
+	**/
+	static function reachOf(own:Array<Float>, around:Array<{x:Int, y:Int, poly:Array<Float>}>, x:Float, y:Float, other:(Int, Int) -> Bool):Int {
+		// far from every side: nothing to fade toward
+		var near = false;
+		final n = Std.int(own.length / 2);
+		for (i in 0...n) {
+			final ax = own[i * 2], ay = own[i * 2 + 1], bx = own[((i + 1) % n) * 2], by = own[((i + 1) % n) * 2 + 1];
+			final dx = bx - ax, dy = by - ay;
+			final len2 = dx * dx + dy * dy;
+			final t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+			final ex = ax + dx * t - x, ey = ay + dy * t - y;
+			if (ex * ex + ey * ey <= (Dither.REACH + 1) * (Dither.REACH + 1)) {
+				near = true;
+				break;
+			}
+		}
+		if (!near)
+			return 0;
+		var best = 0;
+		for (d in [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+			for (k in 1...Dither.REACH + 1) {
+				if (inside(own, x + d[0] * k, y + d[1] * k))
+					continue;
+				// the cell the ray crosses into, not the one the step lands in: past a vertex the step can
+				// skip a side neighbour's thin wedge into the cell across the corner, which an autotile
+				// (blob47 with a side not the same, or a corner piece) cannot see
+				var e = k - 1.0;
+				while (inside(own, x + d[0] * e, y + d[1] * e))
+					e += 1 / 32;
+				final qx = x + d[0] * e, qy = y + d[1] * e;
+				for (c in around)
+					if (inside(c.poly, qx, qy)) {
+						if (other(c.x, c.y) && (best == 0 || k < best))
+							best = k;
+						break;
+					}
+				break;
+			}
+		}
+		return best;
+	}
+
+	/** A cell's outline in the map's pixels, and its neighbours'. **/
+	static function outlines(s:Setup, cx:Int, cy:Int):{own:Array<Float>, around:Array<{x:Int, y:Int, poly:Array<Float>}>} {
+		return {
+			own: shifted(s.cell, s.grid.pixelX(cx, cy), s.grid.pixelY(cx, cy)),
+			around: [for (n in neighbours(s, cx, cy)) {x: n.x, y: n.y, poly: shifted(s.cell, s.grid.pixelX(n.x, n.y), s.grid.pixelY(n.x, n.y))}]
+		};
+	}
+
 	/** A case's terrain from its levels: each ground cell the terrain of its level, a platform's cell grass. **/
 	static function byLevel(levels:Array<String>):Array<String> {
 		return [for (r in levels) [for (i in 0...r.length) {
@@ -720,11 +809,14 @@ class GridCheck {
 				+ (PER * PITCH) + ', ' + Std.int((a.count + PER - 1) / PER) * PITCH + '] }\n');
 		}
 		final moved = s.terrainOffset == null ? '' : ' offset: 0, -' + s.terrainOffset;
+		// where the ground does not fade, sand and dirt after the terrains of cells (`dithersGround`)
+		final sandDirt = '    terrain sand { autotile: genSand' + moved + ' }\n    terrain dirt { autotile: genDirt' + moved + ' }\n';
 		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n'
 			+ (s.tileOffset == null ? '' : '    tileOffset: ' + s.tileOffset[0] + ', ' + s.tileOffset[1] + '\n')
-			+ '    atlas: "genA"\n    edge: genEdge\n' + heightEdges.toString() + '    terrain grass { cells: "grass" }\n' + heightTerrains.toString()
-			+ '    terrain water { cells: "water" }\n    terrain sand { autotile: genSand' + moved + ' }\n    terrain dirt { autotile: genDirt' + moved
-			+ ' }\n    terrain path { autotile: genPath over: true }\n'
+			+ '    atlas: "genA"\n    edge: genEdge\n' + heightEdges.toString() + '    terrain grass { cells: "grass" }\n'
+			+ (dithersGround(s) ? sandDirt + heightTerrains.toString() + '    terrain water { cells: "water" }\n'
+				: heightTerrains.toString() + '    terrain water { cells: "water" }\n' + sandDirt)
+			+ '    terrain path { autotile: genPath over: true }\n'
 			+ (s.grid.kind == Hex ? '    terrain river { autotile: genRiver over: true mouth: water }\n' : '')
 			+ '    transition grass, sand { autotile: genShore }\n'
 			+ riseLines(s) + '    cell door { draw: side }\n'
@@ -959,23 +1051,85 @@ class GridCheck {
 				}
 				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(cx, cy));
 				final terrain = map.drawnTerrainAt(cx, cy);
-				if (L == 0 && s.terrainOffset != null && (terrain == "dirt" || terrain == "sand")) {
-					// drawn n px up: its flat cut moved up as much, a hair above the ground (too little for a
-					// line), over the cells behind; the grass under it shows where it was
-					m.flat(poly, 0, GRASS, 1);
-					m.flat(shifted(poly, 0, -s.terrainOffset), 0.01, top, 1);
-				} else if (L == 0)
-					m.flat(poly, 0, top, 1);
+				// the map's own pixels of a world point: where the cells are, with the frame's and the tiles' offsets taken off
+				final mx = fr.ox + tx, my = fr.oy + ty;
+				if (L == 0)
+					groundLayers(s, m, map, cx, cy, poly, mx, my, terrain, overlays);
 				else if (levels)
 					m.levelPrism(poly, L, s.lift, 1);
 				else if (map.platformAt(cx, cy) != null)
 					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1);
-				else
+				else {
+					final at = m.faces.length;
 					m.prism(poly, 0, L * s.lift, top, WALL, 1);
+					// the top fades into the level below's terrain where a lower cell is beside (the map's edge
+					// counted level 0), as its edge piece knows: a higher one is no rim
+					final under = fadeTo(terrain);
+					if (under >= 0) {
+						final o = outlines(s, cx, cy);
+						final lower = (x:Int, y:Int) -> !map.inside(x, y) || map.levelAt(x, y) < L;
+						m.faces[at].pattern = (wx, wy) -> {
+							final x = wx - mx, y = wy - my;
+							final k = reachOf(o.own, o.around, x, y, lower);
+							k > 0 && Dither.other(Math.floor(x), Math.floor(y), k) ? under : top;
+						};
+					}
+				}
 				if (!levels && L > 0 && map.cellAt("doors", cx, cy) == "door")
 					door(s, m, L, s.grid.pixelX(cx, cy) + fr.ox + tx, s.grid.pixelY(cx, cy) + fr.oy + ty);
 			}
 		return m;
+	}
+
+	/**
+		A ground cell in 3D: each terrain a flat cut to its cells, an overlay's over its ground's, no line
+		between them. As the engine draws them, in layers: the highest terrain of cells at or under the
+		cell's (grass, water) whole, then each dithered one up to the cell's own, each over every cell of
+		it or after it, faded (nothing drawn: `Dither`) toward a cell before it; then the overlay, faded
+		toward a cell without it. Each a hair above the last (too little for a line). Dirt and sand drawn n
+		px up (`terrainOffset`): their cuts moved up as much, over the cells behind, the grass under them
+		showing where they were, their pattern moved with them.
+	**/
+	static function groundLayers(s:Setup, m:Model, map:TileMap, cx:Int, cy:Int, poly:Array<Float>, mx:Float, my:Float, terrain:Null<String>,
+			overlays:Array<String>):Void {
+		if (s.terrainOffset != null) {
+			// flat cuts, nothing faded: dirt and sand drawn n px up, their cut moved up as much, a hair above
+			// the ground (too little for a line), over the cells behind; the grass under it shows where it was
+			final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : terrain);
+			if (terrain == "dirt" || terrain == "sand") {
+				m.flat(poly, 0, GRASS, 1);
+				m.flat(shifted(poly, 0, -s.terrainOffset), 0.01, top, 1);
+			} else
+				m.flat(poly, 0, top, 1);
+			return;
+		}
+		final g = Std.int(Math.max(0, GROUND.indexOf(terrain ?? "grass")));
+		var b = g;
+		while (b > 0 && dithered(s, b))
+			b--;
+		// the ground not fading (`dithersGround`), the cell's own terrain whole
+		m.flat(poly, 0, terrainColor(dithersGround(s) ? GROUND[b] : terrain), 1);
+		final o = outlines(s, cx, cy);
+		final groundAt = (x:Int, y:Int) -> map.inside(x, y) ? GROUND.indexOf(map.drawnTerrainAt(x, y) ?? "grass") : 0;
+		for (t in b + 1...g + 1) {
+			final moved = s.terrainOffset != null ? s.terrainOffset : 0;
+			final colour = terrainColor(GROUND[t]);
+			final below = (x:Int, y:Int) -> groundAt(x, y) < t;
+			m.flatPattern(shifted(poly, 0, -moved), (moved > 0 ? 0.01 : 0) + 0.001 * t, colour, 1, (wx, wy) -> {
+				final x = wx - mx, y = wy - my + moved;
+				final k = reachOf(o.own, o.around, x, y, below);
+				k > 0 && Dither.other(Math.floor(x), Math.floor(y), k) ? -1 : colour;
+			});
+		}
+		for (ov in overlays) {
+			final colour = terrainColor(ov);
+			final without = (x:Int, y:Int) -> !map.inside(x, y) || !map.overlaysAt(x, y).contains(ov);
+			m.flatPattern(poly, 0.004, colour, 1, (wx, wy) -> {
+				final x = wx - mx, y = wy - my;
+				final k = reachOf(o.own, o.around, x, y, without);
+				k > 0 && Dither.other(Math.floor(x), Math.floor(y), k) ? -1 : colour;
+			});
+		}
 	}
 
 	static inline var DOOR = 0x4A2E18;

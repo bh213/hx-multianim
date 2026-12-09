@@ -6,13 +6,31 @@ class Face {
 	public var color:Int;
 	public var id:Int;
 	public var kind:Int; // 1 top, 2 wall, 3 stairs, 4 bridge, 5 road
+	/** A flat face's colour pixel by pixel: world x, y to an unlit colour, or -1 for none (what is under it shows). **/
+	public var pattern:Null<(Float, Float) -> Int>;
 
-	public function new(pts, color, id, kind) {
+	public function new(pts, color, id, kind, ?pattern) {
 		this.pts = pts;
 		this.color = color;
 		this.id = id;
 		this.kind = kind;
+		this.pattern = pattern;
 	}
+}
+
+/**
+	Ordered dithering where one look fades into another: a 4 x 4 Bayer pattern on the map's own pixels
+	(every cell, and every lift, a multiple of 4 pixels, so a piece finds the same pattern wherever it is
+	put), over `REACH` pixels: half the pixels of the first, a quarter of the second, an eighth of the third.
+**/
+class Dither {
+	static final BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+	public static inline var REACH = 3;
+
+	/** Whether the pixel (x, y) of the map, `k` pixels (1 the nearest) from where the other look starts, shows the other. **/
+	public static inline function other(x:Int, y:Int, k:Int):Bool
+		return BAYER[(y & 3) * 4 + (x & 3)] < (k == 1 ? 8 : k == 2 ? 4 : k == 3 ? 2 : 0);
 }
 
 /** Solids made of flat-coloured faces, lit by one fixed light. **/
@@ -59,6 +77,15 @@ class Model {
 			i += 2;
 		}
 		faces.push(new Face(pts, shade(color, 0, 0, 1), idOf("t" + Math.round(z * 4) + "|" + color + "|" + kind), kind));
+	}
+
+	/**
+		A horizontal polygon at height z coloured pixel by pixel (`Face.pattern`): world x, y to an unlit
+		colour, -1 where it shows nothing. Its id is a plain flat's of `color` (no line where it meets one).
+	**/
+	public function flatPattern(foot:Array<Float>, z:Float, color:Int, kind:Int, pattern:(Float, Float) -> Int):Void {
+		flat(foot, z, color, kind);
+		faces[faces.length - 1].pattern = pattern;
 	}
 
 	/** A vertical wall from (ax, ay) to (bx, by), z0 up to z1, facing away from (cx, cy). **/
@@ -167,6 +194,19 @@ class View {
 		this.scale = scale;
 	}
 
+	/** The world x, y of a picture's point on the horizontal plane at height z, into out. **/
+	public inline function unproject(sx:Float, sy:Float, z:Float, out:Array<Float>):Void {
+		if (!angled) {
+			out[0] = sx / scale + ox;
+			out[1] = sy / scale + oy + z;
+		} else {
+			final a = (sx + ox) / scale;
+			final f = ((sy + oy) / scale + z * Math.cos(pitch)) / Math.sin(pitch);
+			out[0] = a * Math.cos(yaw) + f * Math.sin(yaw);
+			out[1] = -a * Math.sin(yaw) + f * Math.cos(yaw);
+		}
+	}
+
 	/** x, y, depth (bigger nearer) into out. **/
 	public inline function project(x:Float, y:Float, z:Float, out:Array<Float>):Void {
 		if (!angled) {
@@ -194,6 +234,12 @@ class Raster {
 	final pa:Vector<Float>;
 	final pb:Vector<Float>;
 	final pc:Vector<Float>;
+	// the face being drawn's pattern (`Face.pattern`), the view and its height, to find a pixel's world point
+	var pattern:Null<(Float, Float) -> Int> = null;
+	var view:Null<View> = null;
+	var patternZ = 0.0;
+	final world = [0.0, 0.0];
+	static final lit = new Map<Int, Int>();
 
 	public function new(w:Int, h:Int) {
 		this.w = w;
@@ -225,6 +271,9 @@ class Raster {
 				s.push(p[1]);
 				s.push(p[2]);
 			}
+			r.pattern = f.pattern;
+			r.view = view;
+			r.patternZ = f.pts[2];
 			for (i in 1...n - 1)
 				r.tri(s[0], s[1], s[2], s[i * 3], s[i * 3 + 1], s[i * 3 + 2], s[i * 3 + 3], s[i * 3 + 4], s[i * 3 + 5], f.color, f.id, f.kind);
 		}
@@ -270,8 +319,21 @@ class Raster {
 				final d = w0 * d0 + w1 * d1 + w2 * d2;
 				final i = py * w + px;
 				if (d > zb[i] + 1e-6) {
+					var c = color;
+					if (pattern != null) {
+						view.unproject(cx, cy, patternZ, world);
+						final own = pattern(world[0], world[1]);
+						if (own < 0)
+							continue;
+						var l = lit.get(own);
+						if (l == null) {
+							l = Model.shade(own, 0, 0, 1);
+							lit.set(own, l);
+						}
+						c = l;
+					}
 					zb[i] = d;
-					rgb[i] = color;
+					rgb[i] = c;
 					ids[i] = id;
 					kinds[i] = kind;
 					pa[i] = ddx;
