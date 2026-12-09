@@ -3,7 +3,21 @@ import bh.base.TileMap;
 import bh.base.TileGrid;
 import bh.multianim.MultiAnimBuilder;
 
-typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>, ?doors:Array<String>, ?platform:Bool, ?byLevel:Bool};
+/**
+	A case: its levels and terrain rows, doors (`draw: side`), cells that count as a dune (`things`, `U`:
+	`countsAs: dune`, their own pixels not compared) and fences on the corners (`fences`, a row and a
+	column more than the levels, `+` a post; the isometric grid).
+**/
+typedef GCase = {
+	label:String,
+	levels:Array<String>,
+	?terrain:Array<String>,
+	?doors:Array<String>,
+	?things:Array<String>,
+	?fences:Array<String>,
+	?platform:Bool,
+	?byLevel:Bool
+};
 typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>, ?probe:Bool};
 
 /** The chunks and changes checks' results over a setup: cases tried, exact, pixels, the worst kept to be shown. **/
@@ -83,6 +97,7 @@ class GridCheck {
 			case "dirt": 0x8B5A2B;
 			case "path": 0xB89A6A;
 			case "water": 0x3F6FC4;
+			case "dune": 0xC9A86A;
 			case "river": 0x5FA8E8;
 			case "heath": 0xB0A848;
 			case "rock": 0x8E8E96;
@@ -100,11 +115,25 @@ class GridCheck {
 			{name: "genDirt", format: corner, count: cornerN, what: "dirt", own: "dirt"},
 			{name: "genPath", format: corner, count: cornerN, what: "path (overlay)", own: "path"},
 			{name: "genShore", format: s.edge, count: s.edgeCount, what: "grass onto sand (transition)", own: null},
-		].concat(s.grid.kind == Hex ? [{name: "genRiver", format: "hex64", count: 64, what: "river (overlay, a line)", own: "river"}] : []);
+		].concat(s.grid.kind == Hex ? [{name: "genRiver", format: "hex64", count: 64, what: "river (overlay, a line)", own: "river"}] : [])
+			.concat([{name: "genDune", format: corner, count: cornerN, what: "dune (raised a hair)", own: "dune"}]);
 	}
 
 	static var terrainRows:Array<Int> = [];
 	static var canopyRow = 0;
+	static var fenceRow = 0;
+
+	/** A dune (and a cell counted as one) stands this high: under a pixel, enough for a line where it meets the ground. **/
+	static inline var MOUND = 0.3;
+
+	static inline var FENCE = 0x8A6A44;
+
+	/**
+		How far above its corner a fence piece's diamond is centred: the corners' diamonds tile the
+		picture, each lifted as much, so a post (8 px) and its rails (4 to 6 px up) stay in their own
+		corner's piece, the rail between two posts split at its middle.
+	**/
+	static inline var FENCE_UP = 4;
 
 	/**
 		A terrain a level on the lifted cases (`byLevel`): grass on the ground, heath one up, rock two,
@@ -230,6 +259,7 @@ class GridCheck {
 			for (end in ["", "L", "R", "1"])
 				out.push({name: "s" + names[i] + end, frames: 2, side: true, seg: s.faces == null ? -1 : i});
 		out.push({name: "door", frames: 2, side: true, seg: -1});
+		out.push({name: "duney", frames: 1, side: false, seg: -1});
 		for (end in ["", "L", "R", "1"])
 			out.push({name: "c" + end, frames: 2, side: true, seg: -1});
 		return out;
@@ -598,6 +628,45 @@ class GridCheck {
 		return cases;
 	}
 
+	/**
+		The dune patches with their centre a grass cell that counts as dune (`countsAs:`): the dune around runs
+		into it as into a cell of it. The cell is one picture for every patch, so its own pixels are not compared.
+	**/
+	static function countsAs(s:Setup):Array<GCase> {
+		return [
+			for (c in terrainPatches(s, "u", "dune")) {
+				final terrain = c.terrain.copy();
+				terrain[2] = terrain[2].substr(0, 2) + "." + terrain[2].substr(3);
+				final things = fill(5, 5, " ");
+				things[2] = "  U  ";
+				{label: c.label + ", the centre counted", levels: c.levels, terrain: terrain, things: things};
+			}
+		];
+	}
+
+	/** A fence's post on a corner with every set of its four neighbours, and some fences of several posts, on flat grass. **/
+	static function fences():Array<GCase> {
+		final cases:Array<GCase> = [];
+		final put = (rows:Array<String>, x:Int, y:Int) -> rows[y] = rows[y].substr(0, x) + "+" + rows[y].substr(x + 1);
+		final dx = [0, 1, 0, -1], dy = [-1, 0, 1, 0];
+		for (m in 0...16) {
+			final f = fill(5, 5, " ");
+			put(f, 2, 2);
+			for (b in 0...4)
+				if (m & (1 << b) != 0)
+					put(f, 2 + dx[b], 2 + dy[b]);
+			cases.push({label: "post joined " + dirs(m, ["N", "E", "S", "W"]), levels: fill(4, 4, "0"), fences: f});
+		}
+		for (sh in [
+			{label: "around a cell", rows: ["     ", " ++  ", " ++  ", "     ", "     "]},
+			{label: "around four cells", rows: ["     ", " +++ ", " + + ", " +++ ", "     "]},
+			{label: "a line", rows: ["     ", "     ", " +++ ", "     ", "     "]},
+			{label: "a corner and a post alone", rows: ["     ", " ++  ", " +   ", "   + ", "     "]},
+		])
+			cases.push({label: sh.label, levels: fill(4, 4, "0"), fences: sh.rows});
+		return cases;
+	}
+
 	/** Random flat ground of grass, sand and dirt, a path over some of it: every terrain, the overlay and the transition meeting. **/
 	static function mixed():Array<GCase> {
 		final cases = [];
@@ -647,7 +716,23 @@ class GridCheck {
 				about: "A flat cell of dirt with every set of its neighbours dirt, on grass; each terrain a flat cut to its cells.",
 				cases: terrainPatches(s, "d", "dirt")
 			},
-		].concat(s.terrainOffset == null ? [] : [
+			{
+				id: "dune", title: iso ? "Terrain: dune (corner format), raised a hair" : "Terrain: dune (hex64), raised a hair",
+				about: "A cell of dune with every set of its neighbours dune, on grass; it stands a hair above the grass, so its pieces show a line toward what is not dune.",
+				cases: terrainPatches(s, "u", "dune")
+			},
+			{
+				id: "countsAsDune", title: "A cell that counts as a dune (countsAs:)",
+				about: "The dune patches with their centre a grass cell that counts as dune: the dune around runs into it, no line toward it; the cell's own pixels are not compared.",
+				cases: countsAs(s)
+			},
+		].concat(!iso ? [] : [
+			{
+				id: "fences", title: "Fences on the corners (a layer on: corners, connect16)",
+				about: "A post on a corner joined to every set of its four neighbours, fences around one cell and four, a line, a corner and a post alone, on flat grass: a post on each corner, a rail along each edge between two (20).",
+				cases: fences()
+			},
+		]).concat(s.terrainOffset == null ? [] : [
 			{
 				id: "sand", title: "Terrain: sand (" + s.edge + ") and its transition, drawn " + s.terrainOffset + " px up",
 				about: "A flat cell of sand with every set of its neighbours sand, on grass; the sand and its transition grass, sand moved up by the terrain's own offset, in the 3D its flat cut moved as much.",
@@ -774,12 +859,33 @@ class GridCheck {
 			}
 		// the terrains' autotiles, each from a row of its own; a corner format's tile is a cell's shape centred on a corner
 		terrainRows = [];
+		// a dune's hex a pixel wider: the line its raised rim draws falls a pixel past its cell, where no other
+		// piece of it could draw it (a corner format's tiles reach past the cell already)
+		final near = (m:Array<Bool>, x:Int, y:Int) -> x >= 0 && y >= 0 && x < PITCH && y < PITCH && m[y * PITCH + x];
+		final duneMask = [
+			for (y in 0...PITCH) for (x in 0...PITCH)
+				near(edgeMask, x, y) || near(edgeMask, x - 1, y) || near(edgeMask, x + 1, y) || near(edgeMask, x, y - 1) || near(edgeMask, x, y + 1)
+		];
 		for (a in terrainAutotiles(s)) {
 			terrainRows.push(row);
 			for (i in 0...a.count)
-				slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH, mask: edgeMask,
+				slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH,
+					mask: a.own == "dune" && s.grid.kind == Hex ? duneMask : edgeMask,
 					label: a.what + " #" + i, own: a.own, terrainPiece: true});
 			row += Std.int((a.count + PER - 1) / PER);
+		}
+		// the fence's pieces (the isometric grid): a frame a cell wide and a pitch high, standing on the
+		// bottom of its corner's box, its pixels the corner's diamond lifted `FENCE_UP`
+		fenceRow = row;
+		if (s.grid.kind == Isometric) {
+			final cy = PITCH - h / 2 - FENCE_UP;
+			final fenceMask = [
+				for (y in 0...PITCH) for (x in 0...PITCH) Math.abs(x + 0.5 - w / 2) / (w / 2) + Math.abs(y + 0.5 - cy) / (h / 2) < 1
+			];
+			for (i in 0...16)
+				slots.push({entry: null, frame: i, x: i * PITCH, y: row * PITCH, w: PITCH, h: PITCH, mask: fenceMask,
+					label: "fence #" + i + " (joins " + dirs(i, ["N", "E", "S", "W"]) + ")", terrainPiece: false});
+			row++;
 		}
 		atlasH = row * PITCH;
 	}
@@ -812,6 +918,9 @@ class GridCheck {
 			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + terrainRows[i] * PITCH + ', '
 				+ (PER * PITCH) + ', ' + Std.int((a.count + PER - 1) / PER) * PITCH + '] }\n');
 		}
+		if (s.grid.kind == Isometric)
+			b.add('#genFence autotile { format: connect16 tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + fenceRow * PITCH + ', '
+				+ (16 * PITCH) + ', ' + PITCH + '] }\n');
 		final moved = s.terrainOffset == null ? '' : ' offset: 0, -' + s.terrainOffset;
 		// where the ground does not fade, sand and dirt after the terrains of cells (`dithersGround`)
 		final sandDirt = '    terrain sand { autotile: genSand' + moved + ' }\n    terrain dirt { autotile: genDirt' + moved + ' }\n';
@@ -820,10 +929,12 @@ class GridCheck {
 			+ '    atlas: "genA"\n    edge: genEdge\n' + heightEdges.toString() + '    terrain grass { cells: "grass" }\n'
 			+ (dithersGround(s) ? sandDirt + heightTerrains.toString() + '    terrain water { cells: "water" }\n'
 				: heightTerrains.toString() + '    terrain water { cells: "water" }\n' + sandDirt)
+			+ '    terrain dune { autotile: genDune }\n'
 			+ '    terrain path { autotile: genPath over: true }\n'
 			+ (s.grid.kind == Hex ? '    terrain river { autotile: genRiver over: true mouth: water }\n' : '')
 			+ '    transition grass, sand { autotile: genShore }\n'
-			+ riseLines(s) + '    cell door { draw: side }\n'
+			+ riseLines(s) + '    cell door { draw: side }\n    cell duney { countsAs: dune }\n'
+			+ (s.grid.kind == Isometric ? '    cell fence { autotile: genFence }\n' : '')
 			+ (s.faces != null ? '' : '    platform canopy { edge: genCanopy rise any { side: "c" left: "cL" right: "cR" single: "c1" } }\n') + '}\n');
 		return b.toString();
 	}
@@ -833,10 +944,12 @@ class GridCheck {
 		final w = c.levels[0].length;
 		final terrain = c.terrain != null ? c.terrain : fill(w, c.levels.length, ".");
 		return "#" + name + " tilemap { tileset: gen size: " + w + ", " + c.levels.length
-			+ ' legend { ".": grass, "~": water, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path, "h": heath, "k": rock, "n": snow'
+			+ ' legend { ".": grass, "~": water, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path, "h": heath, "k": rock, "n": snow, "u": dune'
 			+ (s.grid.kind == Hex ? ', "v": grass + river' : '') + ' } terrain: ['
 			+ q(terrain) + "] " + (c.platform == true ? 'levels { legend { "c": 1 canopy, "C": 2 canopy } rows: [' + q(c.levels) + "] }" : "levels: [" + q(c.levels) + "]")
-			+ (c.doors != null ? ' layer doors { legend { "D": door } rows: [' + q(c.doors) + '] }' : '') + " }\n";
+			+ (c.doors != null ? ' layer doors { legend { "D": door } rows: [' + q(c.doors) + '] }' : '')
+			+ (c.things != null ? ' layer things { legend { "U": duney } rows: [' + q(c.things) + '] }' : '')
+			+ (c.fences != null ? ' layer fences { on: corners legend { "+": fence } rows: [' + q(c.fences) + '] }' : '') + " }\n";
 	}
 
 	/** A slot's pixel's own colour in the ID atlas: the slot above 10 bits, v and u 5 bits each (a frame is at most 32 x 32), opaque. **/
@@ -948,11 +1061,19 @@ class GridCheck {
 			MapEdits.terrain(map, terrain, terrain2);
 			if (c.doors != null)
 				MapEdits.layer(map, "doors", c.doors, m.doors);
+			if (c.things != null)
+				MapEdits.layer(map, "things", c.things, m.things);
+			if (c.fences != null)
+				MapEdits.corners(map, "fences", c.fences, m.fences);
 			toMix = drawMap(map, fr, false);
 			MapEdits.levels(map, m.levels, c.levels);
 			MapEdits.terrain(map, terrain2, terrain);
 			if (c.doors != null)
 				MapEdits.layer(map, "doors", m.doors, c.doors);
+			if (c.things != null)
+				MapEdits.layer(map, "things", m.things, c.things);
+			if (c.fences != null)
+				MapEdits.corners(map, "fences", m.fences, c.fences);
 		} catch (e:Dynamic) {
 			Tile3D.log("  " + s.id + " changes " + cat.id + " #" + k + " (" + c.label + "): could not change: " + Std.string(e));
 		}
@@ -1071,6 +1192,8 @@ class GridCheck {
 					// a terrain a level: the mix's levels'
 					terrain: c.byLevel == true ? byLevel(levels) : o.terrain ?? fill(w, h, "."),
 					doors: c.doors == null ? null : o.doors ?? fill(w, h, " "),
+					things: c.things == null ? null : o.things ?? fill(w, h, " "),
+					fences: c.fences == null ? null : o.fences ?? fill(w + 1, h + 1, " "),
 					platform: c.platform,
 				};
 			}
@@ -1108,9 +1231,35 @@ class GridCheck {
 	}
 	#end
 
+	/** A colour as `Model3D` draws it on a line: half as bright. **/
+	static function lineOf(c:Int):Int
+		return 0xFF000000 | (Std.int(((c >> 16) & 255) * 0.5) << 16) | (Std.int(((c >> 8) & 255) * 0.5) << 8) | Std.int((c & 255) * 0.5);
+
+	/** The pixels of a case's cells that count as a terrain (`countsAs:`) and a pixel around them, null for none. **/
+	static function countedPixels(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, c:GCase):Null<Array<Bool>> {
+		if (c.things == null)
+			return null;
+		final tx = s.tileOffset == null ? 0 : s.tileOffset[0], ty = s.tileOffset == null ? 0 : s.tileOffset[1];
+		final out = [for (_ in 0...fr.w * fr.h) false];
+		for (cy in 0...map.height)
+			for (cx in 0...map.width)
+				if (map.cellAt("things", cx, cy) == "duney") {
+					final poly = shifted(s.cell, s.grid.pixelX(cx, cy) + fr.ox + tx, s.grid.pixelY(cx, cy) + fr.oy + ty);
+					for (y in 0...fr.h)
+						for (x in 0...fr.w)
+							// the line its raised rim draws falls a pixel past it: that too
+							if (inside(poly, x + 0.5, y + 0.5) || inside(poly, x - 0.5, y + 0.5) || inside(poly, x + 1.5, y + 0.5)
+								|| inside(poly, x + 0.5, y - 0.5) || inside(poly, x + 0.5, y + 1.5))
+								out[y * fr.w + x] = true;
+				}
+		return out;
+	}
+
 	/** The 3D of a case's map; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool, levels = false):Model {
 		final m = new Model();
+		// sides banded a line a level, their feet not shaded: a lifted side has no piece for its bottom band
+		m.footShade = false;
 		// a ground past the map's border, so no line is drawn where the map ends: a hair below the cells,
 		// so they win where they are (too little for a line)
 		if (ground)
@@ -1132,15 +1281,31 @@ class GridCheck {
 				final terrain = map.drawnTerrainAt(cx, cy);
 				// the map's own pixels of a world point: where the cells are, with the frame's and the tiles' offsets taken off
 				final mx = fr.ox + tx, my = fr.oy + ty;
-				if (L == 0)
+				// the ground in front of a side, where its foot is shaded: the level of the cell across it
+				final footOf = (fx:Float, fy:Float, nx:Float, ny:Float) -> {
+					var z = 0.0;
+					for (n in neighbours(s, cx, cy))
+						if (map.inside(n.x, n.y)
+							&& inside(shifted(s.cell, s.grid.pixelX(n.x, n.y) + mx, s.grid.pixelY(n.x, n.y) + my), fx + nx, fy + ny))
+							z = map.levelAt(n.x, n.y) * s.lift;
+					[z];
+				};
+				// a dune stands a hair above the ground (a line where it meets what is not dune); a cell that counts
+				// as one is seen as it; the same dune on the ground under it fills the sliver its raised top leaves
+				// at its front
+				if (L == 0 && overlays.length == 0 && (terrain == "dune" || map.cellAt("things", cx, cy) == "duney")) {
+					m.flat(poly, 0, terrainColor("dune"), 1);
+					m.flat(poly, MOUND, terrainColor("dune"), 1);
+				}
+				else if (L == 0)
 					groundLayers(s, m, map, cx, cy, poly, mx, my, terrain, overlays);
 				else if (levels)
 					m.levelPrism(poly, L, s.lift, 1);
 				else if (map.platformAt(cx, cy) != null)
-					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1);
+					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1, s.lift, footOf);
 				else {
 					final at = m.faces.length;
-					m.prism(poly, 0, L * s.lift, top, WALL, 1);
+					m.prism(poly, 0, L * s.lift, top, WALL, 1, s.lift, footOf);
 					// the top fades into the level below's terrain where a lower cell is beside (the map's edge
 					// counted level 0), as its edge piece knows: a higher one is no rim
 					final under = fadeTo(terrain);
@@ -1157,7 +1322,41 @@ class GridCheck {
 				if (!levels && L > 0 && map.cellAt("doors", cx, cy) == "door")
 					door(s, m, L, s.grid.pixelX(cx, cy) + fr.ox + tx, s.grid.pixelY(cx, cy) + fr.oy + ty);
 			}
+		if (!levels)
+			fences3D(s, map, fr, m);
 		return m;
+	}
+
+	/**
+		A layer of fences on corners in 3D: a post on each corner with one (the top of cell (x, y)'s
+		diamond), standing on the highest cell about it, and a rail along each edge between two posts.
+	**/
+	static function fences3D(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, m:Model):Void {
+		final tx = s.tileOffset == null ? 0 : s.tileOffset[0], ty = s.tileOffset == null ? 0 : s.tileOffset[1];
+		final pointX = (x:Int, y:Int) -> s.grid.pixelX(x, y) + s.grid.tileWidth / 2 + fr.ox + tx;
+		final pointY = (x:Int, y:Int) -> s.grid.pixelY(x, y) + fr.oy + ty;
+		final standsAt = (x:Int, y:Int) -> {
+			var l = 0;
+			for (dy in -1...1)
+				for (dx in -1...1)
+					if (map.inside(x + dx, y + dy))
+						l = Std.int(Math.max(l, map.levelAt(x + dx, y + dy)));
+			l * s.lift;
+		};
+		for (y in 0...map.height + 1)
+			for (x in 0...map.width + 1) {
+				if (map.cornerCellAt("fences", x, y) != "fence")
+					continue;
+				final px = pointX(x, y), py = pointY(x, y), z = standsAt(x, y);
+				m.box(px - 1.5, py - 1.5, px + 1.5, py + 1.5, z, z + 8, FENCE, FENCE, 1);
+				for (d in [[1, 0], [0, 1]]) {
+					final nx = x + d[0], ny = y + d[1];
+					if (map.cornerCellAt("fences", nx, ny) != "fence" || standsAt(nx, ny) != z)
+						continue;
+					final qx = pointX(nx, ny), qy = pointY(nx, ny);
+					m.prism([px, py - 1, qx, qy - 1, qx, qy + 1, px, py + 1], z + 4, z + 6, FENCE, FENCE, 1);
+				}
+			}
 	}
 
 	/**
@@ -1417,6 +1616,16 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 					fronts[ci].push(front);
 				}
 				final front = fronts[ci][k];
+				// the terrains the case has a cell of: a ground terrain's autotile reads every later terrain's
+				// cells as its own, so it is drawn under them (dirt under a dune) where the 3D has none; a
+				// terrain's piece learns from the cases with a cell of its terrain alone
+				final present = new Map<String, Bool>();
+				for (cy in 0...map.height)
+					for (cx in 0...map.width) {
+						final t = map.drawnTerrainAt(cx, cy);
+						if (t != null) present.set(t, true);
+						for (o in map.overlaysAt(cx, cy)) present.set(o, true);
+					}
 				final byOrigin = new Map<Int, Instance>();
 				for (py in 0...fr.h)
 					for (px in 0...fr.w) {
@@ -1425,10 +1634,13 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 							continue;
 						final si = code >> 16, u = code & 0xFF, v = (code >> 8) & 0xFF;
 						var f = front.getPixel(px, py);
-						// a terrain's piece: its terrain's own colour where the 3D has it, else none (what is
-						// under it shows); a transition's whatever the 3D has
+						// a terrain's piece: its terrain's own colour where the 3D has it (or its line, where a
+						// dune stands above what is beside it), else none (what is under it shows); a
+						// transition's whatever the 3D has
 						final sl = slots[si];
-						if (sl.terrainPiece && sl.own != null && f != (0xFF000000 | terrainColor(sl.own)))
+						if (sl.terrainPiece && sl.own != null && !present.exists(sl.own))
+							continue;
+						if (sl.terrainPiece && sl.own != null && f != (0xFF000000 | terrainColor(sl.own)) && f != lineOf(terrainColor(sl.own)))
 							f = 0;
 						var m = votes[si].get(v << 8 | u);
 						if (m == null) {
@@ -1567,12 +1779,14 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 				final front = fronts[ci][k];
 				final diff = hxd.Pixels.alloc(fr.w, fr.h, BGRA);
 				var bad = 0, seen = 0;
+				// a cell that counts as a terrain is one picture for every case: its own pixels not compared
+				final ignored = countedPixels(s, map, fr, cat.cases[k]);
 				for (y in 0...fr.h)
 					for (x in 0...fr.w) {
 						final a = tiles.getPixel(x, y), b = front.getPixel(x, y);
 						if ((b >>> 24) != 0)
 							seen++;
-						if (a == b) {
+						if (a == b || (ignored != null && ignored[y * fr.w + x])) {
 							final l = Std.int((((b >> 16) & 255) * 3 + ((b >> 8) & 255) * 6 + (b & 255)) / 10 * 0.4);
 							diff.setPixel(x, y, (b >>> 24) == 0 ? 0 : 0xFF000000 | (l << 16) | (l << 8) | l);
 						} else {

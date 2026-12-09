@@ -111,8 +111,76 @@ class Model {
 		faces.push(new Face([ax, ay, z0, bx, by, z0, bx, by, z1, ax, ay, z1], shade(color, nx, ny, 0), idOf(key), kind));
 	}
 
-	/** A solid standing on a convex footprint, z0 up to z1: its top and every side. **/
-	public function prism(foot:Array<Float>, z0:Float, z1:Float, top:Int, side:Int, kind:Int):Void {
+	/** How many pixels of a banded wall's foot are shaded. **/
+	public static inline var FOOT = 2;
+
+	/**
+		Whether a banded wall's feet are shaded. Off on the lifted grids: their sides are a top band and
+		the same band again below it (`span`), no piece for the bottom one, so a foot could not be drawn.
+	**/
+	public var footShade = true;
+
+	/** How many pixels under each level's top are a line on a banded wall. **/
+	public static inline var LEDGE = 1;
+
+	static function tint(c:Int, f:Float):Int
+		return (Std.int(((c >> 16) & 255) * f) << 16) | (Std.int(((c >> 8) & 255) * f) << 8) | Std.int((c & 255) * f);
+
+	/**
+		A wall in bands, as walls are drawn in pixel art, so a side piece put at the wrong height or on the
+		wrong foot shows: a darker line `LEDGE` px deep under every multiple of `level` (each level's top,
+		the wall's own included), and the `FOOT` px above each of `feet` shaded (where the wall meets the
+		ground in front, or the top of a lower drop the face goes on down past); the foot wins over a line.
+		Below the lowest foot, hidden by what stands in front, plain.
+	**/
+	public function bandedWall(ax:Float, ay:Float, bx:Float, by:Float, z0:Float, z1:Float, cx:Float, cy:Float, color:Int, kind:Int, level:Float,
+			feet:Array<Float>):Void {
+		final ledge = tint(color, 0.8), shaded = tint(color, 0.62);
+		var lowest = z1;
+		for (f in feet)
+			lowest = Math.min(lowest, Math.max(z0, f));
+		final cuts = [z0, z1];
+		for (f in feet) {
+			cuts.push(f);
+			cuts.push(f + FOOT);
+		}
+		var k = Math.ceil((lowest + 1e-6) / level);
+		while (k * level <= z1 + 1e-6) {
+			cuts.push(k * level - LEDGE);
+			cuts.push(k * level);
+			k++;
+		}
+		cuts.sort((a, b) -> a < b ? -1 : a > b ? 1 : 0);
+		final colourAt = (z:Float) -> {
+			if (z < lowest)
+				return color;
+			if (footShade)
+				for (f in feet)
+					if (z >= f && z < f + FOOT)
+						return shaded;
+			final above = Math.ceil(z / level) * level;
+			return above > lowest && above - z <= LEDGE ? ledge : color;
+		};
+		var from = z0, c = colourAt(z0 + 1e-3);
+		for (z in cuts) {
+			if (z <= from + 1e-6 || z > z1 + 1e-6)
+				continue;
+			final next = z < z1 - 1e-6 ? colourAt(z + 1e-3) : -1;
+			if (next != c) {
+				wall(ax, ay, bx, by, from, z, cx, cy, c, kind);
+				from = z;
+				c = next;
+			}
+		}
+	}
+
+	/**
+		A solid standing on a convex footprint, z0 up to z1: its top and every side. With `footOf` its
+		sides are banded (`bandedWall`, a level `level` high): `footOf(x, y, nx, ny)` the heights of the
+		feet on a side, from its middle and its outward normal.
+	**/
+	public function prism(foot:Array<Float>, z0:Float, z1:Float, top:Int, side:Int, kind:Int, level = 0.0,
+			?footOf:(Float, Float, Float, Float) -> Array<Float>):Void {
 		if (foot.length < 6)
 			return;
 		var cx = 0.0, cy = 0.0;
@@ -127,7 +195,24 @@ class Model {
 		flat(foot, z1, top, kind);
 		for (i in 0...n) {
 			final j = (i + 1) % n;
-			wall(foot[i * 2], foot[i * 2 + 1], foot[j * 2], foot[j * 2 + 1], z0, z1, cx, cy, side, kind == 1 ? 2 : kind);
+			final ax = foot[i * 2], ay = foot[i * 2 + 1], bx = foot[j * 2], by = foot[j * 2 + 1];
+			final k = kind == 1 ? 2 : kind;
+			if (footOf == null || level <= 0) {
+				wall(ax, ay, bx, by, z0, z1, cx, cy, side, k);
+				continue;
+			}
+			var nx = by - ay, ny = -(bx - ax);
+			final len = Math.sqrt(nx * nx + ny * ny);
+			if (len < 1e-9)
+				continue;
+			nx /= len;
+			ny /= len;
+			final mx = (ax + bx) / 2, my = (ay + by) / 2;
+			if (nx * (mx - cx) + ny * (my - cy) < 0) {
+				nx = -nx;
+				ny = -ny;
+			}
+			bandedWall(ax, ay, bx, by, z0, z1, cx, cy, side, k, level, footOf(mx, my, nx, ny));
 		}
 	}
 

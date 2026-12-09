@@ -1117,4 +1117,105 @@ class TileGridTest extends utest.Test {
 			}
 		}
 	}
+
+	/** An isometric map of ground with fences on its corners: `levels` its levels, `fences` the rows of its corners (a row and a column more). **/
+	static function isoFenceMap(levels:Array<String>, fences:Array<String>):bh.base.TileMap {
+		final rows = [for (r in levels) '"' + StringTools.lpad("", ".", r.length) + '"'].join(", ");
+		final levelRows = [for (r in levels) '"' + r + '"'].join(", ");
+		final fenceRows = [for (r in fences) '"' + r + '"'].join(", ");
+		return builderFromSource('
+			#blocks atlas2("Tileset/Minifantasy_ForgottenPlainsTiles.png") { ground: 0, 0, 32, 24  side: 32, 0, 32, 24 }
+			#fence16 autotile { format: connect16 tileSize: 32 demo: #886644, #664422 collide { 0: full } }
+			#t tileset { grid: isometric, 32, 16 atlas: "blocks" terrain ground { cells: "ground" } rise any { side: "side" } cell fence { autotile: fence16 } }
+			#m tilemap { tileset: t size: ' + levels[0].length + ', ' + levels.length + ' legend { ".": ground } terrain: [$rows] levels: [$levelRows]
+				layer fences { on: corners legend { "+": fence } rows: [$fenceRows] } }
+		').buildTilemap("m");
+	}
+
+	public function testAFenceOnTheIsometricGridStandsOnTheHighestCellAboutItsCorner() {
+		final map = isoFenceMap(["000", "010", "000"], ["+   ", " +  ", "    ", "    "]);
+		map.redraw();
+		final posts = [for (o in map.actors) if (Std.isOfType(o, h2d.Bitmap)) (cast o : h2d.Bitmap)];
+		Assert.equals(2, posts.length, "a post a corner, among the actors");
+		posts.sort((a, b) -> Reflect.compare(a.y, b.y));
+		final g = map.grid;
+		// corner (0, 0), the top of cell (0, 0): on the ground, its frame centred across the corner, standing
+		// half a cell below it
+		Assert.floatEquals(g.cornerX(0, 0), posts[0].x);
+		Assert.floatEquals(g.cornerY(0, 0) + 16 - 32, posts[0].y + posts[0].tile.dy, "on the ground");
+		// corner (1, 1), the top of the raised cell (1, 1): lifted a level, and sorted right after that cell's column
+		Assert.floatEquals(g.cornerY(1, 1) + 16 - 32 - 8, posts[1].y + posts[1].tile.dy, "lifted with the highest cell about it");
+		Assert.floatEquals(g.pixelY(1, 1) + 8 - 0.5 + 0.25, posts[1].y, "drawn on the raised cell's top");
+		// an actor standing on the raised cell, in front of the corner, is drawn after the post
+		final actor = new h2d.Object();
+		final c = g.center(1, 1);
+		actor.setPosition(c.x, c.y);
+		map.addActor(actor);
+		map.actors.ysort(0);
+		Assert.isTrue(map.actors.getChildIndex(actor) > map.actors.getChildIndex(posts[1]), "in front of the post");
+	}
+
+	public function testAFenceOnTheIsometricGridCollidesInItsCornersDiamond() {
+		final map = isoFenceMap(["000", "000", "000"], ["    ", " +  ", "    ", "    "]);
+		Assert.equals("full", map.collisionAtCorner(1, 1)?.shape, "the post alone: piece 0");
+		// the corner (1, 1) is the top of cell (1, 1): (0, 16) in the map's pixels
+		final g = map.grid;
+		final x = g.cornerX(1, 1) + 16, y = g.cornerY(1, 1) + 8;
+		Assert.isTrue(map.solidAt(x, y), "at the corner");
+		Assert.isTrue(map.solidAt(x + 6, y + 2), "in its diamond");
+		Assert.isFalse(map.solidAt(x + 12, y + 6), "in the next corner's");
+		Assert.isFalse(map.solidAt(x, y + 16), "the corner below, (2, 2), has no post");
+	}
+
+	public function testCornersAreNotOnTheHexGrid() {
+		final code = try {
+			builderFromSource('
+				#fence16 autotile { format: connect16 tileSize: 16 demo: #886644, #664422 }
+				#hex autotile { format: hex64 tileSize: 16 demo: #224422, #44AA44 }
+				#t tileset { grid: hex, 16, 16, pointy, odd atlas: "none" terrain moss { autotile: hex } cell fence { autotile: fence16 } }
+				#m tilemap { tileset: t size: 2, 2 legend { ".": moss } terrain: ["..", ".."] layer f { on: corners legend { "+": fence } rows: ["+  ", "   ", "   "] } }
+			').buildTilemap("m");
+			null;
+		} catch (e:bh.multianim.BuilderError) e.code + ": " + e.message;
+		Assert.notNull(code);
+		if (code != null) {
+			Assert.stringContains("tilemap_grid", code);
+			Assert.stringContains("square and isometric grids", code);
+		}
+	}
+
+	public function testOnHexCellsACellThatCountsAsATerrainIsReadAsItsOwnAndNotDrawnUnder() {
+		// the autotile tiles asked for as the ground is drawn, position by position: `x,y:index`
+		function tilesAsked(layer:String):Array<String> {
+			final map = builderFromSource('
+				#fp atlas2("Tileset/Minifantasy_ForgottenPlainsTiles.png") { soggy: 32, 24, 8, 8 }
+				#hex autotile { format: hex64 tileSize: 16 demo: #224422, #44AA44 }
+				#t tileset { grid: hex, 16, 16, pointy, odd atlas: "fp" terrain moss { autotile: hex } terrain mud { autotile: hex } cell soggy { countsAs: mud } }
+				#m tilemap { tileset: t size: 3, 3 legend { ".": moss, "m": mud } terrain: ["...", ".m.", "..."] layer l { legend { "s": soggy } rows: [$layer] } }
+			').buildTilemap("m");
+			final asked:Array<String> = [];
+			final tiles:bh.base.TileMap.TileMapTiles = @:privateAccess map.tiles;
+			final tileAt = tiles.autotileTile;
+			map.setSource(map.def, map.tileset, {
+				autotile: tiles.autotile,
+				autotileOn: tiles.autotileOn,
+				autotileTile: (name, index, x, y) -> {
+					asked.push('$x,$y:$index');
+					return tileAt != null ? tileAt(name, index, x, y) : null;
+				},
+				autotileFormat: tiles.autotileFormat,
+				frames: tiles.frames,
+				metadata: tiles.metadata,
+			});
+			map.redraw();
+			return asked;
+		}
+		final plain = tilesAsked('"   ", "   ", "   "');
+		final counted = tilesAsked('"   ", "s  ", "   "');
+		Assert.equals(1, counted.filter(a -> StringTools.startsWith(a, "0,1:")).length, "on the counted cell its own moss alone, no mud");
+		final mudPlain = plain.filter(a -> StringTools.startsWith(a, "1,1:"));
+		final mudCounted = counted.filter(a -> StringTools.startsWith(a, "1,1:"));
+		Assert.equals(2, mudCounted.length, "the moss and the mud on the mud cell");
+		Assert.notEquals(mudPlain[mudPlain.length - 1], mudCounted[mudCounted.length - 1], "the mud's piece reads the counted cell as mud");
+	}
 }

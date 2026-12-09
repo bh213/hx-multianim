@@ -1895,7 +1895,8 @@ class TilemapTest extends BuilderTestBase {
 	@Test
 	public function testJoinsIsCheckedWhenParsed() {
 		Assert.stringContains("countsAs: tileset has no terrain rock", parseExpectingError(source("", "cell slope { countsAs: rock }")));
-		Assert.stringContains("countsAs: is for the square grid", parseExpectingError('
+		// off the square grid too: the ground is drawn back to front, the counted terrain left out under the cell
+		Assert.isNull(parseExpectingError('
 			#fp atlas2("$TILESET_PNG") { grass: 32, 24, 8, 8 }
 			#t tileset { grid: isometric, 16, 8 atlas: "fp" terrain grass { cells: "grass" } cell slope { countsAs: grass } }
 		'));

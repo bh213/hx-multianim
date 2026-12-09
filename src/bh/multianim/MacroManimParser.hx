@@ -8849,8 +8849,6 @@ class MacroManimParser {
 			// overlays come after every ground: a cell counted as one would be every ground at once
 			if (overlayNames.contains(counted))
 				error('cell ' + c.name + ': countsAs: $counted is an overlay (over: true); a cell counts as a ground terrain for the autotiles around it');
-			if (gridKind != "orthogonal")
-				error('cell ' + c.name + ': countsAs: is for the square grid; off it a cell is drawn back to front with the ground');
 		}
 		for (r in rises) {
 			final riseTerrain = r.terrain;

@@ -459,7 +459,7 @@ name and metadata on each. It must fit inside the map and over no other object;
 
 **A cell that counts as the ground.** A slope seen from the side, cut whole with its ground, should
 count as that ground for the autotiles around it, so the grass beside it runs into it with no corner:
-`countsAs: grass`. Square grid only, a ground terrain, never an overlay. (An overlay's `joins:` is
+`countsAs: grass`. On every grid, a ground terrain, never an overlay. (An overlay's `joins:` is
 another thing; `joins:` on a cell is an error that says so.)
 
 ![Cells sorted among the actors](../test/examples/181-tilemapSorted/reference.png)
@@ -520,6 +520,10 @@ layer fences {
 ```
 
 ![Fences on corners, a set without ends, the same fence on cells](../test/examples/194-tilemapFences/reference.png)
+
+On the isometric grid a corner is the top of a cell's diamond and the fence runs along the diamonds'
+edges; a post stands on the highest of the four cells about its corner, so a fence along a raised
+rim stands on its top. Hex cells have no corners of this kind (`tilemap_grid`).
 
 ### Moved, and scrolled at its own speed
 
@@ -677,8 +681,8 @@ lift: 16                               // px a cell one level up is drawn higher
 - The size is the diamond's or hexagon's own, not the picture's. A taller picture stands on its
   cell, bottom to bottom; `tileOffset` moves every picture after that.
 - Off the square grid the ground is drawn back to front, raised cells are **lifted** and sorted
-  among the actors, and they show their own faces. Rise corners, ramps, cuts, bridges, `countsAs:`,
-  corner layers, parallax and quarter turns are square-grid only.
+  among the actors, and they show their own faces. Rise corners, ramps, cuts, bridges,
+  parallax and quarter turns are square-grid only; corner layers are square and isometric.
 - An isometric grid's cells are squares turned on a corner, so every square format works there. A
   hex grid takes `hex64` only (`tilemap_grid` otherwise).
 

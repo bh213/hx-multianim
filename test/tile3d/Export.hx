@@ -195,20 +195,31 @@ class Export {
 				throw "no legend in " + s.id + "/" + cat.id;
 			final platform = Lambda.exists(cat.cases, c -> c.platform == true);
 			final doors = Lambda.exists(cat.cases, c -> c.doors != null);
+			final things = Lambda.exists(cat.cases, c -> c.things != null);
+			final fences = Lambda.exists(cat.cases, c -> c.fences != null);
 			final cases:Array<Dynamic> = [];
 			for (c in cat.cases) {
 				final w = c.levels[0].length, h = c.levels.length;
+				final layers:Dynamic = {};
+				if (doors)
+					layers.doors = c.doors ?? GridCheck.fill(w, h, " ");
+				if (things)
+					layers.things = c.things ?? GridCheck.fill(w, h, " ");
+				if (fences)
+					layers.fences = c.fences ?? GridCheck.fill(w + 1, h + 1, " ");
 				cases.push({
 					label: c.label,
 					levels: c.levels,
 					terrain: c.terrain ?? GridCheck.fill(w, h, "."),
-					layers: doors ? {doors: c.doors ?? GridCheck.fill(w, h, " ")} : {},
+					layers: layers,
 				});
 			}
 			cats.push({
 				id: cat.id, title: cat.title, about: cat.about, tilesets: "gen", legend: legend.matched(1),
 				levelsLegend: platform ? '"c": 1 canopy, "C": 2 canopy' : null,
-				layers: doors ? [{name: "doors", corners: false, legend: '"D": door'}] : [], roads: false, margin: 0, cases: cases,
+				layers: (doors ? [{name: "doors", corners: false, legend: '"D": door'}] : []).concat(things ? [{name: "things", corners: false, legend: '"U": duney'}] : [])
+					.concat(fences ? [{name: "fences", corners: true, legend: '"+": fence'}] : []),
+				roads: false, margin: 0, cases: cases,
 			});
 		}
 		return {id: s.id, title: s.title, tileset: "demos/gamelike/tile3d/" + s.id + ".manim", categories: cats};

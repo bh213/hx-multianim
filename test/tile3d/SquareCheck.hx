@@ -941,6 +941,27 @@ class SquareCheck {
 					continue;
 				}
 				final Z:Float = L * h * T;
+				// the feet on a side, each shaded: the level of the cell across it (in the cell itself, where a
+				// cut lays the ground bare, the ground's); and on down a staircase a level a row, whose walls are
+				// in this side's plane, its next drop's (the pieces of each drop end on their foot)
+				final footOf = (mx:Float, my:Float, nx:Float, ny:Float) -> {
+					final fc = Math.floor((mx + nx * 0.5) / T), fr = Math.floor((my + ny * 0.5 - Z) / T);
+					if ((fc == c && fr == r) || !map.inside(fc, fr))
+						return [0.0];
+					final feet:Array<Float> = [];
+					var row = fr, above = L;
+					while (true) {
+						final next = map.inside(fc, row) ? map.levelAt(fc, row) : 0;
+						if (next >= above)
+							break;
+						feet.push(next * h * T);
+						if ((above - next) * h != 1 || fc != c)
+							break;
+						above = next;
+						row++;
+					}
+					return feet.length == 0 ? [0.0] : feet;
+				};
 				// what no cell shows (behind a higher cell to the south) filled at this cell's own height
 				var Yend = Y1;
 				if (r + 1 < y1) {
@@ -978,7 +999,7 @@ class SquareCheck {
 					if (levels)
 						m.levelPrism(foot, L, h * T, 1);
 					else
-						m.prism(foot, 0, Z, top < 0 ? 0x888888 : top, WALL, 1);
+						m.prism(foot, 0, Z, top < 0 ? 0x888888 : top, WALL, 1, h * T, footOf);
 				} else if (top >= 0) {
 					final foot = [X0, Y0, X1, Y0, X1, Yend, X0, Yend];
 					if (L == 0)
@@ -987,7 +1008,7 @@ class SquareCheck {
 						m.levelPrism(foot, L, h * T, 1);
 					else {
 						final at = m.faces.length;
-						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1);
+						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1, h * T, footOf);
 						// the top fades into the level below's terrain where a lower cell is beside (the map's
 						// edge counted level 0), as its edge piece knows: a higher one is no rim
 						final under = platform ? -1 : fadeTo(seen);

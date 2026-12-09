@@ -15095,9 +15095,6 @@ bh_multianim_MacroManimParser.prototype = {
 			if(overlayNames.indexOf(counted[0]) != -1) {
 				this.error("cell " + c.name + (": countsAs: " + counted[0] + " is an overlay (over: true); a cell counts as a ground terrain for the autotiles around it"));
 			}
-			if(gridKind != "orthogonal") {
-				this.error("cell " + c.name + ": countsAs: is for the square grid; off it a cell is drawn back to front with the ground");
-			}
 		}
 		var _g = 0;
 		while(_g < rises.length) {

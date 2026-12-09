@@ -11099,8 +11099,8 @@ class MultiAnimBuilder {
 		for (l in def.layers) {
 			final layersOwn = l.sheet != null;
 			final onCorners = l.on == "corners";
-			if (onCorners && ts.grid != null && ts.grid.kind != "orthogonal")
-				throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners, which are for the square grid; on the ' + ts.grid.kind + ' grid put its cells on cells', "tilemap_grid");
+			if (onCorners && ts.grid != null && ts.grid.kind == "hex")
+				throw builderErrorAt(node, 'tilemap $name: layer ' + l.name + ' is on corners, which are for the square and isometric grids; on the hex grid put its cells on cells', "tilemap_grid");
 			for (c => cell in l.legend) {
 				final sheet = l.sheet != null ? l.sheet : tilesetSheetOf(cell);
 				// a cell drawn by an autotile: a connect16 one of the tileset's file, no frames of its name

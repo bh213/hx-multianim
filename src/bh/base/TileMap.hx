@@ -2539,7 +2539,11 @@ class TileMap extends h2d.Object {
 		if (shape != null && inShape(shape, x, y))
 			return true;
 		if (anyCornerCollide) {
-			final shape = cornerShapeAt(Math.floor(x / grid.tileWidth + 0.5), Math.floor(y / grid.tileHeight + 0.5));
+			// the nearest corner: on the isometric grid by the diamonds' own axes, as `toCell` reads them
+			final iso = grid.kind == Isometric;
+			final u = iso ? x / grid.columnStep : 0.0, v = iso ? y / grid.rowStep : 0.0;
+			final gx = iso ? (v + u) / 2 : x / grid.tileWidth, gy = iso ? (v - u) / 2 : y / grid.tileHeight;
+			final shape = cornerShapeAt(Math.floor(gx + 0.5), Math.floor(gy + 0.5));
 			if (shape != null && inShape(shape, x, y))
 				return true;
 		}
@@ -2850,8 +2854,9 @@ class TileMap extends h2d.Object {
 	/** The shape a corner of a layer on corners takes (`collisionAtCorner`), its box the cell-sized square centred on it; null for none. **/
 	function cornerShapeAt(x:Int, y:Int):Null<TileCollide> {
 		shapeKind = -1;
-		shapeBoxX = (x - 0.5) * grid.tileWidth;
-		shapeBoxY = (y - 0.5) * grid.tileHeight;
+		final square = grid.kind == Orthogonal;
+		shapeBoxX = square ? (x - 0.5) * grid.tileWidth : grid.cornerX(x, y);
+		shapeBoxY = square ? (y - 0.5) * grid.tileHeight : grid.cornerY(x, y);
 		shapeBoxW = grid.tileWidth;
 		shapeBoxH = grid.tileHeight;
 		if (x < 0 || y < 0 || x > width || y > height)
@@ -5079,7 +5084,7 @@ class TileMap extends h2d.Object {
 					final t = tileset.transitions[ti];
 					if (t.to == terrain.name) {
 						final tf = tiles.autotileFormat(t.autotiles[0]);
-						final meeting = meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]);
+						final meeting = withoutJoined(meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]), i, tf, positionsOf(c, tf));
 						if (meeting != null)
 							transitions.push({autotiles: [t.autotiles[0]], format: tf, where: meeting, mask: transitionMask(ti, autotileMask(i, tf))});
 					}
@@ -5095,7 +5100,8 @@ class TileMap extends h2d.Object {
 			if (format != Hex64 && grid.kind == Hex)
 				throw BuilderError.of('tilemap $mapName: terrain ' + terrain.name + ': autotile $autotile is of the ' + Std.string(format).toLowerCase() + ' format, which reads a square cell\'s neighbours; on hex cells a hex64 autotile reads the 6 sides',
 					"tilemap_grid");
-			final where = drawnPositions(drawMask(i, mask), format, positionsOf(c, format));
+			// not where a layer cell counts as the terrain in place of a cell of its own (`countsAs:`)
+			final where = withoutJoined(drawnPositions(drawMask(i, mask), format, positionsOf(c, format)), i, format, positionsOf(c, format));
 			if (where == null)
 				continue;
 			final transitions:Array<GroundTransition> = [];
@@ -5103,7 +5109,7 @@ class TileMap extends h2d.Object {
 				final t = tileset.transitions[ti];
 				if (t.to == terrain.name) {
 					final tf = tiles.autotileFormat(t.autotiles[0]);
-					final meeting = meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]);
+					final meeting = withoutJoined(meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]), i, tf, positionsOf(c, tf));
 					if (meeting != null)
 						transitions.push({autotiles: t.autotiles, format: tf, where: meeting, mask: transitionMask(ti, mask)});
 				}
@@ -6361,6 +6367,47 @@ class TileMap extends h2d.Object {
 		}
 	}
 
+	/**
+		A post of a layer on corners on the isometric grid: its piece centred across corner (x, y), the
+		top of cell (x, y)'s diamond, standing half a cell below it, on the highest of the four cells
+		about the corner (lifted with it). `over` and `top` as their passes; otherwise among the actors,
+		sorted right after the frontmost of those highest cells' columns (`columnSortY`), so it is
+		drawn on their tops and behind every cell in front of it, whatever their height.
+	**/
+	function drawIsoCorner(c:Chunk, entry:LayerEntry, f:MapFrame, x:Int, y:Int, over:TileGroups, top:TileGroups):Void {
+		var highest = 0;
+		for (dy in -1...1)
+			for (dx in -1...1) {
+				final l = lift > 0 && inside(x + dx, y + dy) ? levelIndex[(y + dy) * width + x + dx] : 0;
+				if (l > highest) highest = l;
+			}
+		var sortY = Math.NEGATIVE_INFINITY;
+		for (dy in -1...1)
+			for (dx in -1...1) {
+				final l = lift > 0 && inside(x + dx, y + dy) ? levelIndex[(y + dy) * width + x + dx] : 0;
+				if (l == highest) {
+					final s = columnSortY(x + dx, y + dy);
+					if (s > sortY) sortY = s;
+				}
+			}
+		final px = grid.cornerX(x, y) + Std.int((grid.tileWidth - f.width) / 2) + grid.offsetX + entry.offsetX;
+		final py = grid.cornerY(x, y) + grid.tileHeight - f.height - highest * lift + grid.offsetY + entry.offsetY;
+		switch entry.draw {
+			case "over": over.add(px, py, f.tile);
+			case "top": top.add(px, py, f.tile);
+			default:
+				final feet = sortY + 0.25;
+				final t = f.tile.clone();
+				t.dy += py - feet;
+				final sprite = new h2d.Bitmap(t);
+				sprite.x = px;
+				sprite.y = feet;
+				sprite.visible = c.shown;
+				actors.add(sprite, 0);
+				c.objects.push(sprite);
+		}
+	}
+
 	/** Every piece a cell drawn by an autotile (`autotile:`) may draw: how far it reaches past its cell. **/
 	function autotilePieces(name:String):Array<MapFrame> {
 		final tileAt = tiles.autotileTile;
@@ -6396,6 +6443,8 @@ class TileMap extends h2d.Object {
 		corner's line: after whoever stands in the row above it, before whoever stands in the row below.
 	**/
 	function drawCorners(c:Chunk, entries:Array<LayerEntry>, corners:Array<Int>, under:TileGroups, over:TileGroups, top:TileGroups):Void {
+		// on the isometric grid as on the square one: a corner is cell (x, y)'s top, its neighbours along
+		// the diamonds' edges
 		final tileAt = tiles.autotileTile;
 		if (tileAt == null)
 			return;
@@ -6418,6 +6467,10 @@ class TileMap extends h2d.Object {
 				final f = tileAt(entry.autotile ?? "", index, x, y);
 				if (f == null)
 					continue;
+				if (grid.kind != Orthogonal) {
+					drawIsoCorner(c, entry, f, x, y, over, top);
+					continue;
+				}
 				final px = x * tileSize - Std.int(f.width / 2) + grid.offsetX + entry.offsetX;
 				final py = y * tileSize + half - f.height + grid.offsetY + entry.offsetY;
 				switch entry.draw {
