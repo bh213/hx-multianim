@@ -1229,6 +1229,9 @@ class SquareCheck {
 		return s;
 	}
 
+	/** The kind of a flat no walker stands on (water). **/
+	static inline var WATER = 8;
+
 	#if sys
 	static function buildMap(cat:Category, file:String, name:String, slotW:Int, slotH:Int):TileMap {
 		final source = "version: 1.0\n" + genSource(file) + mapSource(cat, name, slotW, slotH);
@@ -1371,9 +1374,6 @@ class SquareCheck {
 	}
 
 	// ======================= collision =======================
-
-	/** The kind of a flat no walker stands on (water). **/
-	static inline var WATER = 8;
 
 	/** How tall a walker is (pixels): a solid it would bump into (a rail, a stump, a stone bridge's girder) blocks it, one above that (a deck) does not. **/
 	static inline var WALKER = 6;

@@ -981,12 +981,6 @@ class GridCheck {
 				changes.worst.pop();
 		}
 	}
-	#end
-
-	/**
-		What the changes check changes a case into: its levels where both are ground (digits) the next
-		case of its size's, that case's terrain and doors; null when no other case has its size.
-	**/
 	/** The categories the collision check reads on these grids: raised cells and hills. **/
 	static final COLLIDE_CATEGORIES = ["raised", "raised3", "hills"];
 
@@ -1058,6 +1052,12 @@ class GridCheck {
 		}
 	}
 
+	#end
+
+	/**
+		What the changes check changes a case into: its levels where both are ground (digits) the next
+		case of its size's, that case's terrain and doors; null when no other case has its size.
+	**/
 	static function mixedOf(cat:GCategory, k:Int):Null<GCase> {
 		final c = cat.cases[k];
 		final w = c.levels[0].length, h = c.levels.length;
