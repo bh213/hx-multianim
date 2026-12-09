@@ -11,7 +11,7 @@ figure{margin:0}figcaption{font-size:11px;color:#999;text-align:center}
 img{image-rendering:pixelated;background:#14161a;display:block}
 .small{font-size:12px;color:#8a8f99}
 </style></head><body><h1>Isometric and hex tiles captured from 3D</h1>
-<p>As on the square grid: every pixel of every piece (the level edge autotile, the ground, the side pieces a band of a level each) gets a colour of its own; the engine draws every case with it, so each screen pixel says which piece and which of its pixels is there. That pixel takes the colour the 3D has there most often; then the engine draws every case with the captured pieces and each pixel is compared with the 3D. Raised cells are lifted 8 px a level (other lifts below) and show their own faces: a rise toward down, one piece for every face below, a level each; or below, a rise for each face.</p><ul><li><a href="#iso">Isometric: diamonds 32 x 16, lifted 8 px a level</a>: 99.99% of pixels the same; Raised one level 77/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.96%; Platforms (a canopy) 119/349 exact, 99.98%; Openings in a side (draw: side) 68/244 exact, 99.98%; Terrain: dirt (corner format) 256/256 exact, 100%; Terrain: dune (corner format), raised a hair 256/256 exact, 100%; A cell that counts as a dune (countsAs:) 256/256 exact, 100%; Fences on the corners (a layer on: corners, connect16) 20/20 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 1822/1822, changes 1822/1822; 59 pieces with placements that differ</li><li><a href="#pointy">Hex, pointy: 32 x 32, sides 16, lifted 8 px a level</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Raised two levels 729/729 exact, 100%; Hills 8/8 exact, 100%; Platforms (a canopy) 181/181 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: dune (hex64), raised a hair 64/64 exact, 100%; A cell that counts as a dune (countsAs:) 64/64 exact, 100%; A river (an overlay drawn as a line, hex64) 64/64 exact, 100%; A river&#039;s mouth (mouth: water) 249/249 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 1640/1640, changes 1640/1640; 2 pieces with placements that differ</li><li><a href="#flat">Hex, flat: 32 x 32, sides 16, lifted 8 px a level</a>: 99.97% of pixels the same; Raised one level 0/64 exact, 99.98%; Raised two levels 0/729 exact, 99.95%; Hills 0/8 exact, 99.94%; Platforms (a canopy) 0/181 exact, 99.96%; Openings in a side (draw: side) 0/71 exact, 99.94%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: dune (hex64), raised a hair 64/64 exact, 100%; A cell that counts as a dune (countsAs:) 64/64 exact, 100%; A river (an overlay drawn as a line, hex64) 64/64 exact, 100%; A river&#039;s mouth (mouth: water) 249/249 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 1654/1654, changes 1654/1654; 44 pieces with placements that differ</li><li><a href="#iso-faces">Isometric, a rise for each face (sw, se)</a>: 99.98% of pixels the same; Raised one level 82/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.96%; Openings in a side (draw: side) 71/220 exact, 99.98%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 565/565, changes 565/565; 39 pieces with placements that differ</li><li><a href="#pointy-faces">Hex, pointy, a rise for each face (sw, se)</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Raised two levels 729/729 exact, 100%; Hills 8/8 exact, 100%; Openings in a side (draw: side) 56/56 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 857/857, changes 857/857; 0 pieces with placements that differ</li><li><a href="#flat-faces">Hex, flat, a rise for each face (sw, s, se)</a>: 99.95% of pixels the same; Raised one level 0/64 exact, 99.97%; Raised two levels 0/729 exact, 99.95%; Hills 0/8 exact, 99.94%; Openings in a side (draw: side) 0/65 exact, 99.94%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 866/866, changes 866/866; 36 pieces with placements that differ</li><li><a href="#iso-lift16">Isometric, lifted 16 px a level</a>: 99.98% of pixels the same; Raised one level 77/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.97%; Openings in a side (draw: side) 69/244 exact, 99.98%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 589/589, changes 589/589; 35 pieces with placements that differ</li><li><a href="#pointy-lift4">Hex, pointy, lifted 4 px a level</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Hills 8/8 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; collision Raised one level 64/64 exact; collision Hills 8/8 exact; chunks 129/129, changes 129/129; 0 pieces with placements that differ</li><li><a href="#flat-lift12">Hex, flat, lifted 12 px a level</a>: 99.96% of pixels the same; Raised one level 0/64 exact, 99.98%; Hills 0/8 exact, 99.94%; Openings in a side (draw: side) 0/71 exact, 99.95%; collision Raised one level 64/64 exact; collision Hills 8/8 exact; chunks 143/143, changes 143/143; 24 pieces with placements that differ</li><li><a href="#iso-offset">Isometric: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 99.99% of pixels the same; Raised one level 82/256 exact, 99.98%; Openings in a side (draw: side) 70/244 exact, 99.98%; Terrain: dirt (corner format) 256/256 exact, 100%; Terrain: sand (blob47) and its transition, drawn 3 px up 256/256 exact, 100%; collision Raised one level 256/256 exact; chunks 1012/1012, changes 1012/1012; 31 pieces with placements that differ</li><li><a href="#pointy-offset">Hex, pointy: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: sand (hex64) and its transition, drawn 3 px up 64/64 exact, 100%; collision Raised one level 64/64 exact; chunks 249/249, changes 249/249; 0 pieces with placements that differ</li><li><a href="#flat-offset">Hex, flat: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 99.97% of pixels the same; Raised one level 7/64 exact, 99.98%; Openings in a side (draw: side) 0/71 exact, 99.95%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: sand (hex64) and its transition, drawn 3 px up 64/64 exact, 100%; collision Raised one level 64/64 exact; chunks 263/263, changes 263/263; 17 pieces with placements that differ</li></ul><h2 id="iso">Isometric: diamonds 32 x 16, lifted 8 px a level</h2><p><b>99.99% of pixels the same.</b></p><h3 id="iso-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>77 of 256 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with NE SE S W NW  <b>5 px</b>
+<p>As on the square grid: every pixel of every piece (the level edge autotile, the ground, the side pieces a band of a level each) gets a colour of its own; the engine draws every case with it, so each screen pixel says which piece and which of its pixels is there. That pixel takes the colour the 3D has there most often; then the engine draws every case with the captured pieces and each pixel is compared with the 3D. Raised cells are lifted 8 px a level (other lifts below) and show their own faces: a rise toward down, one piece for every face below, a level each; or below, a rise for each face.</p><ul><li><a href="#iso">Isometric: diamonds 32 x 16, lifted 8 px a level</a>: 99.99% of pixels the same; Raised one level 77/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.96%; Platforms (a canopy) 119/349 exact, 99.98%; Openings in a side (draw: side) 68/244 exact, 99.98%; Terrain: dirt (corner format) 256/256 exact, 100%; Terrain: dune (corner format), raised a hair 256/256 exact, 100%; A cell that counts as a dune (countsAs:) 256/256 exact, 100%; Fences on the corners (a layer on: corners, connect16) 20/20 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 1822/1822, changes 1822/1822; 59 pieces with placements that differ</li><li><a href="#pointy">Hex, pointy: 32 x 32, sides 16, lifted 8 px a level</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Raised two levels 729/729 exact, 100%; Hills 8/8 exact, 100%; Platforms (a canopy) 181/181 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: dune (hex64), raised a hair 64/64 exact, 100%; A cell that counts as a dune (countsAs:) 64/64 exact, 100%; A river (an overlay drawn as a line, hex64) 64/64 exact, 100%; A river&#039;s mouth (mouth: water) 249/249 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 1640/1640, changes 1640/1640; 2 pieces with placements that differ</li><li><a href="#flat">Hex, flat: 32 x 32, sides 16, lifted 8 px a level</a>: 99.97% of pixels the same; Raised one level 0/64 exact, 99.98%; Raised two levels 0/729 exact, 99.95%; Hills 0/8 exact, 99.94%; Platforms (a canopy) 0/181 exact, 99.96%; Openings in a side (draw: side) 0/71 exact, 99.94%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: dune (hex64), raised a hair 64/64 exact, 100%; A cell that counts as a dune (countsAs:) 64/64 exact, 100%; A river (an overlay drawn as a line, hex64) 64/64 exact, 100%; A river&#039;s mouth (mouth: water) 249/249 exact, 100%; Terrains, an overlay and a transition 96/96 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 1654/1654, changes 1654/1654; 44 pieces with placements that differ</li><li><a href="#iso-faces">Isometric, a rise for each face (sw, se)</a>: 99.98% of pixels the same; Raised one level 82/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.96%; Openings in a side (draw: side) 71/220 exact, 99.98%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 565/565, changes 565/565; 42 pieces with placements that differ</li><li><a href="#pointy-faces">Hex, pointy, a rise for each face (sw, se)</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Raised two levels 729/729 exact, 100%; Hills 8/8 exact, 100%; Openings in a side (draw: side) 56/56 exact, 100%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 857/857, changes 857/857; 0 pieces with placements that differ</li><li><a href="#flat-faces">Hex, flat, a rise for each face (sw, s, se)</a>: 99.97% of pixels the same; Raised one level 5/64 exact, 99.98%; Raised two levels 14/729 exact, 99.97%; Hills 0/8 exact, 99.96%; Openings in a side (draw: side) 3/65 exact, 99.98%; collision Raised one level 64/64 exact; collision Raised two levels 729/729 exact; collision Hills 8/8 exact; chunks 866/866, changes 866/866; 38 pieces with placements that differ</li><li><a href="#iso-lift16">Isometric, lifted 16 px a level</a>: 99.98% of pixels the same; Raised one level 77/256 exact, 99.98%; Raised two levels 37/81 exact, 99.98%; Hills 0/8 exact, 99.97%; Openings in a side (draw: side) 69/244 exact, 99.98%; collision Raised one level 256/256 exact; collision Raised two levels 81/81 exact; collision Hills 8/8 exact; chunks 589/589, changes 589/589; 35 pieces with placements that differ</li><li><a href="#pointy-lift4">Hex, pointy, lifted 4 px a level</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Hills 8/8 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; collision Raised one level 64/64 exact; collision Hills 8/8 exact; chunks 129/129, changes 129/129; 0 pieces with placements that differ</li><li><a href="#flat-lift12">Hex, flat, lifted 12 px a level</a>: 99.96% of pixels the same; Raised one level 0/64 exact, 99.98%; Hills 0/8 exact, 99.94%; Openings in a side (draw: side) 0/71 exact, 99.95%; collision Raised one level 64/64 exact; collision Hills 8/8 exact; chunks 143/143, changes 143/143; 24 pieces with placements that differ</li><li><a href="#iso-offset">Isometric: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 99.99% of pixels the same; Raised one level 82/256 exact, 99.98%; Openings in a side (draw: side) 70/244 exact, 99.98%; Terrain: dirt (corner format) 256/256 exact, 100%; Terrain: sand (blob47) and its transition, drawn 3 px up 256/256 exact, 100%; collision Raised one level 256/256 exact; chunks 1012/1012, changes 1012/1012; 31 pieces with placements that differ</li><li><a href="#pointy-offset">Hex, pointy: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 100% of pixels the same; Raised one level 64/64 exact, 100%; Openings in a side (draw: side) 57/57 exact, 100%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: sand (hex64) and its transition, drawn 3 px up 64/64 exact, 100%; collision Raised one level 64/64 exact; chunks 249/249, changes 249/249; 0 pieces with placements that differ</li><li><a href="#flat-offset">Hex, flat: every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)</a>: 99.97% of pixels the same; Raised one level 7/64 exact, 99.98%; Openings in a side (draw: side) 0/71 exact, 99.95%; Terrain: dirt (hex64) 64/64 exact, 100%; Terrain: sand (hex64) and its transition, drawn 3 px up 64/64 exact, 100%; collision Raised one level 64/64 exact; chunks 263/263, changes 263/263; 17 pieces with placements that differ</li></ul><h2 id="iso">Isometric: diamonds 32 x 16, lifted 8 px a level</h2><p><b>99.99% of pixels the same.</b></p><h3 id="iso-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>77 of 256 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with NE SE S W NW  <b>5 px</b>
 00000
 01010
 01100
@@ -6618,7 +6618,7 @@ ccccCCCCC
 01100
 01100
 01100
-00000</div><div class="imgs"><figure><img src="iso-faces-openings-165-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="iso-faces-openings-165-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="iso-faces-openings-165-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="iso-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>256 of 256 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>81 of 81 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>565 of 565 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="iso-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>565 of 565 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"><div class="piece"><div class="lab">ssw top band: 118 of 627 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-52.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-52-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-52-1.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-52-2.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswR top band: 14 of 69 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-56.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-56-0.png"><figcaption>raised &quot;raised with E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-56-1.png"><figcaption>raised &quot;raised with N E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-56-2.png"><figcaption>raised &quot;raised with NE E SE SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse top band: 117 of 644 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-60.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-60-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-60-1.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-60-2.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseL top band: 12 of 57 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-62.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-62-0.png"><figcaption>raised &quot;raised with NE SE S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-62-1.png"><figcaption>raised &quot;raised with NE SE S SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-62-2.png"><figcaption>raised &quot;raised with NE SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">door top band: 55 of 667 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-68.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-68-0.png"><figcaption>openings &quot;doors, raised with NE SW&quot;, 2 px</figcaption></figure><figure><img src="iso-faces-piece-68-1.png"><figcaption>openings &quot;doors, raised with NE SE SW&quot;, 2 px</figcaption></figure><figure><img src="iso-faces-piece-68-2.png"><figcaption>openings &quot;doors, raised with NE SW NW&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #1: 95 of 194 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-127.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-127-0.png"><figcaption>raised &quot;raised with E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-127-1.png"><figcaption>raised &quot;raised with N E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-127-2.png"><figcaption>raised &quot;raised with NE E SE&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #3: 13 of 51 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-129.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-129-0.png"><figcaption>raised &quot;raised with SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-129-1.png"><figcaption>raised &quot;raised with N SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-129-2.png"><figcaption>raised &quot;raised with NE SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #4: 46 of 193 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-130.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-130-0.png"><figcaption>raised &quot;raised with E SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-130-1.png"><figcaption>raised &quot;raised with N E SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-130-2.png"><figcaption>raised &quot;raised with NE E SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #6: 25 of 73 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-132.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-132-0.png"><figcaption>raised &quot;raised with N S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-132-1.png"><figcaption>raised &quot;raised with N NE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-132-2.png"><figcaption>raised &quot;raised with N SE S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #8: 3 of 21 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-134.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-134-0.png"><figcaption>raised &quot;raised with N E S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-134-1.png"><figcaption>raised &quot;raised with N E S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-134-2.png"><figcaption>openings &quot;doors, raised with N E S SW NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #9: 4 of 23 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-135.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-135-0.png"><figcaption>raised &quot;raised with N NE E S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-135-1.png"><figcaption>raised &quot;raised with N NE E S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-135-2.png"><figcaption>openings &quot;doors, raised with N NE E S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #11: 4 of 24 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-137.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-137-0.png"><figcaption>raised &quot;raised with N E SE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-137-1.png"><figcaption>raised &quot;raised with N E SE S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-137-2.png"><figcaption>openings &quot;doors, raised with N E SE S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #12: 7 of 49 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-138.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-138-0.png"><figcaption>raised &quot;raised with N NE E SE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-138-1.png"><figcaption>raised &quot;raised with N NE E SE S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-138-2.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #13: 92 of 199 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-139.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-139-0.png"><figcaption>raised &quot;raised with N E&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-139-1.png"><figcaption>raised &quot;raised with N E S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-139-2.png"><figcaption>raised &quot;raised with SE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #15: 28 of 106 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-141.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-141-0.png"><figcaption>raised &quot;raised with E W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-141-1.png"><figcaption>raised &quot;raised with NE E W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-141-2.png"><figcaption>raised &quot;raised with E SE W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #17: 1 of 25 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-143.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-143-0.png"><figcaption>hills &quot;hills, seed 7&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #18: 13 of 52 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-144.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-144-0.png"><figcaption>raised &quot;raised with N E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-144-1.png"><figcaption>raised &quot;raised with N E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-144-2.png"><figcaption>raised &quot;raised with N E SE W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #19: 1 of 25 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-145.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-145-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #20: 3 of 21 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-146.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-146-0.png"><figcaption>raised &quot;raised with E S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-146-1.png"><figcaption>raised &quot;raised with NE E S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-146-2.png"><figcaption>openings &quot;doors, raised with NE E S W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #23: 4 of 24 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-149.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-149-0.png"><figcaption>raised &quot;raised with E SE S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-149-1.png"><figcaption>raised &quot;raised with NE E SE S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-149-2.png"><figcaption>openings &quot;doors, raised with E SE S W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #26: 44 of 194 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-152.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-152-0.png"><figcaption>raised &quot;raised with N E SE S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-152-1.png"><figcaption>raised &quot;raised with N E SE S SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-152-2.png"><figcaption>raised &quot;raised with N E SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #28: 5 of 26 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-154.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-154-0.png"><figcaption>raised &quot;raised with E S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-154-1.png"><figcaption>raised &quot;raised with NE E S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-154-2.png"><figcaption>openings &quot;doors, raised with E S SW W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #31: 9 of 64 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-157.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-157-0.png"><figcaption>raised &quot;raised with E SE S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-157-1.png"><figcaption>raised &quot;raised with NE E SE S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-157-2.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #33: 1 of 5 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-159.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-159-0.png"><figcaption>openings &quot;doors, walls, seed 12&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #1: 7 of 38 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-174.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-174-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-174-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-174-2.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #4: 7 of 41 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-177.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-177-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-177-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-177-2.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #6: 4 of 70 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-179.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-179-0.png"><figcaption>openings &quot;doors, walls, seed 6&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-179-1.png"><figcaption>openings &quot;doors, walls, seed 7&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-179-2.png"><figcaption>openings &quot;doors, walls, seed 31&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #12: 3 of 16 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-185.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-185-0.png"><figcaption>hills &quot;hills, seed 1&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-185-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-185-2.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #13: 7 of 44 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-186.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-186-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-186-1.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-186-2.png"><figcaption>hills &quot;hills, seed 6&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #15: 6 of 90 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-188.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-188-0.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-188-1.png"><figcaption>openings &quot;doors, walls, seed 6&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-188-2.png"><figcaption>openings &quot;doors, walls, seed 16&quot;, 1 px</figcaption></figure></div></div></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="iso-faces-atlas.png"><h2 id="pointy-faces">Hex, pointy, a rise for each face (sw, se)</h2><p><b>100% of pixels the same.</b></p><h3 id="pointy-faces-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>64 of 64 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><details open><summary>64 exact cases (shown: those among one case in every 2)</summary><div class="grid"><div class="card"><div class="lab">raised with none  <b>exact</b>
+00000</div><div class="imgs"><figure><img src="iso-faces-openings-165-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="iso-faces-openings-165-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="iso-faces-openings-165-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="iso-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>256 of 256 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>81 of 81 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="iso-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>565 of 565 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="iso-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>565 of 565 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"><div class="piece"><div class="lab">ssw top band: 5 of 86 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-52.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-52-0.png"><figcaption>hills &quot;hills, seed 4&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-52-1.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-52-2.png"><figcaption>openings &quot;doors, walls, seed 21&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw foot: 113 of 648 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-54.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-54-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-54-1.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-54-2.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswR top band: 1 of 13 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-58.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-58-0.png"><figcaption>openings &quot;doors, walls, seed 38&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswR foot: 13 of 68 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-60.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-60-0.png"><figcaption>raised &quot;raised with E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-60-1.png"><figcaption>raised &quot;raised with N E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-60-2.png"><figcaption>raised &quot;raised with NE E SE SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse top band: 5 of 109 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-64.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-64-0.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-64-1.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-64-2.png"><figcaption>openings &quot;doors, walls, seed 29&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse foot: 112 of 660 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-66.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-66-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-66-1.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-66-2.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseL foot: 12 of 69 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-69.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-69-0.png"><figcaption>raised &quot;raised with NE SE S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-69-1.png"><figcaption>raised &quot;raised with NE SE S SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-69-2.png"><figcaption>raised &quot;raised with NE SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">door top band: 55 of 667 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-76.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-76-0.png"><figcaption>openings &quot;doors, raised with NE SW&quot;, 2 px</figcaption></figure><figure><img src="iso-faces-piece-76-1.png"><figcaption>openings &quot;doors, raised with NE SE SW&quot;, 2 px</figcaption></figure><figure><img src="iso-faces-piece-76-2.png"><figcaption>openings &quot;doors, raised with NE SW NW&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #1: 95 of 194 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-135.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-135-0.png"><figcaption>raised &quot;raised with E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-135-1.png"><figcaption>raised &quot;raised with N E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-135-2.png"><figcaption>raised &quot;raised with NE E SE&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #3: 13 of 51 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-137.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-137-0.png"><figcaption>raised &quot;raised with SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-137-1.png"><figcaption>raised &quot;raised with N SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-137-2.png"><figcaption>raised &quot;raised with NE SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #4: 46 of 193 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-138.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-138-0.png"><figcaption>raised &quot;raised with E SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-138-1.png"><figcaption>raised &quot;raised with N E SE S W&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-138-2.png"><figcaption>raised &quot;raised with NE E SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #6: 25 of 73 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-140.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-140-0.png"><figcaption>raised &quot;raised with N S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-140-1.png"><figcaption>raised &quot;raised with N NE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-140-2.png"><figcaption>raised &quot;raised with N SE S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #8: 3 of 21 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-142.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-142-0.png"><figcaption>raised &quot;raised with N E S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-142-1.png"><figcaption>raised &quot;raised with N E S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-142-2.png"><figcaption>openings &quot;doors, raised with N E S SW NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #9: 4 of 23 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-143.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-143-0.png"><figcaption>raised &quot;raised with N NE E S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-143-1.png"><figcaption>raised &quot;raised with N NE E S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-143-2.png"><figcaption>openings &quot;doors, raised with N NE E S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #11: 4 of 24 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-145.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-145-0.png"><figcaption>raised &quot;raised with N E SE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-145-1.png"><figcaption>raised &quot;raised with N E SE S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-145-2.png"><figcaption>openings &quot;doors, raised with N E SE S NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #12: 7 of 49 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-146.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-146-0.png"><figcaption>raised &quot;raised with N NE E SE S NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-146-1.png"><figcaption>raised &quot;raised with N NE E SE S SW NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-146-2.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #13: 92 of 199 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-147.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-147-0.png"><figcaption>raised &quot;raised with N E&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-147-1.png"><figcaption>raised &quot;raised with N E S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-147-2.png"><figcaption>raised &quot;raised with SE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #15: 28 of 106 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-149.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-149-0.png"><figcaption>raised &quot;raised with E W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-149-1.png"><figcaption>raised &quot;raised with NE E W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-149-2.png"><figcaption>raised &quot;raised with E SE W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #17: 1 of 25 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-151.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-151-0.png"><figcaption>hills &quot;hills, seed 7&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #18: 13 of 52 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-152.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-152-0.png"><figcaption>raised &quot;raised with N E SE&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-152-1.png"><figcaption>raised &quot;raised with N E SE SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-152-2.png"><figcaption>raised &quot;raised with N E SE W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #19: 1 of 25 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-153.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-153-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #20: 3 of 21 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-154.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-154-0.png"><figcaption>raised &quot;raised with E S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-154-1.png"><figcaption>raised &quot;raised with NE E S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-154-2.png"><figcaption>openings &quot;doors, raised with NE E S W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #23: 4 of 24 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-157.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-157-0.png"><figcaption>raised &quot;raised with E SE S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-157-1.png"><figcaption>raised &quot;raised with NE E SE S W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-157-2.png"><figcaption>openings &quot;doors, raised with E SE S W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #26: 44 of 194 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-160.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-160-0.png"><figcaption>raised &quot;raised with N E SE S&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-160-1.png"><figcaption>raised &quot;raised with N E SE S SW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-160-2.png"><figcaption>raised &quot;raised with N E SE S W&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #28: 5 of 26 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-162.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-162-0.png"><figcaption>raised &quot;raised with E S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-162-1.png"><figcaption>raised &quot;raised with NE E S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-162-2.png"><figcaption>openings &quot;doors, raised with E S SW W NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #31: 9 of 64 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-165.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-165-0.png"><figcaption>raised &quot;raised with E SE S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-165-1.png"><figcaption>raised &quot;raised with NE E SE S SW W NW&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-165-2.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #33: 1 of 5 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-167.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-167-0.png"><figcaption>openings &quot;doors, walls, seed 12&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #1: 7 of 38 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-182.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-182-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-182-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-182-2.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #4: 7 of 41 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-185.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-185-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-185-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-185-2.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #6: 4 of 70 placements differ</div><div class="imgs"><figure><img src="iso-faces-piece-187.png"><figcaption>captured</figcaption></figure><figure><img src="iso-faces-piece-187-0.png"><figcaption>openings &quot;doors, walls, seed 6&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-187-1.png"><figcaption>openings &quot;doors, walls, seed 7&quot;, 1 px</figcaption></figure><figure><img src="iso-faces-piece-187-2.png"><figcaption>openings &quot;doors, walls, seed 31&quot;, 1 px</figcaption></figure></div></div></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="iso-faces-atlas.png"><h2 id="pointy-faces">Hex, pointy, a rise for each face (sw, se)</h2><p><b>100% of pixels the same.</b></p><h3 id="pointy-faces-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>64 of 64 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><details open><summary>64 exact cases (shown: those among one case in every 2)</summary><div class="grid"><div class="card"><div class="lab">raised with none  <b>exact</b>
 00000
 00000
 00100
@@ -7300,307 +7300,262 @@ ccccCCCCC
 003020000
 003020000
 000000000
-000000000</div><div class="imgs"><figure><img src="pointy-faces-openings-54-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="pointy-faces-openings-54-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="pointy-faces-openings-54-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="pointy-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>64 of 64 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>729 of 729 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>857 of 857 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="pointy-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>857 of 857 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="pointy-faces-atlas.png"><h2 id="flat-faces">Hex, flat, a rise for each face (sw, s, se)</h2><p><b>99.95% of pixels the same.</b></p><h3 id="flat-faces-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>0 of 64 cases exact; 99.97% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with N S  <b>6 px</b>
-00000
-00100
-00100
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-9-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-9-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-9-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-9-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE S  <b>6 px</b>
-00000
-00100
-00110
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-13-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-13-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-13-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-13-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SW  <b>6 px</b>
-00000
-00110
-01100
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-19-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-19-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-19-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-19-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE SW  <b>6 px</b>
-00000
-00100
-01110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-21-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-21-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-21-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-21-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SE SW  <b>6 px</b>
-00000
-00110
-01110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-23-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-23-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-23-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-23-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE S SW  <b>6 px</b>
-00000
-00100
-01110
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-29-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-29-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-29-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-29-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SE S SW  <b>6 px</b>
-00000
-00110
-01110
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-31-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-31-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-31-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-31-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE NW  <b>6 px</b>
+000000000</div><div class="imgs"><figure><img src="pointy-faces-openings-54-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="pointy-faces-openings-54-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="pointy-faces-openings-54-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="pointy-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>64 of 64 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>729 of 729 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="pointy-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>857 of 857 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="pointy-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>857 of 857 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="pointy-faces-atlas.png"><h2 id="flat-faces">Hex, flat, a rise for each face (sw, s, se)</h2><p><b>99.97% of pixels the same.</b></p><h3 id="flat-faces-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>5 of 64 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with NE NW  <b>4 px</b>
 00000
 01010
 00100
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-34-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-34-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-34-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-34-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE NW  <b>6 px</b>
-00000
-01100
-00110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-37-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-37-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-37-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-37-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE NW  <b>6 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-34-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-34-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-34-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-34-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE NW  <b>4 px</b>
 00000
 01010
 00110
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-38-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-38-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-38-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-38-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SW NW  <b>6 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-38-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-38-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-38-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-38-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SW NW  <b>4 px</b>
 00000
 01010
 01100
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-50-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-50-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-50-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-50-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE SW NW  <b>6 px</b>
-00000
-01100
-01110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-53-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-53-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-53-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-53-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE SW NW  <b>6 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-50-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-50-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-50-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-50-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE SW NW  <b>4 px</b>
 00000
 01010
 01110
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-54-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-54-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-54-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-54-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE S SW NW  <b>6 px</b>
-00000
-01100
-01110
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-61-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-61-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-61-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-61-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE S SW NW  <b>6 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-54-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-54-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-54-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-54-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE S SW NW  <b>4 px</b>
 00000
 01010
 01110
 00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-62-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-62-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-62-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-62-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE  <b>5 px</b>
-00000
-00100
-00110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-5-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-5-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-5-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-5-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SW  <b>5 px</b>
-00000
-00100
-01100
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-17-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-17-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-17-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-17-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SW  <b>5 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-62-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-62-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-62-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-62-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SW  <b>3 px</b>
 00000
 00010
 01100
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-18-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-18-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-18-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-18-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE SW  <b>5 px</b>
-00000
-00010
-01110
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-22-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-22-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-22-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-22-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N S SW  <b>5 px</b>
-00000
-00100
-01100
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-25-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-25-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-25-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-25-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE S SW  <b>5 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-18-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-18-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-18-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-18-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SW  <b>3 px</b>
 00000
 00110
 01100
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-27-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-27-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-27-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-27-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE S SW  <b>5 px</b>
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-19-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-19-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-19-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-19-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE SW  <b>3 px</b>
+00000
+00010
+01110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-22-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-22-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-22-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-22-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SE SW  <b>3 px</b>
+00000
+00110
+01110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-23-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-23-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-23-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-23-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE S SW  <b>3 px</b>
 00000
 00010
 01110
 00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-30-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-30-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-30-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-30-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with SE NW  <b>5 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-30-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-30-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-30-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-30-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SE S SW  <b>3 px</b>
+00000
+00110
+01110
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-31-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-31-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-31-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-31-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with SE NW  <b>3 px</b>
 00000
 01000
 00110
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-36-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-36-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-36-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-36-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE S NW  <b>5 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-36-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-36-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-36-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-36-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE NW  <b>3 px</b>
 00000
 01100
 00110
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised-45-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-45-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-45-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-45-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><h3 id="flat-faces-raised3">Raised two levels</h3><p>A cell two up; each neighbour 0, 1 or 2. <b>0 of 729 cases exact; 99.95% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">two up, around 122122  <b>16 px</b>
 00000
-02120
-02220
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-37-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-37-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-37-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-37-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE S NW  <b>3 px</b>
+00000
+01010
+00110
 00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-700-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-700-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-700-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-700-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121012  <b>14 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-46-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-46-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-46-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-46-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with SE SW NW  <b>3 px</b>
+00000
+01000
+01110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-52-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-52-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-52-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-52-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE SW NW  <b>3 px</b>
+00000
+01100
+01110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-53-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-53-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-53-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-53-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE S SW NW  <b>3 px</b>
+00000
+01010
+01100
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-58-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-58-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-58-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-58-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with SE S SW NW  <b>3 px</b>
+00000
+01000
+01110
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-60-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-60-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-60-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-60-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N SE S SW NW  <b>3 px</b>
+00000
+01100
+01110
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-61-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-61-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-61-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-61-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE  <b>2 px</b>
+00000
+00010
+00100
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-2-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-2-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-2-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-2-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE  <b>2 px</b>
+00000
+00110
+00100
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-3-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-3-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-3-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-3-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with SE  <b>2 px</b>
+00000
+00000
+00110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-4-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-4-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-4-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-4-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with NE SE  <b>2 px</b>
+00000
+00010
+00110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-6-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-6-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-6-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-6-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">raised with N NE SE  <b>2 px</b>
+00000
+00110
+00110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-7-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-7-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-7-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised-7-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><details><summary>5 exact cases (shown: those among one case in every 2)</summary><div class="grid"><div class="card"><div class="lab">raised with none  <b>exact</b>
+00000
+00000
+00100
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-0-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-0-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-0-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card"><div class="lab">raised with S  <b>exact</b>
+00000
+00000
+00100
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised-8-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised-8-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised-8-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="flat-faces-raised3">Raised two levels</h3><p>A cell two up; each neighbour 0, 1 or 2. <b>14 of 729 cases exact; 99.97% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">two up, around 121012  <b>10 px</b>
 00000
 02120
 01210
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-583-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-583-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-583-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-583-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 122112  <b>14 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-583-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-583-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-583-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-583-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121212  <b>10 px</b>
 00000
 02120
-01220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-619-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-619-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-619-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-619-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121122  <b>14 px</b>
-00000
-02120
-02210
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-691-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-691-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-691-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-691-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 022122  <b>14 px</b>
-00000
-02020
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-699-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-699-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-699-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-699-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 222122  <b>14 px</b>
-00000
-02220
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-701-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-701-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-701-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-701-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 221010  <b>13 px</b>
-00000
-00220
 01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-637-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-637-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-637-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-637-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 001210  <b>8 px</b>
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-98-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-98-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-98-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-98-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 222110  <b>13 px</b>
 00000
-00220
-01220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-134-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-134-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-134-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-134-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 122120  <b>13 px</b>
-00000
-00120
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-214-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-214-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-214-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-214-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 222120  <b>13 px</b>
-00000
-00220
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-215-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-215-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-215-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-215-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 122121  <b>13 px</b>
-00000
-01120
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-457-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-457-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-457-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-457-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 201012  <b>13 px</b>
-00000
-02200
 01210
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-578-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-578-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-578-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-578-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 122012  <b>13 px</b>
-00000
-02120
-01220
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-592-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-592-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-592-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-592-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121022  <b>13 px</b>
-00000
-02120
-02210
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-664-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-664-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-664-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-664-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 201122  <b>13 px</b>
-00000
-02200
-02210
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-686-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-686-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-686-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-686-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 102122  <b>13 px</b>
-00000
-02100
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-694-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-694-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-694-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-694-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 202122  <b>13 px</b>
-00000
-02200
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-695-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-695-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-695-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-695-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 112122  <b>13 px</b>
-00000
-02110
-02220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-697-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-697-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-697-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-697-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 222100  <b>12 px</b>
-00000
-00220
-00220
-00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-53-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-53-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-53-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-53-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 101010  <b>12 px</b>
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-144-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-144-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-144-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-144-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 101210  <b>8 px</b>
 00000
 00100
 01210
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-91-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-91-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-91-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-91-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 201010  <b>12 px</b>
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-145-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-145-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-145-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-145-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 201210  <b>8 px</b>
 00000
 00200
 01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-146-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-146-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-146-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-146-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 111210  <b>8 px</b>
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-92-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-92-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-92-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-92-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121010  <b>12 px</b>
+00110
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-148-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-148-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-148-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-148-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 211210  <b>8 px</b>
+00000
+00210
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-149-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-149-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-149-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-149-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 021210  <b>8 px</b>
+00000
+00020
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-150-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-150-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-150-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-150-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121210  <b>8 px</b>
 00000
 00120
 01210
-00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-97-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-97-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-97-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-97-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 222010  <b>12 px</b>
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-151-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-151-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-151-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-151-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 221210  <b>8 px</b>
 00000
 00220
-01220
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-152-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-152-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-152-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-152-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 210001  <b>8 px</b>
 00000
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-107-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-107-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-107-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-107-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 122110  <b>12 px</b>
+01210
+00200
 00000
-00120
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-248-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-248-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-248-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-248-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121001  <b>8 px</b>
+00000
+01120
+00210
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-259-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-259-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-259-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-259-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 221001  <b>8 px</b>
+00000
 01220
+00210
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-260-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-260-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-260-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-260-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 210101  <b>8 px</b>
+00000
+01210
+00200
 00100
-00000</div><div class="imgs"><figure><img src="flat-faces-raised3-133-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-133-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-133-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-133-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><h3 id="flat-faces-hills">Hills</h3><p>Random hills, levels 0 to 3. <b>0 of 8 cases exact; 99.94% of pixels the same.</b></p><div class="grid"><div class="card flag"><div class="lab">hills, seed 1  <b>57 px</b>
-0000000000
-0011110000
-0122212220
-0122223330
-0011133330
-0001123330
-0000023330
-0000013330
-0000003330
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-0-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-0-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-0-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-0-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 6  <b>55 px</b>
-0000000000
-0000012320
-0000022310
-0000012220
-0000011110
-0000112210
-0111123320
-0212133330
-0221233330
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-5-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-5-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-5-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-5-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 3  <b>43 px</b>
-0000000000
-0001110010
-0002323230
-0002323330
-0001223330
-0000012330
-0000002320
-0000001220
-0000000120
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-2-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-2-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-2-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-2-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 4  <b>41 px</b>
-0000000000
-0000000000
-0000000000
-0111100000
-0222100000
-0333231110
-0333332210
-0333333210
-0233333200
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-3-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-3-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-3-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-3-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 2  <b>40 px</b>
-0000000000
-0002210110
-0003310110
-0112211110
-0112111110
-0122210000
-0112122000
-0111132100
-0000023100
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-1-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-1-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-1-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-1-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 5  <b>40 px</b>
-0000000000
-0110000000
-0121110000
-0122122220
-0111123220
-0000122210
-0000123320
-0001133320
-0001233320
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-4-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-4-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-4-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-4-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 8  <b>40 px</b>
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-275-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-275-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-275-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-275-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 212101  <b>8 px</b>
+00000
+01210
+00220
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-293-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-293-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-293-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-293-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 101211  <b>8 px</b>
+00000
+01100
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-388-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-388-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-388-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-388-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 201211  <b>8 px</b>
+00000
+01200
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-389-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-389-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-389-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-389-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 211211  <b>8 px</b>
+00000
+01210
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-392-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-392-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-392-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-392-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 121211  <b>8 px</b>
+00000
+01120
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-394-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-394-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-394-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-394-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 221211  <b>8 px</b>
+00000
+01220
+01210
+00200
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-395-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-395-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-395-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-395-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 210121  <b>8 px</b>
+00000
+01210
+02200
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-437-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-437-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-437-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-437-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 212121  <b>8 px</b>
+00000
+01210
+02220
+00100
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-455-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-455-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-455-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-455-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 110012  <b>8 px</b>
+00000
+02110
+01200
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-571-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-571-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-571-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-571-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">two up, around 210012  <b>8 px</b>
+00000
+02210
+01200
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-572-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-572-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-572-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-raised3-572-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><details><summary>14 exact cases (shown: those among one case in every 16)</summary><div class="grid"><div class="card"><div class="lab">two up, around 000000  <b>exact</b>
+00000
+00000
+00200
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-raised3-0-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-raised3-0-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-raised3-0-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="flat-faces-hills">Hills</h3><p>Random hills, levels 0 to 3. <b>0 of 8 cases exact; 99.96% of pixels the same.</b></p><div class="grid"><div class="card flag"><div class="lab">hills, seed 8  <b>31 px</b>
 0000000000
 0011100110
 0111123330
@@ -7610,7 +7565,7 @@ ccccCCCCC
 0112221210
 0012210000
 0011210000
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-7-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-7-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-7-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-7-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 7  <b>33 px</b>
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-7-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-7-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-7-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-7-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 7  <b>30 px</b>
 0000000000
 0002332100
 0002332100
@@ -7620,196 +7575,76 @@ ccccCCCCC
 0001001100
 0111111100
 0122211000
-0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-6-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-6-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-6-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-6-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><h3 id="flat-faces-openings">Openings in a side (draw: side)</h3><p>A door (a cell drawn in place of the side, a piece a level) on every raised cell whose side is the middle of its runs: the raised cases, walls a level to three high. <b>0 of 65 cases exact; 99.94% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">doors, walls, seed 23  <b>86 px</b>
-000000300
-022222300
-000030300
-000030300
-000030300
-000030300
-000030300
-000030000
-000030000</div><div class="imgs"><figure><img src="flat-faces-openings-53-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-53-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-53-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-53-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 27  <b>64 px</b>
-030000000
-030000000
-031111100
-030100000
-030100000
-030100000
-030100000
-030100000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-56-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-56-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-56-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-56-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 6  <b>63 px</b>
-000200000
-022222220
-030200000
-030200000
-030200000
-030200000
-030200000
-030200000
-000200000</div><div class="imgs"><figure><img src="flat-faces-openings-39-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-39-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-39-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-39-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 29  <b>59 px</b>
-000000000
-000000020
-030000020
-030000020
-030000020
-030000020
-030000020
-003333330
-000000020</div><div class="imgs"><figure><img src="flat-faces-openings-58-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-58-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-58-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-58-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 3  <b>58 px</b>
-000200000
-000200030
-000200030
-000200030
-000200030
-000200030
-000200030
-022222200
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-36-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-36-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-36-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-36-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 26  <b>57 px</b>
-000000000
-001000030
-001000030
-001000030
-111111131
-001000030
-001000030
-001000030
-001000000</div><div class="imgs"><figure><img src="flat-faces-openings-55-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-55-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-55-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-55-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 33  <b>56 px</b>
-000000000
-000000000
-222322222
-000300000
-000300000
-033333330
-000300000
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-61-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-61-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-61-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-61-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 25  <b>55 px</b>
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-6-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-6-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-6-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-6-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 6  <b>27 px</b>
+0000000000
+0000012320
+0000022310
+0000012220
+0000011110
+0000112210
+0111123320
+0212133330
+0221233330
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-5-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-5-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-5-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-5-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 3  <b>24 px</b>
+0000000000
+0001110010
+0002323230
+0002323330
+0001223330
+0000012330
+0000002320
+0000001220
+0000000120
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-2-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-2-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-2-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-2-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 2  <b>21 px</b>
+0000000000
+0002210110
+0003310110
+0112211110
+0112111110
+0122210000
+0112122000
+0111132100
+0000023100
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-1-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-1-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-1-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-1-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 1  <b>19 px</b>
+0000000000
+0011110000
+0122212220
+0122223330
+0011133330
+0001123330
+0000023330
+0000013330
+0000003330
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-0-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-0-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-0-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-0-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 5  <b>18 px</b>
+0000000000
+0110000000
+0121110000
+0122122220
+0111123220
+0000122210
+0000123320
+0001133320
+0001233320
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-4-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-4-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-4-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-4-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">hills, seed 4  <b>17 px</b>
+0000000000
+0000000000
+0000000000
+0111100000
+0222100000
+0333231110
+0333332210
+0333333210
+0233333200
+0000000000</div><div class="imgs"><figure><img src="flat-faces-hills-3-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-hills-3-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-hills-3-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-hills-3-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><h3 id="flat-faces-openings">Openings in a side (draw: side)</h3><p>A door (a cell drawn in place of the side, a piece a level) on every raised cell whose side is the middle of its runs: the raised cases, walls a level to three high. <b>3 of 65 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">doors, walls, seed 37  <b>22 px</b>
 000000000
 000000000
-000000030
-033333330
-000000030
-000000030
-022222232
-000000030
-000000030</div><div class="imgs"><figure><img src="flat-faces-openings-54-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-54-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-54-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-54-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 30  <b>52 px</b>
-000000000
-003000000
-003000000
-003000000
-003000000
-003000000
-033333300
-023222200
-003000000</div><div class="imgs"><figure><img src="flat-faces-openings-59-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-59-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-59-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-59-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 22  <b>50 px</b>
-000000000
-000000300
-000000300
-003333300
-000000300
-022222320
-000000300
-000000300
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-52-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-52-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-52-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-52-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 20  <b>49 px</b>
-000000000
-000003000
-000003000
-000003000
-000003000
-111113111
-222223220
-000003000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-51-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-51-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-51-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-51-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 16  <b>48 px</b>
-003000000
-003000000
-003000000
-003000000
-223222222
-003000000
-003000000
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-47-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-47-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-47-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-47-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 32  <b>45 px</b>
-000000000
-000000000
-003200000
-003200000
-003200000
-333333300
-003200000
-003000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-60-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-60-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-60-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-60-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 40  <b>38 px</b>
-000000000
-000000000
-000002000
-000002000
-000002000
-000002000
-000002000
-333333333
-000002000</div><div class="imgs"><figure><img src="flat-faces-openings-64-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-64-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-64-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-64-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 4  <b>36 px</b>
-000000000
-222222222
-222222222
-000000000
-000000000
-000000000
-003333300
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-37-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-37-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-37-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-37-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 7  <b>36 px</b>
-000000000
-333333333
-002000000
-002000000
-002000000
-002000000
-002000000
-002000000
-002000000</div><div class="imgs"><figure><img src="flat-faces-openings-40-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-40-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-40-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-40-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 28  <b>36 px</b>
-030000000
-131111110
-031000000
-031000000
-031000000
-031000000
-031000000
-001000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-57-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-57-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-57-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-57-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 5  <b>35 px</b>
-000000000
-002222222
-033333300
-000000000
-033333300
-000000000
-000000000
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-38-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-38-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-38-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-38-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 8  <b>34 px</b>
-000000010
-000000010
-222222210
-000000010
-000000010
-000000010
-000000010
-022222222
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-41-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-41-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-41-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-41-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 12  <b>32 px</b>
-000000000
-000000000
-003333300
-111111110
-222222222
-000000000
-000000000
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-45-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-45-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-45-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-45-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 15  <b>32 px</b>
-000000000
-000000000
-003333333
-000000000
-011111111
-022222222
-000000000
-000000000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-46-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-46-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-46-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-46-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 10  <b>29 px</b>
+111121111
+000020000
+001121110
+000020000
+000020000
+000020000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-63-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-63-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-63-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-63-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 10  <b>21 px</b>
 000000000
 000001000
 022222222
@@ -7818,16 +7653,106 @@ ccccCCCCC
 000001000
 001111111
 000001000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-43-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-43-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-43-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-43-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 18  <b>26 px</b>
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-43-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-43-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-43-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-43-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 12  <b>20 px</b>
 000000000
-011111110
+000000000
+003333300
+111111110
+222222222
+000000000
+000000000
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-45-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-45-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-45-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-45-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 33  <b>20 px</b>
+000000000
+000000000
+222322222
+000300000
+000300000
+033333330
+000300000
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-61-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-61-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-61-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-61-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 8  <b>19 px</b>
+000000010
+000000010
+222222210
 000000010
 000000010
 000000010
-011111110
+000000010
+022222222
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-41-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-41-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-41-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-41-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 20  <b>17 px</b>
+000000000
+000003000
+000003000
+000003000
+000003000
+111113111
+222223220
+000003000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-51-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-51-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-51-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-51-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 4  <b>16 px</b>
+000000000
+222222222
+222222222
+000000000
+000000000
+000000000
+003333300
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-37-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-37-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-37-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-37-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 15  <b>16 px</b>
+000000000
+000000000
+003333333
+000000000
+011111111
+022222222
+000000000
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-46-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-46-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-46-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-46-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 25  <b>16 px</b>
+000000000
+000000000
+000000030
+033333330
+000000030
+000000030
+022222232
+000000030
+000000030</div><div class="imgs"><figure><img src="flat-faces-openings-54-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-54-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-54-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-54-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 19  <b>15 px</b>
+000000000
+000000000
 000000010
 000000010
-000000010</div><div class="imgs"><figure><img src="flat-faces-openings-49-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-49-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-49-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-49-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 36  <b>26 px</b>
+000000010
+111111111
+000000010
+001111110
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-50-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-50-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-50-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-50-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 5  <b>14 px</b>
+000000000
+002222222
+033333300
+000000000
+033333300
+000000000
+000000000
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-38-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-38-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-38-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-38-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 11  <b>14 px</b>
+000000000
+000000000
+000002000
+111112110
+000002000
+000002000
+000002000
+000002000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-44-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-44-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-44-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-44-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 30  <b>14 px</b>
+000000000
+003000000
+003000000
+003000000
+003000000
+003000000
+033333300
+023222200
+003000000</div><div class="imgs"><figure><img src="flat-faces-openings-59-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-59-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-59-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-59-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 36  <b>14 px</b>
 000100000
 000100000
 000200000
@@ -7836,7 +7761,102 @@ ccccCCCCC
 111211110
 000200000
 000200000
-000000000</div><div class="imgs"><figure><img src="flat-faces-openings-62-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-62-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-62-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-62-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><h3 id="flat-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>64 of 64 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>729 of 729 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>866 of 866 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="flat-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>866 of 866 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"><div class="piece"><div class="lab">sswL top band: 805 of 1835 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-71.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-71-0.png"><figcaption>raised3 &quot;two up, around 000000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-71-1.png"><figcaption>raised3 &quot;two up, around 100000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-71-2.png"><figcaption>raised3 &quot;two up, around 200000&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswL lower bands: 31 of 750 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-72.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-72-0.png"><figcaption>hills &quot;hills, seed 4&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-72-1.png"><figcaption>hills &quot;hills, seed 4&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-72-2.png"><figcaption>hills &quot;hills, seed 4&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw1 top band: 364 of 461 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-75.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-75-0.png"><figcaption>raised &quot;raised with N&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-75-1.png"><figcaption>raised &quot;raised with N SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-75-2.png"><figcaption>raised &quot;raised with S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw1 lower bands: 59 of 232 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-76.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-76-0.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-76-1.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-76-2.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ss top band: 1512 of 2637 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-77.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-77-0.png"><figcaption>raised &quot;raised with none&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-77-1.png"><figcaption>raised &quot;raised with N&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-77-2.png"><figcaption>raised &quot;raised with NE&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ss lower bands: 700 of 1180 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-78.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-78-0.png"><figcaption>raised3 &quot;two up, around 001010&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-78-1.png"><figcaption>raised3 &quot;two up, around 101010&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-78-2.png"><figcaption>raised3 &quot;two up, around 201010&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssL top band: 74 of 157 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-79.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-79-0.png"><figcaption>raised3 &quot;two up, around 020200&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-79-1.png"><figcaption>raised3 &quot;two up, around 120200&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-79-2.png"><figcaption>raised3 &quot;two up, around 220200&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssL lower bands: 12 of 71 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-80.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-80-0.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-80-1.png"><figcaption>openings &quot;doors, walls, seed 6&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-80-2.png"><figcaption>openings &quot;doors, walls, seed 7&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssR top band: 79 of 159 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-81.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-81-0.png"><figcaption>raised3 &quot;two up, around 000202&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-81-1.png"><figcaption>raised3 &quot;two up, around 100202&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-81-2.png"><figcaption>raised3 &quot;two up, around 200202&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssR lower bands: 17 of 78 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-82.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-82-0.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-82-1.png"><figcaption>openings &quot;doors, walls, seed 7&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-82-2.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseR top band: 816 of 1835 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-89.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-89-0.png"><figcaption>raised3 &quot;two up, around 000000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-89-1.png"><figcaption>raised3 &quot;two up, around 100000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-89-2.png"><figcaption>raised3 &quot;two up, around 200000&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseR lower bands: 38 of 768 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-90.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-90-0.png"><figcaption>hills &quot;hills, seed 1&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-90-1.png"><figcaption>hills &quot;hills, seed 1&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-90-2.png"><figcaption>hills &quot;hills, seed 1&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse1 top band: 357 of 451 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-91.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-91-0.png"><figcaption>raised &quot;raised with N&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-91-1.png"><figcaption>raised &quot;raised with N SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-91-2.png"><figcaption>raised &quot;raised with S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse1 lower bands: 57 of 234 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-92.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-92-0.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-92-1.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-92-2.png"><figcaption>openings &quot;doors, walls, seed 3&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">door top band: 48 of 208 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-93.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-93-0.png"><figcaption>openings &quot;doors, raised with SE S SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-93-1.png"><figcaption>openings &quot;doors, raised with N SE S SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-93-2.png"><figcaption>openings &quot;doors, raised with NE SE S SW&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">door lower bands: 67 of 153 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-94.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-94-0.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-94-1.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-94-2.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #4: 23 of 50 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-172.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-172-0.png"><figcaption>raised &quot;raised with SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-172-1.png"><figcaption>raised &quot;raised with NW&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-172-2.png"><figcaption>raised &quot;raised with NE NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #12: 59 of 140 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-180.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-180-0.png"><figcaption>raised &quot;raised with N NE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-180-1.png"><figcaption>raised &quot;raised with N NE SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-180-2.png"><figcaption>raised &quot;raised with N NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #13: 2 of 4 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-181.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-181-0.png"><figcaption>raised &quot;raised with N SE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-181-1.png"><figcaption>openings &quot;doors, walls, seed 17&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #16: 18 of 45 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-184.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-184-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-184-1.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-184-2.png"><figcaption>raised &quot;raised with SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #24: 61 of 142 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-192.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-192-0.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-192-1.png"><figcaption>raised &quot;raised with NE SE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-192-2.png"><figcaption>raised &quot;raised with NE SE SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #25: 1 of 4 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-193.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-193-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #28: 83 of 138 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-196.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-196-0.png"><figcaption>raised3 &quot;two up, around 120002&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-196-1.png"><figcaption>raised3 &quot;two up, around 121002&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-196-2.png"><figcaption>raised3 &quot;two up, around 122002&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #29: 1 of 8 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-197.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-197-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #30: 1 of 7 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-198.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-198-0.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #60: 4 of 9 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-228.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-228-0.png"><figcaption>hills &quot;hills, seed 1&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-228-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-228-2.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #61: 2 of 6 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-229.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-229-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-229-1.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #12: 1 of 132 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-244.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-244-0.png"><figcaption>hills &quot;hills, seed 6&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #16: 1 of 153 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-248.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-248-0.png"><figcaption>hills &quot;hills, seed 6&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #20: 2 of 50 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-252.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-252-0.png"><figcaption>openings &quot;doors, walls, seed 33&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-252-1.png"><figcaption>openings &quot;doors, walls, seed 33&quot;, 1 px</figcaption></figure></div></div></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="flat-faces-atlas.png"><h2 id="iso-lift16">Isometric, lifted 16 px a level</h2><p><b>99.98% of pixels the same.</b></p><h3 id="iso-lift16-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>77 of 256 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with NE SE S W NW  <b>5 px</b>
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-62-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-62-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-62-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-62-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 40  <b>14 px</b>
+000000000
+000000000
+000002000
+000002000
+000002000
+000002000
+000002000
+333333333
+000002000</div><div class="imgs"><figure><img src="flat-faces-openings-64-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-64-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-64-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-64-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 2  <b>12 px</b>
+000000000
+000000000
+010000000
+010000000
+012222200
+010000000
+010000000
+022222200
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-35-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-35-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-35-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-35-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 9  <b>12 px</b>
+000000000
+000000000
+002222222
+000000100
+000000100
+000000100
+011111110
+000000100
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-42-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-42-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-42-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-42-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 16  <b>12 px</b>
+003000000
+003000000
+003000000
+003000000
+223222222
+003000000
+003000000
+000000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-47-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-47-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-47-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-47-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 1  <b>11 px</b>
+000000000
+000010000
+000010000
+111111110
+000010000
+000010000
+000010000
+002222220
+000010000</div><div class="imgs"><figure><img src="flat-faces-openings-34-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-34-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-34-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-34-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 22  <b>11 px</b>
+000000000
+000000300
+000000300
+003333300
+000000300
+022222320
+000000300
+000000300
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-52-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-52-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-52-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-52-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 26  <b>11 px</b>
+000000000
+001000030
+001000030
+001000030
+111111131
+001000030
+001000030
+001000030
+001000000</div><div class="imgs"><figure><img src="flat-faces-openings-55-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-55-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-55-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-55-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 32  <b>11 px</b>
+000000000
+000000000
+003200000
+003200000
+003200000
+333333300
+003200000
+003000000
+000000000</div><div class="imgs"><figure><img src="flat-faces-openings-60-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-60-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-60-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-60-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 18  <b>10 px</b>
+000000000
+011111110
+000000010
+000000010
+000000010
+011111110
+000000010
+000000010
+000000010</div><div class="imgs"><figure><img src="flat-faces-openings-49-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-49-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-49-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-49-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div><div class="card flag"><div class="lab">doors, walls, seed 29  <b>10 px</b>
+000000000
+000000020
+030000020
+030000020
+030000020
+030000020
+030000020
+003333330
+000000020</div><div class="imgs"><figure><img src="flat-faces-openings-58-tiles.png"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-58-flat.png"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-58-diff.png"><figcaption>different pixels</figcaption></figure><figure><img src="flat-faces-openings-58-levels.png"><figcaption>3D, a colour a level</figcaption></figure></div></div></div><details><summary>3 exact cases (shown: those among one case in every 2)</summary><div class="grid"><div class="card"><div class="lab">doors, raised with SE SW  <b>exact</b>
+00000
+00000
+01110
+00000
+00000</div><div class="imgs"><figure><img src="flat-faces-openings-2-tiles.png" loading="lazy"><figcaption>tiles (engine, captured art)</figcaption></figure><figure><img src="flat-faces-openings-2-flat.png" loading="lazy"><figcaption>3D</figcaption></figure><figure><img src="flat-faces-openings-2-levels.png" loading="lazy"><figcaption>3D, a colour a level</figcaption></figure></div></div></div></details><h3 id="flat-faces-collide-raised">Collision: Raised one level</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>64 of 64 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-collide-raised3">Collision: Raised two levels</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>729 of 729 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-collide-hills">Collision: Hills</h3><p>Per cell and level, at the cell's middle: a walker stands on a cell at its level (levelAt, solidAt clear, the rises' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. <b>8 of 8 cases exact; 100% of cells and levels the same.</b></p><h3 id="flat-faces-chunks">Chunks: every case in chunks of 2 cells</h3><p>Every case drawn with the ID atlas in chunks of 2 cells, against it drawn in one chunk. <b>866 of 866 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3 id="flat-faces-changes">Changes: every case changed by the setters and back</h3><p>Every case, in chunks of 2 cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size (its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ. <b>866 of 866 cases exact; 100% of pixels the same.</b></p><div class="grid"></div><h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece's pixels hidden there.</p><div class="grid"><div class="piece"><div class="lab">sswL top band: 153 of 870 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-72.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-72-0.png"><figcaption>raised3 &quot;two up, around 000210&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-72-1.png"><figcaption>raised3 &quot;two up, around 100210&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-72-2.png"><figcaption>raised3 &quot;two up, around 200210&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswL bands between: 2 of 32 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-73.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-73-0.png"><figcaption>hills &quot;hills, seed 1&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-73-1.png"><figcaption>hills &quot;hills, seed 2&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sswL foot: 89 of 1683 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-74.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-74-0.png"><figcaption>raised3 &quot;two up, around 000010&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-74-1.png"><figcaption>raised3 &quot;two up, around 100010&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-74-2.png"><figcaption>raised3 &quot;two up, around 200010&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw1 top band: 29 of 208 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-78.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-78-0.png"><figcaption>raised3 &quot;two up, around 000201&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-78-1.png"><figcaption>raised3 &quot;two up, around 100201&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-78-2.png"><figcaption>raised3 &quot;two up, around 200201&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw1 bands between: 2 of 58 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-79.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-79-0.png"><figcaption>openings &quot;doors, walls, seed 26&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-79-1.png"><figcaption>openings &quot;doors, walls, seed 28&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssw1 foot: 100 of 427 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-80.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-80-0.png"><figcaption>raised3 &quot;two up, around 000210&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-80-1.png"><figcaption>raised3 &quot;two up, around 100210&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-80-2.png"><figcaption>raised3 &quot;two up, around 200210&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ss top band: 315 of 1199 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-81.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-81-0.png"><figcaption>raised3 &quot;two up, around 001010&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-81-1.png"><figcaption>raised3 &quot;two up, around 101010&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-81-2.png"><figcaption>raised3 &quot;two up, around 201010&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ss bands between: 2 of 49 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-82.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-82-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-82-1.png"><figcaption>openings &quot;doors, walls, seed 28&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ss foot: 1513 of 2569 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-83.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-83-0.png"><figcaption>raised &quot;raised with SE SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-83-1.png"><figcaption>raised &quot;raised with N SE SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-83-2.png"><figcaption>raised &quot;raised with NE SE SW&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssL foot: 48 of 190 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-86.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-86-0.png"><figcaption>raised3 &quot;two up, around 021200&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-86-1.png"><figcaption>raised3 &quot;two up, around 121200&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-86-2.png"><figcaption>raised3 &quot;two up, around 221200&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">ssR foot: 52 of 193 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-89.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-89-0.png"><figcaption>raised3 &quot;two up, around 000212&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-89-1.png"><figcaption>raised3 &quot;two up, around 100212&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-89-2.png"><figcaption>raised3 &quot;two up, around 200212&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseR top band: 155 of 886 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-99.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-99-0.png"><figcaption>raised3 &quot;two up, around 010000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-99-1.png"><figcaption>raised3 &quot;two up, around 110000&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-99-2.png"><figcaption>raised3 &quot;two up, around 210000&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sseR foot: 85 of 1679 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-101.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-101-0.png"><figcaption>raised3 &quot;two up, around 001000&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-101-1.png"><figcaption>raised3 &quot;two up, around 101000&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-101-2.png"><figcaption>raised3 &quot;two up, around 201000&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse1 top band: 29 of 209 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-102.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-102-0.png"><figcaption>raised3 &quot;two up, around 010200&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-102-1.png"><figcaption>raised3 &quot;two up, around 110200&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-102-2.png"><figcaption>raised3 &quot;two up, around 210200&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse1 bands between: 2 of 55 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-103.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-103-0.png"><figcaption>openings &quot;doors, walls, seed 26&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-103-1.png"><figcaption>openings &quot;doors, walls, seed 27&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">sse1 foot: 98 of 421 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-104.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-104-0.png"><figcaption>raised3 &quot;two up, around 210000&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-104-1.png"><figcaption>raised3 &quot;two up, around 211000&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-104-2.png"><figcaption>raised3 &quot;two up, around 212000&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">door top band: 48 of 208 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-105.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-105-0.png"><figcaption>openings &quot;doors, raised with SE S SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-105-1.png"><figcaption>openings &quot;doors, raised with N SE S SW&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-105-2.png"><figcaption>openings &quot;doors, raised with NE SE S SW&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">door lower bands: 67 of 153 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-106.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-106-0.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-106-1.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-106-2.png"><figcaption>openings &quot;doors, walls, seed 2&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #4: 23 of 50 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-184.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-184-0.png"><figcaption>raised &quot;raised with SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-184-1.png"><figcaption>raised &quot;raised with NW&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-184-2.png"><figcaption>raised &quot;raised with NE NW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #12: 59 of 140 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-192.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-192-0.png"><figcaption>raised &quot;raised with N NE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-192-1.png"><figcaption>raised &quot;raised with N NE SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-192-2.png"><figcaption>raised &quot;raised with N NE S&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #13: 2 of 4 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-193.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-193-0.png"><figcaption>raised &quot;raised with N SE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-193-1.png"><figcaption>openings &quot;doors, walls, seed 17&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #16: 18 of 45 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-196.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-196-0.png"><figcaption>raised &quot;raised with NE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-196-1.png"><figcaption>raised &quot;raised with NE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-196-2.png"><figcaption>raised &quot;raised with SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #24: 61 of 142 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-204.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-204-0.png"><figcaption>raised &quot;raised with NE SE&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-204-1.png"><figcaption>raised &quot;raised with NE SE S&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-204-2.png"><figcaption>raised &quot;raised with NE SE SW&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #25: 1 of 4 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-205.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-205-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #28: 83 of 138 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-208.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-208-0.png"><figcaption>raised3 &quot;two up, around 120002&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-208-1.png"><figcaption>raised3 &quot;two up, around 121002&quot;, 2 px</figcaption></figure><figure><img src="flat-faces-piece-208-2.png"><figcaption>raised3 &quot;two up, around 122002&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #29: 1 of 8 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-209.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-209-0.png"><figcaption>openings &quot;doors, walls, seed 8&quot;, 2 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #30: 1 of 7 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-210.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-210-0.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #60: 4 of 9 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-240.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-240-0.png"><figcaption>hills &quot;hills, seed 1&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-240-1.png"><figcaption>hills &quot;hills, seed 3&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-240-2.png"><figcaption>hills &quot;hills, seed 5&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">heath edge #61: 2 of 6 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-241.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-241-0.png"><figcaption>hills &quot;hills, seed 2&quot;, 1 px</figcaption></figure><figure><img src="flat-faces-piece-241-1.png"><figcaption>hills &quot;hills, seed 8&quot;, 1 px</figcaption></figure></div></div><div class="piece"><div class="lab">rock edge #12: 1 of 132 placements differ</div><div class="imgs"><figure><img src="flat-faces-piece-256.png"><figcaption>captured</figcaption></figure><figure><img src="flat-faces-piece-256-0.png"><figcaption>hills &quot;hills, seed 6&quot;, 1 px</figcaption></figure></div></div></div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="flat-faces-atlas.png"><h2 id="iso-lift16">Isometric, lifted 16 px a level</h2><p><b>99.98% of pixels the same.</b></p><h3 id="iso-lift16-raised">Raised one level</h3><p>A cell raised, with every set of its neighbours raised with it. <b>77 of 256 cases exact; 99.98% of pixels the same.</b> The 24 worst shown.</p><div class="grid"><div class="card flag"><div class="lab">raised with NE SE S W NW  <b>5 px</b>
 00000
 01010
 01100
