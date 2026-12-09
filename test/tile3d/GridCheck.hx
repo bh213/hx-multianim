@@ -920,8 +920,38 @@ class GridCheck {
 					m.prism(poly, 0, L * s.lift, CANOPY, BARK, 1);
 				else
 					m.prism(poly, 0, L * s.lift, top, WALL, 1);
+				if (!levels && L > 0 && map.cellAt("doors", cx, cy) == "door")
+					door(s, m, L, s.grid.pixelX(cx, cy) + fr.ox + tx, s.grid.pixelY(cx, cy) + fr.oy + ty);
 			}
 		return m;
+	}
+
+	static inline var DOOR = 0x4A2E18;
+
+	/**
+		A door cell's openings in 3D: the engine draws one picture a level in place of the side, over every
+		face of the lower outline, so an opening on each of those faces in every level band: the middle
+		two fifths of the face and of the band. Not standing on the band's foot: one picture serves the
+		bottom band (whose foot meets the ground, a fold with no line) and the bands above (whose foot meets
+		wall, a line), so it borders wall all round; with less margin a slanted face's opening, stepped
+		2:1, touched the ground in front or crossed into the next band's piece. A slab a tenth of a pixel
+		south of the wall (its depth 0.2 nearer on any face: enough for its outline). A face the 3D shows
+		edge-on (a hex's upright side) gets none. Faces toward a neighbour as high are hidden in 3D as in
+		the tiles.
+	**/
+	static function door(s:Setup, m:Model, L:Int, x:Float, y:Float):Void {
+		final lo = shifted(s.lower, x, y + 0.1);
+		var i = 0;
+		while (i + 3 < lo.length) {
+			final ax = lo[i], ay = lo[i + 1], bx = lo[i + 2], by = lo[i + 3];
+			i += 2;
+			if (Math.abs(bx - ax) < 1e-6)
+				continue;
+			final px = ax + (bx - ax) * 0.3, py = ay + (by - ay) * 0.3;
+			final qx = ax + (bx - ax) * 0.7, qy = ay + (by - ay) * 0.7;
+			for (k in 0...L)
+				m.wall(px, py, qx, qy, (k + 0.3) * s.lift, (k + 0.7) * s.lift, (px + qx) / 2, (py + qy) / 2 - 1, DOOR, 2);
+		}
 	}
 
 	/**

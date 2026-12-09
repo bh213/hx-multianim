@@ -757,6 +757,32 @@ class SquareCheck {
 	/** How wide a rim is (pixels), along a sand cell's edge that faces water. **/
 	static inline var RIM_W = 4;
 
+	static inline var DOOR = 0x4A2E18;
+
+	/**
+		A door on cell (c, r)'s south face when a door cell (`draw: side`) is marked on a row the face
+		covers: a slab a tenth of a pixel in front of the wall (enough for its outline), half the cell wide,
+		three quarters of the face high, standing on the ground in front. One door a face, however many
+		of its rows are marked (`doorB` over `doorC`).
+	**/
+	static function door(m:Model, map:TileMap, c:Int, r:Int, L:Int, h:Int, face:Float):Void {
+		final T = map.tileSize;
+		final Lf = r + 1 < map.height ? map.levelAt(c, r + 1) : 0;
+		if (Lf >= L)
+			return;
+		var marked = false;
+		for (row in r + 1...r + 1 + (L - Lf) * h) {
+			final t = row < map.height ? map.cellAt("things", c, row) : null;
+			if (t == "doorA" || t == "doorB" || t == "doorC")
+				marked = true;
+		}
+		if (!marked)
+			return;
+		final z0:Float = Lf * h * T, z1 = z0 + (L - Lf) * h * T * 0.75;
+		final y = face + 0.1;
+		m.wall(c * T + T / 4, y, (c + 1) * T - T / 4, y, z0, z1, (c + 0.5) * T, face - T, DOOR, 2);
+	}
+
 	/** The 3D of a rectangle of cells, from what the map says of them; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool, levels = false):Model {
 		final m = new Model();
@@ -801,11 +827,15 @@ class SquareCheck {
 				if (cut != null && L > 0) {
 					final left:Float = (c - cut.along) * T, right:Float = left + cut.run * T;
 					var foot = [X0, Y0, X1, Y0, X1, Y1, X0, Y1];
+					// The slant half a pixel toward the corner it cuts away, as pixel art draws it: through
+					// the cell corners exactly, the line on the top's edge pixels put one pixel into the
+					// plain cell inside each joint of a staircase, and a 45° slant ran through pixel centres.
+					final s = 0.5;
 					foot = switch cut.corner {
-						case "nw": Model.clip(foot, left, Y1, right, Y0, right, Y1);
-						case "ne": Model.clip(foot, left, Y0, right, Y1, left, Y1);
-						case "sw": Model.clip(foot, left, Y0, right, Y1, right, Y0);
-						default: Model.clip(foot, left, Y1, right, Y0, left, Y0);
+						case "nw": Model.clip(foot, left, Y1 - s, right, Y0 - s, right, Y1);
+						case "ne": Model.clip(foot, left, Y0 - s, right, Y1 - s, left, Y1);
+						case "sw": Model.clip(foot, left, Y0 + s, right, Y1 + s, right, Y0);
+						default: Model.clip(foot, left, Y1 + s, right, Y0 + s, left, Y0);
 					};
 					// the ground the cut lays bare, at the foot of the slant
 					if (top >= 0)
@@ -822,6 +852,8 @@ class SquareCheck {
 						m.levelPrism(foot, L, h * T, 1);
 					else
 						m.prism(foot, 0, Z, top, platform ? BARK : WALL, 1);
+					if (!levels && L > 0)
+						door(m, map, c, r, L, h, Yend);
 				}
 				final b = map.bridgeAt(c, r);
 				if (b != null) {
