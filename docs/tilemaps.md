@@ -574,6 +574,7 @@ map.cull(camX, camY, viewW, viewH);     // also what parallax layers scroll by
 | `metadataAt(x, y)` | every source's metadata merged: terrain, overlays, side, ramp, bridge, each layer's cell (a later one wins) |
 | `sideAt`, `rampAt`, `cutAt`, `bridgeAt` | the height pieces on a cell |
 | `collisionAt(x, y, ?level)`, `solidAt(px, py, ?level)` | the cell's shape, and a point test that allocates nothing |
+| `collisionAtCorner(x, y)`, `levelAtPoint(px, py)` | a fence post's shape; a point's level (a cut's triangle the level below) |
 
 ```haxe
 final c = map.toCell(hero.x, hero.y);
@@ -622,6 +623,38 @@ Collision is data, not drawing: shapes for the game's movement, nothing draws th
 
 `collisionAt` gives `{shape, side, points, from}`; `points` is the outline a debug overlay would
 draw. Off the square grid only `full` and `none`.
+
+A few sources need more than one shape for every cell:
+
+```manim
+#fence16 autotile {
+    format: connect16  tileSize: 16  file: "fence.png"
+    collide { 10: poly(0, 7, 16, 7, 16, 9, 0, 9)  5: poly(7, 0, 9, 0, 9, 16, 7, 16) }
+}
+#land tileset {
+    …
+    rise 1 { side: "cliff"  left: "cliffL"  outerLeft: "wedgeL"  span: 1
+        collide: full
+        collide { outerLeft: slope ne }     // by the piece the side draws there
+    }
+    cell fence { autotile: fence16 }
+    cell hut   { size: 2, 2  collide: poly(2, 8, 30, 8, 30, 32, 2, 32) }
+}
+```
+
+- **A rise, by piece** (square grid): `collide { }` gives a piece of its side (`side`, `left`, `right`,
+  `single`, `outerLeft`, `outerRight`, the `inner…` ends) its own shape: a wedge past a cliff's end
+  slanted, the rest full.
+- **A cell drawn by an autotile** takes its piece's shape from the autotile's `collide { }`. On a
+  layer `on: corners` (fences) the shape is in a cell-sized square centred on the corner, as the
+  post and its rails are drawn: `collisionAtCorner(x, y)`; `solidAt` reads corners too.
+- **An object of several cells** has its shape in its whole footprint: the hut's polygon above is
+  in its 32 x 32 box, from its top left.
+- **A cut** needs nothing: `levelAtPoint(px, py)` says the level below in the triangle a top corner
+  cuts off, and under a bottom corner the slanted band of its face is solid where the rise collides,
+  the ground past its foot open.
+- **On a lifted map** (isometric, hex) a raised cell's side is drawn on the cell itself, so the
+  rise's shape is for what is below it: pass the walker's `level`, and one on the top stands.
 
 ### Looking at a running game
 

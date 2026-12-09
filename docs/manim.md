@@ -2472,6 +2472,22 @@ transition's or an edge's pieces have no shape. Off the square grid a cell is `f
 it takes no `collide { }`. Nothing is drawn: the shapes are for the game's movement (a debug overlay
 can draw `points`).
 
+A few sources take more than one shape:
+
+| Source | Its shape |
+|---|---|
+| `rise 1 { … collide { side: full  left, outerLeft: slope ne } }` | By the piece its side draws on a cell (`side`, `left`, `right`, `single`, `outerLeft`, `outerRight`, `innerLeft`, `innerRight`, `singleInnerLeft`, `singleInnerRight`, `singleInner`; one name or several a shape, any case), over its `collide:`; square grid. A piece the rise has not is a parse error |
+| A layer cell drawn by a connect16 autotile (`cell hedge { autotile: hedge16 }`) | The piece's shape from the autotile's `collide { }` (the index the drawing picks, from the same cell beside it), else the cell's `collide:` |
+| A layer `on: corners` (a fence) | The same, in a cell-sized square centred on the corner, as the post and its rails are drawn: `map.collisionAtCorner(x, y)` (corner (x, y) the top-left of cell (x, y)); `solidAt` reads the corner whose square a point is in |
+| An object of several cells (`size: 2, 2`) | Its shape in its whole footprint's box: a `poly` from the footprint's top left, `half bottom` its bottom half |
+| A cut (`cut slope { … }`) | No `collide:` of its own. `map.levelAtPoint(x, y)` is the level of a point: its cell's, but in the triangle a top corner's cut takes off the cell the level below. Under a bottom corner the face's slanted band (the cut cell under the slant, the face's cells down to its foot) is solid where the rise collides, `collisionAt` giving it as a `poly` from `cut slope`; the ground past its foot is open. The slant is half a pixel out toward its corner, as drawn |
+
+A game lets a walker at level `L` stand at a point when `map.levelAtPoint(x, y) == L` (or a bridge's
+deck is `L`) and `!map.solidAt(x, y, L)`. On a lifted map (isometric, hex) a raised cell's side is
+drawn on the cell itself, so its rise's shape is for a `level` below the cell's: a walker on its top
+stands there (with no level given, the cell's own is taken). A raised cell with no side, among cells as
+high, gives no shape; a walker from below reaches a rim first.
+
 **Walls one cell thick, with a face** (a dungeon seen from above: the top of each wall, its bricks
 below it): the walls are a level up, the tileset's `edge` is the wall's top as a `connect16` autotile,
 and its rise is the face, one cell tall. Every cell of a wall one cell thick is on its level's rim, so

@@ -224,8 +224,10 @@ private typedef LayerEntry = {
 	final turn:Int;
 	/** Quarter turns clockwise it is drawn with: 0, 1 or 3. Its flips (and a half turn, both of them) are in its frames. **/
 	final turns:Int;
-	/** Its cell's shape (`collide:`), turned as it is; null for none. **/
+	/** Its cell's shape (`collide:`), turned as it is; null for none. An object of several cells' is in its whole footprint's box. **/
 	final collide:Null<TileCollide>;
+	/** Its autotile's shapes by piece (`collide { }` in a connect16 autotile it is drawn by), over `collide`; null for none. **/
+	final pieces:Null<Map<Int, TileCollide>>;
 }
 
 /** Terrains a rule names, by index: grounds, and overlays as their bits. **/
@@ -635,6 +637,8 @@ class TileMap extends h2d.Object {
 	// Per cell: the rise of a side drawn over it, 0 for none; and which of the tileset's rises drew it, -1 for none
 	var sides:Array<Int> = [];
 	var sideRises:Array<Int> = [];
+	// Per cell: the piece of its rise's side it is (`RISE_PIECES`), where the rise has shapes by piece; -1 else
+	var sideRole:Array<Int> = [];
 	// The tileset's metadata, resolved once a source: per terrain and per rise (as tileset.rises);
 	// a cell's is in its layer entries
 	var terrainMetadata:Array<ResolvedSettings> = [];
@@ -649,7 +653,31 @@ class TileMap extends h2d.Object {
 	var pieceCollide:Array<Null<Map<Int, TileCollide>>> = [];
 	var pieceFormat:Array<Null<AutotileFormat>> = [];
 	var riseCollide:Array<Null<TileCollide>> = [];
+	// each rise's shapes by the piece its side draws on a cell (`collide { left: … }`), as `tileset.rises`
+	var risePieceCollide:Array<Null<Map<String, TileCollide>>> = [];
 	var anyRiseCollide = false;
+	// whether a layer on corners has a cell with a shape (`solidAt` looks at corners then)
+	var anyCornerCollide = false;
+	// the box `shapeAt`'s or `cornerShapeAt`'s shape is in, in the map's pixels: its cell, an object's
+	// whole footprint, a corner's cell-sized square
+	var shapeBoxX = 0.0;
+	var shapeBoxY = 0.0;
+	var shapeBoxW = 0.0;
+	var shapeBoxH = 0.0;
+	// a layer cell's anchor, or a corner's index, for an autotile piece's shape (`shapeFrom`)
+	var shapeAux = -1;
+	// a cut's slant through a cell, as `cutSlantOf` found it: its corner (0 nw … 3 se), the cut, its
+	// first column's left in pixels, its run in cells, the row of the cut's cell, how far its face reaches
+	// down (pixels), whether the cell is the cut's own; and the level a cut-off top shows (`cutRegion`)
+	var slantCorner = -1;
+	var slantCut = -1;
+	var slantLeft = 0.0;
+	var slantRun = 1;
+	var slantRow = 0;
+	var slantBand = 0.0;
+	var cutLow = 0;
+	// the cell under a bottom corner's cut whose rise draws its face, -1 for none
+	var slantFace = -1;
 	// what `shapeAt` last found its shape on: 0 a terrain, 1 a terrain's autotile piece, 2 a rise, ramp
 	// or bridge, 3 a layer's cell (-1 none); the terrain, rise or layer, and the piece's index or the anchor
 	var shapeKind = -1;
@@ -825,7 +853,8 @@ class TileMap extends h2d.Object {
 			riseCollide.push(r.collide);
 		for (b in bridgeDefs)
 			riseCollide.push(b.collide);
-		anyRiseCollide = Lambda.exists(riseCollide, c -> c != null);
+		risePieceCollide = [for (r in tileset.rises) r.collidePieces];
+		anyRiseCollide = Lambda.exists(riseCollide, c -> c != null) || Lambda.exists(risePieceCollide, c -> c != null);
 		pieceCollide = [];
 		pieceFormat = [];
 		for (t in tileset.terrains) {
@@ -904,6 +933,7 @@ class TileMap extends h2d.Object {
 		final cellMetadata:Map<String, ResolvedSettings> = [for (c in tileset.cells) c.name => tiles.metadata(c.metadata)];
 		layerEntries = [];
 		layerEntryOf = [];
+		anyCornerCollide = false;
 		for (l in this.def.layers) {
 			final ownSheet = l.sheet;
 			final entries:Array<LayerEntry> = [];
@@ -955,7 +985,9 @@ class TileMap extends h2d.Object {
 				entries.push({
 					turn: turn,
 					turns: turns,
-					collide: cell != null && cell.collide != null ? turnedCollide(cast cell.collide, flipX, flipY, turns, tileSize) : null,
+					collide: cell != null && cell.collide != null ? turnedCollide(cast cell.collide, flipX, flipY, turns, tileSize * (cell.width ?? 1),
+						tileSize * (cell.height ?? 1)) : null,
+					pieces: autotile != null && tiles.autotileCollide != null ? tiles.autotileCollide(autotile) : null,
 					name: name,
 					frames: frames,
 					draw: cell != null && cell.draw != null ? cell.draw : (l.draw != null ? l.draw : "under"),
@@ -972,6 +1004,8 @@ class TileMap extends h2d.Object {
 			}
 			layerEntries.push(entries);
 			layerEntryOf.push(of);
+			if (l.on == "corners" && Lambda.exists(entries, e -> e.collide != null || e.pieces != null))
+				anyCornerCollide = true;
 		}
 		readParallax();
 		hasSideCells = false;
@@ -1004,6 +1038,7 @@ class TileMap extends h2d.Object {
 			readJoins({x0: 0, y0: 0, x1: width, y1: height});
 		sides = [for (_ in 0...cells) 0];
 		sideRises = [for (_ in 0...cells) -1];
+		sideRole = [for (_ in 0...cells) -1];
 		metadata = [for (_ in 0...cells) NO_METADATA];
 		// the metadata keys fit an Int while the combinations of sources do
 		var combinations = (tileset.terrains.length + 1.0) * overlayComboBits.length * (riseMetadata.length + 1.0);
@@ -1120,8 +1155,8 @@ class TileMap extends h2d.Object {
 		return {tile: placed, width: f.width, height: f.height};
 	}
 
-	/** A cell's shape turned as the cell is: flipped, then turned a quarter clockwise `turns` times, in a cell of `size` pixels. **/
-	static function turnedCollide(c:TileCollide, flipX:Bool, flipY:Bool, turns:Int, size:Float):TileCollide {
+	/** A cell's shape turned as the cell is: flipped, then turned a quarter clockwise `turns` times, in its box of `w` x `h` pixels (a quarter turn only of a square one). **/
+	static function turnedCollide(c:TileCollide, flipX:Bool, flipY:Bool, turns:Int, w:Float, h:Float):TileCollide {
 		// sides top 0, right 1, bottom 2, left 3; corners nw 0, ne 1, se 2, sw 3: both clockwise
 		inline function side(v:Int):Int {
 			if (flipX && (v == 1 || v == 3)) v = 4 - v;
@@ -1143,11 +1178,11 @@ class TileMap extends h2d.Object {
 				while (i + 1 < points.length) {
 					var x = points[i];
 					var y = points[i + 1];
-					if (flipX) x = size - x;
-					if (flipY) y = size - y;
+					if (flipX) x = w - x;
+					if (flipY) y = h - y;
 					for (_ in 0...turns) {
 						final t = x;
-						x = size - y;
+						x = h - y;
 						y = t;
 					}
 					out.push(x);
@@ -2417,23 +2452,49 @@ class TileMap extends h2d.Object {
 
 	/**
 		How a cell collides, from the tileset's `collide:`: its terrain's (or its terrain's autotile
-		piece's, `collide { }` by index), its overlays', a side's, ramp's or bridge's over it, then each
-		layer's cell there, a later one winning, as `metadataAt` merges; null for none (nothing gives
-		one, or the last says `none`). A bridge's counts for a `level` as high as its deck or with no
-		level given; a lower one is under it and takes the ground's (a boat on the river). Worked out
-		for the cell's chunk if it changed; nothing is drawn.
+		piece's, `collide { }` by index), its overlays', a side's, ramp's or bridge's over it (a rise's
+		piece's, `collide { left: … }`), then each layer's cell there (a cell drawn by an autotile: its
+		piece's), a later one winning, as `metadataAt` merges; null for none (nothing gives one, or the
+		last says `none`). An object of several cells has its shape in its whole footprint, the outline
+		in the map's pixels. A bridge's counts for a `level` as high as its deck or with no level given;
+		a lower one is under it and takes the ground's (a boat on the river). On a lifted map a raised
+		cell's side is on the cell itself, so its rise's shape is for a `level` below the cell's (a
+		walker on its top stands on it; with no level given, too). A cut's face under a bottom corner
+		is the slanted band it draws (`from` "cut name"), the rest of its cells open. Worked out for
+		the cell's chunk if it changed; nothing is drawn. A layer on corners: `collisionAtCorner`.
 	**/
 	public function collisionAt(cx:Int, cy:Int, ?level:Int):Null<TilemapCollision> {
-		final shape = shapeAt(cx, cy, level);
+		final wall = anyRiseCollide && cutDefs.length > 0 && inside(cx, cy) && findSlant(cx, cy) > 0 && slantCorner >= 2;
+		final shape = shapeAt(cx, cy, level, wall ? CUT_WALL : CUT_NONE);
 		if (shape == null)
 			return null;
+		if (shapeKind == 5) {
+			final points = cutWallOutline(cx, cy);
+			return points.length == 0 ? null : {shape: "poly", side: null, points: points, from: shapeFrom()};
+		}
+		return collisionOf(shape, shapeFrom());
+	}
+
+	/**
+		How a corner collides, of a layer on corners (`on: corners`): its cell's `collide:`, or for a
+		cell drawn by an autotile its piece's there (`collide { }` in the autotile, by the connect16
+		index the drawing picks), the last layer winning; null for none. (x, y) is the top-left corner
+		of cell (x, y), from 0 to the map's width and height; the shape is in a cell-sized square
+		centred on the corner, as the piece is drawn across it (a fence post and its rails).
+	**/
+	public function collisionAtCorner(x:Int, y:Int):Null<TilemapCollision> {
+		final shape = cornerShapeAt(x, y);
+		return shape == null ? null : collisionOf(shape, shapeFrom());
+	}
+
+	/** A shape's outline in its box (`shapeBoxX` …), as `collisionAt` says it. **/
+	function collisionOf(shape:TileCollide, from:String):Null<TilemapCollision> {
 		final square = grid.kind == Orthogonal;
-		final x0:Float = cx * grid.tileWidth;
-		final y0:Float = cy * grid.tileHeight;
-		final w:Float = grid.tileWidth;
-		final h:Float = grid.tileHeight;
+		final x0 = shapeBoxX;
+		final y0 = shapeBoxY;
+		final w = shapeBoxW;
+		final h = shapeBoxH;
 		final cellOutline:Array<Float> = square ? [x0, y0, x0 + w, y0, x0 + w, y0 + h, x0, y0 + h] : [];
-		final from = shapeFrom();
 		return switch shape {
 			case CollideNone: null;
 			case CollideFull: {shape: "full", side: null, points: cellOutline, from: from};
@@ -2461,25 +2522,53 @@ class TileMap extends h2d.Object {
 	}
 
 	/**
-		Whether a point of the map (its pixels) is in a cell's shape (`collisionAt`): a `full` cell's
-		anywhere, a `half`'s, `slope`'s or `poly`'s inside its outline; never in a `oneway` (it blocks
-		only what comes in through its side: read it with `collisionAt`), nor outside the map. `level` as
-		for `collisionAt`. Off the square grid a cell is full or not. Allocates nothing.
+		Whether a point of the map (its pixels) is in a shape (`collisionAt`, `collisionAtCorner`): a
+		`full` cell's anywhere, a `half`'s, `slope`'s or `poly`'s inside its outline; never in a
+		`oneway` (it blocks only what comes in through its side: read it with `collisionAt`), nor outside
+		the map. The point's cell, then the corner whose square it is in. `level` as for `collisionAt`;
+		in a cut's cells the slant decides: the band of its face is solid where its rise collides, the
+		ground a top corner cut off is open (`levelAtPoint` its level). Off the square grid a cell is
+		full or not. Allocates nothing.
 	**/
 	public function solidAt(x:Float, y:Float, ?level:Int):Bool {
 		grid.toCell(x, y, feetCell);
 		final cx = feetCell.x;
 		final cy = feetCell.y;
-		final shape = shapeAt(cx, cy, level);
-		if (shape == null)
-			return false;
-		final w = grid.tileWidth;
-		final h = grid.tileHeight;
-		final u = (x - cx * w) / w;
-		final v = (y - cy * h) / h;
+		final cut = anyRiseCollide && cutDefs.length > 0 && inside(cx, cy) ? cutRegion(x, y, cx, cy) : CUT_NONE;
+		final shape = shapeAt(cx, cy, level, cut);
+		if (shape != null && inShape(shape, x, y))
+			return true;
+		if (anyCornerCollide) {
+			final shape = cornerShapeAt(Math.floor(x / grid.tileWidth + 0.5), Math.floor(y / grid.tileHeight + 0.5));
+			if (shape != null && inShape(shape, x, y))
+				return true;
+		}
+		return false;
+	}
+
+	/**
+		The level a point of the map (its pixels) is at: its cell's (`levelAt`), but in the triangle a
+		top corner's cut takes off its cell, the level of the ground below it there. 0 outside the map.
+	**/
+	public function levelAtPoint(x:Float, y:Float):Int {
+		grid.toCell(x, y, feetCell);
+		final cx = feetCell.x;
+		final cy = feetCell.y;
+		if (!inside(cx, cy))
+			return 0;
+		if (cutDefs.length > 0 && findSlant(cx, cy) == 1 && slantCorner < 2 && y < slantLine(x))
+			return seenLevel((cy - 1) * width + cx);
+		return levelIndex[cy * width + cx];
+	}
+
+	/** Whether a point is in a shape in its box (`shapeBoxX` …). **/
+	function inShape(shape:TileCollide, x:Float, y:Float):Bool {
+		final u = (x - shapeBoxX) / shapeBoxW;
+		final v = (y - shapeBoxY) / shapeBoxH;
 		return switch shape {
 			case CollideNone | CollideOneWay(_): false;
-			case CollideFull: true;
+			// off the square grid the box is no cell's: a full cell is every point of it
+			case CollideFull: grid.kind != Orthogonal || (u >= 0 && u < 1 && v >= 0 && v < 1);
 			case CollideHalf(side): switch side {
 					case 0: v < 0.5;
 					case 1: u >= 0.5;
@@ -2492,8 +2581,122 @@ class TileMap extends h2d.Object {
 					case 2: u + v > 1;
 					default: v > u;
 				}
-			case CollidePoly(points): insidePolygon(points, u * w, v * h);
+			case CollidePoly(points): insidePolygon(points, x - shapeBoxX, y - shapeBoxY);
 		};
+	}
+
+	// how a cut decides a point of its cells (`cutRegion`): nothing of it, the band of a bottom
+	// corner's face, the ground cut off (open: no side's shape, a top corner's at the level below)
+	static inline final CUT_NONE = 0;
+	static inline final CUT_WALL = 1;
+	static inline final CUT_OPEN = 2;
+	// a cut's slant is half a pixel out toward its corner, as it is drawn
+	static inline final CUT_NUDGE = 0.5;
+
+	/**
+		Whether a cell is a cut's (its corner's piece: 1) or under a bottom corner's cut, in the reach
+		of the face drawn there (2); 0 for neither. The slant's fields set (`slantCorner` …).
+	**/
+	function findSlant(cx:Int, cy:Int):Int {
+		var v = cutPieceAt(cx, cy);
+		var row = cy;
+		if (v < 0) {
+			final level = levelIndex[cy * width + cx];
+			for (k in 1...maxSpan() + 1) {
+				if (!inside(cx, cy - k))
+					break;
+				if (levelIndex[(cy - k) * width + cx] <= level)
+					continue;
+				final p = cutPieceAt(cx, cy - k);
+				if (p >= 0 && Std.int(p / CUT_RUN) % 4 >= 2) {
+					v = p;
+					row = cy - k;
+				}
+				break;
+			}
+			if (v < 0)
+				return 0;
+		}
+		final at = Std.int(v / CUT_RUN);
+		slantCorner = at % 4;
+		slantCut = Std.int(at / 4);
+		slantRun = cutRunOf(at);
+		slantLeft = (cx - v % CUT_RUN) * grid.tileWidth;
+		slantRow = row;
+		slantFace = -1;
+		slantBand = 0;
+		if (slantCorner >= 2 && inside(cx, row + 1)) {
+			resolveCellsChunk(cx, row + 1);
+			final f = (row + 1) * width + cx;
+			final r = sideRises[f];
+			if (r >= 0 && r < tileset.rises.length) {
+				slantFace = f;
+				slantBand = tileset.rises[r].span * grid.tileHeight;
+			}
+		}
+		if (row == cy)
+			return 1;
+		return slantFace >= 0 && (cy - row) * grid.tileHeight <= slantBand ? 2 : 0;
+	}
+
+	/** The y of the slant `findSlant` found, at x (the map's pixels). **/
+	function slantLine(x:Float):Float {
+		final th = grid.tileHeight;
+		final d = (x - slantLeft) * th / (slantRun * grid.tileWidth);
+		return switch slantCorner {
+			case 0: (slantRow + 1) * th - CUT_NUDGE - d;
+			case 1: slantRow * th - CUT_NUDGE + d;
+			case 2: slantRow * th + CUT_NUDGE + d;
+			default: (slantRow + 1) * th + CUT_NUDGE - d;
+		};
+	}
+
+	/** How a cut decides a point (x, y) of cell (cx, cy): `CUT_NONE`, `CUT_WALL` or `CUT_OPEN`. **/
+	function cutRegion(x:Float, y:Float, cx:Int, cy:Int):Int {
+		final found = findSlant(cx, cy);
+		if (found == 0)
+			return CUT_NONE;
+		final line = slantLine(x);
+		if (slantCorner < 2)
+			return y < line ? CUT_OPEN : CUT_NONE;
+		if (found == 1)
+			return y > line ? (slantFace >= 0 ? CUT_WALL : CUT_OPEN) : CUT_NONE;
+		return y < line + slantBand ? CUT_WALL : CUT_OPEN;
+	}
+
+	/** The part of cell (cx, cy) a bottom corner's face covers (`findSlant` found it): the cell's square between the slant and the face's foot. **/
+	function cutWallOutline(cx:Int, cy:Int):Array<Float> {
+		final x0:Float = cx * grid.tileWidth;
+		final y0:Float = cy * grid.tileHeight;
+		final x1 = x0 + grid.tileWidth;
+		final y1 = y0 + grid.tileHeight;
+		final square = [x0, y0, x1, y0, x1, y1, x0, y1];
+		return clipBySlant(clipBySlant(square, 0, true), slantBand, false);
+	}
+
+	/** A polygon clipped to the points below the slant moved down `offset` (`below`), or above it. **/
+	function clipBySlant(points:Array<Float>, offset:Float, below:Bool):Array<Float> {
+		final out:Array<Float> = [];
+		final n = points.length >> 1;
+		inline function side(x:Float, y:Float):Float
+			return (y - slantLine(x) - offset) * (below ? 1 : -1);
+		for (k in 0...n) {
+			final ax = points[k * 2], ay = points[k * 2 + 1];
+			final j = (k + 1) % n;
+			final bx = points[j * 2], by = points[j * 2 + 1];
+			final fa = side(ax, ay);
+			final fb = side(bx, by);
+			if (fa >= 0) {
+				out.push(ax);
+				out.push(ay);
+			}
+			if ((fa >= 0) != (fb >= 0)) {
+				final t = fa / (fa - fb);
+				out.push(ax + (bx - ax) * t);
+				out.push(ay + (by - ay) * t);
+			}
+		}
+		return out;
 	}
 
 	static final COLLIDE_SIDES = ["top", "right", "bottom", "left"];
@@ -2514,9 +2717,18 @@ class TileMap extends h2d.Object {
 		return inside;
 	}
 
-	/** The shape a cell takes (`collisionAt`), noting what gave it in `shapeKind`, `shapeSource` and `shapePiece`; null outside the map and where nothing gives one. **/
-	function shapeAt(cx:Int, cy:Int, level:Null<Int>):Null<TileCollide> {
+	/**
+		The shape a cell takes (`collisionAt`), noting what gave it in `shapeKind`, `shapeSource` and
+		`shapePiece` and the box it is in (`shapeBoxX` …); null outside the map and where nothing gives
+		one. `cut`: a cut's wall there (`CUT_WALL`) in place of the side's, none of the side's
+		(`CUT_OPEN`), or as the cell is (`CUT_NONE`).
+	**/
+	function shapeAt(cx:Int, cy:Int, level:Null<Int>, cut:Int = CUT_NONE):Null<TileCollide> {
 		shapeKind = -1;
+		shapeBoxX = cx * grid.tileWidth;
+		shapeBoxY = cy * grid.tileHeight;
+		shapeBoxW = grid.tileWidth;
+		shapeBoxH = grid.tileHeight;
 		if (!inside(cx, cy))
 			return null;
 		final i = cy * width + cx;
@@ -2534,28 +2746,145 @@ class TileMap extends h2d.Object {
 				}
 		if (anyRiseCollide) {
 			resolveCellsChunk(cx, cy);
-			final r = sideRises[i];
-			if (r >= 0) {
-				final s = riseCollide[r];
-				// a bridge's deck is for what is on it; what is under it takes the ground's
-				final under = r >= tileset.rises.length + rampDefs.length && level != null && level < bridgeDeck[i];
-				if (s != null && !under) {
-					shape = s;
-					shapeKind = 2;
-					shapeSource = r;
+			if (cut == CUT_WALL) {
+				final s = riseShapeAt(slantFace);
+				if (s != null && !s.match(CollideNone)) {
+					shape = CollideFull;
+					shapeKind = 5;
+					shapeSource = slantCut;
+				}
+			} else if (cut != CUT_OPEN) {
+				final r = sideRises[i];
+				if (r >= 0) {
+					final s = riseShapeAt(i);
+					final rises = tileset.rises.length;
+					// a bridge's deck is for what is on it; what is under it takes the ground's
+					final under = r >= rises + rampDefs.length && level != null && level < bridgeDeck[i];
+					// a lifted map's raised cell has its side on itself: it is in the way of what is below it
+					final onTop = r < rises && lift > 0 && (level == null || level >= levelIndex[i]);
+					if (s != null && !under && !onTop) {
+						shape = s;
+						shapeKind = 2;
+						shapeSource = r;
+					}
 				}
 			}
 		}
+		final tw = grid.tileWidth;
+		final th = grid.tileHeight;
 		for (li in 0...def.layers.length) {
 			final anchor = covers[li][i];
 			if (anchor < 0)
 				continue;
-			final s = entryAt(li, anchor).collide;
+			final e = entryAt(li, anchor);
+			var s = e.collide;
+			var kind = 3;
+			var index = -1;
+			final ax = anchor % width;
+			final ay = Std.int(anchor / width);
+			final pieces = e.pieces;
+			if (pieces != null) {
+				index = layerPieceIndex(layerCell[li], layerEntries[li], e.name, ax, ay);
+				final p = pieces.get(index);
+				if (p != null) {
+					s = p;
+					kind = 4;
+				}
+			}
 			if (s != null) {
 				shape = s;
-				shapeKind = 3;
+				shapeKind = kind;
 				shapeSource = li;
 				shapePiece = anchor;
+				shapeAux = index;
+				final cell = e.cell;
+				final w = cell != null && cell.width != null ? cell.width : 1;
+				final h = cell != null && cell.height != null ? cell.height : 1;
+				shapeBoxX = (ax - e.anchorX) * tw;
+				shapeBoxY = (ay - e.anchorY) * th;
+				shapeBoxW = w * tw;
+				shapeBoxH = h * th;
+			}
+		}
+		return shape;
+	}
+
+	/** The shape of the side a cell has (`sideRises`): its rise's piece's there (`collide { left: … }`), else its rise's, ramp's or bridge's; null for none. **/
+	function riseShapeAt(i:Int):Null<TileCollide> {
+		if (i < 0)
+			return null;
+		final r = sideRises[i];
+		if (r < 0)
+			return null;
+		final role = sideRole[i];
+		if (role >= 0 && r < risePieceCollide.length) {
+			final pieces = risePieceCollide[r];
+			if (pieces != null) {
+				final p = pieces.get(RISE_PIECES[role]);
+				if (p != null)
+					return p;
+			}
+		}
+		return riseCollide[r];
+	}
+
+	/** The connect16 index a layer cell drawn by an autotile draws at (cx, cy), as `autotileCellPiece` picks it. **/
+	function layerPieceIndex(at:Array<Int>, entries:Array<LayerEntry>, name:String, cx:Int, cy:Int):Int {
+		inline function same(x:Int, y:Int):Bool {
+			final e = x < 0 || y < 0 || x >= width || y >= height ? -1 : at[y * width + x];
+			return e >= 0 && entries[e].name == name;
+		}
+		return (same(cx, cy - 1) ? 1 : 0) | (same(cx + 1, cy) ? 2 : 0) | (same(cx, cy + 1) ? 4 : 0) | (same(cx - 1, cy) ? 8 : 0);
+	}
+
+	/** The connect16 index a layer on corners draws at corner (x, y), as `drawCorners` picks it. **/
+	function cornerPieceIndex(corners:Array<Int>, entries:Array<LayerEntry>, name:String, x:Int, y:Int):Int {
+		final stride = width + 1;
+		inline function same(nx:Int, ny:Int):Bool {
+			final n = nx < 0 || ny < 0 || nx > width || ny > height ? -1 : corners[ny * stride + nx];
+			return n >= 0 && entries[n].name == name;
+		}
+		return (same(x, y - 1) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x - 1, y) ? 8 : 0);
+	}
+
+	/** The shape a corner of a layer on corners takes (`collisionAtCorner`), its box the cell-sized square centred on it; null for none. **/
+	function cornerShapeAt(x:Int, y:Int):Null<TileCollide> {
+		shapeKind = -1;
+		shapeBoxX = (x - 0.5) * grid.tileWidth;
+		shapeBoxY = (y - 0.5) * grid.tileHeight;
+		shapeBoxW = grid.tileWidth;
+		shapeBoxH = grid.tileHeight;
+		if (x < 0 || y < 0 || x > width || y > height)
+			return null;
+		final at = y * (width + 1) + x;
+		var shape:Null<TileCollide> = null;
+		for (li in 0...cornerCell.length) {
+			final corners = cornerCell[li];
+			if (corners == null)
+				continue;
+			final e = corners[at];
+			if (e < 0)
+				continue;
+			final entries = layerEntries[li];
+			final entry = entries[e];
+			var s = entry.collide;
+			var kind = 7;
+			var index = -1;
+			final pieces = entry.pieces;
+			if (pieces != null) {
+				index = cornerPieceIndex(corners, entries, entry.name, x, y);
+				final p = pieces.get(index);
+				if (p != null) {
+					s = p;
+					kind = 6;
+				}
+			}
+			if (s != null) {
+				shape = s;
+				shapeKind = kind;
+				shapeSource = li;
+				shapePiece = at;
+				shapeAux = index;
 			}
 		}
 		return shape;
@@ -2637,6 +2966,10 @@ class TileMap extends h2d.Object {
 				else
 					'bridge ' + bridgeDefs[shapeSource - rises - rampDefs.length].name;
 			case 3: 'cell ' + entryAt(shapeSource, shapePiece).name;
+			case 4: 'autotile ' + entryAt(shapeSource, shapePiece).autotile + ' ' + shapeAux;
+			case 5: 'cut ' + cutDefs[shapeSource].name;
+			case 6: 'autotile ' + layerEntries[shapeSource][cornerCell[shapeSource][shapePiece]].autotile + ' ' + shapeAux;
+			case 7: 'cell ' + layerEntries[shapeSource][cornerCell[shapeSource][shapePiece]].name;
 			default: '';
 		};
 	}
@@ -3958,6 +4291,7 @@ class TileMap extends h2d.Object {
 			for (cx in c.rect.x0...c.rect.x1) {
 				sides[cy * width + cx] = 0;
 				sideRises[cy * width + cx] = -1;
+				sideRole[cy * width + cx] = -1;
 				rampCover[cy * width + cx] = -1;
 			}
 	}
@@ -4653,6 +4987,7 @@ class TileMap extends h2d.Object {
 						continue;
 					sides[i] = drop;
 					sideRises[i] = r;
+					sideRole[i] = -1;
 				}
 			}
 	}
@@ -5359,6 +5694,7 @@ class TileMap extends h2d.Object {
 								frames = pieceFramesOf(faces[v % CUT_RUN]);
 						}
 					}
+					final role = risePieceCollide[index] != null ? sideRoleOf(rise, before, after, innerFirst, innerLast) : -1;
 					for (k in 0...rise.span) {
 						final sx = cx + dx * (k + 1);
 						final sy = cy + dy * (k + 1);
@@ -5377,6 +5713,7 @@ class TileMap extends h2d.Object {
 							}
 							sides[i] = levels;
 							sideRises[i] = tileset.rises.length + ramp;
+							sideRole[i] = -1;
 							rampCover[i] = ramp;
 							rampHigh[i] = levelIndex[cy * width + cx];
 							rampToward[i] = ti;
@@ -5395,6 +5732,7 @@ class TileMap extends h2d.Object {
 						}
 						sides[sy * width + sx] = levels;
 						sideRises[sy * width + sx] = index;
+						sideRole[sy * width + sx] = role;
 					}
 				}
 			}
@@ -5433,6 +5771,7 @@ class TileMap extends h2d.Object {
 				final last = along == to && along != from;
 				if (cy >= c.rect.y0) {
 					sideRises[i] = base + b;
+					sideRole[i] = -1;
 					if (draw) {
 						final piece:Null<String> = dir == 0 ? (first && def.left != null ? def.left : last && def.right != null ? def.right : def.ew) : (first
 							&& def.top != null ? def.top : last && def.bottom != null ? def.bottom : def.ns);
@@ -5589,6 +5928,7 @@ class TileMap extends h2d.Object {
 				}
 				sides[i] = wedges[at + 7];
 				sideRises[i] = index;
+				sideRole[i] = wedges[at + 6] == 0 ? 4 : 5;
 			}
 		}
 		wedgeCount = 0;
@@ -5753,6 +6093,35 @@ class TileMap extends h2d.Object {
 		`singleInner` where one end or both stop so), where the rise names them; else its middle,
 		the one whose turn it is `along` the run when the rise has several.
 	**/
+	/** A rise's pieces as `collide { }` names them, by the role a side's cell has (`sideRole`). **/
+	static final RISE_PIECES = [
+		"side", "left", "right", "single", "outerLeft", "outerRight", "innerLeft", "innerRight", "singleInnerLeft", "singleInnerRight", "singleInner"
+	];
+
+	/** Which of `RISE_PIECES` `sidePiece` draws on a cell (a middle of several taken in turn is `side`). **/
+	static function sideRoleOf(rise:TilesetRiseDef, before:Bool, after:Bool, innerFirst:Bool, innerLast:Bool):Int {
+		if (before && after)
+			return 0;
+		if (!before && !after) {
+			if (innerFirst && innerLast && rise.singleInner != null)
+				return 10;
+			if (innerFirst && !innerLast && rise.singleInnerLeft != null)
+				return 8;
+			if (innerLast && !innerFirst && rise.singleInnerRight != null)
+				return 9;
+			if (rise.single != null)
+				return 3;
+			if (innerFirst && rise.innerLeft != null)
+				return 6;
+			if (innerLast && rise.innerRight != null)
+				return 7;
+			return 0;
+		}
+		if (before)
+			return innerLast && rise.innerRight != null ? 7 : rise.right != null ? 2 : 0;
+		return innerFirst && rise.innerLeft != null ? 6 : rise.left != null ? 1 : 0;
+	}
+
 	function sidePiece(rise:TilesetRiseDef, before:Bool, after:Bool, along:Int, innerFirst = false, innerLast = false):String {
 		final innerLeft:Null<String> = innerFirst ? rise.innerLeft : null;
 		final innerRight:Null<String> = innerLast ? rise.innerRight : null;

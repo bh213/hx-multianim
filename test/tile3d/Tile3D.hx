@@ -67,6 +67,18 @@ class Tile3D extends hxd.App {
 	override function init() {
 		hxd.Res.initLocal();
 		hxd.System.allowTimeout = false;
+		// `--export=<playground>`: the last run's atlases, tilesets and cases into the playground, no check
+		for (a in Sys.args())
+			if (StringTools.startsWith(a, "--export=")) {
+				var ok = false;
+				try {
+					ok = Export.run(RES, a.substr("--export=".length));
+				} catch (e:Dynamic) {
+					Sys.println("ERROR " + Std.string(e));
+					Sys.println(haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
+				}
+				Sys.exit(ok ? 0 : 1);
+			}
 		final update = Sys.args().indexOf("--update") >= 0;
 		final started = haxe.Timer.stamp();
 		final results:Array<CheckResult> = [];

@@ -240,16 +240,20 @@ class GridCheck {
 		final names = s.faces == null ? [""] : s.faces;
 		final b = new StringBuf();
 		for (f in names)
-			b.add('    rise any { ' + (f == "" ? '' : 'toward: ' + f + ' ') + 'side: "s' + f + '" left: "s' + f + 'L" right: "s' + f + 'R" single: "s' + f + '1" }\n');
+			b.add('    rise any { ' + (f == "" ? '' : 'toward: ' + f + ' ') + 'side: "s' + f + '" left: "s' + f + 'L" right: "s' + f + 'R" single: "s' + f + '1" collide: full }\n');
 		return b.toString();
 	}
 
+	// What writes files (the run, the report) is `#if sys`: the setups, the cases and the 3D (`model`)
+	// also compile to JS, where the playground's "Tiles from 3D" demo draws them.
+	#if sys
 	/** Runs the check: its report in `out`, the atlases it makes in `res`/gen; a result a category. **/
 	public static function run(out:String, res:String, results:Array<CheckResult>):Void {
 		OUT = out;
 		RES = res;
 		new GridCheck().check(results);
 	}
+	#end
 
 	function new() {}
 
@@ -891,6 +895,7 @@ class GridCheck {
 		return px;
 	}
 
+	#if sys
 	/**
 		A case drawn again with the ID atlas, against the same built fresh and drawn whole: in chunks of
 		`MapEdits.CHUNK` cells (`chunks`), and in such chunks changed by the setters into a mix with the
@@ -976,11 +981,83 @@ class GridCheck {
 				changes.worst.pop();
 		}
 	}
+	#end
 
 	/**
 		What the changes check changes a case into: its levels where both are ground (digits) the next
 		case of its size's, that case's terrain and doors; null when no other case has its size.
 	**/
+	/** The categories the collision check reads on these grids: raised cells and hills. **/
+	static final COLLIDE_CATEGORIES = ["raised", "raised3", "hills"];
+
+	/**
+		Collision against the 3D on a lifted grid, per cell and level, at the cell's middle: a walker
+		stands on a cell at its level when the engine says so (`levelAt`, and `solidAt` for that level
+		clear, from the rises' `collide: full`) where the 3D has a top at that height there; and a raised
+		cell with a side (`sideAt`) stops a walker of every level below it, as the 3D's solid does. A
+		lifted map draws a raised cell's side on the cell itself, so its shape is for what is below it:
+		on its top a walker stands. (A raised cell with no side, among others as high, is not reached
+		from below and gives nothing.)
+	**/
+	static function collision(s:Setup, b2:MultiAnimBuilder, cats:Array<GCategory>, sec:StringBuf, summary:StringBuf, results:Array<CheckResult>):Void {
+		var mx0 = 0.0, my0 = 0.0;
+		final n = s.cell.length >> 1;
+		for (k in 0...n) {
+			mx0 += s.cell[k * 2] / n;
+			my0 += s.cell[k * 2 + 1] / n;
+		}
+		final tx = s.tileOffset == null ? 0 : s.tileOffset[0], ty = s.tileOffset == null ? 0 : s.tileOffset[1];
+		for (ci in 0...cats.length) {
+			final cat = cats[ci];
+			if (!COLLIDE_CATEGORIES.contains(cat.id))
+				continue;
+			var exact = 0, compared = 0, bad = 0;
+			final wrong = new StringBuf();
+			var listed = 0;
+			for (k in 0...cat.cases.length) {
+				final map = b2.buildTilemap("c" + ci + "_" + k);
+				final fr = frameOf(s, map);
+				final m = model(s, map, fr, false);
+				var caseBad = 0;
+				for (cy in 0...map.height)
+					for (cx in 0...map.width) {
+						final x = s.grid.pixelX(cx, cy) + mx0, y = s.grid.pixelY(cx, cy) + my0;
+						var z = 0.0;
+						for (sol in m.solids)
+							if (sol.z1 > z && inside(sol.foot, x + fr.ox + tx, y + fr.oy + ty))
+								z = sol.z1;
+						final top = Math.round(z / s.lift);
+						final level = map.levelAt(cx, cy);
+						final rim = map.sideAt(cx, cy) > 0;
+						for (L in 0...top + 1) {
+							final stands = level == L && !map.solidAt(x, y, L);
+							final ok = L == top ? stands : !rim || map.solidAt(x, y, L);
+							compared++;
+							if (!ok) {
+								caseBad++;
+								if (listed < SHOWN) {
+									listed++;
+									wrong.add('<li>' + esc(cat.cases[k].label) + ': cell ' + cx + ', ' + cy + ' (level ' + level + '), a walker ' + L + ' up '
+										+ (L == top ? 'cannot stand on its top' : 'goes through its side') + '</li>');
+								}
+							}
+						}
+					}
+				bad += caseBad;
+				if (caseBad == 0)
+					exact++;
+			}
+			final id = "collide-" + cat.id;
+			final pct = compared == 0 ? 100.0 : Math.floor(10000.0 * (compared - bad) / compared) / 100;
+			sec.add('<h3 id="' + s.id + '-' + id + '">Collision: ' + esc(cat.title) + '</h3><p>Per cell and level, at the cell\'s middle: a walker stands on a cell at its level '
+				+ '(levelAt, solidAt clear, the rises\' collide: full) where the 3D has a top at that height; a raised cell with a side stops a walker of every level below it. '
+				+ '<b>' + exact + ' of ' + cat.cases.length + ' cases exact; ' + pct + '% of cells and levels the same.</b></p>'
+				+ (listed > 0 ? '<ul>' + wrong.toString() + '</ul>' : ''));
+			summary.add('collision ' + cat.title + ' ' + exact + '/' + cat.cases.length + ' exact; ');
+			results.push({grid: s.id, category: id, exact: exact, cases: cat.cases.length, pct: pct});
+		}
+	}
+
 	static function mixedOf(cat:GCategory, k:Int):Null<GCase> {
 		final c = cat.cases[k];
 		final w = c.levels[0].length, h = c.levels.length;
@@ -1001,6 +1078,7 @@ class GridCheck {
 		return null;
 	}
 
+	#if sys
 	/** The chunks and changes checks' section of the report, and their results. **/
 	static function redrawnSection(s:Setup, sec:StringBuf, results:Array<CheckResult>, chunks:Redrawn, changes:Redrawn):Void {
 		for (e in [
@@ -1028,6 +1106,7 @@ class GridCheck {
 			results.push({grid: s.id, category: e.id, exact: r.exact, cases: r.cases, pct: pct});
 		}
 	}
+	#end
 
 	/** The 3D of a case's map; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool, levels = false):Model {
@@ -1214,6 +1293,7 @@ class GridCheck {
 			}
 	}
 
+	#if sys
 	static function save(px:hxd.Pixels, file:String):Void
 		sys.io.File.saveBytes(OUT + "/" + file, px.toPNG());
 
@@ -1555,6 +1635,7 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 			summary.add(cat.title + ' ' + exact + '/' + cat.cases.length + ' exact, ' + pct + '%; ');
 			results.push({grid: s.id, category: cat.id, exact: exact, cases: cat.cases.length, pct: pct});
 		}
+		collision(s, b2, cats, sec, summary, results);
 		redrawnSection(s, sec, results, chunks, changes);
 		summary.add('chunks ' + chunks.exact + '/' + chunks.cases + ', changes ' + changes.exact + '/' + changes.cases + '; ');
 
@@ -1614,4 +1695,5 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 			+ pieces.toString() + '</div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="' + s.id + '-atlas.png">');
 		Tile3D.log("  all: " + allPct + "%, " + conflicted + " pieces with placements that differ");
 	}
+	#end
 }

@@ -73,6 +73,9 @@ class SquareCheck {
 	static inline var T = 16;
 	static inline var PER_ROW = 16;
 
+	// What writes files (the run, the report) is `#if sys`: the tileset, the cases and the 3D (`model`)
+	// also compile to JS, where the playground's "Tiles from 3D" demo draws them.
+	#if sys
 	/** Runs the check: its report in `out`, the atlases it makes in `res`/gen; a result a category. **/
 	public static function run(out:String, res:String, results:Array<CheckResult>):Void {
 		OUT = out;
@@ -80,6 +83,7 @@ class SquareCheck {
 		slots = [];
 		new SquareCheck().check(results);
 	}
+	#end
 
 	function new() {}
 
@@ -182,7 +186,7 @@ class SquareCheck {
     terrain dirt { autotile: genDirt }
     terrain heath { cells: "heath" }
     terrain rock { cells: "rock" }
-    terrain water { cells: "water" }
+    terrain water { cells: "water" collide: full }
     terrain sand { autotile: genSand }
     terrain dune { autotile: genDune }
     terrain mud { autotile: genMud }
@@ -190,9 +194,9 @@ class SquareCheck {
     transition grass, sand { autotile: genShore }
     transition water, sand { autotile: genRim ignore: grass }
     rise 1 { side: "r1side" left: "r1left" right: "r1right" single: "r1single" innerLeft: "r1inL" innerRight: "r1inR"
-        singleInnerLeft: "r1sInL" singleInnerRight: "r1sInR" singleInner: "r1sIn" span: 1 }
+        singleInnerLeft: "r1sInL" singleInnerRight: "r1sInR" singleInner: "r1sIn" span: 1 collide: full }
     rise 2 { side: "r2side" left: "r2left" right: "r2right" single: "r2single" innerLeft: "r2inL" innerRight: "r2inR"
-        singleInnerLeft: "r2sInL" singleInnerRight: "r2sInR" singleInner: "r2sIn" span: 2 }
+        singleInnerLeft: "r2sInL" singleInnerRight: "r2sInR" singleInner: "r2sIn" span: 2 collide: full }
     ramp stairs {
         piece: "st" left: "stL" right: "stR" single: "st1"
         top: "stTop" topLeft: "stTopL" topRight: "stTopR" topSingle: "st1Top"
@@ -212,19 +216,19 @@ class SquareCheck {
     }
     bridge planks {
         ew: "pk" left: "pkL" right: "pkR" under: "pkU" underLeft: "pkUL" underRight: "pkUR"
-        ns: "pkV" top: "pkT" bottom: "pkB"
+        ns: "pkV" top: "pkT" bottom: "pkB" collide: none
     }
     bridge stone {
         ew: "sn" left: "snL" right: "snR" under: "snU" underLeft: "snUL" underRight: "snUR"
-        ns: "snV" top: "snT" bottom: "snB" span: 1
+        ns: "snV" top: "snT" bottom: "snB" span: 1 collide: none
     }
     cell road { autotile: genRoad }
     platform canopy {
         edge: genCanopy
         rise 1 { side: "c1side" left: "c1left" right: "c1right" single: "c1single" innerLeft: "c1inL" innerRight: "c1inR"
-            singleInnerLeft: "c1sInL" singleInnerRight: "c1sInR" singleInner: "c1sIn" span: 1 }
+            singleInnerLeft: "c1sInL" singleInnerRight: "c1sInR" singleInner: "c1sIn" span: 1 collide: full }
         rise 2 { side: "c2side" left: "c2left" right: "c2right" single: "c2single" innerLeft: "c2inL" innerRight: "c2inR"
-            singleInnerLeft: "c2sInL" singleInnerRight: "c2sInR" singleInner: "c2sIn" span: 2 }
+            singleInnerLeft: "c2sInL" singleInnerRight: "c2sInR" singleInner: "c2sIn" span: 2 collide: full }
     }
     cell doorA { draw: side }
     cell doorB { draw: side }
@@ -244,15 +248,15 @@ class SquareCheck {
     tileSize: 16
     atlas: "genB"
     terrain moss { autotile: genMoss }
-    cell stump { draw: under }
+    cell stump { draw: under collide: poly(4, 6, 12, 6, 12, 14, 4, 14) }
 }
 #genObjects tileset {
     tileSize: 16
     atlas: "genO"
-    cell hut { size: 2, 2 draw: sorted offset: 0, -16 }
-    cell hutB { size: 2, 2 anchor: 1, 0 draw: sorted offset: 0, -16 }
-    cell log { size: 2, 1 draw: sorted offset: 0, -6 }
-    cell pole { size: 1, 2 draw: sorted offset: 0, -28 }
+    cell hut { size: 2, 2 draw: sorted offset: 0, -16 collide: full }
+    cell hutB { size: 2, 2 anchor: 1, 0 draw: sorted offset: 0, -16 collide: full }
+    cell log { size: 2, 1 draw: sorted offset: 0, -6 collide: full }
+    cell pole { size: 1, 2 draw: sorted offset: 0, -28 collide: full }
 }
 ';
 
@@ -394,7 +398,8 @@ class SquareCheck {
 				+ heightEdgeRows[i] * T + ', 256, 48] }
 ');
 		}
-		b.add('#genFence autotile { format: connect16 tileSize: 16 file: "gen/' + file + '" region: [0, ' + fenceRow * T + ', 256, 16] }\n');
+		b.add('#genFence autotile { format: connect16 tileSize: 16 file: "gen/' + file + '" region: [0, ' + fenceRow * T + ', 256, 16]\n    collide { '
+			+ [for (i in 0...16) i + ": " + fenceShape(i)].join("  ") + ' }\n}\n');
 		// the objects' frames, in an atlas of their own
 		b.add('#genO atlas2("gen/' + file + '") {\n');
 		for (i in 0...OBJECTS.length)
@@ -716,6 +721,31 @@ class SquareCheck {
 		return cases;
 	}
 
+	/**
+		A fence piece's shape (connect16 index: N 1, E 2, S 4, W 8) in the cell-sized square centred on
+		its corner, as the 3D has it: the post 3 px square, each rail it joins 2 px thick to the square's
+		edge (the next corner's piece has the rest).
+	**/
+	static function fenceShape(index:Int):String {
+		final a = T / 2 - 1.5, b = T / 2 + 1.5, r0 = T / 2 - 1, r1 = T / 2 + 1;
+		final p:Array<Float> = [a, a];
+		if (index & 1 != 0)
+			for (v in [r0, a, r0, 0, r1, 0, r1, a]) p.push(v);
+		p.push(b);
+		p.push(a);
+		if (index & 2 != 0)
+			for (v in [b, r0, T, r0, T, r1, b, r1]) p.push(v);
+		p.push(b);
+		p.push(b);
+		if (index & 4 != 0)
+			for (v in [r1, b, r1, T, r0, T, r0, b]) p.push(v);
+		p.push(a);
+		p.push(b);
+		if (index & 8 != 0)
+			for (v in [a, r1, 0, r1, 0, r0, a, r0]) p.push(v);
+		return "poly(" + p.join(", ") + ")";
+	}
+
 	/** A fence's post on a corner with every set of its four neighbours, and some fences of several posts. **/
 	static function fences():Array<Case> {
 		final cases = [];
@@ -875,7 +905,7 @@ class SquareCheck {
 		var b = g;
 		while (b > 0 && dithered(b))
 			b--;
-		m.flat(foot, Z, terrainColor(GROUND[b]), 1);
+		m.flat(foot, Z, terrainColor(GROUND[b]), GROUND[b] == "water" ? WATER : 1);
 		final fade = (colour:Int, other:(Int, Int) -> Bool) -> (wx:Float, wy:Float) -> {
 			if (wy >= Y1)
 				return colour;
@@ -1199,6 +1229,7 @@ class SquareCheck {
 		return s;
 	}
 
+	#if sys
 	static function buildMap(cat:Category, file:String, name:String, slotW:Int, slotH:Int):TileMap {
 		final source = "version: 1.0\n" + genSource(file) + mapSource(cat, name, slotW, slotH);
 		sys.io.File.saveContent(OUT + "/" + cat.id + ".manim", source);
@@ -1336,6 +1367,235 @@ class SquareCheck {
 			html.add('</div></section>');
 			summary.add('<li><a href="#' + names[j] + '">' + esc(titles[j]) + '</a>: ' + exact[j] + ' / ' + cases[j] + ' cases exact, ' + pct + '% of pixels</li>');
 			results.push({grid: "square", category: names[j], exact: exact[j], cases: cases[j], pct: pct});
+		}
+	}
+
+	// ======================= collision =======================
+
+	/** The kind of a flat no walker stands on (water). **/
+	static inline var WATER = 8;
+
+	/** How tall a walker is (pixels): a solid it would bump into (a rail, a stump, a stone bridge's girder) blocks it, one above that (a deck) does not. **/
+	static inline var WALKER = 6;
+
+	/** The levels a walker is asked about (bits of a mask). **/
+	static inline var WALK_LEVELS = 4;
+
+	/** A pixel not compared: stairs (a walker goes from one level to the other on them), or nothing there. **/
+	static inline var NOT_COMPARED = 255;
+
+	/** The categories whose cases the collision check reads: those where something stands up or water lies. **/
+	static final COLLIDE_CATEGORIES = ["raised", "raised3", "stairs", "cuts", "bridges", "platforms", "doors", "rims", "fences", "objects", "tilesets"];
+
+	/** Shown a category, the worst first. **/
+	static inline var SHOWN_COLLIDE = 12;
+
+	/**
+		Where a walker can stand in the 3D, per pixel of the map: bit L when it can stand there L levels
+		up. It stands on a level's top it sees there (`kind` 1 or 5 at that height, never water), the
+		ground drawn without what stands among the actors (objects, fences, bridges), since a walker goes
+		behind those; then their solids block the levels whose feet they reach to the walker's height, and
+		a deck's top is stood on. The feet of a walker L levels up at pixel (x, y) are at world (x, y + L
+		levels), as a cell L levels up is drawn. Stairs and pixels with nothing: `NOT_COMPARED`.
+	**/
+	static function walkable3D(m:Model, w:Int, h:Int):Array<Int> {
+		final sortedKind = (k:Int) -> k == 4 || k == 6 || k == 7;
+		final ground = new Model();
+		ground.faces = [for (f in m.faces) if (!sortedKind(f.kind)) f];
+		final ras = Raster.render(ground, new View(false, 1), w, h);
+		final LT = T;
+		final out = [for (_ in 0...w * h) 0];
+		for (i in 0...w * h) {
+			final fi = ras.faceAt[i];
+			if (fi < 0) {
+				out[i] = NOT_COMPARED;
+				continue;
+			}
+			final f = ground.faces[fi];
+			if (f.kind == 3) {
+				out[i] = NOT_COMPARED;
+				continue;
+			}
+			if (f.kind != 1 && f.kind != 5)
+				continue;
+			final z = f.pts[2];
+			var flat = true;
+			var k = 5;
+			while (k < f.pts.length) {
+				if (Math.abs(f.pts[k] - z) > 1e-6)
+					flat = false;
+				k += 3;
+			}
+			final L = Math.round(z / LT);
+			if (flat && Math.abs(z - L * LT) < 1 && L < WALK_LEVELS)
+				out[i] |= 1 << L;
+		}
+		// what stands among the actors: per level, the pixels of its footprint (moved up as the level is drawn)
+		final blocked = [for (_ in 0...w * h) 0];
+		final deck = [for (_ in 0...w * h) 0];
+		for (s in m.solids) {
+			if (!sortedKind(s.kind))
+				continue;
+			var fx0 = 1e18, fy0 = 1e18, fx1 = -1e18, fy1 = -1e18;
+			var k = 0;
+			while (k < s.foot.length) {
+				fx0 = Math.min(fx0, s.foot[k]);
+				fx1 = Math.max(fx1, s.foot[k]);
+				fy0 = Math.min(fy0, s.foot[k + 1]);
+				fy1 = Math.max(fy1, s.foot[k + 1]);
+				k += 2;
+			}
+			for (L in 0...WALK_LEVELS) {
+				final feet:Float = L * LT;
+				final top = s.kind == 4 && Math.abs(s.z1 - feet) < 0.5;
+				final bumps = s.z0 < feet + WALKER && s.z1 > feet + 0.01;
+				if (!top && !bumps)
+					continue;
+				for (y in Std.int(Math.max(0, Math.floor(fy0 - feet)))...Std.int(Math.min(h, Math.ceil(fy1 - feet))))
+					for (x in Std.int(Math.max(0, Math.floor(fx0)))...Std.int(Math.min(w, Math.ceil(fx1))))
+						if (insidePoly(s.foot, x + 0.5, y + 0.5 + feet)) {
+							if (top)
+								deck[y * w + x] |= 1 << L;
+							else
+								blocked[y * w + x] |= 1 << L;
+						}
+			}
+		}
+		for (i in 0...w * h)
+			if (out[i] != NOT_COMPARED)
+				out[i] = (out[i] | deck[i]) & ~blocked[i];
+		return out;
+	}
+
+	static function insidePoly(p:Array<Float>, x:Float, y:Float):Bool {
+		var inside = false;
+		final n = p.length >> 1;
+		var j = n - 1;
+		for (i in 0...n) {
+			final xi = p[i * 2], yi = p[i * 2 + 1], xj = p[j * 2], yj = p[j * 2 + 1];
+			if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+				inside = !inside;
+			j = i;
+		}
+		return inside;
+	}
+
+	/**
+		Where the engine lets a walker stand, per pixel: bit L where the point is at level L
+		(`levelAtPoint`: in a cut's triangle the level below) or its cell's bridge's deck is, and
+		`solidAt` there, for that level, says no.
+	**/
+	static function walkableEngine(map:TileMap, w:Int, h:Int):Array<Int> {
+		final out = [for (_ in 0...w * h) 0];
+		for (cy in 0...map.height)
+			for (cx in 0...map.width) {
+				final b = map.bridgeAt(cx, cy);
+				for (v in 0...T)
+					for (u in 0...T) {
+						final x = cx * T + u, y = cy * T + v;
+						final level = map.levelAtPoint(x + 0.5, y + 0.5);
+						for (L in 0...WALK_LEVELS) {
+							if (level != L && (b == null || b.deck != L))
+								continue;
+							if (!map.solidAt(x + 0.5, y + 0.5, L))
+								out[y * w + x] |= 1 << L;
+						}
+					}
+			}
+		return out;
+	}
+
+	static function walkColour(mask:Int):Int {
+		if (mask == NOT_COMPARED)
+			return 0xFF5A5A5A;
+		return switch mask {
+			case 0: 0xFF202020;
+			case 1: 0xFF4CA050;
+			case 2: 0xFFD0B030;
+			case 4: 0xFF4070D0;
+			case 8: 0xFFA050C0;
+			default: 0xFF30C0C0;
+		};
+	}
+
+	/**
+		Collision against the 3D: in the categories where something stands up or water lies, where a walker
+		can stand at each level as the engine says (`levelAt`, `bridgeAt`, `solidAt` with the tileset's
+		`collide:`) against the 3D (`walkable3D`), pixel by pixel.
+	**/
+	function collision(runs:Array<Run>, html:StringBuf, summary:StringBuf, results:Array<CheckResult>):Void {
+		final legend = '<span style="color:#4CA050">ground</span>, <span style="color:#D0B030">one up</span>, <span style="color:#4070D0">two up</span>, '
+			+ '<span style="color:#30C0C0">two levels (a deck over ground)</span>, <span style="color:#888">dark: none; grey: not compared (stairs)</span>';
+		for (r in runs) {
+			if (!COLLIDE_CATEGORIES.contains(r.cat.id))
+				continue;
+			final cat = r.cat;
+			final W = r.map.width * T, H = r.map.height * T;
+			final want = walkable3D(model(r.map, 0, 0, r.map.width, r.map.height, 1, false), W, H);
+			final got = walkableEngine(r.map, W, H);
+			final id = "collide-" + cat.id;
+			var exact = 0, compared = 0, bad = 0;
+			final cards:Array<{html:String, bad:Int}> = [];
+			for (i in 0...cat.cases.length) {
+				final x0 = (i % PER_ROW) * r.slotW * T, y0 = Std.int(i / PER_ROW) * r.slotH * T;
+				final w = r.slotW * T, h = r.slotH * T;
+				var caseBad = 0;
+				for (y in y0...y0 + h)
+					for (x in x0...x0 + w) {
+						final a = want[y * W + x];
+						if (a == NOT_COMPARED)
+							continue;
+						compared++;
+						if (a != got[y * W + x])
+							caseBad++;
+					}
+				bad += caseBad;
+				if (caseBad == 0) {
+					exact++;
+					continue;
+				}
+				cards.push({bad: caseBad, html: Std.string(i)});
+			}
+			cards.sort((a, b) -> b.bad - a.bad);
+			final shown = new StringBuf();
+			for (c in cards.slice(0, SHOWN_COLLIDE)) {
+				final i = Std.parseInt(c.html);
+				final x0 = (i % PER_ROW) * r.slotW * T, y0 = Std.int(i / PER_ROW) * r.slotH * T;
+				final w = r.slotW * T, h = r.slotH * T;
+				final pe = hxd.Pixels.alloc(w, h, BGRA), p3 = hxd.Pixels.alloc(w, h, BGRA), pd = hxd.Pixels.alloc(w, h, BGRA);
+				for (y in 0...h)
+					for (x in 0...w) {
+						final a = want[(y0 + y) * W + x0 + x], b = got[(y0 + y) * W + x0 + x];
+						p3.setPixel(x, y, walkColour(a));
+						pe.setPixel(x, y, walkColour(a == NOT_COMPARED ? NOT_COMPARED : b));
+						if (a == NOT_COMPARED || a == b) {
+							final f = r.front.getPixel(x0 + x, y0 + y);
+							final l = Std.int((((f >> 16) & 255) * 3 + ((f >> 8) & 255) * 6 + (f & 255)) / 10 * 0.4);
+							pd.setPixel(x, y, 0xFF000000 | (l << 16) | (l << 8) | l);
+						} else
+							pd.setPixel(x, y, 0xFFFF00FF);
+					}
+				final base = id + "-" + i;
+				save(r.front.sub(x0, y0, w, h), base + "-flat.png");
+				save(pe, base + "-engine.png");
+				save(p3, base + "-3d.png");
+				save(pd, base + "-diff.png");
+				final dw = w * 2, dh = h * 2;
+				shown.add('<div class="card flag"><div class="lab">' + esc(cat.cases[i].label) + '  <b>' + c.bad + ' px</b></div><div class="imgs">'
+					+ '<figure><img src="' + base + '-flat.png" width="' + dw + '" height="' + dh + '"><figcaption>3D</figcaption></figure>'
+					+ '<figure><img src="' + base + '-engine.png" width="' + dw + '" height="' + dh + '"><figcaption>walkable: engine</figcaption></figure>'
+					+ '<figure><img src="' + base + '-3d.png" width="' + dw + '" height="' + dh + '"><figcaption>walkable: 3D</figcaption></figure>'
+					+ '<figure><img src="' + base + '-diff.png" width="' + dw + '" height="' + dh + '"><figcaption>different pixels</figcaption></figure></div></div>');
+				Tile3D.log("  " + id + " #" + i + " (" + cat.cases[i].label + "): " + c.bad + " px");
+			}
+			final pct = compared == 0 ? 100.0 : Math.floor(10000.0 * (compared - bad) / compared) / 100;
+			final title = "Collision: " + cat.title;
+			html.add('<section id="' + id + '"><h2>' + esc(title) + '</h2><p>Where a walker can stand at each level, as the engine says (its cell\'s level or a bridge\'s deck, and '
+				+ 'solidAt for that level, from the tileset\'s collide:) against the 3D (a top at that height, not water, less what stands among the actors there: '
+				+ 'a walker ' + WALKER + ' px tall). ' + legend + '. <b>' + exact + ' of ' + cat.cases.length + ' cases exact; ' + pct
+				+ '% of pixels the same</b>.</p><div class="grid">' + shown.toString() + '</div></section>');
+			summary.add('<li><a href="#' + id + '">' + esc(title) + '</a>: ' + exact + ' / ' + cat.cases.length + ' cases exact, ' + pct + '% of pixels</li>');
+			results.push({grid: "square", category: id, exact: exact, cases: cat.cases.length, pct: pct});
 		}
 	}
 
@@ -1696,6 +1956,7 @@ class SquareCheck {
 		for (f in failed)
 			html.add('<section><h2>' + esc(f.cat.title) + '</h2><p class="err">Could not build: ' + esc(f.error) + '</p></section>');
 		redrawn(runs, html, summary, results);
+		collision(runs, html, summary, results);
 
 		// ---- the pieces: which the engine put on cells that look different in 3D ----
 		final pieces = new StringBuf();
@@ -1769,4 +2030,5 @@ summary{cursor:pointer;margin:12px 0;color:#9ab}
 		sys.io.File.saveContent(OUT + "/index.html", page);
 		Tile3D.log("all: " + allPct + "%, " + conflicted + " conflicted pieces, " + mixed.length + " mixed cells; wrote " + OUT + "/index.html");
 	}
+	#end
 }

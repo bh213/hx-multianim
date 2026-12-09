@@ -36,6 +36,8 @@ class Dither {
 /** Solids made of flat-coloured faces, lit by one fixed light. **/
 class Model {
 	public var faces:Array<Face> = [];
+	/** Every solid `prism` made (its footprint, bottom and top, kind): what the collision check asks what stands where. **/
+	public var solids:Array<{foot:Array<Float>, z0:Float, z1:Float, kind:Int}> = [];
 
 	static var keys:Map<String, Int> = new Map();
 	static var nextKey = 1;
@@ -121,6 +123,7 @@ class Model {
 		}
 		cx /= n;
 		cy /= n;
+		solids.push({foot: foot, z0: z0, z1: z1, kind: kind});
 		flat(foot, z1, top, kind);
 		for (i in 0...n) {
 			final j = (i + 1) % n;
@@ -229,6 +232,9 @@ class Raster {
 	public final rgb:Vector<Int>;
 	public final ids:Vector<Int>;
 	public final kinds:Vector<Int>;
+	/** The index in the model's faces of the face each pixel shows, -1 for none. **/
+	public final faceAt:Vector<Int>;
+	var face = -1;
 	final zb:Vector<Float>;
 	// the plane of the face drawn at each pixel: depth = pa * x + pb * y + pc
 	final pa:Vector<Float>;
@@ -247,6 +253,7 @@ class Raster {
 		rgb = new Vector(w * h);
 		ids = new Vector(w * h);
 		kinds = new Vector(w * h);
+		faceAt = new Vector(w * h);
 		zb = new Vector(w * h);
 		pa = new Vector(w * h);
 		pb = new Vector(w * h);
@@ -255,6 +262,7 @@ class Raster {
 			rgb[i] = -1;
 			ids[i] = 0;
 			kinds[i] = 0;
+			faceAt[i] = -1;
 			zb[i] = -1e18;
 		}
 	}
@@ -262,7 +270,9 @@ class Raster {
 	public static function render(model:Model, view:View, w:Int, h:Int):Raster {
 		final r = new Raster(w, h);
 		final p = [0.0, 0.0, 0.0];
-		for (f in model.faces) {
+		for (fi in 0...model.faces.length) {
+			final f = model.faces[fi];
+			r.face = fi;
 			final n = Std.int(f.pts.length / 3);
 			final s = [];
 			for (i in 0...n) {
@@ -336,6 +346,7 @@ class Raster {
 					rgb[i] = c;
 					ids[i] = id;
 					kinds[i] = kind;
+					faceAt[i] = face;
 					pa[i] = ddx;
 					pb[i] = ddy;
 					pc[i] = dc;

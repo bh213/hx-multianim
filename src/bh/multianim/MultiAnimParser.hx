@@ -1223,6 +1223,13 @@ typedef TilesetRiseDef = {
 	var toward:String;
 	/** How the cells its side covers collides (`collide: full`): null to leave the shape under it as it is. **/
 	var ?collide:TileCollide;
+	/**
+		Shapes by the piece its side draws on a cell (`collide { left, outerLeft: slope ne  side: full }`,
+		the square grid), over `collide`: keys `side`, `left`, `right`, `single`, `outerLeft`,
+		`outerRight`, `innerLeft`, `innerRight`, `singleInnerLeft`, `singleInnerRight`, `singleInner`;
+		null for none.
+	**/
+	var ?collidePieces:Map<String, TileCollide>;
 	/** What the game reads of the cells a side covers: `metadata { wall:bool => true }`. **/
 	var metadata:Map<String, ParsedSettingValue>;
 }

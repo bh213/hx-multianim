@@ -4240,6 +4240,116 @@ class TilemapTest extends BuilderTestBase {
 		expect("autotile collide { } is given twice", '#a autotile { format: blob47 tileSize: 8 demo: #fff, #000 collide { 1: full } collide { 2: full } }');
 		Assert.isNull(parseExpectingError(blob("0: full, 1, 2: half top, 3..5: slope ne, 6: oneway top, 7: poly(0, 0, 8, 0, 8, 8)")),
 			"indices one, several and a range, each with a shape");
+
+		final rise = (body:String) -> '#t tileset { tileSize: 8 atlas: "fp" edge: e terrain g { cells: "grass" } rise 1 { side: "grass" span: 1 $body } }';
+		expect("rise 1: collide { } takes the pieces of its side: side, left, right", rise("collide { top: full }"));
+		expect("rise 1: collide { left: … } names a piece the rise has not", rise("collide { left: full }"));
+		expect("rise 1: collide { } gives side twice", rise("collide { side: full, side: none }"));
+		expect("rise 1: collide { } is given twice", rise("collide { side: full } collide { side: none }"));
+		expect("rise 1: collide { } by piece is for the square grid",
+			'#t tileset { grid: isometric, 32, 16 atlas: "fp" terrain g { cells: "grass" } rise 1 { side: "grass" collide { side: full } } }');
+		final both = parseExpectingError(rise('left: "grass" outerRight: "grass" collide: full collide { left, OUTERRIGHT: slope ne  side: none }'));
+		Assert.isNull(both, "pieces one or several, any case, beside the rise's own collide:");
+	}
+
+	@Test
+	public function testARisesPiecesHaveTheirOwnShapes() {
+		final src = source('#m tilemap { tileset: plains size: 5, 2 legend { ".": grass } terrain: [".....", "....."] levels: ["01110", "00000"] }')
+			.split('rise 1 { side: "face" left: "faceEnd" span: 2 metadata { wall:bool => true } }')
+			.join('rise 1 { side: "face" left: "faceEnd" right: "faceEnd" span: 1 collide: half top collide { left: slope ne  right: slope nw } }');
+		final map = builderFromSource(src).buildTilemap("m");
+		function shapeOf(cx:Int, cy:Int):String {
+			final c = map.collisionAt(cx, cy);
+			return c == null ? "none" : c.shape + (c.side != null ? " " + c.side : "") + " from " + c.from;
+		}
+		Assert.equals("slope ne from rise 1", shapeOf(1, 1), "the run's left end: its left piece's shape");
+		Assert.equals("half top from rise 1", shapeOf(2, 1), "a middle: the rise's collide:");
+		Assert.equals("slope nw from rise 1", shapeOf(3, 1), "its right end");
+		Assert.isTrue(map.solidAt(15, 9), "in the left end's north-east triangle");
+		Assert.isFalse(map.solidAt(9, 15), "past it");
+		// the run made one cell longer: the right end moves
+		map.setLevel(4, 0, 1);
+		Assert.equals("half top from rise 1", shapeOf(3, 1));
+		Assert.equals("slope nw from rise 1", shapeOf(4, 1));
+	}
+
+	static final COLLIDING_FENCE = '#fence16 autotile { format: connect16 tileSize: 8 demo: #886644, #664422
+		collide { 10: poly(0, 3, 8, 3, 8, 5, 0, 5)  2: poly(4, 3, 8, 3, 8, 5, 4, 5)  6: full  8: half left } }';
+
+	@Test
+	public function testAFenceOnCornersCollidesByItsPiecesInASquareAboutTheCorner() {
+		final map = builderFromSource(source(COLLIDING_FENCE + ' #m tilemap { tileset: plains size: 4, 3 legend { ".": grass } terrain: ["....", "....", "...."]
+			layer fences { on: corners legend { "+": fence } rows: ["+++  ", "     ", "     ", "     "] } }', 'cell fence { autotile: fence16 }')).buildTilemap("m");
+		final rail = map.collisionAtCorner(1, 0);
+		Assert.equals("autotile fence16 10", rail?.from, "joined east and west");
+		Assert.same([4.0, -1.0, 12.0, -1.0, 12.0, 1.0, 4.0, 1.0], rail?.points, "in the cell-sized square centred on the corner");
+		Assert.same([0.0, -1.0, 4.0, -1.0, 4.0, 1.0, 0.0, 1.0], map.collisionAtCorner(0, 0)?.points, "its west end: the post to the east");
+		Assert.equals("half", map.collisionAtCorner(2, 0)?.shape, "its east end, the piece's shape");
+		Assert.isNull(map.collisionAtCorner(3, 0), "a corner with nothing");
+		Assert.isNull(map.collisionAtCorner(9, 9), "outside the map");
+		Assert.isNull(map.collisionAt(0, 0), "a cell's own shape is none: a fence is on its corners");
+		Assert.isTrue(map.solidAt(8, 0), "on the rail");
+		Assert.isTrue(map.solidAt(2, 0.5), "on the west end's rail");
+		Assert.isFalse(map.solidAt(8, 2.5), "beside it");
+		Assert.isTrue(map.solidAt(13, 2), "the east end's west half");
+		Assert.isFalse(map.solidAt(17, 2), "its east half");
+		map.setCornerCell("fences", 2, 0, " ");
+		Assert.equals("half", map.collisionAtCorner(1, 0)?.shape, "the middle now an east end");
+		Assert.isFalse(map.solidAt(13, 2));
+	}
+
+	@Test
+	public function testALayerCellDrawnByAnAutotileCollidesByItsPiece() {
+		final map = builderFromSource(source(COLLIDING_FENCE + ' #m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."]
+			layer hedge { legend { "h": hedge } rows: ["hh ", "h  ", "   "] } }', 'cell hedge { autotile: fence16 collide: oneway top }')).buildTilemap("m");
+		Assert.equals("full from autotile fence16 6", map.collisionAt(0, 0)?.shape + " from " + map.collisionAt(0, 0)?.from, "joined east and south");
+		Assert.equals("half from autotile fence16 8", map.collisionAt(1, 0)?.shape + " from " + map.collisionAt(1, 0)?.from);
+		Assert.equals("oneway from cell hedge", map.collisionAt(0, 1)?.shape + " from " + map.collisionAt(0, 1)?.from, "a piece the autotile gives none: the cell's");
+	}
+
+	@Test
+	public function testAnObjectOfSeveralCellsHasItsShapeInItsWholeFootprint() {
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 4, 3 legend { ".": grass } terrain: ["....", "....", "...."]
+			layer things { legend { "h": hut } rows: ["    ", "    ", " h  "] } }', 'cell hut { size: 2, 2 anchor: 0, 1 collide: half bottom }', 'hut: 0, 0, 16, 16')).buildTilemap("m");
+		final bottom = [8.0, 16.0, 24.0, 16.0, 24.0, 24.0, 8.0, 24.0];
+		Assert.same(bottom, map.collisionAt(1, 1)?.points, "its footprint's bottom half, from any of its cells");
+		Assert.same(bottom, map.collisionAt(2, 2)?.points);
+		Assert.isFalse(map.solidAt(10, 14), "the top cells' bottom halves are its top half: clear");
+		Assert.isTrue(map.solidAt(20, 20));
+	}
+
+	/** The cut maps with a rise that collides. **/
+	static function collidingCut(levels:Array<String>):TileMap {
+		return builderFromSource(cutSource(levels).split('rise 1 { side: "face" span: 1 }').join('rise 1 { side: "face" span: 1 collide: full }'))
+			.buildTilemap("m");
+	}
+
+	@Test
+	public function testATopCornersCutShowsTheLevelBelowInItsTriangle() {
+		final map = collidingCut(["000000", "0/1110", "011110"]);
+		Assert.equals(1, map.levelAt(1, 1));
+		Assert.equals(0, map.levelAtPoint(9, 10), "the north-west triangle cut off: the ground below");
+		Assert.equals(1, map.levelAtPoint(15, 15), "past the slant: the level's top");
+		Assert.equals(1, map.levelAtPoint(20, 10), "a cell beside it, not cut");
+		Assert.equals(0, map.levelAtPoint(-5, 3), "outside the map");
+	}
+
+	@Test
+	public function testABottomCornersCutIsSolidInTheBandOfItsFace() {
+		final map = collidingCut(["000000", "011110", "0/1110", "000000"]);
+		final cut = map.collisionAt(1, 2);
+		Assert.equals("poly", cut?.shape);
+		Assert.equals("cut slope", cut?.from);
+		Assert.same([15.5, 24.0, 8.0, 24.0, 8.0, 16.5], cut?.points, "the cut cell below the slant, half a pixel out");
+		Assert.equals("cut slope", map.collisionAt(1, 3)?.from, "the face under it: its slanted band");
+		Assert.equals("full from rise 1", map.collisionAt(2, 3)?.shape + " from " + map.collisionAt(2, 3)?.from, "the side beside it, whole");
+		Assert.isTrue(map.solidAt(9, 23), "the cut cell under the slant");
+		Assert.isFalse(map.solidAt(15, 17, 1), "over it: the level's top");
+		Assert.isTrue(map.solidAt(9, 25), "the face's band at its west edge");
+		Assert.isFalse(map.solidAt(9, 28), "under its foot: open ground");
+		Assert.isTrue(map.solidAt(15, 30), "its east edge reaches lower");
+		Assert.isTrue(map.solidAt(20, 28), "the side beside it");
+		Assert.equals(0, map.levelAtPoint(9, 28));
 	}
 
 	// ===== Rules: cells placed by the terrain =====

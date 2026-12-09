@@ -15140,6 +15140,9 @@ bh_multianim_MacroManimParser.prototype = {
 				if(bh_multianim_MacroManimParser.collideNeedsSquare(r.collide)) {
 					squareOnly("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise));
 				}
+				if(r.collidePieces != null) {
+					this.error("rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise) + ": collide { } by piece is for the square grid; off it a raised cell shows one side a face, collide: names its shape");
+				}
 			}
 			var _g = 0;
 			while(_g < cells.length) {
@@ -15777,6 +15780,7 @@ bh_multianim_MacroManimParser.prototype = {
 		var span = null;
 		var toward = "down";
 		var collide = null;
+		var collidePieces = null;
 		var metadata = new haxe_ds_StringMap();
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var _g = this.tokens[this.tpos].type;
@@ -15785,11 +15789,18 @@ bh_multianim_MacroManimParser.prototype = {
 				var s = _g1;
 				if(bh_multianim_MacroManimParser.isKeyword(s,"collide")) {
 					this.advance();
-					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-					if(collide != null) {
-						this.error("rise " + rise + ": collide: is given twice");
+					if(this.tokens[this.tpos].type._hx_index == 5) {
+						if(collidePieces != null) {
+							this.error("rise " + rise + ": collide { } is given twice");
+						}
+						collidePieces = this.parseRiseCollide(rise);
+					} else {
+						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(collide != null) {
+							this.error("rise " + rise + ": collide: is given twice");
+						}
+						collide = this.parseTileCollide("rise " + rise);
 					}
-					collide = this.parseTileCollide("rise " + rise);
 				} else {
 					var s1 = _g1;
 					if(bh_multianim_MacroManimParser.isKeyword(s1,"edge")) {
@@ -15874,7 +15885,72 @@ bh_multianim_MacroManimParser.prototype = {
 		if(sides.length == 0) {
 			this.error("rise " + rise + " needs side: and span:");
 		}
-		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, outerLeft : corners_h["outerleft"], outerRight : corners_h["outerright"], innerLeft : corners_h["innerleft"], innerRight : corners_h["innerright"], singleInnerLeft : corners_h["singleinnerleft"], singleInnerRight : corners_h["singleinnerright"], singleInner : corners_h["singleinner"], span : span != null ? span : 0, toward : toward, collide : collide, metadata : metadata};
+		if(collidePieces != null) {
+			var h = collidePieces.h;
+			var piece_h = h;
+			var piece_keys = Object.keys(h);
+			var piece_length = piece_keys.length;
+			var piece_current = 0;
+			while(piece_current < piece_length) {
+				var piece = piece_keys[piece_current++];
+				var has;
+				switch(piece) {
+				case "left":
+					has = left != null;
+					break;
+				case "right":
+					has = right != null;
+					break;
+				case "side":
+					has = true;
+					break;
+				case "single":
+					has = single != null;
+					break;
+				default:
+					has = Object.prototype.hasOwnProperty.call(corners_h,piece.toLowerCase());
+				}
+				if(!has) {
+					this.error("rise " + rise + ": collide { " + piece + ": … } names a piece the rise has not: give it " + piece + ": first");
+				}
+			}
+		}
+		return { rise : riseLevels, terrain : terrain, side : sides[0], sides : sides, left : left, right : right, single : single, outerLeft : corners_h["outerleft"], outerRight : corners_h["outerright"], innerLeft : corners_h["innerleft"], innerRight : corners_h["innerright"], singleInnerLeft : corners_h["singleinnerleft"], singleInnerRight : corners_h["singleinnerright"], singleInner : corners_h["singleinner"], span : span != null ? span : 0, toward : toward, collide : collide, collidePieces : collidePieces, metadata : metadata};
+	}
+	,parseRiseCollide: function(rise) {
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+		var shapes = new haxe_ds_StringMap();
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+			this.eatComma();
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+				break;
+			}
+			var keys = [];
+			do {
+				var word = [this.expectIdentifierOrString()];
+				var at = Lambda.findIndex(bh_multianim_MacroManimParser.RISE_COLLIDE_PIECES,(function(word) {
+					return function(p) {
+						return p.toLowerCase() == word[0].toLowerCase();
+					};
+				})(word));
+				if(at < 0) {
+					this.error("rise " + rise + ": collide { } takes the pieces of its side: " + bh_multianim_MacroManimParser.RISE_COLLIDE_PIECES.join(", ") + ("; got " + word[0]));
+				}
+				keys.push(bh_multianim_MacroManimParser.RISE_COLLIDE_PIECES[at]);
+			} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma));
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+			var shape = this.parseTileCollide("rise " + rise + " " + keys[0]);
+			var _g = 0;
+			while(_g < keys.length) {
+				var k = keys[_g];
+				++_g;
+				if(Object.prototype.hasOwnProperty.call(shapes.h,k)) {
+					this.error("rise " + rise + ": collide { } gives " + k + " twice");
+				}
+				shapes.h[k] = shape;
+			}
+		}
+		return shapes;
 	}
 	,parseTilesetCell: function(name) {
 		var draw = null;
@@ -27299,6 +27375,7 @@ bh_multianim_MacroManimParser.FORMAT_MINOR = 0;
 bh_multianim_MacroManimParser.COLLIDE_SIDES = ["top","right","bottom","left"];
 bh_multianim_MacroManimParser.COLLIDE_CORNERS = ["nw","ne","se","sw"];
 bh_multianim_MacroManimParser.RAMP_OVERLAYS = ["outerleft","outerright","topouterleft","topouterright","besideleft","besideright","topbesideleft","topbesideright"];
+bh_multianim_MacroManimParser.RISE_COLLIDE_PIECES = ["side","left","right","single","outerLeft","outerRight","innerLeft","innerRight","singleInnerLeft","singleInnerRight","singleInner"];
 bh_multianim_ManimKeywordInfo.elementNames = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();

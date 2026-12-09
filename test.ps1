@@ -14,6 +14,7 @@
 #   .\test.ps1 3d               Check tile maps against 3D (test/tile3d), held to its baseline
 #   .\test.ps1 3d report        The same, then open build/tile3d/index.html
 #   .\test.ps1 3d update        Write test/tile3d/baseline.txt from this run
+#   .\test.ps1 3d export        The last run's captured tiles and every case into ..\hx-multianim-playground
 
 param(
     [Parameter(Position = 0)]
@@ -315,7 +316,8 @@ function Do-Run($BaseHxml, $HlBinary, $ResultFileName, $Label) {
 
 # The 3D tile checks (test/tile3d): tile maps drawn with tiles captured from 3D, compared with the 3D
 # pixel by pixel, each category held to test/tile3d/baseline.txt. $Sub: "" (check), "update" (write
-# the baseline from this run), "report" (check, then open build/tile3d/index.html).
+# the baseline from this run), "report" (check, then open build/tile3d/index.html), "export" (no
+# check: the last run's atlases, tilesets and cases into the playground beside this repository).
 function Invoke-Tile3D($Sub) {
     Push-Location $Root
     try {
@@ -328,6 +330,12 @@ function Invoke-Tile3D($Sub) {
             Write-Host "ERROR: 3D tile checks did not compile (exit code $compileExit)" -ForegroundColor Red
             if ($out) { Write-Host (($out | Out-String).TrimEnd()) -ForegroundColor Red }
             return $compileExit
+        }
+        if ($Sub -eq "export") {
+            $playground = Join-Path (Split-Path $Root -Parent) "hx-multianim-playground"
+            Write-Host "Exporting the captured tiles to $playground (compile ${compileSeconds}s)..." -ForegroundColor Cyan
+            & cmd.exe /c "hl build/tile3d.hl --export=$playground 2>&1" | ForEach-Object { Write-Host $_ }
+            return $LASTEXITCODE
         }
         Write-Host "Running 3D tile checks (compile ${compileSeconds}s)..." -ForegroundColor Cyan
         $hlArgs = "build/tile3d.hl"
@@ -413,8 +421,8 @@ switch ($Command.ToLower()) {
     }
     "3d" {
         $sub = if ($TestNum) { $TestNum.ToLower() } else { "" }
-        if ($sub -ne "" -and $sub -ne "update" -and $sub -ne "report") {
-            Write-Host "Usage: .\test.ps1 3d [update|report]"
+        if ($sub -ne "" -and $sub -ne "update" -and $sub -ne "report" -and $sub -ne "export") {
+            Write-Host "Usage: .\test.ps1 3d [update|report|export]"
             $exitCode = 1
         } else {
             $exitCode = Invoke-Tile3D $sub

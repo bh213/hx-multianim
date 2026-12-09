@@ -453,6 +453,18 @@ class TileGridTest extends utest.Test {
 		return map;
 	}
 
+	public function testALiftedCellsSideIsInTheWayOfWhatIsBelowIt() {
+		final map = liftedMap('rise any { side: "side" collide: full }', ["000", "010", "000"]);
+		Assert.equals("full", map.collisionAt(1, 1, 0)?.shape, "a walker on the ground meets its side");
+		Assert.equals("rise any", map.collisionAt(1, 1, 0)?.from);
+		Assert.isNull(map.collisionAt(1, 1, 1), "one on its top stands on it");
+		Assert.isNull(map.collisionAt(1, 1), "with no level: the cell's own");
+		Assert.isNull(map.collisionAt(0, 1, 0), "the ground beside it");
+		final c = map.centerOf(1, 1);
+		Assert.isTrue(map.solidAt(c.x, c.y, 0), "a point of it, for a walker below");
+		Assert.isFalse(map.solidAt(c.x, c.y, 1), "for one on its top");
+	}
+
 	public function testALiftedCellHasItsSideAndItsRisesMetadata() {
 		final levels = ["00000", "02100", "00100", "00000"];
 		final map = liftedMap('rise any { side: "side" metadata { cliff:bool => true } }', levels);

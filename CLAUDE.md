@@ -63,6 +63,7 @@ test.bat report     # Open test report in browser
 test.bat 3d         # Tile maps against 3D renders (test/tile3d), held to its baseline (~3 min)
 test.bat 3d report  # The same, then open build/tile3d/index.html
 test.bat 3d update  # Write test/tile3d/baseline.txt from this run (after a change that improves it)
+test.bat 3d export  # The last run's captured tiles and every case into ../hx-multianim-playground (its "Tiles from 3D" demo)
 ```
 
 `test.bat` output is optimized for AI parsing (structured key-value results). Running `hl build/hl-test.hl` directly produces raw trace output not designed for automated consumption.

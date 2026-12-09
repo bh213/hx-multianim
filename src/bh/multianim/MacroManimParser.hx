@@ -8868,8 +8868,11 @@ class MacroManimParser {
 			final squareOnly = (what:String) -> error(what + ': collide: on the $gridKind grid is full or none; half, slope, oneway and poly are in the square cell\'s terms');
 			for (t in terrains)
 				if (collideNeedsSquare(t.collide)) squareOnly('terrain ' + t.name);
-			for (r in rises)
+			for (r in rises) {
 				if (collideNeedsSquare(r.collide)) squareOnly('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)));
+				if (r.collidePieces != null)
+					error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': collide { } by piece is for the square grid; off it a raised cell shows one side a face, collide: names its shape');
+			}
 			for (c in cells)
 				if (collideNeedsSquare(c.collide)) squareOnly('cell ' + c.name);
 		}
@@ -9396,14 +9399,20 @@ class MacroManimParser {
 		var span:Null<Int> = null;
 		var toward = "down";
 		var collide:Null<TileCollide> = null;
+		var collidePieces:Null<Map<String, TileCollide>> = null;
 		var metadata:Map<String, ParsedSettingValue> = new Map();
 		while (!match(TCurlyClosed)) {
 			switch (peek()) {
 				case TIdentifier(s) if (isKeyword(s, "collide")):
 					advance();
-					expect(TColon);
-					if (collide != null) error('rise $rise' + ': collide: is given twice');
-					collide = parseTileCollide('rise $rise');
+					if (peek().match(TCurlyOpen)) {
+						if (collidePieces != null) error('rise $rise' + ': collide { } is given twice');
+						collidePieces = parseRiseCollide(rise);
+					} else {
+						expect(TColon);
+						if (collide != null) error('rise $rise' + ': collide: is given twice');
+						collide = parseTileCollide('rise $rise');
+					}
 				case TIdentifier(s) if (isKeyword(s, "edge")):
 					error('rise $rise: edge: is the tileset\'s; write it beside tileSize: (edge: name, or edge <terrain>: name for one terrain)');
 				case TIdentifier(s) if (isKeyword(s, "side")):
@@ -9454,6 +9463,18 @@ class MacroManimParser {
 		// span: may be left out on the isometric and hex grids (a piece a level); the tileset says which it is on
 		if (sides.length == 0)
 			error('rise $rise needs side: and span:');
+		if (collidePieces != null)
+			for (piece in collidePieces.keys()) {
+				final has = switch piece {
+					case "side": true;
+					case "left": left != null;
+					case "right": right != null;
+					case "single": single != null;
+					default: corners.exists(piece.toLowerCase());
+				};
+				if (!has)
+					error('rise $rise: collide { $piece: … } names a piece the rise has not: give it $piece: first');
+			}
 		return {
 			rise: riseLevels,
 			terrain: terrain,
@@ -9472,8 +9493,42 @@ class MacroManimParser {
 			span: span != null ? span : 0,
 			toward: toward,
 			collide: collide,
+			collidePieces: collidePieces,
 			metadata: metadata,
 		};
+	}
+
+	static final RISE_COLLIDE_PIECES = [
+		"side", "left", "right", "single", "outerLeft", "outerRight", "innerLeft", "innerRight", "singleInnerLeft", "singleInnerRight", "singleInner"
+	];
+
+	/**
+		`collide { side: full  left, outerLeft: slope ne }` in a rise: the shape of the cell each piece of
+		its side is drawn on (one name or several comma-separated), over its `collide:`.
+	**/
+	function parseRiseCollide(rise:String):Map<String, TileCollide> {
+		expect(TCurlyOpen);
+		final shapes = new Map<String, TileCollide>();
+		while (!match(TCurlyClosed)) {
+			eatComma();
+			if (match(TCurlyClosed))
+				break;
+			final keys:Array<String> = [];
+			do {
+				final word = expectIdentifierOrString();
+				final at = Lambda.findIndex(RISE_COLLIDE_PIECES, p -> p.toLowerCase() == word.toLowerCase());
+				if (at < 0)
+					error('rise $rise: collide { } takes the pieces of its side: ' + RISE_COLLIDE_PIECES.join(', ') + '; got $word');
+				keys.push(RISE_COLLIDE_PIECES[at]);
+			} while (match(TComma));
+			expect(TColon);
+			final shape = parseTileCollide('rise $rise ' + keys[0]);
+			for (k in keys) {
+				if (shapes.exists(k)) error('rise $rise: collide { } gives $k twice');
+				shapes.set(k, shape);
+			}
+		}
+		return shapes;
 	}
 
 	function parseTilesetCell(name:String):TilesetCellDef {
