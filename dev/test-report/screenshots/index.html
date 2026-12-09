@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-09 20:07:22</div>
+    <div class="timestamp">Generated: 2026-12-09 22:03:58</div>
     <div class="summary">
-        <strong>Summary:</strong> 134 tests,         <span style="color: #4CAF50;">134 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.1s, visual 24.2s)</span>
+        <strong>Summary:</strong> 134 tests,         <span style="color: #4CAF50;">133 passed</span>,         <span style="color: #f44336;">1 failed</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.3s, visual 31.7s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>25574 assertions:</strong>             <span style="color: #4CAF50;">25574 passed</span>
+            <strong>25607 assertions:</strong>             <span style="color: #4CAF50;">25607 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -2326,6 +2326,11 @@
                 <div class="unit-method pass">testCodegen: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testFontManagerValues: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testFontParamChange: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testInkAlign: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testInkAlignPadding: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testInkFixture: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testMeasuredMetrics: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testMetricsOfFnt: OK <span class="dots">.....</span></div>
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">GaplessMp3Test</div>
@@ -4937,6 +4942,12 @@
             </div>
         </div>
     </div>
+    <div class="failed-links">
+        <h3>Failed Tests</h3>
+        <div>
+            <a href="#test-#65: repeatAllNodes">#65: repeatAllNodes</a>
+        </div>
+    </div>
     <div class="test-result passed" id="test-#1: hexGridPixels">
         <div class="test-header">
             <div class="test-name">#1: hexGridPixels</div>
@@ -6519,16 +6530,16 @@
             </div>
         </div>
     </div>
-    <div class="test-result passed" id="test-#65: repeatAllNodes">
+    <div class="test-result failed" id="test-#65: repeatAllNodes">
         <div class="test-header">
             <div class="test-name">#65: repeatAllNodes</div>
             <div>
                 <a class="manim-link" onclick="showManim('#65: repeatAllNodes')">repeatAllNodes.manim</a>
-                <span class="test-status passed">Builder: PASSED</span>
-                <span class="test-status passed">Macro: PASSED</span>
+                <span class="test-status failed">Builder: FAILED</span>
+                <span class="test-status failed">Macro: FAILED</span>
             </div>
         </div>
-        <div class="similarity">Builder similarity: 99.93% <span style="color: #999;">(acceptance: 99.9%)</span> | Macro similarity: 99.93% <span style="color: #999;">(acceptance: 99.9%)</span></div>
+        <div class="similarity">Builder similarity: 99.88% <span style="color: #c62828; font-weight: bold;">(acceptance: 99.9%)</span> | Macro similarity: 99.88% <span style="color: #c62828; font-weight: bold;">(acceptance: 99.9%)</span></div>
         <div class="image-comparison cols-3">
             <div class="image-container">
                 <div class="image-label">Reference</div>
