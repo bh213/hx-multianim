@@ -4186,7 +4186,7 @@ class MultiAnimBuilder {
 						final max = resolveAsInteger(args[1]);
 						return min + Std.random(max - min);
 					case "font":
-						throw builderError('$$ctx.font() must be followed by .lineHeight, .baseLine, .capTop or .capHeight');
+						throw builderError('$$ctx.font() must be followed by .lineHeight, .baseLine, .capTop, .capHeight, .xHeight or .descent');
 					default: throw builderError('$ref.$method() is not a known context method');
 				}
 			default:
@@ -4278,7 +4278,7 @@ class MultiAnimBuilder {
 	/** Resolves RVChainedMethodCall for .x/.y extraction from coordinate methods and font property access. */
 	function resolveRVChainedMethodCall(base:ReferenceableValue, property:String):Float {
 		// Font property access: $ctx.font("name").lineHeight / .baseLine / .capTop / .capHeight
-		if (property == "lineHeight" || property == "baseLine" || property == "capTop" || property == "capHeight") {
+		if (property == "lineHeight" || property == "baseLine" || property == "capTop" || property == "capHeight" || property == "xHeight" || property == "descent") {
 			switch (base) {
 				case RVMethodCall(ref, method, args):
 					if (ref == "ctx" && method == "font") {
@@ -4289,6 +4289,8 @@ class MultiAnimBuilder {
 							case "lineHeight": font.lineHeight;
 							case "baseLine": font.baseLine;
 							case "capTop": bh.base.FontManager.capTop(font);
+							case "xHeight": bh.base.FontManager.xHeight(font);
+							case "descent": bh.base.FontManager.descent(font);
 							default: bh.base.FontManager.capHeight(font);
 						}
 					}
@@ -4298,7 +4300,7 @@ class MultiAnimBuilder {
 		}
 
 		if (property != "x" && property != "y")
-			throw builderError('unsupported chained property .$property — only .x, .y, .lineHeight, .baseLine, .capTop, .capHeight are supported');
+			throw builderError('unsupported chained property .$property — only .x, .y, .lineHeight, .baseLine, .capTop, .capHeight, .xHeight, .descent are supported');
 
 		switch (base) {
 			case RVMethodCall(ref, method, args):
@@ -4934,7 +4936,7 @@ class MultiAnimBuilder {
 		final bg = solidBitmap(bgColor, w, h, container);
 
 		// Create and configure text
-		final textObj = new h2d.Text(font, container);
+		final textObj = new bh.base.InkText(font, container);
 		textObj.text = text;
 		textObj.textColor = textColor & 0xFFFFFF;
 		textObj.maxWidth = w;
@@ -7671,7 +7673,7 @@ class MultiAnimBuilder {
 				HeapsBitmap(b);
 			case TEXT(textDef):
 				final font = resourceLoader.loadFont(resolveAsString(textDef.fontName));
-				var t = new h2d.Text(font);
+				var t = new bh.base.InkText(font);
 				t.textAlign = switch textDef.halign {
 					case null: Left;
 					case Left: Left;

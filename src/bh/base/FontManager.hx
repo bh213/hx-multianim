@@ -1,5 +1,17 @@
 package bh.base;
 
+/** A font's ink measured in its `.fnt`'s pixels at its own size, from the top of the line. */
+typedef FontMetrics = {
+	/** The capitals' ink top. */
+	var capTop:Float;
+	/** The capitals' ink height: `capTop + capHeight` is the baseline. */
+	var capHeight:Float;
+	/** The small letters' ink height above the baseline ('x'). */
+	var ?xHeight:Null<Float>;
+	/** How far g, j, p, q and y reach below the baseline. */
+	var ?descent:Null<Float>;
+}
+
 class FontManager {
 	private static var fontRegistry:Map<String, h2d.Font> = new Map();
 	/** The offset each font was registered with, and the glyph offset it had before, for unregisterFont. */
@@ -50,21 +62,152 @@ class FontManager {
 		return font;
 	}
 	
-	/** Where the capital letters' glyph box starts, from the top of the line: the `dy` (BMFont
-	 *  `yoffset`) of 'H', a whole number; 0 for a font without 'H'. It includes the offset the font
-	 *  was registered with. `$ctx.font("name").capTop` in `.manim` (builder and codegen both call this). */
+	/** Measured ink metrics given to a font (`setMetrics`), by font: a glyph's box is not its ink in a
+	 *  distance-field font, whose glyphs carry their blur as padding on every side. */
+	private static var measured:haxe.ds.ObjectMap<h2d.Font, FontMetrics> = new haxe.ds.ObjectMap();
+
+	/**
+	 * Gives a font the metrics of its ink, measured in the pixels of its `.fnt` at the `.fnt`'s own size
+	 * (the font's size when it was loaded): `capTop`, `capHeight`, `xHeight` and `descent` then come
+	 * from them, scaled to the size the font is drawn at (an SDF font resized by `toSdfFont(size)`), with
+	 * the offset the font was registered with. Null takes them away. A `.fnt` may carry them on its
+	 * `info` line (`metricsOfFnt`).
+	 */
+	public static function setMetrics(font:h2d.Font, metrics:Null<FontMetrics>):Void {
+		if (font == null) return;
+		if (metrics == null) measured.remove(font) else measured.set(font, metrics);
+	}
+
+	/** The metrics a font was given, or null. */
+	public static function metricsOf(font:h2d.Font):Null<FontMetrics> {
+		return font == null ? null : measured.get(font);
+	}
+
+	/**
+	 * The ink metrics a `.fnt` carries on its `info` line:
+	 * `capTop=9 capHeight=21 xHeight=15 descent=6`; null when it has no `capTop` and `capHeight`.
+	 * Works on BMFont's text form; the other forms carry none.
+	 */
+	public static function metricsOfFnt(text:Null<String>):Null<FontMetrics> {
+		if (text == null) return null;
+		final end = text.indexOf("\n");
+		final info = end < 0 ? text : text.substring(0, end);
+		if (!StringTools.startsWith(StringTools.trim(info), "info")) return null;
+		function value(key:String):Null<Float> {
+			final re = new EReg("\\b" + key + "=(-?[0-9.]+)", "");
+			return re.match(info) ? Std.parseFloat(re.matched(1)) : null;
+		}
+		final top = value("capTop");
+		final height = value("capHeight");
+		if (top == null || height == null) return null;
+		return {capTop: top, capHeight: height, xHeight: value("xHeight"), descent: value("descent")};
+	}
+
+	/** How much the font was scaled since it was loaded (an SDF font at another size). */
+	static inline function scaleOf(font:h2d.Font):Float {
+		final initial = @:privateAccess font.initSize;
+		return initial > 0 ? font.size / initial : 1.0;
+	}
+
+	/** Where the capital letters start, from the top of the line, a whole number. With measured
+	 *  metrics (`setMetrics`), the ink's top; else the glyph box of 'H' (its BMFont `yoffset`); 0 for a
+	 *  font without 'H'. It includes the offset the font was registered with.
+	 *  `$ctx.font("name").capTop` in `.manim` (builder and codegen both call this). */
 	public static function capTop(font:h2d.Font):Float {
+		final m = metricsOf(font);
+		if (m != null) return Math.floor(m.capTop * scaleOf(font) + @:privateAccess font.offsetY);
 		if (!font.hasChar("H".code)) return 0;
 		return Math.floor(font.getChar("H".code).t.dy);
 	}
 
-	/** The height of the capital letters' glyph box (BMFont `height` of 'H'), a whole number, so that
-	 *  `capTop + capHeight` is the box's bottom; the font's `baseLine` for a font without 'H'.
+	/** How tall the capital letters are, a whole number, so that `capTop + capHeight` is their bottom
+	 *  (the baseline). With measured metrics, the ink's; else the glyph box of 'H' (BMFont `height`);
+	 *  the font's `baseLine` for a font without 'H'.
 	 *  `$ctx.font("name").capHeight` in `.manim` (builder and codegen both call this). */
 	public static function capHeight(font:h2d.Font):Float {
+		final m = metricsOf(font);
+		if (m != null) {
+			final s = scaleOf(font);
+			final offsetY = @:privateAccess font.offsetY;
+			return Math.ceil((m.capTop + m.capHeight) * s + offsetY) - Math.floor(m.capTop * s + offsetY);
+		}
 		if (!font.hasChar("H".code)) return font.baseLine;
 		final t = font.getChar("H".code).t;
 		return Math.ceil(t.dy + t.height) - Math.floor(t.dy);
+	}
+
+	/** How tall the small letters are, from the baseline up, a whole number: the measured `xHeight`,
+	 *  else the glyph box of 'x', else two thirds of `capHeight`. `$ctx.font("name").xHeight`. */
+	public static function xHeight(font:h2d.Font):Float {
+		final m = metricsOf(font);
+		if (m != null && m.xHeight != null) return Math.round(m.xHeight * scaleOf(font));
+		if (font.hasChar("x".code) && font.hasChar("H".code)) {
+			final x = font.getChar("x".code).t;
+			final h = font.getChar("H".code).t;
+			return Math.round(h.dy + h.height - x.dy);
+		}
+		return Math.round(capHeight(font) * 2 / 3);
+	}
+
+	/** How far letters such as g, p and y reach below the baseline, a whole number: the measured
+	 *  `descent`, else the glyph boxes of g, j, p, q and y below that of 'H', else 0.
+	 *  `$ctx.font("name").descent`. */
+	public static function descent(font:h2d.Font):Float {
+		final m = metricsOf(font);
+		if (m != null && m.descent != null) return Math.round(m.descent * scaleOf(font));
+		if (!font.hasChar("H".code)) return 0;
+		final h = font.getChar("H".code).t;
+		var lowest = h.dy + h.height;
+		for (c in ["g".code, "j".code, "p".code, "q".code, "y".code]) {
+			if (!font.hasChar(c)) continue;
+			final t = font.getChar(c).t;
+			if (t.dy + t.height > lowest) lowest = t.dy + t.height;
+		}
+		return Math.round(lowest - (h.dy + h.height));
+	}
+
+	/**
+	 * How much to change a line's width (its advances, as Heaps measures it to align it) so that its
+	 * ink, not its advances, is centred (`k` 0.5) or right-aligned (`k` 1): the space before its first
+	 * letter counts on the left and the space after its last on the right, spaces at its ends and
+	 * letter spacing included, from the glyphs' boxes. A distance field's padding is the same on both
+	 * sides, so it drops out of a centre; a right edge takes it from `inkPad` (measured metrics only).
+	 * 0 for a line with no letters.
+	 */
+	public static function inkAlignWidth(font:h2d.Font, line:String, k:Float, letterSpacing:Float = 0):Float {
+		var first = -1, last = -1;
+		for (i in 0...line.length) {
+			final c = StringTools.fastCodeAt(line, i);
+			if (c == " ".code || c == "\t".code || c == "\r".code) continue;
+			if (first < 0) first = i;
+			last = i;
+		}
+		if (first < 0) return 0;
+		var lead = 0.0;
+		for (i in 0...first) lead += font.getChar(StringTools.fastCodeAt(line, i)).width + letterSpacing;
+		final f = font.getChar(StringTools.fastCodeAt(line, first));
+		lead += f.t.dx;
+		final l = font.getChar(StringTools.fastCodeAt(line, last));
+		var trail = l.width - (l.t.dx + l.t.width) + letterSpacing;
+		for (i in last + 1...line.length) trail += font.getChar(StringTools.fastCodeAt(line, i)).width + letterSpacing;
+		// The ink's own lead and trail are the boxes' and the padding: it cancels in a centre (k 0.5).
+		return lead * (2 - 2 * k) - trail + inkPad(font) * (1 - 2 * k);
+	}
+
+	/**
+	 * The padding a distance field's glyph boxes carry around their ink on every side (its blur), at
+	 * the size the font is drawn: how far the measured capitals' ink starts below 'H''s box. 0 for a
+	 * font that is not a distance field, one without measured metrics (`setMetrics`), or without 'H'.
+	 */
+	public static function inkPad(font:h2d.Font):Float {
+		final m = metricsOf(font);
+		if (m == null || !font.hasChar("H".code)) return 0;
+		switch font.type {
+			case SignedDistanceField(_, _, _):
+			default: return 0;
+		}
+		final pad = m.capTop * scaleOf(font) + @:privateAccess font.offsetY - font.getChar("H".code).t.dy;
+		return pad > 0 ? pad : 0;
 	}
 
 	public static function getRegisteredFontNames():Array<String> {

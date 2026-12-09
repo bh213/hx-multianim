@@ -8,3 +8,10 @@ version: 1.0
   bitmap(generated(color(2, 2, #FF00FF))): $ctx.font($font).capTop, $ctx.font($font).capHeight
   bitmap(generated(color(3, 3, #00FF00))): 0, (20 - $ctx.font($font).capHeight) div 2 - $ctx.font($font).capTop
 }
+
+// $ctx.font(name).xHeight / .descent: the 4x4 marker at (xHeight, descent); and a text centred in
+// 41 px, drawn by bh.base.InkText in both backends, so its ink (not its advances) is centred.
+#fontInk programmable(font:string="o4b03") {
+  bitmap(generated(color(4, 4, #FF00FF))): $ctx.font($font).xHeight, $ctx.font($font).descent
+  text($font, "HH", #FFFFFF, center, 41): 0, 0
+}

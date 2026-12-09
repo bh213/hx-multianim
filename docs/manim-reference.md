@@ -673,10 +673,14 @@ Note: coordinates are static — resolved from the initial animation state at bu
 | `$ctx.random(min, max)` | Random value |
 | `$ctx.font("name").lineHeight` | Font line height |
 | `$ctx.font("name").baseLine` | Font baseline |
-| `$ctx.font("name").capTop` | Where the capital letters' glyph box starts: the `yoffset` (glyph `dy`) of `H`; `0` for a font without `H` |
-| `$ctx.font("name").capHeight` | Height of the capital letters' glyph box (`H`'s `height`); `baseLine` for a font without `H` |
+| `$ctx.font("name").capTop` | Where the capital letters start, from the top of the line: the ink's top when the font was given measured metrics (`FontManager.setMetrics`, or a `.fnt` whose info line carries `capTop=`), else the `yoffset` (glyph `dy`) of `H`; `0` for a font without `H` |
+| `$ctx.font("name").capHeight` | How tall the capitals are: the ink's height with measured metrics, else `H`'s glyph `height`; `baseLine` for a font without `H` |
+| `$ctx.font("name").xHeight` | How tall the small letters are above the baseline: measured, else the glyph box of `x` |
+| `$ctx.font("name").descent` | How far g, j, p, q and y reach below the baseline: measured, else their glyph boxes |
 
-To centre text vertically in a box of height `$h` on its capitals, for any font (pixel or distance-field, with or without padding): `y = ($h - $ctx.font(f).capHeight) div 2 - $ctx.font(f).capTop`. All four font values are whole numbers, include the offset the font was registered with, and work as the X position too.
+To centre text vertically in a box of height `$h` on its capitals, for any font (pixel or distance-field, with or without padding): `y = ($h - $ctx.font(f).capHeight) div 2 - $ctx.font(f).capTop`. All six font values are whole numbers, scaled with an SDF font drawn at another size, include the offset the font was registered with, and work as the X position too. A distance-field font's glyph boxes carry its blur as padding, so without measured metrics `capTop` and `capHeight` are the padded box: right for centring, a few pixels off for a top margin.
+
+`text(...)` with `center` or `right` aligns each line by its ink (`bh.base.InkText`): Heaps aligns by the letters' advances, and the last letter's advance carries the space after it, which put centred text up to a pixel or two left of the middle.
 
 `$ctx.width`/`$ctx.height` need a scene to resolve. Runtime builder: pass it via `BuilderParameters.scene` (a missing scene throws a `BuilderError`). Codegen (`@:manim`): the generated constructor resolves through the live scene when the instance is already attached, else through the injectable `ProgrammableBuilder.scene` field (set it on the factory like `tweenManager`), else throws the same structured `BuilderError`.
 

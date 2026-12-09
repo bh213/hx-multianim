@@ -4520,7 +4520,7 @@ class ProgrammableCodeGen {
 						ht.loadFont = (name) -> this._pb.loadFont(name);
 					});
 				} else {
-					stmts.push(macro final _rt_txt = new h2d.Text(this._pb.loadFont($fontExpr)));
+					stmts.push(macro final _rt_txt = new bh.base.InkText(this._pb.loadFont($fontExpr)));
 				}
 				stmts.push(macro $containerRef.addChild(_rt_txt));
 
@@ -8654,7 +8654,7 @@ class ProgrammableCodeGen {
 				};
 			});
 		} else {
-			createExprs.push(macro $fieldRef = new h2d.Text(this._pb.loadFont($fontExpr)));
+			createExprs.push(macro $fieldRef = new bh.base.InkText(this._pb.loadFont($fontExpr)));
 		}
 
 		// Alignment
@@ -9789,7 +9789,7 @@ class ProgrammableCodeGen {
 									macro 0;
 								}
 							case "font":
-								Context.error('$$ctx.font() must be followed by .lineHeight, .baseLine, .capTop or .capHeight', Context.currentPos());
+								Context.error('$$ctx.font() must be followed by .lineHeight, .baseLine, .capTop, .capHeight, .xHeight or .descent', Context.currentPos());
 								macro 0;
 							default:
 								Context.error('Unknown context method: $$ctx.$method()', Context.currentPos());
@@ -9800,7 +9800,7 @@ class ProgrammableCodeGen {
 						macro 0;
 				}
 			case RVChainedMethodCall(base, property, _):
-				if (property == "lineHeight" || property == "baseLine" || property == "capTop" || property == "capHeight") {
+				if (property == "lineHeight" || property == "baseLine" || property == "capTop" || property == "capHeight" || property == "xHeight" || property == "descent") {
 					// Font property access: $ctx.font("name").lineHeight / .baseLine / .capTop / .capHeight
 					// (capTop/capHeight through FontManager, as the builder does, so both give the same value)
 					switch (base) {
@@ -9811,6 +9811,8 @@ class ProgrammableCodeGen {
 									case "lineHeight": macro this._pb.loadFont($fontNameExpr).lineHeight;
 									case "baseLine": macro this._pb.loadFont($fontNameExpr).baseLine;
 									case "capTop": macro bh.base.FontManager.capTop(this._pb.loadFont($fontNameExpr));
+									case "xHeight": macro bh.base.FontManager.xHeight(this._pb.loadFont($fontNameExpr));
+									case "descent": macro bh.base.FontManager.descent(this._pb.loadFont($fontNameExpr));
 									default: macro bh.base.FontManager.capHeight(this._pb.loadFont($fontNameExpr));
 								}
 							} else {
@@ -9822,7 +9824,7 @@ class ProgrammableCodeGen {
 							macro 0;
 					}
 				} else if (property != "x" && property != "y") {
-					Context.error('Unsupported chained property .$property — only .x, .y, .lineHeight, .baseLine, .capTop, .capHeight are supported', Context.currentPos());
+					Context.error('Unsupported chained property .$property — only .x, .y, .lineHeight, .baseLine, .capTop, .capHeight, .xHeight, .descent are supported', Context.currentPos());
 					macro 0;
 				} else {
 					// Try static resolution first
