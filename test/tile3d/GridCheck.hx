@@ -6,6 +6,15 @@ import bh.multianim.MultiAnimBuilder;
 typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>, ?doors:Array<String>, ?platform:Bool};
 typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>, ?probe:Bool};
 
+/** The chunks and changes checks' results over a setup: cases tried, exact, pixels, the worst kept to be shown. **/
+typedef Redrawn = {
+	cases:Int,
+	exact:Int,
+	px:Int,
+	bad:Int,
+	worst:Array<{label:String, bad:Int, tiles:hxd.Pixels, diff:hxd.Pixels, z:Int}>,
+};
+
 /** A piece of the generated atlas: an autotile index or an atlas entry's frame, with the pixels it covers. **/
 typedef GSlot = {
 	entry:Null<String>,
@@ -37,6 +46,10 @@ typedef Setup = {
 	?faces:Array<String>,
 	/** The categories run (all when null). **/
 	?only:Array<String>,
+	/** `tileOffset: x, y`: every frame moved; the 3D with it. **/
+	?tileOffset:Array<Int>,
+	/** Dirt and sand drawn this many pixels up (a terrain's own `offset: 0, -n`): in the 3D, their flat cuts moved as much. **/
+	?terrainOffset:Int,
 }
 
 /** One placement of a piece in a case: where its frame's top-left landed, the 3D under its visible pixels. **/
@@ -167,7 +180,15 @@ class GridCheck {
 			variant(iso, "iso-lift16", "Isometric, lifted 16 px a level", 16, null, ["raised", "raised3", "hills", "openings"]),
 			variant(pointy, "pointy-lift4", "Hex, pointy, lifted 4 px a level", 4, null, ["raised", "hills", "openings"]),
 			variant(flat, "flat-lift12", "Hex, flat, lifted 12 px a level", 12, null, ["raised", "hills", "openings"]),
-		];
+		].concat([
+			for (b in [iso, pointy, flat]) {
+				final v = variant(b, b.id + "-offset", b.title.split(":")[0] + ": every frame moved (tileOffset: 3, -2), dirt and sand drawn 3 px up (offset: 0, -3)",
+					LIFT, null, ["raised", "openings", "terrain", "sand"]);
+				v.tileOffset = [3, -2];
+				v.terrainOffset = 3;
+				v;
+			}
+		]);
 	}
 
 	// ======================= cases =======================
@@ -506,7 +527,13 @@ class GridCheck {
 				about: "A flat cell of dirt with every set of its neighbours dirt, on grass; each terrain a flat cut to its cells.",
 				cases: terrainPatches(s, "d", "dirt")
 			},
-		].concat(s.grid.kind != Hex ? [] : [
+		].concat(s.terrainOffset == null ? [] : [
+			{
+				id: "sand", title: "Terrain: sand (" + s.edge + ") and its transition, drawn " + s.terrainOffset + " px up",
+				about: "A flat cell of sand with every set of its neighbours sand, on grass; the sand and its transition grass, sand moved up by the terrain's own offset, in the 3D its flat cut moved as much.",
+				cases: terrainPatches(s, "s", "sand")
+			},
+		]).concat(s.grid.kind != Hex ? [] : [
 			{
 				id: "rivers", title: "A river (an overlay drawn as a line, hex64)",
 				about: "A river cell with every set of its neighbours river, on grass: a band from the centre to each side it joins (64).",
@@ -643,8 +670,12 @@ class GridCheck {
 			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + terrainRows[i] * PITCH + ', '
 				+ (PER * PITCH) + ', ' + Std.int((a.count + PER - 1) / PER) * PITCH + '] }\n');
 		}
-		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n    atlas: "genA"\n    edge: genEdge\n    terrain grass { cells: "grass" }\n'
-			+ '    terrain water { cells: "water" }\n    terrain sand { autotile: genSand }\n    terrain dirt { autotile: genDirt }\n    terrain path { autotile: genPath over: true }\n'
+		final moved = s.terrainOffset == null ? '' : ' offset: 0, -' + s.terrainOffset;
+		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n'
+			+ (s.tileOffset == null ? '' : '    tileOffset: ' + s.tileOffset[0] + ', ' + s.tileOffset[1] + '\n')
+			+ '    atlas: "genA"\n    edge: genEdge\n    terrain grass { cells: "grass" }\n'
+			+ '    terrain water { cells: "water" }\n    terrain sand { autotile: genSand' + moved + ' }\n    terrain dirt { autotile: genDirt' + moved
+			+ ' }\n    terrain path { autotile: genPath over: true }\n'
 			+ (s.grid.kind == Hex ? '    terrain river { autotile: genRiver over: true mouth: water }\n' : '')
 			+ '    transition grass, sand { autotile: genShore }\n'
 			+ riseLines(s) + '    cell door { draw: side }\n'
@@ -694,14 +725,19 @@ class GridCheck {
 		};
 	}
 
-	static function drawMap(map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}):hxd.Pixels {
+	/** The map drawn: every chunk again, or with `whole` false only those a change made dirty (as a game's frame does). **/
+	static function drawMap(map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, whole = true):hxd.Pixels {
 		final scene = new h2d.Scene();
 		final holder = new h2d.Object(scene);
 		holder.addChild(map);
 		map.x = fr.ox;
 		map.y = fr.oy;
 		map.cullNone();
-		map.redraw();
+		if (whole)
+			map.redraw();
+		// a new scene counts its frames from 0 again: a map synced in the last one at the same frame
+		// would be skipped (Object.sync), its dirty chunks never drawn
+		@:privateAccess map.lastFrame = -1;
 		scene.syncOnly(0);
 		final tex = new h3d.mat.Texture(fr.w, fr.h, [Target]);
 		tex.clear(0, 0);
@@ -714,6 +750,141 @@ class GridCheck {
 		return px;
 	}
 
+	/**
+		A case drawn again with the ID atlas, against the same built fresh and drawn whole: in chunks of
+		`MapEdits.CHUNK` cells (`chunks`), and in such chunks changed by the setters into a mix with the
+		next case of its size (`mixedOf`) and back, each time drawing only the chunks the change made dirty
+		(`changes`): against the mix built fresh, then against the case.
+	**/
+	static function redrawn(s:Setup, b1:MultiAnimBuilder, b2:MultiAnimBuilder, cats:Array<GCategory>, ci:Int, k:Int, fr:{ox:Float, oy:Float, w:Int, h:Int}, tiles:hxd.Pixels,
+			chunks:Redrawn, changes:Redrawn):Void {
+		final cat = cats[ci];
+		final c = cat.cases[k];
+		final name = "c" + ci + "_" + k;
+		final fresh = drawMap(b1.buildTilemap(name), fr);
+		function tally(r:Redrawn, pic:hxd.Pixels, what:String) {
+			final d = MapEdits.compare(fresh, pic, 0, 0, fr.w, fr.h, tiles);
+			r.cases++;
+			r.px += fr.w * fr.h;
+			r.bad += d.bad;
+			if (d.bad == 0) {
+				r.exact++;
+				return;
+			}
+			Tile3D.log("  " + s.id + " " + what + " " + cat.id + " #" + k + " (" + c.label + "): " + d.bad + " px");
+			if (r.worst.length < SHOWN || d.bad > r.worst[r.worst.length - 1].bad) {
+				r.worst.push({label: cat.title + ": " + c.label + "\n" + c.levels.join("\n"), bad: d.bad, tiles: tiles, diff: d.diff, z: fr.w > 300 ? 2 : 3});
+				r.worst.sort((a, b) -> b.bad - a.bad);
+				if (r.worst.length > SHOWN)
+					r.worst.pop();
+			}
+		}
+		final map = b1.buildTilemap(name);
+		map.setChunkSize(MapEdits.CHUNK);
+		tally(chunks, drawMap(map, fr), "chunks");
+		final m = mixedOf(cat, k);
+		if (m == null)
+			return;
+		// the mix built fresh: a map the setters cannot make (a ramp left hanging) is no case
+		var freshMix:hxd.Pixels;
+		try {
+			freshMix = drawMap(b1.buildTilemap("m" + ci + "_" + k), fr);
+		} catch (e:Dynamic) {
+			Tile3D.log("  " + s.id + " changes " + cat.id + " #" + k + " (" + c.label + "): the mix does not build: " + Std.string(e));
+			return;
+		}
+		final w = c.levels[0].length, h = c.levels.length;
+		final terrain = c.terrain ?? fill(w, h, ".");
+		final terrain2 = m.terrain ?? fill(w, h, ".");
+		var toMix:Null<hxd.Pixels> = null;
+		try {
+			MapEdits.levels(map, c.levels, m.levels);
+			MapEdits.terrain(map, terrain, terrain2);
+			if (c.doors != null)
+				MapEdits.layer(map, "doors", c.doors, m.doors);
+			toMix = drawMap(map, fr, false);
+			MapEdits.levels(map, m.levels, c.levels);
+			MapEdits.terrain(map, terrain2, terrain);
+			if (c.doors != null)
+				MapEdits.layer(map, "doors", m.doors, c.doors);
+		} catch (e:Dynamic) {
+			Tile3D.log("  " + s.id + " changes " + cat.id + " #" + k + " (" + c.label + "): could not change: " + Std.string(e));
+		}
+		final back = drawMap(map, fr, false);
+		// both ways: into the mix (as it is built fresh) and back (as the case is)
+		final there = toMix == null ? {bad: fr.w * fr.h, diff: null} : MapEdits.compare(freshMix, toMix, 0, 0, fr.w, fr.h);
+		final d = MapEdits.compare(fresh, back, 0, 0, fr.w, fr.h, tiles);
+		final bad = there.bad + d.bad;
+		changes.cases++;
+		changes.px += fr.w * fr.h * 2;
+		changes.bad += bad;
+		if (bad == 0) {
+			changes.exact++;
+			return;
+		}
+		Tile3D.log("  " + s.id + " changes " + cat.id + " #" + k + " (" + c.label + "): " + there.bad + " px into the mix, " + d.bad + " px back");
+		// a failure into the mix shown on the mix in captured art, one back on the case
+		final intoMix = there.bad > 0 && toMix != null;
+		final shown = intoMix ? drawMap(b2.buildTilemap("m" + ci + "_" + k), fr) : tiles;
+		final diff = intoMix ? MapEdits.compare(freshMix, toMix, 0, 0, fr.w, fr.h, shown).diff : d.diff;
+		if (changes.worst.length < SHOWN || bad > changes.worst[changes.worst.length - 1].bad) {
+			changes.worst.push({label: cat.title + ": " + c.label + (intoMix ? " (into the mix)" : " (back)") + "\n" + c.levels.join("\n") + "\nmix:\n"
+				+ m.levels.join("\n"), bad: bad, tiles: shown, diff: diff, z: fr.w > 300 ? 2 : 3});
+			changes.worst.sort((a, b) -> b.bad - a.bad);
+			if (changes.worst.length > SHOWN)
+				changes.worst.pop();
+		}
+	}
+
+	/**
+		What the changes check changes a case into: its levels where both are ground (digits) the next
+		case of its size's, that case's terrain and doors; null when no other case has its size.
+	**/
+	static function mixedOf(cat:GCategory, k:Int):Null<GCase> {
+		final c = cat.cases[k];
+		final w = c.levels[0].length, h = c.levels.length;
+		for (j in 1...cat.cases.length) {
+			final o = cat.cases[(k + j) % cat.cases.length];
+			if (o.levels.length == h && o.levels[0].length == w)
+				return {
+					label: c.label + ", mixed",
+					levels: MapEdits.mix(c.levels, o.levels, MapEdits.isDigit),
+					terrain: o.terrain ?? fill(w, h, "."),
+					doors: c.doors == null ? null : o.doors ?? fill(w, h, " "),
+					platform: c.platform,
+				};
+		}
+		return null;
+	}
+
+	/** The chunks and changes checks' section of the report, and their results. **/
+	static function redrawnSection(s:Setup, sec:StringBuf, results:Array<CheckResult>, chunks:Redrawn, changes:Redrawn):Void {
+		for (e in [
+			{id: "chunks", r: chunks, title: "Chunks: every case in chunks of " + MapEdits.CHUNK + " cells",
+				about: "Every case drawn with the ID atlas in chunks of " + MapEdits.CHUNK + " cells, against it drawn in one chunk."},
+			{id: "changes", r: changes, title: "Changes: every case changed by the setters and back",
+				about: "Every case, in chunks of " + MapEdits.CHUNK + " cells, changed by setLevel, setTerrain and setCell into a mix with the next case of its size "
+					+ "(its levels where both are ground, its terrain and doors) and back, drawing only the chunks made dirty each time: "
+					+ "against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ."},
+		]) {
+			final r = e.r;
+			final pct = r.px == 0 ? 100.0 : Math.floor(10000.0 * (r.px - r.bad) / r.px) / 100;
+			sec.add('<h3 id="' + s.id + '-' + e.id + '">' + esc(e.title) + '</h3><p>' + esc(e.about) + ' <b>' + r.exact + ' of ' + r.cases
+				+ ' cases exact; ' + pct + '% of pixels the same.</b></p><div class="grid">');
+			for (i in 0...r.worst.length) {
+				final w = r.worst[i];
+				final base = s.id + "-" + e.id + "-" + i;
+				save(scaled(w.tiles, w.z), base + "-tiles.png");
+				save(scaled(w.diff, w.z), base + "-diff.png");
+				sec.add('<div class="card flag"><div class="lab">' + esc(w.label) + '  <b>' + w.bad + ' px</b></div><div class="imgs">'
+					+ '<figure><img src="' + base + '-tiles.png"><figcaption>built fresh (captured art)</figcaption></figure>'
+					+ '<figure><img src="' + base + '-diff.png"><figcaption>different pixels</figcaption></figure></div></div>');
+			}
+			sec.add('</div>');
+			results.push({grid: s.id, category: e.id, exact: r.exact, cases: r.cases, pct: pct});
+		}
+	}
+
 	/** The 3D of a case's map; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(s:Setup, map:TileMap, fr:{ox:Float, oy:Float, w:Int, h:Int}, ground:Bool, levels = false):Model {
 		final m = new Model();
@@ -724,7 +895,9 @@ class GridCheck {
 		for (cy in 0...map.height)
 			for (cx in 0...map.width) {
 				final L = map.levelAt(cx, cy);
-				final poly = shifted(s.cell, s.grid.pixelX(cx, cy) + fr.ox, s.grid.pixelY(cx, cy) + fr.oy);
+				// every frame moved by the tileset's tileOffset: the solids with them
+				final tx = s.tileOffset == null ? 0 : s.tileOffset[0], ty = s.tileOffset == null ? 0 : s.tileOffset[1];
+				final poly = shifted(s.cell, s.grid.pixelX(cx, cy) + fr.ox + tx, s.grid.pixelY(cx, cy) + fr.oy + ty);
 				// each terrain a flat cut to its cells, an overlay's over its ground's: no line between them
 				final overlays = map.overlaysAt(cx, cy);
 				if (overlays.contains("river")) {
@@ -733,7 +906,13 @@ class GridCheck {
 					continue;
 				}
 				final top = terrainColor(overlays.length > 0 ? overlays[overlays.length - 1] : map.drawnTerrainAt(cx, cy));
-				if (L == 0)
+				final terrain = map.drawnTerrainAt(cx, cy);
+				if (L == 0 && s.terrainOffset != null && (terrain == "dirt" || terrain == "sand")) {
+					// drawn n px up: its flat cut moved up as much, a hair above the ground (too little for a
+					// line), over the cells behind; the grass under it shows where it was
+					m.flat(poly, 0, GRASS, 1);
+					m.flat(shifted(poly, 0, -s.terrainOffset), 0.01, top, 1);
+				} else if (L == 0)
 					m.flat(poly, 0, top, 1);
 				else if (levels)
 					m.levelPrism(poly, L, s.lift, 1);
@@ -820,8 +999,14 @@ class GridCheck {
 		sys.FileSystem.createDirectory(RES + "/gen");
 		final page = new StringBuf();
 		final toc = new StringBuf();
+		// `--grid=<id>` runs that setup alone (while working on one)
+		var only:Null<String> = null;
+		for (a in Sys.args())
+			if (StringTools.startsWith(a, "--grid="))
+				only = a.substr(7);
 		for (s in setups().concat(moreSetups()))
-			runSetup(s, page, toc, results);
+			if (only == null || s.id == only)
+				runSetup(s, page, toc, results);
 		final html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Isometric and hex tiles captured from 3D</title><style>
 body{background:#1b1d22;color:#ddd;font:14px/1.4 system-ui,sans-serif;margin:24px}
 h1{font-size:22px}h2{font-size:20px;margin-top:40px;border-bottom:1px solid #555;padding-bottom:4px}h3{font-size:16px;margin-top:26px}
@@ -871,17 +1056,21 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 				final probe = MultiAnimBuilder.load(byte.ByteData.ofString(b.toString()), bh.test.TestResourceLoader.createLoader(false), s.id + "-probe.manim");
 				cat.cases = placeDoors(s, cat.cases, probe);
 			}
-		// every case's map in one source
-		function source(file:String):String {
+		// every case's map in one source; with `mixes` what the changes check makes of each too (`mixedOf`)
+		function source(file:String, mixes = false):String {
 			final b = new StringBuf();
 			b.add("version: 1.0\n");
 			b.add(genSource(s, file));
 			for (ci in 0...cats.length)
-				for (k in 0...cats[ci].cases.length)
+				for (k in 0...cats[ci].cases.length) {
 					b.add(mapSource(s, "c" + ci + "_" + k, cats[ci].cases[k]));
+					final m = mixes ? mixedOf(cats[ci], k) : null;
+					if (m != null)
+						b.add(mapSource(s, "m" + ci + "_" + k, m));
+				}
 			return b.toString();
 		}
-		final src1 = source(idFile);
+		final src1 = source(idFile, true);
 		sys.io.File.saveContent(OUT + "/" + s.id + ".manim", src1);
 		final loader = bh.test.TestResourceLoader.createLoader(false);
 		final b1 = MultiAnimBuilder.load(byte.ByteData.ofString(src1), loader, s.id + ".manim");
@@ -1035,24 +1224,30 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 			}
 		}
 		sys.io.File.saveBytes(RES + "/gen/" + genFile, gen.toPNG());
-		save(scaled(gen, 3), s.id + "-atlas.png");
+		save(scaled(Tile3D.atlasPicture(gen, [for (i in 0...slots.length) {x: slots[i].x, y: slots[i].y, w: slots[i].w, h: slots[i].h,
+			seen: votes[i].iterator().hasNext(), mask: slots[i].mask}]), 3), s.id + "-atlas.png");
 
 		// pass 2: the captured pieces against the 3D
-		final src2 = source(genFile);
+		final src2 = source(genFile, true);
 		final b2 = MultiAnimBuilder.load(byte.ByteData.ofString(src2), loader, s.id + "-gen.manim");
 		final sec = new StringBuf();
 		var allPx = 0, allBad = 0;
 		final summary = new StringBuf();
+		final chunks:Redrawn = {cases: 0, exact: 0, px: 0, bad: 0, worst: []};
+		final changes:Redrawn = {cases: 0, exact: 0, px: 0, bad: 0, worst: []};
 		for (ci in 0...cats.length) {
 			final cat = cats[ci];
 			var exact = 0, catPx = 0, catBad = 0;
 			// the worst cases, kept to be shown
 			final worst:Array<{k:Int, bad:Int, tiles:hxd.Pixels, front:hxd.Pixels, diff:hxd.Pixels, z:Int}> = [];
 			var failing = 0;
+			// exact cases shown all the same, so a reader sees what was compared
+			final shownExact:Array<{k:Int, bad:Int, tiles:hxd.Pixels, front:hxd.Pixels, diff:hxd.Pixels, z:Int}> = [];
 			for (k in 0...cat.cases.length) {
 				final map = b2.buildTilemap("c" + ci + "_" + k);
 				final fr = frameOf(s, map);
 				final tiles = drawMap(map, fr);
+				redrawn(s, b1, b2, cats, ci, k, fr, tiles, chunks, changes);
 				final front = fronts[ci][k];
 				final diff = hxd.Pixels.alloc(fr.w, fr.h, BGRA);
 				var bad = 0, seen = 0;
@@ -1071,9 +1266,11 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 					}
 				catBad += bad;
 				catPx += seen;
-				if (bad == 0)
+				if (bad == 0) {
 					exact++;
-				else {
+					if (Tile3D.shownExact(k, cat.cases.length))
+						shownExact.push({k: k, bad: 0, tiles: tiles, front: front, diff: diff, z: fr.w > 300 ? 2 : 3});
+				} else {
 					failing++;
 					if (worst.length < SHOWN || bad > worst[worst.length - 1].bad) {
 						worst.push({k: k, bad: bad, tiles: tiles, front: front, diff: diff, z: fr.w > 300 ? 2 : 3});
@@ -1088,11 +1285,13 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 			final pct = Math.floor(10000.0 * (catPx - catBad) / catPx) / 100;
 			sec.add('<h3 id="' + s.id + '-' + cat.id + '">' + esc(cat.title) + '</h3><p>' + esc(cat.about) + ' <b>' + exact + ' of ' + cat.cases.length
 				+ ' cases exact; ' + pct + '% of pixels the same.</b>' + (failing > SHOWN ? ' The ' + SHOWN + ' worst shown.' : '') + '</p><div class="grid">');
-			for (w in worst) {
+			final exactCards = new StringBuf();
+			for (w in worst.concat(shownExact)) {
 				final base = s.id + "-" + cat.id + "-" + w.k;
 				save(scaled(w.tiles, w.z), base + "-tiles.png");
 				save(scaled(w.front, w.z), base + "-flat.png");
-				save(scaled(w.diff, w.z), base + "-diff.png");
+				if (w.bad > 0)
+					save(scaled(w.diff, w.z), base + "-diff.png");
 				// the level view: the same solids, a colour a level, where the map draws
 				final map = b2.buildTilemap("c" + ci + "_" + w.k);
 				final fr = frameOf(s, map);
@@ -1102,16 +1301,26 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 						if ((w.tiles.getPixel(x, y) >>> 24) == 0)
 							lv.setPixel(x, y, 0);
 				save(scaled(lv, w.z), base + "-levels.png");
-				var card = '<div class="card flag"><div class="lab">' + esc(cat.cases[w.k].label) + '  <b>' + w.bad + ' px</b>\n'
-					+ esc(cat.cases[w.k].levels.join("\n")) + '</div><div class="imgs">';
+				final lazy = w.bad == 0 ? ' loading="lazy"' : '';
+				var card = '<div class="card' + (w.bad > 0 ? ' flag' : '') + '"><div class="lab">' + esc(cat.cases[w.k].label) + '  <b>'
+					+ (w.bad > 0 ? w.bad + ' px' : 'exact') + '</b>\n' + esc(cat.cases[w.k].levels.join("\n")) + '</div><div class="imgs">';
 				for (p in [["tiles", "tiles (engine, captured art)"], ["flat", "3D"], ["diff", "different pixels"], ["levels", "3D, a colour a level"]])
-					card += '<figure><img src="' + base + '-' + p[0] + '.png"><figcaption>' + p[1] + '</figcaption></figure>';
-				sec.add(card + '</div></div>');
+					if (w.bad > 0 || p[0] != "diff")
+						card += '<figure><img src="' + base + '-' + p[0] + '.png"' + lazy + '><figcaption>' + p[1] + '</figcaption></figure>';
+				if (w.bad > 0)
+					sec.add(card + '</div></div>');
+				else
+					exactCards.add(card + '</div></div>');
 			}
 			sec.add('</div>');
+			if (shownExact.length > 0)
+				sec.add('<details' + (failing == 0 ? ' open' : '') + '><summary>' + exact + ' exact cases' + Tile3D.shownExactNote(cat.cases.length)
+					+ '</summary><div class="grid">' + exactCards.toString() + '</div></details>');
 			summary.add(cat.title + ' ' + exact + '/' + cat.cases.length + ' exact, ' + pct + '%; ');
 			results.push({grid: s.id, category: cat.id, exact: exact, cases: cat.cases.length, pct: pct});
 		}
+		redrawnSection(s, sec, results, chunks, changes);
+		summary.add('chunks ' + chunks.exact + '/' + chunks.cases + ', changes ' + changes.exact + '/' + changes.cases + '; ');
 
 		// the pieces: placements that disagree with the captured art
 		final pieces = new StringBuf();
@@ -1166,7 +1375,7 @@ img{image-rendering:pixelated;background:#14161a;display:block}
 		toc.add('<li><a href="#' + s.id + '">' + esc(s.title) + '</a>: ' + allPct + '% of pixels the same; ' + esc(summary.toString()) + conflicted + ' pieces with placements that differ</li>');
 		page.add('<h2 id="' + s.id + '">' + esc(s.title) + '</h2><p><b>' + allPct + '% of pixels the same.</b></p>' + sec.toString()
 			+ '<h3>Pieces whose placements differ from the captured art</h3><p>Magenta: the pixels of that placement that differ; dark grey: the piece\'s pixels hidden there.</p><div class="grid">'
-			+ pieces.toString() + '</div><h3>The captured atlas</h3><img src="' + s.id + '-atlas.png">');
+			+ pieces.toString() + '</div><h3>The captured atlas</h3><p class="small">Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it). Checked magenta: pixels of a piece that shows that never show themselves.</p><img src="' + s.id + '-atlas.png">');
 		Tile3D.log("  all: " + allPct + "%, " + conflicted + " pieces with placements that differ");
 	}
 }

@@ -22,6 +22,43 @@ class Tile3D extends hxd.App {
 		logBuf.add("\n");
 	}
 
+	/**
+		The report's picture of a captured atlas (`gen` itself, what pass 2 draws with, is left as it is):
+		where no slot is, a flat grey; a slot no case shows a pixel of (no case draws it, or something is
+		always drawn over it), grey stripes; a slot that shows, its captured pixels, magenta checks on
+		those of its pixels that never show. `mask` the slot's own pixels when it is not a rectangle.
+	**/
+	public static function atlasPicture(gen:hxd.Pixels, slots:Array<{x:Int, y:Int, w:Int, h:Int, seen:Bool, mask:Null<Array<Bool>>}>):hxd.Pixels {
+		final out = gen.clone();
+		final inSlot = [for (_ in 0...gen.width * gen.height) false];
+		for (s in slots)
+			for (y in 0...s.h)
+				for (x in 0...s.w)
+					if (s.mask == null || s.mask[y * s.w + x]) {
+						inSlot[(s.y + y) * gen.width + s.x + x] = true;
+						if (!s.seen)
+							out.setPixel(s.x + x, s.y + y, ((s.x + x + s.y + y) >> 1) % 2 == 0 ? 0xFF4C505A : 0xFF3A3D45);
+					}
+		for (y in 0...gen.height)
+			for (x in 0...gen.width)
+				if (!inSlot[y * gen.width + x])
+					out.setPixel(x, y, 0xFF2C2F36);
+		return out;
+	}
+
+	/** The most exact cases of a category the report shows pictures of, spread over its cases. **/
+	public static inline final EXACT_SHOWN = 48;
+
+	/** Whether the report shows case `k` of `n` when it is exact: every case up to `EXACT_SHOWN`, else every so many. **/
+	public static function shownExact(k:Int, n:Int):Bool {
+		return n <= EXACT_SHOWN || k % Std.int(Math.ceil(n / EXACT_SHOWN)) == 0;
+	}
+
+	/** What the report says of the exact cases it shows of `n`. **/
+	public static function shownExactNote(n:Int):String {
+		return n <= EXACT_SHOWN ? '' : ' (shown: those among one case in every ' + Std.int(Math.ceil(n / EXACT_SHOWN)) + ')';
+	}
+
 	static function main() {
 		sys.FileSystem.createDirectory(RES + "/gen");
 		new Tile3D();
@@ -36,7 +73,8 @@ class Tile3D extends hxd.App {
 		var crashed:Null<String> = null;
 		try {
 			SquareCheck.run(OUT + "/square", RES, results);
-			GridCheck.run(OUT + "/grids", RES, results);
+			if (Sys.args().indexOf("--square") < 0)
+				GridCheck.run(OUT + "/grids", RES, results);
 		} catch (e:Dynamic) {
 			crashed = Std.string(e);
 			log("ERROR " + crashed);

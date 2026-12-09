@@ -1026,10 +1026,10 @@ class TileGridTest extends utest.Test {
 		return drawn;
 	}
 
-	/** What the first chunk of a lifted map drew with the ground (its first pass: the terrains, a raised cell's lowest side, back to front). **/
+	/** The ground pass: the chunk's part, or on a lifted hex map its parts a row each (`Chunk.halfRows`); the maps here are one chunk. **/
 	static function groundPart(map:bh.base.TileMap):Null<h2d.Object> {
-		final parts:Array<Null<h2d.Object>> = @:privateAccess map.chunks[0].parts;
-		return parts[0];
+		final passes:Array<h2d.Object> = @:privateAccess map.passes;
+		return passes[0];
 	}
 
 	public function testACellDrawnInPlaceOfALiftedSideIsItsPiecesALevel() {
@@ -1082,6 +1082,27 @@ class TileGridTest extends utest.Test {
 			map.setCell("openings", 2, 1, " ");
 			map.redraw();
 			Assert.same(["hexFace", "hexFace", "hexFace"], wallFramesIn(map, groundPart(map), names), '$grid: taken away, the side is drawn there');
+		}
+	}
+
+	public function testALiftedHexMapDrawsInSmallChunksAsInOne() {
+		// a raised hex's walls reach past its corners over the cells beside it behind it, which must be
+		// drawn first: across a chunk border too, whichever side of it they are on (on flat hexes the
+		// cells behind a cell are in the columns on both sides of it)
+		final levels = ["000000", "011010", "001110", "010100", "000000"];
+		for (grid in ["grid: hex, 32, 28, pointy, odd, 12  lift: 12", "grid: hex, 28, 32, flat, odd, 12  lift: 12"]) {
+			final whole = drawnPixels(wallsMap(grid, 'rise any { side: "hexFace" }', levels, [for (r in levels) "      "]), 20, 40, 240, 220);
+			for (size in [1, 2]) {
+				final map = wallsMap(grid, 'rise any { side: "hexFace" }', levels, [for (r in levels) "      "]);
+				map.setChunkSize(size);
+				final chunked = drawnPixels(map, 20, 40, 240, 220);
+				var differ = 0;
+				for (y in 0...whole.height)
+					for (x in 0...whole.width)
+						if (whole.getPixel(x, y) != chunked.getPixel(x, y))
+							differ++;
+				Assert.equals(0, differ, '$grid in chunks of $size cells: pixels that differ from one chunk');
+			}
 		}
 	}
 }

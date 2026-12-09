@@ -290,6 +290,16 @@ typedef TowardStep = {
 	final dy:Int;
 }
 
+/** A chunk's part of the ground pass for one row, or half row (`Chunk.halfRows`): its place among every chunk's is `key`. **/
+private class HalfRowPart extends h2d.Object {
+	public final key:Int;
+
+	public function new(key:Int) {
+		super();
+		this.key = key;
+	}
+}
+
 /**
 	A square of the map drawn on its own, so a change is drawn again where it is and only that, and
 	what is off screen is not drawn at all. What it draws is in its parts of the map's passes.
@@ -313,6 +323,15 @@ private class Chunk {
 
 	/** Its place in the map's chunks, row by row: the order its parts keep in a pass off the square grid. **/
 	public var index = 0;
+
+	/**
+		On a lifted hex map, its part of the ground pass a row each (a half row on flat hexes,
+		`TileMap.halfRowPart`), kept among every chunk's by row then chunk column: a raised cell's side
+		reaches into the cells behind it, which may be in the chunk beside it, on either side (on pointy
+		hexes the row behind is shoved half a cell), so a chunk drawn whole before or after the next one
+		would cover it or leave it uncovered.
+	**/
+	public var halfRows:Array<HalfRowPart> = [];
 
 	public function new(rect:CellRect, passes:Int) {
 		this.rect = rect;
@@ -395,6 +414,8 @@ class TileMap extends h2d.Object {
 		for (p in c.parts)
 			if (p != null)
 				smoothTree(p, v);
+		for (p in c.halfRows)
+			smoothTree(p, v);
 		for (o in c.objects)
 			smoothTree(o, v);
 	}
@@ -511,6 +532,8 @@ class TileMap extends h2d.Object {
 	// cell up and left of its corner, an object reaching into the next chunk) is under every later
 	// pass of every chunk and over every earlier one, as the map drawn in one piece is.
 	var passes:Array<h2d.Object> = [];
+	// on a lifted hex map, the ground pass's one child: every chunk's half rows (`Chunk.halfRows`), by key
+	var halfRowHolder:Null<h2d.Object> = null;
 	var edgePass = 0;
 	var sidePass = 0;
 	var underPass = 0;
@@ -1926,6 +1949,7 @@ class TileMap extends h2d.Object {
 		overPass = underPass + layers;
 		topPass = overPass + layers;
 		passes = [];
+		halfRowHolder = null;
 		for (i in 0...topPass + layers)
 			passes.push(new h2d.Object(i < overPass ? ground : (i < topPass ? overLayer : topLayer)));
 	}
@@ -1950,6 +1974,40 @@ class TileMap extends h2d.Object {
 			c.parts[pass] = part;
 		}
 		return part;
+	}
+
+	/**
+		A chunk's part of a pass for the half row `key` stands for (`halfRowKey`), made as it first draws
+		there: in `halfRowHolder`, among every chunk's by key, so the half rows are drawn in the map's order.
+	**/
+	function halfRowPart(c:Chunk, pass:Int, key:Int):h2d.Object {
+		for (p in c.halfRows)
+			if (p.key == key)
+				return p;
+		var into = halfRowHolder;
+		if (into == null || into.parent != passes[pass]) {
+			into = new h2d.Object(passes[pass]);
+			halfRowHolder = into;
+		}
+		// its children are the parts, by key: the first with a greater key found by halving
+		var lo = 0, hi = into.numChildren;
+		while (lo < hi) {
+			final mid = (lo + hi) >> 1;
+			if ((cast into.getChildAt(mid) : HalfRowPart).key > key)
+				hi = mid;
+			else
+				lo = mid + 1;
+		}
+		final part = new HalfRowPart(key);
+		into.addChildAt(part, lo);
+		part.visible = c.shown;
+		c.halfRows.push(part);
+		return part;
+	}
+
+	/** Where a chunk's row of cells (`cy`; `half` 1 the pushed columns of a flat hex's row) is drawn among every chunk's. **/
+	inline function halfRowKey(c:Chunk, cy:Int, half:Int):Int {
+		return (cy * 2 + half) * chunkCols + Std.int(c.rect.x0 / chunkSize);
 	}
 
 	/** Changes the size of a chunk, in cells; the map is drawn again in the new ones as they are in view. **/
@@ -1993,6 +2051,9 @@ class TileMap extends h2d.Object {
 				c.parts[i] = null;
 			}
 		}
+		for (p in c.halfRows)
+			p.remove();
+		c.halfRows = [];
 		for (o in c.objects)
 			o.remove();
 		c.objects = [];
@@ -3584,6 +3645,8 @@ class TileMap extends h2d.Object {
 		c.shown = visible;
 		for (part in c.parts)
 			if (part != null) part.visible = visible;
+		for (p in c.halfRows)
+			p.visible = visible;
 		for (o in c.objects)
 			o.visible = visible;
 	}
@@ -4156,9 +4219,13 @@ class TileMap extends h2d.Object {
 		chunkPlans = plans;
 		if (plans.length == 0)
 			return;
-		final groups = new TileGroups(this, c, plans[plans.length - 1].terrain);
+		// every chunk's ground in one pass, so they keep the chunks' order whatever terrains each has
+		final groups = new TileGroups(this, c, 0);
 		final flatHex = grid.kind == Hex && !grid.pointy;
 		final lifting = lift > 0 && def.levels.length > 0;
+		// a raised hex's side reaches into the cells behind it, which may be in the chunk on either
+		// side: every chunk's rows (half rows on flat hexes) drawn in the map's order
+		final byHalfRows = grid.kind == Hex && lifting;
 		final lastRow = c.rect.y1 == height ? height + 1 : c.rect.y1;
 		// a corner format's positions reach a column past the map's last
 		final lastColumn = c.rect.x1 == width ? width + 1 : c.rect.x1;
@@ -4168,7 +4235,9 @@ class TileMap extends h2d.Object {
 		// is in front of it on the isometric grid, so a row's terrains a pass would draw a terrain
 		// over the cells in front of it
 		for (cy in c.rect.y0...lastRow)
-			for (half in 0...(flatHex ? 2 : 1))
+			for (half in 0...(flatHex ? 2 : 1)) {
+				if (byHalfRows)
+					groups.startHalfRow(halfRowKey(c, cy, half));
 				for (cx in c.rect.x0...lastColumn) {
 					if (flatHex && grid.pushed(cx) != (half == 1))
 						continue;
@@ -4189,6 +4258,7 @@ class TileMap extends h2d.Object {
 						emitStandingBelow(cx, cy, groups);
 					}
 				}
+			}
 		if (lifting)
 			drawColumns(c, plans);
 	}
@@ -6473,13 +6543,22 @@ private class ColumnTiles extends OrderedTiles {
 /** Tiles in a chunk's part of a pass, the part made as the first tile is added. **/
 private class TileGroups extends OrderedTiles {
 	final pass:Int;
+	// the half row the tiles go to from `startHalfRow` on (`Chunk.halfRows`); -1 the chunk's part
+	var halfRow = -1;
 
 	public function new(map:TileMap, chunk:Chunk, pass:Int) {
 		super(map, chunk);
 		this.pass = pass;
 	}
 
+	/** What is added from now on goes to the chunk's part for the half row `key` stands for (`TileMap.halfRowKey`). **/
+	public function startHalfRow(key:Int):Void {
+		halfRow = key;
+		still = null;
+		run = null;
+	}
+
 	override function holder():h2d.Object {
-		return @:privateAccess map.partOf(chunk, pass);
+		return halfRow >= 0 ? @:privateAccess map.halfRowPart(chunk, pass, halfRow) : @:privateAccess map.partOf(chunk, pass);
 	}
 }

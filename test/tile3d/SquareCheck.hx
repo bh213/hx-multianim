@@ -8,8 +8,10 @@ typedef Case = {
 	?terrain:Array<String>,
 	?roads:Array<String>,
 	?patch:Array<Array<Int>>,
-	/** A layer of cells: doors in a side's place (`draw: side`), cells that count as a terrain (`countsAs:`). **/
+	/** A layer of cells: doors in a side's place (`draw: side`), cells that count as a terrain (`countsAs:`), objects of several cells. **/
 	?things:Array<String>,
+	/** A layer on corners (`on: corners`): a row and a column more than the levels, `+` a fence's post. **/
+	?fences:Array<String>,
 }
 
 typedef Category = {
@@ -19,6 +21,8 @@ typedef Category = {
 	levelsLegend:Null<String>,
 	defaultTerrain:String,
 	cases:Array<Case>,
+	/** The map's tilesets, `gen` when null (`gen, gen2`: several made one). **/
+	?tilesets:String,
 }
 
 /** A tile of the generated atlas: an atlas entry's frame, or an autotile's index. **/
@@ -52,6 +56,8 @@ typedef Run = {
 	perRow:Int,
 	map:TileMap,
 	front:hxd.Pixels,
+	/** The map drawn with the ID atlas, in one chunk: what the chunks and changes checks compare with. **/
+	ids:hxd.Pixels,
 }
 
 /**
@@ -121,6 +127,7 @@ class SquareCheck {
     terrain mud { autotile: genMud }
     terrain path { autotile: genPath over: true }
     transition grass, sand { autotile: genShore }
+    transition water, sand { autotile: genRim ignore: grass }
     rise 1 { side: "r1side" left: "r1left" right: "r1right" single: "r1single" innerLeft: "r1inL" innerRight: "r1inR"
         singleInnerLeft: "r1sInL" singleInnerRight: "r1sInR" singleInner: "r1sIn" span: 1 }
     rise 2 { side: "r2side" left: "r2left" right: "r2right" single: "r2single" innerLeft: "r2inL" innerRight: "r2inR"
@@ -163,6 +170,28 @@ class SquareCheck {
     cell doorC { draw: side }
     cell duney { countsAs: dune }
     cell muddy { countsAs: mud }
+    cell fence { autotile: genFence }
+}
+';
+
+	/**
+		A second tileset, made one with the first (`tileset: gen, gen2`): its ground over the first's,
+		its cells from its own atlas; and the objects of several cells, from theirs.
+	**/
+	static final TILESET2 = '
+#gen2 tileset {
+    tileSize: 16
+    atlas: "genB"
+    terrain moss { autotile: genMoss }
+    cell stump { draw: under }
+}
+#genObjects tileset {
+    tileSize: 16
+    atlas: "genO"
+    cell hut { size: 2, 2 draw: sorted offset: 0, -16 }
+    cell hutB { size: 2, 2 anchor: 1, 0 draw: sorted offset: 0, -16 }
+    cell log { size: 2, 1 draw: sorted offset: 0, -6 }
+    cell pole { size: 1, 2 draw: sorted offset: 0, -28 }
 }
 ';
 
@@ -185,7 +214,30 @@ class SquareCheck {
 		{name: "genMud", format: "corner", count: 16, what: "mud (raised a hair)", own: "mud"},
 		// a transition is all the 3D shows where it is drawn: one drawn off its cells shows as a piece of two looks
 		{name: "genShore", format: "blob47", count: 47, what: "grass onto sand (transition)", own: null},
+		// a rim onto sand where it meets water, grass counting as sand (`ignore:`): its edge faces the water alone
+		{name: "genRim", format: "blob47", count: 47, what: "water onto sand (transition, ignore: grass)", own: null},
+		// of the second tileset (gen2), raised a hair
+		{name: "genMoss", format: "corner", count: 16, what: "moss (second tileset, raised a hair)", own: "moss"},
 	];
+
+	/**
+		Objects of several cells (`size:`), each a frame of `w` by `h` slots, standing on its footprint
+		(`cells` wide, `deep` deep) and reaching up past it as high as it stands (`tall`, pixels): its
+		box in the 3D, whose picture is the frame's whole rectangle, so a frame put anywhere else shows
+		the ground there. `anchor` the cell its character is on, from the top-left (null: the bottom-left).
+	**/
+	static final OBJECTS:Array<{name:String, w:Int, h:Int, cells:Int, deep:Int, tall:Int, anchor:Null<Array<Int>>}> = [
+		{name: "hut", w: 2, h: 3, cells: 2, deep: 2, tall: 16, anchor: null},
+		{name: "hutB", w: 2, h: 3, cells: 2, deep: 2, tall: 16, anchor: [1, 0]},
+		{name: "log", w: 2, h: 2, cells: 2, deep: 1, tall: 6, anchor: null},
+		{name: "pole", w: 1, h: 4, cells: 1, deep: 2, tall: 28, anchor: null},
+	];
+
+	/** Where each of `OBJECTS` is in the atlas (pixels). **/
+	static var objectAt:Array<{x:Int, y:Int}> = [];
+	static var fenceRow = 0;
+	/** The second tileset's own cell: in its atlas (`genB`) alone. **/
+	static var stumpAt = {x: 0, y: 0};
 
 	/** Each of `TERRAIN_AUTOTILES`' first row in the atlas. **/
 	static var terrainRows:Array<Int> = [];
@@ -228,6 +280,26 @@ class SquareCheck {
 			slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: (row + Std.int(i / 16)) * T, w: T, h: T,
 				label: "canopy " + pieceLabel("blob47", i), layer: -1});
 		row += 3;
+		fenceRow = row;
+		for (i in 0...16)
+			slots.push({entry: null, frame: 0, frames: 1, x: i * T, y: row * T, w: T, h: T, label: "fence #" + i + " (joins " + dirs(i, ["N", "E", "S", "W"]) + ")",
+				layer: -1});
+		row++;
+		// the objects side by side, a slot each 16 x 16 of their frames (an ID colour holds a slot's u and v up to 15)
+		objectAt = [];
+		var x = 0, tallest = 0;
+		for (o in OBJECTS) {
+			objectAt.push({x: x * T, y: row * T});
+			for (sy in 0...o.h)
+				for (sx in 0...o.w)
+					slots.push({entry: null, frame: 0, frames: 1, x: (x + sx) * T, y: (row + sy) * T, w: T, h: T, label: o.name + " (" + sx + ", " + sy + ")",
+						layer: -1});
+			x += o.w;
+			tallest = Std.int(Math.max(tallest, o.h));
+		}
+		stumpAt = {x: x * T, y: row * T};
+		slots.push({entry: null, frame: 0, frames: 1, x: x * T, y: row * T, w: T, h: T, label: "stump (second tileset)", layer: -1});
+		row += tallest;
 		atlasH = row * T;
 	}
 
@@ -247,7 +319,16 @@ class SquareCheck {
 				+ ', 256, ' + rows * T + '] }\n');
 		}
 		b.add('#genCanopy autotile { format: blob47 tileSize: 16 file: "gen/' + file + '" region: [0, ' + canopyRow * T + ', 256, 48] }\n');
+		b.add('#genFence autotile { format: connect16 tileSize: 16 file: "gen/' + file + '" region: [0, ' + fenceRow * T + ', 256, 16] }\n');
+		// the objects' frames, in an atlas of their own
+		b.add('#genO atlas2("gen/' + file + '") {\n');
+		for (i in 0...OBJECTS.length)
+			b.add("    " + OBJECTS[i].name + ": " + objectAt[i].x + ", " + objectAt[i].y + ", " + OBJECTS[i].w * T + ", " + (OBJECTS[i].deep * T + OBJECTS[i].tall) + "\n");
+		b.add("}\n");
+		// the second tileset's atlas: the same picture under another name, with a frame the first's has not
+		b.add('#genB atlas2("gen/' + file + '") {\n    stump: ' + stumpAt.x + ", " + stumpAt.y + ", 16, 16\n}\n");
 		b.add(TILESET);
+		b.add(TILESET2);
 		return b.toString();
 	}
 
@@ -539,6 +620,103 @@ class SquareCheck {
 		return cases;
 	}
 
+	/**
+		A sand cell with every set of its neighbours water, the others grass, then sand: the transition
+		water, sand (`ignore: grass`) draws a rim on sand along the edges that face water alone, grass
+		counting as sand.
+	**/
+	static function rims():Array<Case> {
+		final cases = [];
+		final dx = [0, 1, 1, 1, 0, -1, -1, -1];
+		final dy = [-1, -1, 0, 1, 1, 1, 0, -1];
+		final names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+		for (others in [".", "s"])
+			for (m in 0...256) {
+				final terrain = fill(5, 5, ".");
+				put(terrain, 2, 2, "s");
+				for (b in 0...8)
+					put(terrain, 2 + dx[b], 2 + dy[b], m & (1 << b) != 0 ? "~" : others);
+				cases.push({label: "water " + dirs(m, names) + ", the rest " + (others == "." ? "grass" : "sand"), levels: fill(5, 5, "0"), terrain: terrain});
+			}
+		return cases;
+	}
+
+	/** A fence's post on a corner with every set of its four neighbours, and some fences of several posts. **/
+	static function fences():Array<Case> {
+		final cases = [];
+		final names = ["N", "E", "S", "W"];
+		final dx = [0, 1, 0, -1];
+		final dy = [-1, 0, 1, 0];
+		for (m in 0...16) {
+			final f = fill(5, 5, " ");
+			put(f, 2, 2, "+");
+			for (b in 0...4)
+				if (m & (1 << b) != 0)
+					put(f, 2 + dx[b], 2 + dy[b], "+");
+			cases.push({label: "post joined " + dirs(m, names), levels: fill(4, 4, "0"), fences: f});
+		}
+		final shapes = [
+			{label: "around a cell", rows: ["     ", " ++  ", " ++  ", "     ", "     "]},
+			{label: "around four cells", rows: ["     ", " +++ ", " + + ", " +++ ", "     "]},
+			{label: "a line", rows: ["     ", "     ", " +++ ", "     ", "     "]},
+			{label: "a corner and a post alone", rows: ["     ", " ++  ", " +   ", "   + ", "     "]},
+		];
+		for (sh in shapes)
+			cases.push({label: sh.label, levels: fill(4, 4, "0"), fences: sh.rows});
+		return cases;
+	}
+
+	/** Each object of several cells on random flat grass and sand (8 each), and two of them one in front of the other. **/
+	static function objects():Array<Case> {
+		final cases:Array<Case> = [];
+		final chars = ["H", "K", "G", "P"];
+		var seed = 7;
+		inline function next():Int {
+			seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+			return seed >> 8;
+		}
+		for (i in 0...OBJECTS.length) {
+			final o = OBJECTS[i];
+			for (k in 0...8) {
+				final terrain = fill(5, 6, ".");
+				for (y in 0...6)
+					for (x in 0...5) {
+						final r = next() % 3;
+						put(terrain, x, y, r == 1 ? "s" : ".");
+					}
+				final things = fill(5, 6, " ");
+				// the footprint's top-left at (1, 2); the character on its anchor
+				final ax = o.anchor == null ? 0 : o.anchor[0], ay = o.anchor == null ? o.deep - 1 : o.anchor[1];
+				put(things, 1 + ax, 2 + ay, chars[i]);
+				cases.push({label: o.name + ", ground " + k, levels: fill(5, 6, "0"), terrain: terrain, things: things});
+			}
+		}
+		// a row between, so the solids do not touch (a frame cannot know what it touches), the pole tall
+		// enough for its frame to cover the bottom of the one behind it: drawn after it, by its feet
+		cases.push({label: "a pole in front of a hut, a row between", levels: fill(5, 6, "0"), things: ["     ", "     ", " H   ", "     ", "     ", "  P  "]});
+		cases.push({label: "a pole in front of a log, a row between", levels: fill(5, 6, "0"), things: ["     ", "     ", " G   ", "     ", "     ", " P   "]});
+		return cases;
+	}
+
+	/**
+		Every 2 x 2 of grass, sand and moss (the second tileset's, raised a hair) in the middle of grass,
+		a stump (the second tileset's cell, from its own atlas) on the corner.
+	**/
+	static function twoTilesets():Array<Case> {
+		final kinds = [".", "s", "o"];
+		final cases = [];
+		for (m in 0...81) {
+			final terrain = fill(4, 4, ".");
+			final cell = (k:Int) -> kinds[Std.int(m / Std.int(Math.pow(3, k))) % 3];
+			put(terrain, 1, 1, cell(0) + cell(1));
+			put(terrain, 1, 2, cell(2) + cell(3));
+			final things = fill(4, 4, " ");
+			put(things, 0, 0, "S");
+			cases.push({label: terrain[1].substr(1, 2) + " " + terrain[2].substr(1, 2), levels: fill(4, 4, "0"), terrain: terrain, things: things});
+		}
+		return cases;
+	}
+
 	static function terrainColor(t:Null<String>):Int {
 		return switch t {
 			case null: -1;
@@ -551,6 +729,7 @@ class SquareCheck {
 			case "path": 0xB89A6A;
 			case "dune": 0xC9A86A;
 			case "mud": 0x6B4A30;
+			case "moss": 0x4E7A3A;
 			default: 0x999999;
 		}
 	}
@@ -569,6 +748,14 @@ class SquareCheck {
 	static inline var ROAD = 0x5A5A5A;
 	static inline var CANOPY = 0x2F6B3A;
 	static inline var BARK = 0x5A3C28;
+	static inline var RIM = 0x7FB8C8;
+	static inline var FENCE = 0x8A6A44;
+	static inline var HUT = 0xB04A3A;
+	static inline var HUT_WALL = 0xC8B490;
+	static inline var STUMP = 0x7A5230;
+
+	/** How wide a rim is (pixels), along a sand cell's edge that faces water. **/
+	static inline var RIM_W = 4;
 
 	/** The 3D of a rectangle of cells, from what the map says of them; `levels` the report's level view (`Model.levelPrism`), never compared. **/
 	static function model(map:TileMap, x0:Int, y0:Int, x1:Int, y1:Int, h:Int, roads:Bool, levels = false):Model {
@@ -588,7 +775,7 @@ class SquareCheck {
 				final X0:Float = c * T, X1:Float = (c + 1) * T;
 				// a cell's top is seen at its own row: L levels up, it stands L * h rows further south
 				final Y0:Float = (r + L * h) * T, Y1:Float = Y0 + T;
-				if (L == 0 && (seen == "dune" || seen == "mud")) {
+				if (L == 0 && (seen == "dune" || seen == "mud" || seen == "moss")) {
 					m.flat([X0, Y0, X1, Y0, X1, Y1, X0, Y1], MOUND, top, 1);
 					continue;
 				}
@@ -660,6 +847,25 @@ class SquareCheck {
 						m.box(X1 - T * 0.12, mid - T * 0.06, X1, mid + T * 0.06, zg, zd - t, 0x6A4A2A, 0x6A4A2A, 4);
 					}
 				}
+				// a rim on sand along each edge, and in each corner, that faces water: as wide on every cell
+				if (seen == "sand" && L == 0) {
+					final rw = RIM_W;
+					final strips = [
+						[0, -1, X0, Y0, X1, Y0 + rw], [1, 0, X1 - rw, Y0, X1, Y1], [0, 1, X0, Y1 - rw, X1, Y1], [-1, 0, X0, Y0, X0 + rw, Y1],
+						[1, -1, X1 - rw, Y0, X1, Y0 + rw], [1, 1, X1 - rw, Y1 - rw, X1, Y1], [-1, 1, X0, Y1 - rw, X0 + rw, Y1], [-1, -1, X0, Y0, X0 + rw, Y0 + rw],
+					];
+					for (st in strips)
+						if (map.drawnTerrainAt(c + Std.int(st[0]), r + Std.int(st[1])) == "water")
+							m.flat([st[2], st[3], st[4], st[3], st[4], st[5], st[2], st[5]], Z + 0.01, RIM, 1);
+				}
+				// an object of several cells: a box on its footprint, once, as tall as its frame shows
+				final o = map.objectAt("things", c, r);
+				if (o != null && o.x == c && o.y == r)
+					for (def in OBJECTS)
+						if (def.name == o.name)
+							m.box(o.x * T, o.y * T, (o.x + o.width) * T, (o.y + o.height) * T, 0, def.tall, HUT, HUT_WALL, 7);
+				if (map.cellAt("things", c, r) == "stump")
+					m.box(X0 + 4, Y0 + 6, X1 - 4, Y1 - 2, 0, 5, STUMP, STUMP, 7);
 				if (roads && map.cellAt("roads", c, r) == "road") {
 					final isRoad = (x, y) -> map.inside(x, y) && map.cellAt("roads", x, y) == "road";
 					final cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2, hw = T * 0.22, zz = Z + 0.4;
@@ -671,6 +877,17 @@ class SquareCheck {
 					if (isRoad(c + 1, r)) rect(cx + hw, cy - hw, X1, cy + hw);
 				}
 			}
+		// fences: a post on each corner with one, a rail along each edge between two
+		for (y in y0...y1 + 1)
+			for (x in x0...x1 + 1)
+				if (map.cornerCellAt("fences", x, y) == "fence") {
+					final X:Float = x * T, Y:Float = y * T;
+					m.box(X - 1.5, Y - 1.5, X + 1.5, Y + 1.5, 0, 6, FENCE, FENCE, 6);
+					if (x < x1 && map.cornerCellAt("fences", x + 1, y) == "fence")
+						m.box(X + 1.5, Y - 1, X + T - 1.5, Y + 1, 3, 5, FENCE, FENCE, 6);
+					if (y < y1 && map.cornerCellAt("fences", x, y + 1) == "fence")
+						m.box(X - 1, Y + 1.5, X + 1, Y + T - 1.5, 3, 5, FENCE, FENCE, 6);
+				}
 		return m;
 	}
 
@@ -742,10 +959,28 @@ class SquareCheck {
 				id: "countsAsMud", title: "A cell that counts as mud (countsAs:)", levelsLegend: null, defaultTerrain: ".", cases: countsAs("m", "M"),
 				about: "The mud patches with their centre a grass cell that counts as mud; the cell's own pixels are not compared (256)."
 			},
+			{
+				id: "rims", title: "A transition that ignores a terrain (ignore:)", levelsLegend: null, defaultTerrain: ".", cases: rims(),
+				about: "A sand cell with every set of its neighbours water and the rest grass, then sand: the transition water, sand (ignore: grass) draws a rim along the edges that face water alone, grass counting as sand (512)."
+			},
+			{
+				id: "fences", title: "Fences on the corners (a layer on: corners, connect16)", levelsLegend: null, defaultTerrain: ".", cases: fences(),
+				about: "A post on a corner joined to every set of its four neighbours, fences around one cell and four, a line, a corner and a post alone: a post on each corner, a rail along each edge between two (20)."
+			},
+			{
+				id: "objects", title: "Objects of several cells (size:, anchor:)", levelsLegend: null, defaultTerrain: ".", cases: objects(), tilesets: "gen, genObjects",
+				about: "A hut 2 x 2 (its character bottom-left, and top-right with anchor: 1, 0), a log 2 x 1 and a tall pole 1 x 2 on random flat grass and sand, drawn among the actors, each frame as tall as its box shows and moved up by as much (offset: 0, -n), so one put elsewhere shows the ground; the pole in front of a hut and of a log, a row between, its frame over theirs (34)."
+			},
+			{
+				id: "tilesets", title: "Two tilesets made one (tileset: gen, gen2)", levelsLegend: null, defaultTerrain: ".", cases: twoTilesets(), tilesets: "gen, gen2",
+				about: "Every 2 x 2 of grass, sand and moss (the second tileset's ground, drawn over the first's, raised a hair) with a stump (the second tileset's cell, a frame its atlas alone has) (81)."
+			},
 		];
 	}
 
-	static function mapSource(cat:Category, name:String, slotW:Int, slotH:Int):String {
+	/** A category's map's rows, every case in its slot; a layer's rows null when no case has it. **/
+	static function mapRows(cat:Category, slotW:Int, slotH:Int):{levels:Array<String>, terrain:Array<String>, roads:Null<Array<String>>, things:Null<Array<String>>,
+			fences:Null<Array<String>>} {
 		final n = cat.cases.length;
 		final W = slotW * PER_ROW;
 		final H = slotH * Std.int(Math.ceil(n / PER_ROW));
@@ -755,6 +990,8 @@ class SquareCheck {
 		var hasRoads = false;
 		final things = fill(W, H, " ");
 		var hasThings = false;
+		final fences = fill(W + 1, H + 1, " ");
+		var hasFences = false;
 		for (i in 0...n) {
 			final c = cat.cases[i];
 			final x0 = (i % PER_ROW) * slotW;
@@ -774,10 +1011,26 @@ class SquareCheck {
 				for (y in 0...c.things.length)
 					put(things, x0, y0 + y, c.things[y]);
 			}
+			if (c.fences != null) {
+				hasFences = true;
+				for (y in 0...c.fences.length)
+					put(fences, x0, y0 + y, c.fences[y]);
+			}
 		}
+		return {levels: levels, terrain: terrain, roads: hasRoads ? roads : null, things: hasThings ? things : null, fences: hasFences ? fences : null};
+	}
+
+	static function mapSource(cat:Category, name:String, slotW:Int, slotH:Int):String {
+		final rows = mapRows(cat, slotW, slotH);
+		final W = rows.levels[0].length, H = rows.levels.length;
+		final levels = rows.levels, terrain = rows.terrain, roads = rows.roads, things = rows.things, fences = rows.fences;
+		final hasRoads = roads != null, hasThings = things != null;
 		final q = (a:Array<String>) -> [for (r in a) '"' + r + '"'].join(",\n        ");
-		var s = "#" + name + " tilemap {\n    tileset: gen\n    size: " + W + ", " + H + "\n";
-		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path, "u": dune, "m": mud }\n';
+		final tilesets = cat.tilesets ?? "gen";
+		final second = tilesets.indexOf("gen2") >= 0, objects = tilesets.indexOf("genObjects") >= 0;
+		var s = "#" + name + " tilemap {\n    tileset: " + tilesets + "\n    size: " + W + ", " + H + "\n";
+		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path, "u": dune, "m": mud'
+			+ (second ? ', "o": moss' : '') + ' }\n';
 		s += "    terrain: [\n        " + q(terrain) + "\n    ]\n";
 		if (cat.levelsLegend != null)
 			s += "    levels {\n        legend { " + cat.levelsLegend + " }\n        rows: [\n        " + q(levels) + "\n        ]\n    }\n";
@@ -786,7 +1039,10 @@ class SquareCheck {
 		if (hasRoads)
 			s += '    layer roads {\n        legend { "r": road }\n        rows: [\n        ' + q(roads) + "\n        ]\n    }\n";
 		if (hasThings)
-			s += '    layer things {\n        legend { "A": doorA, "B": doorB, "C": doorC, "U": duney, "M": muddy }\n        rows: [\n        ' + q(things) + "\n        ]\n    }\n";
+			s += '    layer things {\n        legend { "A": doorA, "B": doorB, "C": doorC, "U": duney, "M": muddy' + (second ? ', "S": stump' : '')
+				+ (objects ? ', "H": hut, "K": hutB, "G": log, "P": pole' : '') + ' }\n        rows: [\n        ' + q(things) + "\n        ]\n    }\n";
+		if (fences != null)
+			s += '    layer fences {\n        on: corners\n        legend { "+": fence }\n        rows: [\n        ' + q(fences) + "\n        ]\n    }\n";
 		s += "}\n";
 		return s;
 	}
@@ -799,12 +1055,16 @@ class SquareCheck {
 		return builder.buildTilemap(name);
 	}
 
-	/** The map as the engine draws it, every chunk, one pixel a pixel. **/
-	static function drawMap(map:TileMap):hxd.Pixels {
+	/** The map as the engine draws it, one pixel a pixel: every chunk again, or with `whole` false only those a change made dirty (as a game's frame does). **/
+	static function drawMap(map:TileMap, whole = true):hxd.Pixels {
 		final scene = new h2d.Scene();
 		scene.addChild(map);
 		map.cullNone();
-		map.redraw();
+		if (whole)
+			map.redraw();
+		// a new scene counts its frames from 0 again: a map synced in the last one at the same frame
+		// would be skipped (Object.sync), its dirty chunks never drawn
+		@:privateAccess map.lastFrame = -1;
 		scene.syncOnly(0);
 		final tex = new h3d.mat.Texture(map.width * T, map.height * T, [Target]);
 		tex.clear(0, 0);
@@ -815,6 +1075,136 @@ class SquareCheck {
 		map.remove();
 		scene.dispose();
 		return px;
+	}
+
+	/** The cases shown in the chunks and changes sections: the worst. **/
+	static inline var SHOWN_REDRAWN = 24;
+
+	/**
+		Every category's map drawn again with the ID atlas, against it built fresh and drawn whole, case
+		by case: in chunks of `MapEdits.CHUNK` cells (`chunks`), and in such chunks changed by the setters
+		into a mix of each case with the next one (its levels where both are ground, its terrain, roads and
+		things) and back, each time drawing only the chunks made dirty (`changes`): against the mix built
+		fresh, then against the case.
+	**/
+	function redrawn(runs:Array<Run>, html:StringBuf, summary:StringBuf, results:Array<CheckResult>):Void {
+		final names = ["chunks", "changes"];
+		final cases = [0, 0], exact = [0, 0], px = [0, 0], bad = [0, 0];
+		final shown:Array<Array<{html:String, bad:Int}>> = [[], []];
+		var n = 0;
+		for (r in runs) {
+			final cat = r.cat;
+			final rows = mapRows(cat, r.slotW, r.slotH);
+			final mixedCat:Category = {
+				id: cat.id + "-mix", title: cat.title, about: cat.about, levelsLegend: cat.levelsLegend, defaultTerrain: cat.defaultTerrain, tilesets: cat.tilesets,
+				cases: [for (i in 0...cat.cases.length) mixCase(cat.cases[i], cat.cases[(i + 1) % cat.cases.length], cat.defaultTerrain)],
+			};
+			final mixed = mapRows(mixedCat, r.slotW, r.slotH);
+			final map = buildMap(cat, "ids.png", r.name, r.slotW, r.slotH);
+			map.setChunkSize(MapEdits.CHUNK);
+			final chunked = drawMap(map);
+			// the mix built fresh, what the setters must draw: none when it does not build (a ramp left hanging)
+			var freshMix:Null<hxd.Pixels> = null, mixTiles:Null<hxd.Pixels> = null;
+			try {
+				freshMix = drawMap(buildMap(mixedCat, "ids.png", r.name, r.slotW, r.slotH));
+				mixTiles = drawMap(buildMap(mixedCat, "gen.png", r.name, r.slotW, r.slotH));
+			} catch (e:Dynamic) {
+				Tile3D.log("  changes " + cat.id + ": the mix does not build: " + Std.string(e));
+			}
+			var toMix:Null<hxd.Pixels> = null;
+			try {
+				MapEdits.levels(map, rows.levels, mixed.levels);
+				MapEdits.terrain(map, rows.terrain, mixed.terrain);
+				if (rows.roads != null)
+					MapEdits.layer(map, "roads", rows.roads, mixed.roads);
+				if (rows.things != null)
+					MapEdits.layer(map, "things", rows.things, mixed.things);
+				if (rows.fences != null)
+					MapEdits.corners(map, "fences", rows.fences, mixed.fences);
+				toMix = drawMap(map, false);
+				MapEdits.levels(map, mixed.levels, rows.levels);
+				MapEdits.terrain(map, mixed.terrain, rows.terrain);
+				if (rows.roads != null)
+					MapEdits.layer(map, "roads", mixed.roads, rows.roads);
+				if (rows.things != null)
+					MapEdits.layer(map, "things", mixed.things, rows.things);
+				if (rows.fences != null)
+					MapEdits.corners(map, "fences", mixed.fences, rows.fences);
+			} catch (e:Dynamic) {
+				Tile3D.log("  changes " + cat.id + ": could not change: " + Std.string(e));
+			}
+			final changed = drawMap(map, false);
+			final tiles = drawMap(buildMap(cat, "gen.png", r.name, r.slotW, r.slotH));
+			for (i in 0...cat.cases.length) {
+				final x0 = (i % PER_ROW) * r.slotW * T, y0 = Std.int(i / PER_ROW) * r.slotH * T;
+				final w = r.slotW * T, h = r.slotH * T;
+				for (j in 0...2) {
+					// changes: into the mix (as it is built fresh), then back (as the case is)
+					final there = j == 0 || freshMix == null ? null : toMix == null ? {bad: w * h, diff: null} : MapEdits.compare(freshMix, toMix, x0, y0, w, h,
+						mixTiles);
+					final d = MapEdits.compare(r.ids, j == 0 ? chunked : changed, x0, y0, w, h, tiles);
+					final intoMix = there != null && there.bad > 0 && there.diff != null;
+					final caseBad = d.bad + (there == null ? 0 : there.bad);
+					cases[j]++;
+					px[j] += w * h * (there == null ? 1 : 2);
+					bad[j] += caseBad;
+					if (caseBad == 0) {
+						exact[j]++;
+						continue;
+					}
+					Tile3D.log("  " + names[j] + " " + cat.id + " #" + i + " (" + cat.cases[i].label + "): "
+						+ (there == null ? "" : there.bad + " px into the mix, ") + d.bad + " px" + (there == null ? "" : " back"));
+					final base = names[j] + "-" + n++;
+					save((intoMix ? mixTiles : tiles).sub(x0, y0, w, h), base + "-tiles.png");
+					save(intoMix ? there.diff : d.diff, base + "-diff.png");
+					shown[j].push({
+						bad: caseBad,
+						html: '<div class="card flag"><div class="lab">' + esc(cat.title + ": " + cat.cases[i].label + (j == 0 ? "" : intoMix ? " (into the mix)" : " (back)"))
+							+ '  <b>' + caseBad + ' px</b></div><div class="imgs">'
+							+ '<figure><img src="' + base + '-tiles.png" width="' + w * 2 + '" height="' + h * 2 + '"><figcaption>built fresh (captured art)</figcaption></figure>'
+							+ '<figure><img src="' + base + '-diff.png" width="' + w * 2 + '" height="' + h * 2 + '"><figcaption>different pixels</figcaption></figure></div></div>'
+					});
+				}
+			}
+		}
+		final titles = ["Chunks: every case in chunks of " + MapEdits.CHUNK + " cells", "Changes: every case changed by the setters and back"];
+		final abouts = [
+			"Every category's map drawn with the ID atlas in chunks of " + MapEdits.CHUNK + " cells, against it drawn in one chunk, case by case.",
+			"Every category's map, in chunks of " + MapEdits.CHUNK + " cells, changed by setLevel, setTerrain and setCell into a mix of each case with the next "
+				+ "(its levels where both are ground, its terrain, roads and things) and back, drawing only the chunks made dirty each time: "
+				+ "against the mix built fresh, then against the case (ID atlas). Magenta: pixels that differ.",
+		];
+		for (j in 0...2) {
+			final pct = px[j] == 0 ? 100.0 : Math.floor(10000.0 * (px[j] - bad[j]) / px[j]) / 100;
+			shown[j].sort((a, b) -> b.bad - a.bad);
+			html.add('<section id="' + names[j] + '"><h2>' + esc(titles[j]) + '</h2><p>' + esc(abouts[j]) + ' <b>' + exact[j] + ' of ' + cases[j]
+				+ ' cases exact; ' + pct + '% of pixels the same</b>.</p><div class="grid">');
+			for (c in shown[j].slice(0, SHOWN_REDRAWN))
+				html.add(c.html);
+			html.add('</div></section>');
+			summary.add('<li><a href="#' + names[j] + '">' + esc(titles[j]) + '</a>: ' + exact[j] + ' / ' + cases[j] + ' cases exact, ' + pct + '% of pixels</li>');
+			results.push({grid: "square", category: names[j], exact: exact[j], cases: cases[j], pct: pct});
+		}
+	}
+
+	/** A case with another's rows where they can be set: its levels where both are ground (digits), its terrain, roads and things. **/
+	static function mixCase(c:Case, o:Case, defaultTerrain:String):Case {
+		final w = c.levels[0].length, h = c.levels.length;
+		final fit = (rows:Null<Array<String>>, blank:String) -> {
+			final out = fill(w, h, blank);
+			if (rows != null)
+				for (y in 0...Std.int(Math.min(h, rows.length)))
+					put(out, 0, y, rows[y].substr(0, w));
+			out;
+		};
+		return {
+			label: c.label,
+			levels: MapEdits.mix(c.levels, fit(o.levels, "0"), MapEdits.isDigit),
+			terrain: fit(o.terrain, defaultTerrain),
+			roads: c.roads == null && o.roads == null ? null : fit(o.roads, " "),
+			things: c.things == null && o.things == null ? null : fit(o.things, " "),
+			fences: c.fences == null && o.fences == null ? null : [for (y in 0...h + 1) y < (o.fences ?? []).length ? StringTools.rpad(o.fences[y].substr(0, w + 1), " ", w + 1) : StringTools.rpad("", " ", w + 1)],
+		};
 	}
 
 	static function save(px:hxd.Pixels, file:String):Void {
@@ -925,7 +1315,7 @@ class SquareCheck {
 			final m = model(map, 0, 0, map.width, map.height, 1, cat.id == "roads");
 			final view = new View(false, 1);
 			final front = Raster.render(m, view, map.width * T, map.height * T).toPixels();
-			final r:Run = {cat: cat, name: name, slotW: slotW, slotH: slotH, perRow: PER_ROW, map: map, front: front};
+			final r:Run = {cat: cat, name: name, slotW: slotW, slotH: slotH, perRow: PER_ROW, map: map, front: front, ids: idA};
 			runs.push(r);
 			for (py in 0...front.height)
 				for (px in 0...front.width) {
@@ -950,6 +1340,9 @@ class SquareCheck {
 				}
 			// the looks of cells one piece covers whole, aligned, for the report
 			var cells = 0;
+			// a fence's post stands on a corner and an object's frame reaches past its cell: their cells
+			// show several pieces by design, not as a sign of a wrong choice
+			final straddles = cat.id == "fences" || cat.id == "objects";
 			for (cy in 0...map.height)
 				for (cx in 0...map.width) {
 					final a0 = decode(idA.getPixel(cx * T, cy * T));
@@ -975,7 +1368,7 @@ class SquareCheck {
 					if (bWhole && !covered) {
 						cells++;
 						addLook(b0 >> 16, crop, caseAt(r, cx, cy));
-					} else if (!bWhole && b0 >= 0)
+					} else if (!bWhole && b0 >= 0 && !straddles)
 						mixed.push(caseAt(r, cx, cy));
 					if (aWhole && isOverlay(a0 >> 16))
 						overlayCells.push({s: a0 >> 16, where: caseAt(r, cx, cy), front: crop,
@@ -1037,7 +1430,8 @@ class SquareCheck {
 			addLook(oc.s, px, oc.where);
 		}
 		sys.io.File.saveBytes(RES + "/gen/gen.png", gen.toPNG());
-		save(scaled(gen, 3), "atlas.png");
+		save(scaled(Tile3D.atlasPicture(gen,[for (i in 0...slots.length) {x: slots[i].x, y: slots[i].y, w: slots[i].w, h: slots[i].h, seen: votes[i].iterator().hasNext(), mask: null}]), 3),
+			"atlas.png");
 
 		// ---- pass 2: the captured tiles, drawn by the engine, against the 3D ----
 		final html = new StringBuf();
@@ -1048,7 +1442,7 @@ class SquareCheck {
 			final map2 = buildMap(cat, "gen.png", r.name, r.slotW, r.slotH);
 			final tiles = drawMap(map2);
 			final cards:Array<{html:String, bad:Int}> = [];
-			final exactLabels:Array<String> = [];
+			final exactCards = new StringBuf();
 			var catBad = 0, catPx = 0, exact = 0;
 			for (i in 0...cat.cases.length) {
 				final cs = cat.cases[i];
@@ -1076,8 +1470,8 @@ class SquareCheck {
 				catPx += w * h;
 				if (bad == 0) {
 					exact++;
-					exactLabels.push(cs.label);
-					continue;
+					if (!Tile3D.shownExact(i, cat.cases.length))
+						continue;
 				}
 				// the turned view: the cells around what stands up
 				var bx0 = sx + r.slotW, by0 = sy + r.slotH, bx1 = sx, by1 = sy;
@@ -1103,7 +1497,8 @@ class SquareCheck {
 				final base = cat.id + "-" + i;
 				save(tCrop, base + "-tiles.png");
 				save(fCrop, base + "-flat.png");
-				save(diff, base + "-diff.png");
+				if (bad > 0)
+					save(diff, base + "-diff.png");
 				save(ang.toPixels(), base + "-angle.png");
 				// the level view as the tiles look at it: the case's cells, a colour a level
 				final lvView = new View(false, 1);
@@ -1112,14 +1507,21 @@ class SquareCheck {
 				save(Raster.render(model(map2, sx, sy, sx + r.slotW, sy + r.slotH, 1, cs.roads != null, true), lvView, w, h).toPixels(), base + "-levels.png");
 				final dw = w * 2, dh = h * 2;
 				final pct = 100.0 * (w * h - bad) / (w * h);
+				// an exact case's card too, with no different pixels to show: what was compared, so a reader
+				// sees the check looks at the right thing; its pictures load as its box is opened
+				final lazy = bad == 0 ? ' loading="lazy"' : '';
 				var card = '<div class="card' + (bad > 0 ? " flag" : "") + '"><div class="lab">' + esc(cs.label) + '  <b>'
 					+ (bad == 0 ? "100%" : (Math.floor(pct * 100) / 100) + "%, " + bad + " px in " + Lambda.count(badCells) + " cells") + '</b></div><div class="imgs">';
-				card += '<figure><img src="' + base + '-tiles.png" width="' + dw + '" height="' + dh + '"><figcaption>tiles (engine, captured art)</figcaption></figure>';
-				card += '<figure><img src="' + base + '-flat.png" width="' + dw + '" height="' + dh + '"><figcaption>3D solids</figcaption></figure>';
-				card += '<figure><img src="' + base + '-diff.png" width="' + dw + '" height="' + dh + '"><figcaption>different pixels</figcaption></figure>';
-				card += '<figure><img src="' + base + '-levels.png" width="' + dw + '" height="' + dh + '"><figcaption>3D, a colour a level</figcaption></figure>';
-				card += '<figure><img src="' + base + '-angle.png" width="' + aw + '" height="' + ah + '"><figcaption>3D, a colour a level, turned</figcaption></figure></div></div>';
-				cards.push({html: card, bad: bad});
+				card += '<figure><img src="' + base + '-tiles.png" width="' + dw + '" height="' + dh + '"' + lazy + '><figcaption>tiles (engine, captured art)</figcaption></figure>';
+				card += '<figure><img src="' + base + '-flat.png" width="' + dw + '" height="' + dh + '"' + lazy + '><figcaption>3D solids</figcaption></figure>';
+				if (bad > 0)
+					card += '<figure><img src="' + base + '-diff.png" width="' + dw + '" height="' + dh + '"><figcaption>different pixels</figcaption></figure>';
+				card += '<figure><img src="' + base + '-levels.png" width="' + dw + '" height="' + dh + '"' + lazy + '><figcaption>3D, a colour a level</figcaption></figure>';
+				card += '<figure><img src="' + base + '-angle.png" width="' + aw + '" height="' + ah + '"' + lazy + '><figcaption>3D, a colour a level, turned</figcaption></figure></div></div>';
+				if (bad > 0)
+					cards.push({html: card, bad: bad});
+				else
+					exactCards.add(card);
 			}
 			allBad += catBad;
 			allPx += catPx;
@@ -1130,8 +1532,9 @@ class SquareCheck {
 			for (c in cards)
 				html.add(c.html);
 			html.add('</div>');
-			if (exactLabels.length > 0)
-				html.add('<details><summary>' + exact + ' exact cases</summary><p class="small">' + esc(exactLabels.join("; ")) + '</p></details>');
+			if (exact > 0)
+				html.add('<details' + (cards.length == 0 ? ' open' : '') + '><summary>' + exact + ' exact cases' + Tile3D.shownExactNote(cat.cases.length)
+					+ '</summary><div class="grid">' + exactCards.toString() + '</div></details>');
 			html.add('</section>');
 			summary.add('<li><a href="#' + cat.id + '">' + esc(cat.title) + '</a>: ' + exact + ' / ' + cat.cases.length + ' cases exact, ' + pct + '% of pixels</li>');
 			results.push({grid: "square", category: cat.id, exact: exact, cases: cat.cases.length, pct: pct});
@@ -1140,16 +1543,23 @@ class SquareCheck {
 			results.push({grid: "square", category: f.cat.id, exact: 0, cases: f.cat.cases.length, pct: 0, error: f.error});
 		for (f in failed)
 			html.add('<section><h2>' + esc(f.cat.title) + '</h2><p class="err">Could not build: ' + esc(f.error) + '</p></section>');
+		redrawn(runs, html, summary, results);
 
 		// ---- the pieces: which the engine put on cells that look different in 3D ----
 		final pieces = new StringBuf();
 		final clean = [];
 		final unused = [];
+		var shared = 0;
 		var conflicted = 0;
 		for (i in 0...slots.length) {
 			final order = lookOrder[i];
 			if (order.length == 0) {
-				unused.push(slots[i].label);
+				// no cell it covers alone: a piece never seen, or one that shares its cells (a terrain's, a
+				// transition's), captured all the same
+				if (!votes[i].iterator().hasNext())
+					unused.push(slots[i].label);
+				else
+					shared++;
 				continue;
 			}
 			var total = 0;
@@ -1196,13 +1606,14 @@ summary{cursor:pointer;margin:12px 0;color:#9ab}
 </style></head><body><h1>Tiles captured from 3D</h1>
 <p>The tileset here has no drawn art. A first pass gives every tile of it (the 47 edge pieces, the 16 road pieces, every side, stair, cut and bridge piece) a colour of its own and lets the engine draw every case: the colour on each cell says which piece the engine chose there. The 3D of that cell, as the tiles look at it, becomes the piece. A piece the engine puts on cells that look different in 3D takes its most common look; the second pass draws every case with the captured pieces and compares each pixel with the 3D. Magenta pixels are where the engine’s choice of pieces cannot draw what the solids show.</p>
 <p><b>All cases: ' + allPct + '% of pixels the same.</b> ' + conflicted + ' pieces are drawn on cells that look different in 3D; '
-			+ clean.length + ' have one look; ' + unused.length + ' are never drawn' + (mixed.length > 0 ? '; ' + mixed.length + ' cells showed more than one piece' : '') + '.</p><ul>'
+			+ clean.length + ' have one look; ' + shared + ' are captured where they share their cells (a terrain\'s, a transition\'s, an overlay\'s), so they have no look of their own here; '
+			+ unused.length + ' never show' + (mixed.length > 0 ? '; ' + mixed.length + ' cells showed more than one piece (fences and objects, which reach past their cells, left out)' : '') + '.</p><ul>'
 			+ summary.toString() + '<li><a href="#pieces">The pieces with more than one look</a></li><li><a href="#atlas">The captured atlas</a></li></ul>'
 			+ html.toString()
 			+ '<section id="pieces"><h2>Pieces with more than one look in 3D</h2><p>The first look is the one used; hover a look for where it is.</p><div class="grid">' + pieces.toString() + '</div>'
-			+ '<p class="small">One look: ' + esc(clean.join(", ")) + '</p><p class="small">Never drawn: ' + esc(unused.join(", ")) + '</p>'
+			+ '<p class="small">One look: ' + esc(clean.join(", ")) + '</p><p class="small">Never shown (no case draws it, or something is always drawn over it): ' + esc(unused.join(", ")) + '</p>'
 			+ (mixed.length > 0 ? '<p class="small">Cells with more than one piece: ' + esc(mixed.slice(0, 40).join("; ")) + '</p>' : '')
-			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges; then the autotiles of the terrains (sand, snow, dirt, the path, the transition), each from a row of its own. Checked magenta: never drawn.</p><img src="atlas.png" width="768"></section></body></html>';
+			+ '</section><section id="atlas"><h2>The captured atlas</h2><p>Rows 1-3: the 47 edge pieces (blob47); row 4: the 16 road pieces (connect16); then the sides (one level, two levels), stairs, cuts and bridges; then the autotiles of the terrains, each from a row of its own; then the canopy, the fence, the objects. Flat grey: no piece there. Grey stripes: a piece that never shows (no case draws it, or something is always drawn over it: a terrain\'s edge under a transition). Checked magenta: pixels of a piece that shows that never show themselves (under its neighbours, or past what the cases reach).</p><img src="atlas.png" width="768"></section></body></html>';
 		sys.io.File.saveContent(OUT + "/index.html", page);
 		Tile3D.log("all: " + allPct + "%, " + conflicted + " conflicted pieces, " + mixed.length + " mixed cells; wrote " + OUT + "/index.html");
 	}
