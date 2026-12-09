@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-09 13:06:55</div>
+    <div class="timestamp">Generated: 2026-12-09 15:52:27</div>
     <div class="summary">
         <strong>Summary:</strong> 134 tests,         <span style="color: #4CAF50;">134 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.3s, visual 37.1s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.5s, visual 38.3s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>25476 assertions:</strong>             <span style="color: #4CAF50;">25476 passed</span>
+            <strong>25539 assertions:</strong>             <span style="color: #4CAF50;">25539 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -3844,6 +3844,7 @@
                 <div class="unit-method pass">testAFrameStandsOnItsCellOffTheSquareGrid: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAHexMapDrawsItsHex64TerrainATileACellBackToFront: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testALiftedCellHasItsSideAndItsRisesMetadata: OK <span class="dots">...............</span></div>
+                <div class="unit-method pass">testALiftedCellsSideIsInTheWayOfWhatIsBelowIt: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testALiftedHexMapDrawsInSmallChunksAsInOne: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testALiftedMapDrawsItsEdgeAndAPlatformsTopOnTheRaisedCells: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testALongObjectOnTheHexGridSortsByTheFrontCellUnderEachStrip: OK <span class="dots">...............</span></div>
@@ -3869,6 +3870,7 @@
                 <div class="unit-class-name">TilemapTest</div>
                 <div class="unit-method pass">testA2To1CutTakesTheCellBesideItsCorner: OK <span class="dots">............................</span></div>
                 <div class="unit-method pass">testABoatPassesUnderABridgeAndAWalkerOnItsDeckIsDrawnOverIt: OK <span class="dots">.............</span></div>
+                <div class="unit-method pass">testABottomCornersCutIsSolidInTheBandOfItsFace: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testABottomCutInAStaircaseTakesItsJoinPiece: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testABottomCutsFaceIsSlantedInTheSidesPlace: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testABridgeMustStandBetweenTwoCellsOfOneHigherLevel: OK <span class="dots">........................</span></div>
@@ -3898,6 +3900,7 @@
                 <div class="unit-method pass">testACutCornerIsDrawnInPlaceOfTheEdgeAndAStaircaseOfThemRunsOnTheSlant: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testACutMustStandOnACornerItCanCut: OK <span class="dots">........................</span></div>
                 <div class="unit-method pass">testAFaceEndingBesideABridgesDeckTakesItsInnerEnd: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testAFenceOnCornersCollidesByItsPiecesInASquareAboutTheCorner: OK <span class="dots">..............</span></div>
                 <div class="unit-method pass">testAFenceOnCornersJoinsEachPostToThePostsBesideIt: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAFencesPieceIsCentredOnItsCorner: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAFillFollowsItsParameters: OK <span class="dots">..........</span></div>
@@ -3909,6 +3912,7 @@
                 <div class="unit-method pass">testAHexMapTakesHex64AutotilesOnly: OK <span class="dots">.............................</span></div>
                 <div class="unit-method pass">testAHigherLevelGetsItsEdgeAndASideWithItsMetadata: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testAJoiningCellPlacedOrTakenAwayDrawsTheCellsAroundItAgain: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testALayerCellDrawnByAnAutotileCollidesByItsPiece: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testALayerCellOnASortedRowIsDrawnAfterIt: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testALayerDrawnInPlaceOfTheSide: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testALayersCellIsDrawnFlippedAndTurnedAsItsLegendSays: OK <span class="dots">............</span></div>
@@ -3932,6 +3936,7 @@
                 <div class="unit-method pass">testARepeatInTheDecorPlacesEveryCopyWhereItSays: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testARiseForAnyLevelAndATerrainsOwn: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testARiseTheTilesetHasNotIsAnError: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testARisesPiecesHaveTheirOwnShapes: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testARiversEndOpensOneSideIntoTheWaterItTouches: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testARulePlacesItsCellsByTheTerrainTheMapsOwnCellsWinning: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testARulePlacesTurnedCells: OK <span class="dots">....</span></div>
@@ -3961,6 +3966,7 @@
                 <div class="unit-method pass">testATileOffsetMovesThePictureNotWhereItSorts: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testATileOffsetWidensTheViewOfAChunk: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testATilesetOfThingsToPlaceHasNoTerrain: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testATopCornersCutShowsTheLevelBelowInItsTriangle: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testATransitionFromNoneIsTheMapsEdge: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testATransitionIsDrawnOnACellsGroundWhereItMeetsItsTerrain: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testATransitionIsDrawnWhereTheTwoTerrainsMeetAndNothingElse: OK <span class="dots">...........</span></div>
@@ -3976,6 +3982,7 @@
                 <div class="unit-method pass">testAnObjectAmongTheActorsGoesWithItsChunk: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAnObjectIsPlacedAndRemovedAtItsAnchorAndCoversNoOther: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testAnObjectMayBeDrawnWithTheLayerInstead: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAnObjectOfSeveralCellsHasItsShapeInItsWholeFootprint: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAnObjectOfSeveralCellsStandsAmongTheActorsOnItsAnchor: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testAnObjectReachingIntoTheViewIsDrawnWithItsChunk: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAnObjectTallerThanItsSizeSortsAtTheBottomOfItsCells: OK <span class="dots">....</span></div>
@@ -3994,7 +4001,7 @@
                 <div class="unit-method pass">testChangesRedrawAndLeaveTheFileAlone: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testChunkBordersDrawTheSameAsOneChunk: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testChunksAreDrawnWhereTheyAreAndTheMapReadsTheSame: OK <span class="dots">...............</span></div>
-                <div class="unit-method pass">testCollideErrors: OK <span class="dots">................................</span></div>
+                <div class="unit-method pass">testCollideErrors: OK <span class="dots">...........................................</span></div>
                 <div class="unit-method pass">testCornerPiecesAreForTheSquareGridAndInTheSheet: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testCullingHidesTheChunksOutOfView: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testDecorAndActorsAreSortedByTheirFeet: OK <span class="dots">.....</span></div>
