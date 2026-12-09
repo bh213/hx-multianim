@@ -3,7 +3,7 @@ import bh.base.TileMap;
 import bh.base.TileGrid;
 import bh.multianim.MultiAnimBuilder;
 
-typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>, ?doors:Array<String>, ?platform:Bool};
+typedef GCase = {label:String, levels:Array<String>, ?terrain:Array<String>, ?doors:Array<String>, ?platform:Bool, ?byLevel:Bool};
 typedef GCategory = {id:String, title:String, about:String, cases:Array<GCase>, ?probe:Bool};
 
 /** The chunks and changes checks' results over a setup: cases tried, exact, pixels, the worst kept to be shown. **/
@@ -84,6 +84,9 @@ class GridCheck {
 			case "path": 0xB89A6A;
 			case "water": 0x3F6FC4;
 			case "river": 0x5FA8E8;
+			case "heath": 0xB0A848;
+			case "rock": 0x8E8E96;
+			case "snow": 0xEEF1F6;
 			default: GRASS;
 		}
 	}
@@ -104,11 +107,35 @@ class GridCheck {
 	static var canopyRow = 0;
 
 	/**
+		A terrain a level on the lifted cases (`byLevel`): grass on the ground, heath one up, rock two,
+		snow three, each with its own edge (`edge heath: …`), so a top drawn at the wrong height shows in
+		its colour, and the edges are chosen by the terrain on top.
+	**/
+	static final HEIGHTS = ["grass", "heath", "rock", "snow"];
+	static final HEIGHT_CHARS = [".", "h", "k", "n"];
+	static var heightEdgeRows:Array<Int> = [];
+
+	/** A case's terrain from its levels: each ground cell the terrain of its level, a platform's cell grass. **/
+	static function byLevel(levels:Array<String>):Array<String> {
+		return [for (r in levels) [for (i in 0...r.length) {
+			final d = Std.parseInt(r.charAt(i));
+			d == null ? "." : HEIGHT_CHARS[Std.int(Math.min(d, HEIGHTS.length - 1))];
+		}].join("")];
+	}
+
+	/** A case whose terrain is its levels'. **/
+	static function leveled(label:String, levels:Array<String>):GCase
+		return {label: label, levels: levels, terrain: byLevel(levels), byLevel: true};
+
+	/**
 		The ground and the side pieces: one rise toward down (`s`, its ends `sL`/`sR`, `s1` one cell long), or
 		with `faces` a rise for each face, its pieces masked to its face (`seg`, a segment of the lower outline).
 	**/
 	static function pieces(s:Setup):Array<{name:String, frames:Int, side:Bool, seg:Int}> {
 		final out = [{name: "grass", frames: 1, side: false, seg: -1}, {name: "water", frames: 1, side: false, seg: -1}];
+		for (t in HEIGHTS)
+			if (t != "grass")
+				out.push({name: t, frames: 1, side: false, seg: -1});
 		final names = s.faces == null ? [""] : s.faces;
 		for (i in 0...names.length)
 			for (end in ["", "L", "R", "1"])
@@ -221,7 +248,7 @@ class GridCheck {
 					setAt(rows, n[b].x, n[b].y, 1);
 					on.push(s.edgeNames[b]);
 				}
-			cases.push({label: "raised with " + (on.length == 0 ? "none" : on.join(" ")), levels: rows});
+			cases.push(leveled("raised with " + (on.length == 0 ? "none" : on.join(" ")), rows));
 		}
 		return cases;
 	}
@@ -253,7 +280,7 @@ class GridCheck {
 			} else
 				for (b in 0...6)
 					setAt(rows, n[b].x, n[b].y, v[b]);
-			cases.push({label: "two up, around " + v.join(""), levels: rows});
+			cases.push(leveled("two up, around " + v.join(""), rows));
 		}
 		return cases;
 	}
@@ -282,7 +309,7 @@ class GridCheck {
 			for (y in 1...h - 1)
 				for (x in 1...w - 1)
 					setAt(rows, x, y, Std.int(Math.min(3, Math.floor(lv[y * w + x]))));
-			cases.push({label: "hills, seed " + seed, levels: rows});
+			cases.push(leveled("hills, seed " + seed, rows));
 		}
 		return cases;
 	}
@@ -296,7 +323,7 @@ class GridCheck {
 	static function openings(s:Setup):Array<GCase> {
 		final cases = [];
 		for (c in raised(s))
-			cases.push({label: "doors, " + c.label, levels: c.levels});
+			cases.push(leveled("doors, " + c.label, c.levels));
 		for (seed in 1...41) {
 			var st = seed * 15485863;
 			inline function rnd():Float {
@@ -317,7 +344,7 @@ class GridCheck {
 						setAt(rows, x, y, level);
 				}
 			}
-			cases.push({label: "doors, walls, seed " + seed, levels: rows});
+			cases.push(leveled("doors, walls, seed " + seed, rows));
 		}
 		return cases;
 	}
@@ -340,7 +367,7 @@ class GridCheck {
 						n++;
 					}
 			if (n > 0)
-				out.push({label: c.label, levels: c.levels, doors: doors});
+				out.push({label: c.label, levels: c.levels, terrain: c.terrain, byLevel: c.byLevel, doors: doors});
 		}
 		return out;
 	}
@@ -642,6 +669,16 @@ class GridCheck {
 			slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH, mask: edgeMask,
 				label: "canopy #" + i, terrainPiece: false});
 		row += edgeRows;
+		// the edges of the terrains a level, each a block as the edge's
+		heightEdgeRows = [];
+		for (t in HEIGHTS)
+			if (t != "grass") {
+				heightEdgeRows.push(row);
+				for (i in 0...s.edgeCount)
+					slots.push({entry: null, frame: i, x: (i % PER) * PITCH, y: (row + Std.int(i / PER)) * PITCH, w: PITCH, h: PITCH, mask: edgeMask,
+						label: t + " edge #" + i, terrainPiece: false});
+				row += edgeRows;
+			}
 		// the terrains' autotiles, each from a row of its own; a corner format's tile is a cell's shape centred on a corner
 		terrainRows = [];
 		for (a in terrainAutotiles(s)) {
@@ -665,6 +702,18 @@ class GridCheck {
 		final terrains = terrainAutotiles(s);
 		b.add('#genCanopy autotile { format: ' + s.edge + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + canopyRow * PITCH + ', '
 			+ (PER * PITCH) + ', ' + Std.int((s.edgeCount + PER - 1) / PER) * PITCH + '] }\n');
+		final heightEdges = new StringBuf();
+		final heightTerrains = new StringBuf();
+		var hi = 0;
+		for (t in HEIGHTS)
+			if (t != "grass") {
+				final name = "genEdge" + t.charAt(0).toUpperCase() + t.substr(1);
+				b.add('#' + name + ' autotile { format: ' + s.edge + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + heightEdgeRows[hi] * PITCH
+					+ ', ' + (PER * PITCH) + ', ' + (edgeRows * PITCH) + '] }\n');
+				heightEdges.add('    edge ' + t + ': ' + name + '\n');
+				heightTerrains.add('    terrain ' + t + ' { cells: "' + t + '" }\n');
+				hi++;
+			}
 		for (i in 0...terrains.length) {
 			final a = terrains[i];
 			b.add('#' + a.name + ' autotile { format: ' + a.format + ' tileSize: ' + PITCH + ' file: "gen/' + file + '" region: [0, ' + terrainRows[i] * PITCH + ', '
@@ -673,7 +722,7 @@ class GridCheck {
 		final moved = s.terrainOffset == null ? '' : ' offset: 0, -' + s.terrainOffset;
 		b.add('#gen tileset {\n    ' + s.gridLine + '\n    lift: ' + s.lift + '\n'
 			+ (s.tileOffset == null ? '' : '    tileOffset: ' + s.tileOffset[0] + ', ' + s.tileOffset[1] + '\n')
-			+ '    atlas: "genA"\n    edge: genEdge\n    terrain grass { cells: "grass" }\n'
+			+ '    atlas: "genA"\n    edge: genEdge\n' + heightEdges.toString() + '    terrain grass { cells: "grass" }\n' + heightTerrains.toString()
 			+ '    terrain water { cells: "water" }\n    terrain sand { autotile: genSand' + moved + ' }\n    terrain dirt { autotile: genDirt' + moved
 			+ ' }\n    terrain path { autotile: genPath over: true }\n'
 			+ (s.grid.kind == Hex ? '    terrain river { autotile: genRiver over: true mouth: water }\n' : '')
@@ -688,7 +737,7 @@ class GridCheck {
 		final w = c.levels[0].length;
 		final terrain = c.terrain != null ? c.terrain : fill(w, c.levels.length, ".");
 		return "#" + name + " tilemap { tileset: gen size: " + w + ", " + c.levels.length
-			+ ' legend { ".": grass, "~": water, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path'
+			+ ' legend { ".": grass, "~": water, "s": sand, "d": dirt, "p": grass + path, "q": dirt + path, "r": sand + path, "h": heath, "k": rock, "n": snow'
 			+ (s.grid.kind == Hex ? ', "v": grass + river' : '') + ' } terrain: ['
 			+ q(terrain) + "] " + (c.platform == true ? 'levels { legend { "c": 1 canopy, "C": 2 canopy } rows: [' + q(c.levels) + "] }" : "levels: [" + q(c.levels) + "]")
 			+ (c.doors != null ? ' layer doors { legend { "D": door } rows: [' + q(c.doors) + '] }' : '') + " }\n";
@@ -845,14 +894,17 @@ class GridCheck {
 		final w = c.levels[0].length, h = c.levels.length;
 		for (j in 1...cat.cases.length) {
 			final o = cat.cases[(k + j) % cat.cases.length];
-			if (o.levels.length == h && o.levels[0].length == w)
+			if (o.levels.length == h && o.levels[0].length == w) {
+				final levels = MapEdits.mix(c.levels, o.levels, MapEdits.isDigit);
 				return {
 					label: c.label + ", mixed",
-					levels: MapEdits.mix(c.levels, o.levels, MapEdits.isDigit),
-					terrain: o.terrain ?? fill(w, h, "."),
+					levels: levels,
+					// a terrain a level: the mix's levels'
+					terrain: c.byLevel == true ? byLevel(levels) : o.terrain ?? fill(w, h, "."),
 					doors: c.doors == null ? null : o.doors ?? fill(w, h, " "),
 					platform: c.platform,
 				};
+			}
 		}
 		return null;
 	}

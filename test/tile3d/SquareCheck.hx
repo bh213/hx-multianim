@@ -23,6 +23,8 @@ typedef Category = {
 	cases:Array<Case>,
 	/** The map's tilesets, `gen` when null (`gen, gen2`: several made one). **/
 	?tilesets:String,
+	/** The terrain a level (`HEIGHT_CHARS`): grass on the ground, heath one up, rock two, each with its own edge. **/
+	?byLevel:Bool,
 }
 
 /** A tile of the generated atlas: an atlas entry's frame, or an autotile's index. **/
@@ -111,14 +113,36 @@ class SquareCheck {
 		{name: "c2side", frames: 2}, {name: "c2left", frames: 2}, {name: "c2right", frames: 2}, {name: "c2single", frames: 2},
 		{name: "c2inL", frames: 2}, {name: "c2inR", frames: 2}, {name: "c2sInL", frames: 2}, {name: "c2sInR", frames: 2}, {name: "c2sIn", frames: 2},
 		{name: "doorA", frames: 1}, {name: "doorB", frames: 1}, {name: "doorC", frames: 1}, {name: "duney", frames: 1}, {name: "muddy", frames: 1},
+		{name: "heath", frames: 1}, {name: "rock", frames: 1},
 	];
+
+	/**
+		The terrains a level of the raised cases (`byLevel`), by their legend characters: a top drawn at the
+		wrong height shows in its colour, and each has an edge of its own (`edge heath: …`), chosen by the
+		terrain on top.
+	**/
+	static final HEIGHT_CHARS = [".", "h", "k"];
+	static final HEIGHT_EDGES = ["heath", "rock"];
+	static var heightEdgeRows:Array<Int> = [];
+
+	/** Rows of terrain from rows of levels: each digit's terrain, anything else grass. **/
+	static function byLevel(levels:Array<String>):Array<String> {
+		return [for (r in levels) [for (i in 0...r.length) {
+			final d = Std.parseInt(r.charAt(i));
+			d == null ? "." : HEIGHT_CHARS[Std.int(Math.min(d, HEIGHT_CHARS.length - 1))];
+		}].join("")];
+	}
 
 	static final TILESET = '
 #gen tileset {
     tileSize: 16
     atlas: "genA"
     edge: genEdge
+    edge heath: genEdgeHeath
+    edge rock: genEdgeRock
     terrain grass { cells: "grass" }
+    terrain heath { cells: "heath" }
+    terrain rock { cells: "rock" }
     terrain water { cells: "water" }
     terrain sand { autotile: genSand }
     terrain snow { autotile: genSnow }
@@ -280,6 +304,14 @@ class SquareCheck {
 			slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: (row + Std.int(i / 16)) * T, w: T, h: T,
 				label: "canopy " + pieceLabel("blob47", i), layer: -1});
 		row += 3;
+		heightEdgeRows = [];
+		for (t in HEIGHT_EDGES) {
+			heightEdgeRows.push(row);
+			for (i in 0...47)
+				slots.push({entry: null, frame: 0, frames: 1, x: (i % 16) * T, y: (row + Std.int(i / 16)) * T, w: T, h: T,
+					label: t + " edge " + pieceLabel("blob47", i), layer: -1});
+			row += 3;
+		}
 		fenceRow = row;
 		for (i in 0...16)
 			slots.push({entry: null, frame: 0, frames: 1, x: i * T, y: row * T, w: T, h: T, label: "fence #" + i + " (joins " + dirs(i, ["N", "E", "S", "W"]) + ")",
@@ -319,6 +351,12 @@ class SquareCheck {
 				+ ', 256, ' + rows * T + '] }\n');
 		}
 		b.add('#genCanopy autotile { format: blob47 tileSize: 16 file: "gen/' + file + '" region: [0, ' + canopyRow * T + ', 256, 48] }\n');
+		for (i in 0...HEIGHT_EDGES.length) {
+			final t = HEIGHT_EDGES[i];
+			b.add('#genEdge' + t.charAt(0).toUpperCase() + t.substr(1) + ' autotile { format: blob47 tileSize: 16 file: "gen/' + file + '" region: [0, '
+				+ heightEdgeRows[i] * T + ', 256, 48] }
+');
+		}
 		b.add('#genFence autotile { format: connect16 tileSize: 16 file: "gen/' + file + '" region: [0, ' + fenceRow * T + ', 256, 16] }\n');
 		// the objects' frames, in an atlas of their own
 		b.add('#genO atlas2("gen/' + file + '") {\n');
@@ -726,6 +764,8 @@ class SquareCheck {
 			case "dirt": 0x8B5A2B;
 			case "sand": 0xD8C27A;
 			case "snow": 0xE8EEF4;
+			case "heath": 0xB0A848;
+			case "rock": 0x8E8E96;
 			case "path": 0xB89A6A;
 			case "dune": 0xC9A86A;
 			case "mud": 0x6B4A30;
@@ -928,12 +968,12 @@ class SquareCheck {
 	static function categories():Array<Category> {
 		return [
 			{
-				id: "raised", title: "Raised: two levels", levelsLegend: null, defaultTerrain: ".", cases: raisedTwo(1),
-				about: "Every 3 x 3 patch with its centre raised one level (256)."
+				id: "raised", title: "Raised: two levels", levelsLegend: null, defaultTerrain: ".", cases: raisedTwo(1), byLevel: true,
+				about: "Every 3 x 3 patch with its centre raised one level (256); grass on the ground, heath one up."
 			},
 			{
-				id: "raised3", title: "Raised: three levels", levelsLegend: null, defaultTerrain: ".", cases: raisedThree(1),
-				about: "A centre two levels up; each side 0, 1 or 2, each corner the lower of its two sides (81)."
+				id: "raised3", title: "Raised: three levels", levelsLegend: null, defaultTerrain: ".", cases: raisedThree(1), byLevel: true,
+				about: "A centre two levels up; each side 0, 1 or 2, each corner the lower of its two sides (81); grass on the ground, heath one up, rock two."
 			},
 			{
 				id: "stairs", title: "Stairs", levelsLegend: '"/": ramp stairs', defaultTerrain: ".", cases: stairs(1),
@@ -972,8 +1012,8 @@ class SquareCheck {
 				about: "A canopy with its own top (an edge autotile over all of it) and sides (its own rises) in every patch of the raised cases, one and two levels (337)."
 			},
 			{
-				id: "doors", title: "Doors in a side's place (draw: side)", levelsLegend: null, defaultTerrain: ".", cases: doors(),
-				about: "A door on each middle cell of a plateau's face one and two levels high, and on a step's two faces (13)."
+				id: "doors", title: "Doors in a side's place (draw: side)", levelsLegend: null, defaultTerrain: ".", cases: doors(), byLevel: true,
+				about: "A door on each middle cell of a plateau's face one and two levels high, and on a step's two faces (13); grass on the ground, heath one up, rock two."
 			},
 			{
 				id: "dune", title: "Terrain: a dune (blob47, raised a hair)", levelsLegend: null, defaultTerrain: ".", cases: terrainPatches("u"),
@@ -1049,7 +1089,7 @@ class SquareCheck {
 					put(fences, x0, y0 + y, c.fences[y]);
 			}
 		}
-		return {levels: levels, terrain: terrain, roads: hasRoads ? roads : null, things: hasThings ? things : null, fences: hasFences ? fences : null};
+		return {levels: levels, terrain: cat.byLevel == true ? byLevel(levels) : terrain, roads: hasRoads ? roads : null, things: hasThings ? things : null, fences: hasFences ? fences : null};
 	}
 
 	static function mapSource(cat:Category, name:String, slotW:Int, slotH:Int):String {
@@ -1061,7 +1101,7 @@ class SquareCheck {
 		final tilesets = cat.tilesets ?? "gen";
 		final second = tilesets.indexOf("gen2") >= 0, objects = tilesets.indexOf("genObjects") >= 0;
 		var s = "#" + name + " tilemap {\n    tileset: " + tilesets + "\n    size: " + W + ", " + H + "\n";
-		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path, "u": dune, "m": mud'
+		s += '    legend { ".": grass, "~": water, "s": sand, "n": snow, "d": dirt, "p": grass + path, "q": dirt + path, "w": water + path, "u": dune, "m": mud, "h": heath, "k": rock'
 			+ (second ? ', "o": moss' : '') + ' }\n';
 		s += "    terrain: [\n        " + q(terrain) + "\n    ]\n";
 		if (cat.levelsLegend != null)
@@ -1129,7 +1169,7 @@ class SquareCheck {
 			final rows = mapRows(cat, r.slotW, r.slotH);
 			final mixedCat:Category = {
 				id: cat.id + "-mix", title: cat.title, about: cat.about, levelsLegend: cat.levelsLegend, defaultTerrain: cat.defaultTerrain, tilesets: cat.tilesets,
-				cases: [for (i in 0...cat.cases.length) mixCase(cat.cases[i], cat.cases[(i + 1) % cat.cases.length], cat.defaultTerrain)],
+				byLevel: cat.byLevel, cases: [for (i in 0...cat.cases.length) mixCase(cat.cases[i], cat.cases[(i + 1) % cat.cases.length], cat.defaultTerrain)],
 			};
 			final mixed = mapRows(mixedCat, r.slotW, r.slotH);
 			final map = buildMap(cat, "ids.png", r.name, r.slotW, r.slotH);
