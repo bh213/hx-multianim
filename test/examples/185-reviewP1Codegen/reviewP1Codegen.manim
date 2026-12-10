@@ -1,0 +1,79 @@
+version: 1.0
+
+// The codegen P1s of the 2026-09-26 review, builder against @:manim (ReviewP1CodegenTest)
+
+#tones palette { #FF0000, #00FF00, #0000FF }
+
+// CG-25: an enum names the tile; a fractional index is truncated
+#rpTileName programmable(kind:[Arrow_dir0, Arrow_dir1]=Arrow_dir1, f:int=3) {
+  #byKind bitmap(sheet("crew2", $kind)): 0, 0
+  #byIndex bitmap(sheet("crew2", "Arrow_dir0", $f / 2)): 40, 0
+}
+
+// CG-30: a pixels rect's size from an expression (param-dependent and constant)
+#rpPixelsRect programmable(w:int=7) {
+  #px pixels(
+    rect 0, 0, $w / 2, 3, #FF0000
+  ): 0, 0
+  #pxs pixels(
+    rect 0, 0, 5 * 0.5, 3, #00FF00
+  ): 0, 10
+}
+
+// CG-31: palette and array indices from a division
+#rpIndices programmable(n:int=3, items:array=[zero, one, two]) {
+  #sw bitmap(generated(color(4, 4, palette(tones, $n / 2)))): 0, 0
+  #lbl text(dd, $items[$n / 2], #ffffff): 0, 10
+}
+
+// CG-37: a sheet's frame name and picture in a repeat built at run time
+#rpTilesVars programmable() {
+  repeatable($i, tiles($t, $nm, "demo")) {
+    @($i < 3) text(dd, $nm, #ffffff): 0, $i * 10
+    @($i < 3) bitmap(center($t)): 100, $i * 30
+    @($i < 3) #named[$i] bitmap($t): 200, $i * 30
+  }
+}
+
+// DEC-4: the values setParameter takes, the same in both backends
+#rpContract programmable(lvl:1..5=2, count:uint=0, on:bool=false, label:string="x", f:float=0.5) {
+  #lbl text(dd, $label, #ffffff): 0, 0
+  @(on => true) #onMark bitmap(generated(color(4, 4, #ff0000))): 0, 10
+  #lvlBox bitmap(generated(color($lvl, 4, #00ff00))): 0, 20
+}
+
+// Text that looks like a number is text: compared and joined as text in both backends
+#rpTextNumbers programmable(a:string="10", b:string="9") {
+  #lt bitmap(generated(color(?($a < $b) 7 : 3, 4, #ffffff))): 0, 0
+  #sum text(dd, '${$a + $b}', #ffffff): 0, 10
+}
+
+// Text against a number inside ${}: added when the text reads as a number, joined when it does not
+#rpTextPlusNumber programmable(n:string="40", w:string="abc", k:[low,high]=high) {
+  #num text(dd, '${$n + 2}', #ffffff): 0, 0
+  #chain text(dd, '${$n + 2 + 3}', #ffffff): 0, 10
+  #word text(dd, '${$w + 2}', #ffffff): 0, 20
+  #both text(dd, '${$n + $w}', #ffffff): 0, 30
+  #neg text(dd, '${-$n + 1}', #ffffff): 0, 40
+  #negWord text(dd, '${-$w + 1}', #ffffff): 0, 50
+  #enumPlus text(dd, '${$k + 1}', #ffffff): 0, 60
+}
+
+// A [name] the styles do not declare is text, and [/] closes the declared style around it
+#rpRichParam programmable(t:string="") {
+  #rt richText(dd, $t, #ffffff, styles: {gold: color(#ffcc00)}): 0, 0
+}
+
+// .x / .y of a hex cell chain, in either position, constant and from a parameter
+#rpHexChainAxis programmable(k:int=1) {
+  hex: pointy(16, 16)
+  #inX bitmap(generated(color(1, 1, #ff0000))): $hex.cube(1, -1, 0).hexCorner(0, 1.0).x, 0
+  #inY bitmap(generated(color(1, 1, #ff0000))): 0, $hex.cube(1, -1, 0).hexCorner(0, 1.0).y
+  #off bitmap(generated(color(1, 1, #ff0000))): $hex.cube(1, -1, 0).offset(3, 4).x, $hex.cube(1, -1, 0).offset(3, 4).y
+  #dyn bitmap(generated(color(1, 1, #ff0000))): $hex.offset($k, 1).hexEdge(0, 1.0).x, $hex.offset($k, 1).hexEdge(0, 1.0).y
+}
+
+// A plain int parameter: NaN and infinities are no whole numbers
+#rpIntParam programmable(n:int=0) {
+  #lbl text(dd, $n, #ffffff): 0, 0
+}

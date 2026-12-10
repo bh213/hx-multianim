@@ -1,0 +1,9 @@
+bridges.png
+  16x16 pieces: water (two), a plank bridge (its deck running east-west with its two ends, the legs
+  under it, its deck running north-south with its two ends), a stone bridge two rows wide (each
+  row's deck with its two ends, the arches under it and their two abutments), and a row copied
+  from test/res/cuts/cuts.png (grass, two, and a plateau's dirt face: left, middle, right), so one
+  sheet holds a tileset's cells. Drawn for hx-multianim's tile map test of bridges
+  (test/examples/199-tilemapBridges), dedicated to the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

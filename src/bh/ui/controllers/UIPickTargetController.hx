@@ -56,7 +56,7 @@ class UIPickTargetController extends UIInteractionController {
 		super(integration, resultCallback);
 		this.config = config;
 		this.highlightParam = config.highlightParam != null ? config.highlightParam : "highlight";
-		this.highlightValue = config.highlightValue != null ? config.highlightValue : "valid";
+		this.highlightValue = config.highlightValue != null ? config.highlightValue : "accept";
 		this.highlightResetValue = config.highlightResetValue != null ? config.highlightResetValue : "none";
 	}
 
@@ -97,7 +97,7 @@ class UIPickTargetController extends UIInteractionController {
 	/** Intercept interactive/card click events. */
 	override public function onScreenEvent(event:UIScreenEvent, source:Null<UIElement>):Void {
 		switch event {
-			case UIInteractiveEvent(UIClick, id, _):
+			case UIInteractiveEvent(UIClick, id, _, _):
 				// Check card hand first
 				if (config.cardHand != null) {
 					final cardId = config.cardHand.findCardIdByInteractiveId(id);
@@ -111,7 +111,7 @@ class UIPickTargetController extends UIInteractionController {
 					complete(PickTargetResult.TargetInteractive(id));
 					return;
 				}
-			case UIInteractiveEvent(UIPush, id, _):
+			case UIInteractiveEvent(UIPush, id, _, _):
 				// Suppress card drag
 				if (config.cardHand != null) {
 					final cardId = config.cardHand.findCardIdByInteractiveId(id);

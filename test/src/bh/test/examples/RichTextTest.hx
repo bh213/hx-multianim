@@ -181,6 +181,32 @@ class RichTextTest extends BuilderTestBase {
 		Assert.equals("[unclosed", result);
 	}
 
+	// PRS-24: a [word] nothing closes is text, not an HTML tag Heaps cannot parse
+	@Test
+	public function testConvertStyleTagNothingClosesIsText():Void {
+		Assert.equals("Press [A] to jump", TextMarkupConverter.convert("Press [A] to jump"));
+		Assert.equals("Press [A] to <damage>jump</damage>", TextMarkupConverter.convert("Press [A] to [damage]jump[/]"));
+		Assert.equals("<damage>x</damage> [B]", TextMarkupConverter.convert("[damage]x[/] [B]"));
+	}
+
+	@Test
+	public function testConvertAlignAndLinkLeftOpenAreClosedAtTheEnd():Void {
+		Assert.equals('<p align="center"><a href="h">text</a></p>', TextMarkupConverter.convert("[align:center][link:h]text"));
+		Assert.equals("a", TextMarkupConverter.convert("a[/]"));
+	}
+
+	@Test
+	public function testRichTextWithUnclosedWordBuilds():Void {
+		var result = BuilderTestBase.buildFromSource("
+			#test programmable() {
+				richText(\"m3x6\", \"Press [A] to jump\", #FFFFFF): 0, 0
+			}
+		", "test");
+		final t = Std.downcast(result.object.getChildAt(0), h2d.HtmlText);
+		Assert.notNull(t);
+		if (t != null) Assert.equals("Press [A] to jump", t.text);
+	}
+
 	// ==================== hasMarkup() ====================
 
 	@Test
@@ -504,6 +530,30 @@ class RichTextTest extends BuilderTestBase {
 
 		Assert.notNull(t.font, "font must not be null after empty-fonts fallback");
 		Assert.equals(origFont, t.font, "font must remain the original when fonts array is empty");
+	}
+
+	// ==================== autoFit on incremental updates ====================
+
+	@Test
+	public function testAutoFitGrowsBackOnIncrementalUpdate():Void {
+		// Regression: an incremental text update re-ran autoFit from the font the last fit
+		// had left on the text, so once a long value pushed it down to a fallback font a
+		// short value could never bring the primary font back.
+		var builder = BuilderTestBase.builderFromSource("
+			#test programmable(label=\"Hi\") {
+				text(m6x11, $label, #FFFFFF, left, 60, lineBreak: false, autoFit: width [m3x6]): 0, 0
+			}
+		");
+		var result = builder.buildWithParameters("test", ["label" => "Hi"], null, null, true);
+		var t = BuilderTestBase.findTextChild(result.object);
+		Assert.notNull(t);
+		var primary = t.font;
+
+		result.setParameter("label", "A VERY LONG NAME INDEED");
+		Assert.notEquals(primary, t.font, "a value too wide for the primary font falls back");
+
+		result.setParameter("label", "Hi");
+		Assert.equals(primary, t.font, "a short value gets the primary font back");
 	}
 
 	// ==================== Hyperlink callback error gating ====================

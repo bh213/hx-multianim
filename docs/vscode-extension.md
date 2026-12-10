@@ -1,309 +1,90 @@
-# VSCode Extension for .manim Language Support
+# VS Code Extension for .manim and .anim
 
-This document describes what the VSCode extension needs to do. The extension lives in a separate repository.
+The extension lives in this repository, in `vscode/`. It gives `.manim` and `.anim` files syntax
+highlighting, a language configuration, and a client for the language server built from `lsp/`.
 
-## Overview
-
-The extension provides:
-1. **Syntax highlighting** via TextMate grammars for `.manim` files
-2. **Language Server client** that launches the Haxe-compiled LSP server from hx-multianim
-3. **Language configuration** for bracket matching, comment toggling, folding
-
-The LSP server is compiled from Haxe source in the `hx-multianim` repo (`lsp/` directory) and produces a single `lsp/bin/server.js` file that runs under Node.js.
-
-## Extension Package Structure
+## Layout
 
 ```
-vscode-manim/
-├── package.json
-├── tsconfig.json
-├── .vscodeignore
-├── language-configuration.json
+vscode/
+├── package.json                  # manifest (name "multianim", publisher bh213)
+├── language-configuration.json   # comments, brackets, auto-closing, folding, indentation
 ├── syntaxes/
-│   └── manim.tmLanguage.json
-├── src/
-│   └── extension.ts
-├── server/
-│   └── server.js                  # Copied from hx-multianim/lsp/bin/server.js
-└── README.md
+│   ├── multianim.tmLanguage.json # source.multianim, for .manim
+│   └── anim.tmLanguage.json      # source.anim, for .anim
+├── src/extension.ts              # the language client
+├── server/server.js              # the language server: a committed copy of lsp/bin/server.js
+├── build.js                      # npm run build
+├── drift-check.js                # npm run drift-check
+├── sync-check.js                 # npm run sync-check
+├── install-local.ps1             # build, package and install into local VS Code profiles
+├── tsconfig.json
+└── .vscodeignore
 ```
 
-## package.json
+## Manifest
 
-The extension manifest must declare:
+`package.json` contributes two languages, both using `language-configuration.json`:
 
-### Language contribution
+| Language id | Aliases | Extension | Grammar scope |
+|-------------|---------|-----------|---------------|
+| `multianim` | MultiAnim, manim | `.manim` | `source.multianim` (`syntaxes/multianim.tmLanguage.json`) |
+| `anim` | Anim, State Animation | `.anim` | `source.anim` (`syntaxes/anim.tmLanguage.json`) |
 
-```json
-{
-  "contributes": {
-    "languages": [
-      {
-        "id": "manim",
-        "aliases": ["Manim", "Multi Animation"],
-        "extensions": [".manim"],
-        "configuration": "./language-configuration.json"
-      }
-    ],
-    "grammars": [
-      {
-        "language": "manim",
-        "scopeName": "source.manim",
-        "path": "./syntaxes/manim.tmLanguage.json"
-      }
-    ]
-  }
-}
-```
+`main` is `./out/extension.js` (bundled by `build.js`). There are no `activationEvents`: VS Code
+activates the extension from its language contributions. The one runtime dependency is
+`vscode-languageclient` ^9; the engine is `vscode` ^1.87.
 
-### Activation events
+## Client (`src/extension.ts`)
 
-```json
-{
-  "activationEvents": [
-    "onLanguage:manim"
-  ]
-}
-```
+`activate` starts `server/server.js` under Node over stdio, as `LanguageClient`
+`manimLanguageServer` ("MultiAnim Language Server"), for `file` documents of the languages
+`multianim` and `anim`, and watches `**/*.{manim,anim}`. It logs its version and build time to the
+"MultiAnim" output channel. `deactivate` stops the client.
 
-### Dependencies
+## Language server
 
-```json
-{
-  "dependencies": {
-    "vscode-languageclient": "^9.0.0"
-  },
-  "devDependencies": {
-    "@types/vscode": "^1.85.0",
-    "typescript": "^5.3.0",
-    "esbuild": "^0.19.0"
-  }
-}
-```
+The server is Haxe compiled to JavaScript: `haxe lsp/lsp-server.hxml` (main
+`manim.lsp.ManimLanguageServer`, `-D noheaps`: the parsers without Heaps) writes `lsp/bin/server.js`.
+A `.manim` file is parsed by the library's own `MacroManimParser` (`ManimAnalyzer`), so its
+diagnostics are the engine's parse errors. A `.anim` file is checked by `AnimParserLsp`
+(`AnimAnalyzer`), a lighter validator in `AnimParser.hx` that tokenizes with the engine's lexer and
+checks the structure and top-level keywords, not everything the full parser does. Keyword
+completions and hover come from `ManimKeywordInfo` and `AnimParser`'s `AnimKeywordInfo` table.
 
-## extension.ts — LSP Client
+Capabilities, for both file kinds unless noted:
 
-The extension entry point starts the language server as a child process:
+- Diagnostics, on open, change (full text sync) and save
+- Completions (trigger characters `$`, `#`, `@`, `:`, `(`)
+- Hover
+- Document symbols
+- Go to definition, `.manim` only: `$name` to its parameter, `#name` to the named element
 
-```typescript
-import * as path from 'path';
-import { workspace, ExtensionContext } from 'vscode';
-import {
-  LanguageClient,
-  LanguageClientOptions,
-  ServerOptions,
-  TransportKind,
-} from 'vscode-languageclient/node';
+LSP tests: `haxe lsp/test-lsp.hxml`, then `node lsp/bin/test.js`.
 
-let client: LanguageClient;
+## Building
 
-export function activate(context: ExtensionContext) {
-  // Path to the compiled Haxe LSP server
-  const serverModule = context.asAbsolutePath(
-    path.join('server', 'server.js')
-  );
+In `vscode/`:
 
-  const serverOptions: ServerOptions = {
-    run: { module: serverModule, transport: TransportKind.stdio },
-    debug: { module: serverModule, transport: TransportKind.stdio },
-  };
+- `npm run build` (`build.js`): runs `haxe lsp/lsp-server.hxml` from the repo root, copies
+  `lsp/bin/server.js` to `vscode/server/server.js`, then bundles `src/extension.ts` with esbuild into
+  `out/extension.js`, stamping the build time.
+- `npm run package`: `build`, then `vsce package`.
+- `npm run drift-check` (`drift-check.js --build`): rebuilds the server and compares it with the
+  committed `vscode/server/server.js`, ignoring line endings (the files' own, and `\r\n` escapes
+  inside string literals). Anything else that differs fails. `node vscode/drift-check.js` without
+  `--build` compares against an existing `lsp/bin/server.js`.
+- `npm run sync-check` (`sync-check.js`): lists keywords the parser (`MacroManimParser.hx`:
+  `isKeyword(…, "…")` and `case "…"`) and `syntaxes/multianim.tmLanguage.json` do not share, to keep
+  the grammar in step by hand.
 
-  const clientOptions: LanguageClientOptions = {
-    documentSelector: [{ scheme: 'file', language: 'manim' }],
-    synchronize: {
-      fileEvents: workspace.createFileSystemWatcher('**/*.manim'),
-    },
-  };
+`install-local.ps1` rebuilds the server, bumps the patch version, builds, packages a `.vsix` and
+installs it into the local VS Code profiles.
 
-  client = new LanguageClient(
-    'manimLanguageServer',
-    'Manim Language Server',
-    serverOptions,
-    clientOptions
-  );
+## CI
 
-  client.start();
-}
-
-export function deactivate(): Thenable<void> | undefined {
-  if (!client) return undefined;
-  return client.stop();
-}
-```
-
-## language-configuration.json
-
-```json
-{
-  "comments": {
-    "lineComment": "//"
-  },
-  "brackets": [
-    ["{", "}"],
-    ["(", ")"],
-    ["[", "]"]
-  ],
-  "autoClosingPairs": [
-    { "open": "{", "close": "}" },
-    { "open": "(", "close": ")" },
-    { "open": "[", "close": "]" },
-    { "open": "\"", "close": "\"", "notIn": ["string"] }
-  ],
-  "surroundingPairs": [
-    ["{", "}"],
-    ["(", ")"],
-    ["[", "]"],
-    ["\"", "\""]
-  ],
-  "folding": {
-    "markers": {
-      "start": "\\{",
-      "end": "\\}"
-    }
-  },
-  "wordPattern": "(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!\\%\\^\\&\\*\\(\\)\\-\\=\\+\\[\\{\\]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)",
-  "indentationRules": {
-    "increaseIndentPattern": ".*\\{[^}]*$",
-    "decreaseIndentPattern": "^\\s*\\}"
-  }
-}
-```
-
-## TextMate Grammar (syntaxes/manim.tmLanguage.json)
-
-The grammar must define scopes for the following .manim constructs:
-
-### Scope assignments
-
-| Construct | Scope | Examples |
-|-----------|-------|---------|
-| Line comments | `comment.line.double-slash.manim` | `// comment` |
-| Block comments | `comment.block.manim` | `/* ... */` |
-| Element keywords | `keyword.control.manim` | `programmable`, `bitmap`, `text`, `richText`, `ninepatch`, `flow`, `layers`, `mask`, `tilegroup`, `interactive`, `repeatable`, `repeatable2d`, `slot`, `spacer`, `point`, `apply`, `graphics`, `pixels`, `particles`, `stateanim`, `staticRef`, `dynamicRef`, `placeholder`, `curves`, `paths`, `animatedPath`, `import`, `settings`, `transition` |
-| Directives | `keyword.other.directive.manim` | `@final`, `@if`, `@any`, `@all`, `@else`, `@default`, `version:` |
-| Conditional blocks | `meta.conditional.manim` | `@(param=>value)` |
-| Parameter types | `storage.type.manim` | `int`, `uint`, `float`, `bool`, `string`, `color`, `tile` |
-| Named elements | `entity.name.tag.manim` | `#name` |
-| Parameter references | `variable.other.reference.manim` | `$paramName` |
-| Integer literals | `constant.numeric.integer.manim` | `42`, `0xFF` |
-| Float literals | `constant.numeric.float.manim` | `3.14` |
-| Color literals | `constant.other.color.manim` | `#FF0000`, `#RGB`, `#RRGGBBAA` |
-| Strings | `string.quoted.double.manim` | `"hello"` |
-| Booleans | `constant.language.boolean.manim` | `true`, `false`, `yes`, `no` |
-| Operators | `keyword.operator.manim` | `+`, `-`, `*`, `/`, `%`, `=>`, `!=`, `>=`, `<=` |
-| Easing names | `support.function.easing.manim` | `easeInQuad`, `easeOutCubic`, etc. |
-| Blend modes | `support.constant.blend.manim` | `add`, `alpha`, `multiply`, `screen` |
-| Built-in functions | `support.function.builtin.manim` | `callback()`, `layout()`, `generated()`, `color()`, `file()` |
-| Filter names | `support.function.filter.manim` | `outline`, `glow`, `blur`, `saturate`, `brightness`, `grayscale`, `hue`, `dropShadow`, `pixelOutline`, `replaceColor` |
-| Properties | `variable.other.property.manim` | `scale:`, `alpha:`, `rotation:`, `tint:`, `layer:`, `filter:`, `blendMode:` |
-
-### Grammar structure tips
-
-1. **Named elements** (`#name`): Match `#` followed by identifier chars. Be careful not to conflict with color literals (`#RRGGBB`) — colors are hex digits only, names contain letters.
-
-   ```json
-   {
-     "match": "#[a-zA-Z_][a-zA-Z0-9_]*",
-     "name": "entity.name.tag.manim"
-   }
-   ```
-
-2. **Color literals**: Match `#` followed by 3, 6, or 8 hex digits only.
-
-   ```json
-   {
-     "match": "#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?\\b",
-     "name": "constant.other.color.manim"
-   }
-   ```
-
-   **Important**: Color patterns must be checked BEFORE named element patterns.
-
-3. **References** (`$name`): Match `$` followed by identifier.
-
-   ```json
-   {
-     "match": "\\$[a-zA-Z_][a-zA-Z0-9_]*",
-     "name": "variable.other.reference.manim"
-   }
-   ```
-
-4. **Conditionals** (`@(...)`): Use begin/end for the `@(` ... `)` block.
-
-5. **Strings**: Handle escape sequences (`\"`, `\\`, etc.).
-
-6. **Easing functions**: Enumerate all valid names as alternation:
-   ```
-   linear|easeIn(Quad|Cubic|Quart|Quint|Sine|Expo|Circ|Back|Elastic|Bounce)?|easeOut(Quad|...)|easeInOut(Quad|...)
-   ```
-
-### Full list of easing names
-
-`linear`, `easeIn`, `easeOut`, `easeInOut`, `easeInQuad`, `easeOutQuad`, `easeInOutQuad`, `easeInCubic`, `easeOutCubic`, `easeInOutCubic`, `easeInQuart`, `easeOutQuart`, `easeInOutQuart`, `easeInQuint`, `easeOutQuint`, `easeInOutQuint`, `easeInSine`, `easeOutSine`, `easeInOutSine`, `easeInExpo`, `easeOutExpo`, `easeInOutExpo`, `easeInCirc`, `easeOutCirc`, `easeInOutCirc`, `easeInBack`, `easeOutBack`, `easeInOutBack`, `easeInElastic`, `easeOutElastic`, `easeInOutElastic`, `easeInBounce`, `easeOutBounce`, `easeInOutBounce`
-
-### Full list of element keywords
-
-`programmable`, `bitmap`, `text`, `richText`, `ninepatch`, `flow`, `layers`, `mask`, `tilegroup`, `interactive`, `repeatable`, `repeatable2d`, `slot`, `spacer`, `point`, `apply`, `graphics`, `pixels`, `particles`, `stateanim`, `staticRef`, `dynamicRef`, `placeholder`, `curves`, `paths`, `animatedPath`, `import`, `settings`, `transition`, `data`, `atlas2`, `palette`, `autotile`, `layouts`
-
-## LSP Server Features
-
-The server (compiled from `hx-multianim/lsp/`) provides these capabilities:
-
-### Diagnostics
-- Parses `.manim` files using MacroManimParser
-- Reports syntax errors with line/column positions
-- Published automatically on document open, change, and save
-
-### Completions
-- **Context-aware**: Different completions based on cursor location:
-  - Top level: `programmable`, `data`, `curves`, `paths`, `import`, `@final`, etc.
-  - Inside programmable body: all element types
-  - Inside `particles {}`: particle properties
-  - Inside `curves {}`: curve definitions
-  - Inside `paths {}`: path commands
-  - Inside `animatedPath {}`: path properties
-  - Inside `transition {}`: transition types
-  - After `filter:`: filter types
-  - After `$`: parameter references in scope
-  - After `@(`: parameter names for conditionals
-- Trigger characters: `$`, `#`, `@`, `:`, `(`
-- Supports snippet format for structured elements
-
-### Hover
-- Documentation for all element keywords, filter types, parameter types
-- Parameter type info for `$references`
-- Color preview for color literals
-
-### Document Symbols (Outline)
-- Top-level programmables, data blocks, curves, paths, animatedPaths, @final constants
-- Named child elements (#name) nested under their parent
-
-### Go to Definition
-- `$paramName` → parameter declaration in programmable header
-- `#name` → named element definition
-- `import "file"` → imported file (future)
-
-## Building the Server
-
-The server is built from the hx-multianim repo:
-
-```bash
-# In hx-multianim/
-haxe lsp/lsp-server.hxml
-
-# Output: lsp/bin/server.js
-```
-
-Copy `lsp/bin/server.js` into the VSCode extension's `server/` directory.
-
-The build uses `-D noheaps` to exclude Heaps framework dependencies. The parser runs in pure-data mode (parsing only, no rendering).
-
-## Future: MCP Integration
-
-The server can optionally connect to a running hx-multianim application's DevBridge (port 9001) for:
-- **Live resource validation**: Check font/sprite names against loaded assets
-- **Resource completions**: Complete `bitmap()` tiles, `text()` fonts from live data
-- **Hot reload on save**: Trigger `.manim` reload in the running app
-- **Screenshot preview**: Show rendered output in hover/panel
-
-This requires the game to be running with `-D MULTIANIM_DEV`. The MCP bridge is optional — the LSP works fully offline for syntax/structure features.
+`.github/workflows/tests.yml` runs the "LSP server drift gate" (`haxe lsp/lsp-server.hxml`, then
+`node vscode/drift-check.js`) and the LSP unit tests. A parser or LSP change therefore needs
+`vscode/server/server.js` rebuilt (`npm run build` in `vscode/`) and committed with it. A float
+constant the compiler folds (`-1.0 / 3.0`) prints differently on Windows and Linux and would fail
+the gate: write such constants as literals.

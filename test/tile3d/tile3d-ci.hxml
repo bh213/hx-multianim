@@ -1,0 +1,5 @@
+# 3D tile checks (CI, Linux, SDL headless): haxe test/tile3d/tile3d-ci.hxml && xvfb-run hl build/tile3d.hl
+
+test/tile3d/common.hxml
+-lib hlsdl
+-hl build/tile3d.hl

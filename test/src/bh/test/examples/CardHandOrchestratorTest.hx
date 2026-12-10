@@ -6,6 +6,8 @@ import bh.test.UITestHarness.UITestScreen;
 import bh.ui.UICardHandHelper;
 import bh.ui.UICardHandLayout;
 import bh.ui.UICardHandTypes;
+import bh.ui.UIInteractiveWrapper;
+import bh.base.MAObject;
 import bh.paths.MultiAnimPaths.Path;
 import bh.paths.MultiAnimPaths.SinglePath;
 import bh.base.FPoint;
@@ -100,6 +102,20 @@ class CardHandOrchestratorTest extends BuilderTestBase {
 		for (pos in result) {
 			Assert.isTrue(pos.normalY < 0.0);
 		}
+	}
+
+	@Test
+	public function testFanLayoutHoverPopsAlongTheCardsUpAxis():Void {
+		// A card off the middle leans with the fan: it pops along its own up axis, out from the
+		// fan's centre, not across toward the middle of the hand
+		var base = UICardHandLayout.computeFanLayout(5, 400.0, 500.0, 300.0, 30.0, -1, 20.0, 1.0, 0.0);
+		var hovered = UICardHandLayout.computeFanLayout(5, 400.0, 500.0, 300.0, 30.0, 4, 20.0, 1.0, 0.0);
+		final r = hovered[4].rotation;
+		Assert.isTrue(r > 0.0, "precondition: the rightmost card leans right");
+		Assert.floatEquals(Math.sin(r) * 20.0, hovered[4].x - base[4].x, "pop along the card's up axis (x)");
+		Assert.floatEquals(-Math.cos(r) * 20.0, hovered[4].y - base[4].y, "pop along the card's up axis (y)");
+		Assert.floatEquals(Math.sin(r), hovered[4].normalX, "the normal is the card's up axis (x)");
+		Assert.floatEquals(-Math.cos(r), hovered[4].normalY, "the normal is the card's up axis (y)");
 	}
 
 	// ==================== Linear Layout ====================
@@ -232,6 +248,27 @@ class CardHandOrchestratorTest extends BuilderTestBase {
 		// Hovered card at index 1 should have scale 1.5
 		Assert.floatEquals(1.5, result[1].scale);
 		Assert.floatEquals(1.0, result[0].scale);
+	}
+
+	@Test
+	public function testPathLayoutHoverPopsUpOnALeftToRightPath():Void {
+		// A hand drawn left to right: the hovered card rises (y up is negative), as in the fan
+		// and linear layouts
+		var path = createHorizontalPath();
+		var result = UICardHandLayout.computePathLayout(3, path, EvenRate, Straight, 1, 30.0, 1.5, 0.05);
+		Assert.floatEquals(-30.0, result[1].y, "the hovered card pops up by hoverPopDistance");
+		Assert.isTrue(result[1].normalY < 0.0, "its normal points up");
+	}
+
+	@Test
+	public function testPathLayoutHoverPopsAlongTheCardsUpAxisOnASlope():Void {
+		// With Tangent orientation a card leans with the path: it pops along its own up axis
+		var path = new Path([new SinglePath(new FPoint(0, 0), new FPoint(400, -200), Line)]);
+		var base = UICardHandLayout.computePathLayout(3, path, EvenRate, Tangent, -1, 30.0, 1.0, 0.0);
+		var hovered = UICardHandLayout.computePathLayout(3, path, EvenRate, Tangent, 1, 30.0, 1.0, 0.0);
+		final r = hovered[1].rotation;
+		Assert.floatEquals(Math.sin(r) * 30.0, hovered[1].x - base[1].x, "pop along the card's up axis (x)");
+		Assert.floatEquals(-Math.cos(r) * 30.0, hovered[1].y - base[1].y, "pop along the card's up axis (y)");
 	}
 
 	@Test
@@ -588,6 +625,105 @@ class CardHandOrchestratorTest extends BuilderTestBase {
 		// null path names should not throw (instant snap behavior)
 		var h = createHelper({drawPathName: null, discardPathName: null, returnPathName: null, rearrangePathName: null});
 		Assert.notNull(h.helper);
+	}
+
+	// ==================== canPlayCard targeting result reuse ====================
+
+	// While dragging a card over the same target, updateDrag fires every frame and
+	// hands a TargetingResult to canPlayCard. TargetZone carries a String arg, so a
+	// fresh enum is allocated per frame unless the result is cached. When the target
+	// id does not change frame-to-frame, the same TargetZone instance must be reused.
+	@Test
+	public function testDragReusesTargetingResultAcrossFramesForSameTarget():Void {
+		var h = createHelper();
+		h.helper.setHand([desc("a")]);
+
+		var captured:Array<TargetingResult> = [];
+		h.helper.canPlayCard = function(cardId, target) {
+			captured.push(target);
+			return true;
+		};
+
+		@:privateAccess {
+			var entry = h.helper.cards[0];
+			h.helper.draggedEntry = entry;
+			h.helper.isTargeting = false;
+			h.helper.currentTargetId = "zoneA";
+			// Cursor well below the targeting threshold (anchorY 680 - threshold 100 = 580)
+			// so updateDrag stays in the normal-drag branch and preserves currentTargetId
+			// instead of re-running highlight detection.
+			h.helper.cursorY = 100000;
+			h.helper.sceneCursorY = 100000;
+
+			h.helper.updateDrag();
+			h.helper.updateDrag();
+			h.helper.updateDrag();
+		}
+
+		Assert.equals(3, captured.length);
+		// HL == on a parameterized enum is reference identity. Same target id every
+		// frame must yield the same cached instance, not three fresh allocations.
+		Assert.isTrue(captured[0] == captured[1],
+			"TargetZone result must be cached and reused across frames with an unchanged target id (got a fresh allocation)");
+		Assert.isTrue(captured[1] == captured[2],
+			"TargetZone result must be cached and reused across frames with an unchanged target id (got a fresh allocation)");
+		switch captured[0] {
+			case TargetZone(id): Assert.equals("zoneA", id);
+			default: Assert.fail("Expected TargetZone");
+		}
+	}
+
+	// ==================== The arrow's colour is this move's ====================
+
+	static final ARROW_CARD_MANIM = "
+		#card programmable(status:[normal,hover,pressed,disabled]=normal) {
+			bitmap(generated(color(80, 110, #444444))): 0, 0
+			interactive(80, 110, \"card\", bind => \"status\"): 0, 0
+		}
+		paths {
+			#arrowPath path { lineTo(400, 0) }
+		}
+		#segment programmable(valid:bool=false) {
+			bitmap(generated(color(10, 4, #FFFFFF))): 0, 0
+		}
+		#head programmable(valid:bool=false) {
+			bitmap(generated(color(12, 8, #FF0000))): 0, 0
+		}
+	";
+
+	// A card dragged in one move from empty Mat onto a target it can be played on must draw the
+	// green arrow on that move: canPlayCard is asked about the target under the cursor before the
+	// arrow is drawn, not after it (the arrow was a move behind, red over a good target until the
+	// pointer moved again).
+	@Test
+	public function testArrowIsGreenOnTheMoveThatReachesAPlayableTarget():Void {
+		var builder = BuilderTestBase.builderFromSource(ARROW_CARD_MANIM);
+		var helper = new UICardHandHelper(new UITestScreen(), builder,
+			{arrowSegmentName: "segment", arrowHeadName: "head", arrowPathName: "arrowPath"});
+		helper.setHand([desc("a")]);
+		var foe = new MAObject(MAInteractive(50, 50, "foe", null), false);
+		foe.setPosition(300, 50);
+		helper.registerTargetInteractive(new UIInteractiveWrapper(foe, null));
+		helper.canPlayCard = (cardId, target) -> switch target {
+			case TargetZone(_): true;
+			default: false;
+		};
+
+		@:privateAccess {
+			helper.draggedEntry = helper.cards[0];
+			// Over nothing, above the targeting threshold: the arrow is red.
+			helper.cursorX = helper.sceneCursorX = 100;
+			helper.cursorY = helper.sceneCursorY = 100;
+			helper.updateDrag();
+			Assert.isFalse(helper.targeting.currentValid, "over nothing the arrow is red");
+			// One move onto the foe: green on this move, not the next.
+			helper.cursorX = helper.sceneCursorX = 320;
+			helper.cursorY = helper.sceneCursorY = 70;
+			helper.updateDrag();
+			Assert.equals("foe", helper.currentTargetId);
+			Assert.isTrue(helper.targeting.currentValid, "the arrow must be green on the move that reaches a playable target");
+			Assert.isTrue(helper.targeting.headValid.object.visible, "the green head shows on that move");
+		}
 	}
 
 	// ==================== Bug: discardCard missing CardHoverEnd ====================

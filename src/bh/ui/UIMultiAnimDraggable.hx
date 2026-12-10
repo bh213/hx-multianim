@@ -69,8 +69,8 @@ class DropZoneIdTools {
 	public static function format(id:DropZoneId):String {
 		return switch id {
 			case GridCell(_, col, row): 'grid($col,$row)';
-			case SlotZone(name, idx): idx != null ? '${name}_$idx' : name;
-			case SlotZone2D(name, x, y): '${name}_${x}_$y';
+			case SlotZone(name, idx): idx != null ? name + '_$idx' : name;
+			case SlotZone2D(name, x, y): name + '_' + x + '_$y';
 			case Named(name): name;
 		};
 	}
@@ -541,6 +541,11 @@ class UIMultiAnimDraggable implements UIElement implements StandardUIElementEven
 		if (!enabled)
 			return;
 		if (state == Animating)
+			return;
+		// One drag at a time, the pointer that started it its owner: another finger's press, move
+		// or release over the draggable does nothing to it
+		final owner = activeWrapper;
+		if (state == Dragging && owner != null && owner.control != wrapper.control)
 			return;
 
 		switch wrapper.event {

@@ -9,6 +9,77 @@ enum OffsetParity {
 	ODD;
 }
 
+/** The point a value chain stands for, as the coordinate parser reads the same text: so the builder
+	and codegen take `.x`/`.y` of `$hex.cube(1, -1, 0).hexCorner(0, 1.0)` or `$grid.pos(1, 2).offset(3, 4)`
+	with the code that places an element there (`calculatePosition`, `coordsToXYExprs`). */
+class CoordinateChains {
+	/** The coordinates of `rv` (an `RVMethodCall`, or an `RVChainedMethodCall` of `.hexCorner`,
+		`.hexEdge`, `.offset` after one), or null for what is no point (`$ctx.font("dd")`, an extraPoint). */
+	public static function ofChain(rv:ReferenceableValue):Null<Coordinates> {
+		return switch rv {
+			case RVMethodCall(ref, method, args): ofCall(ref, method, args);
+			case RVChainedMethodCall(base, method, args):
+				final inner = ofChain(base);
+				if (inner == null)
+					null;
+				else switch inner {
+					// A named system wraps the whole chain, as the coordinate parser's wrapNamed
+					case NAMED_COORD(name, coord):
+						final c = chained(coord, method, args);
+						c == null ? null : NAMED_COORD(name, c);
+					default: chained(inner, method, args);
+				}
+			default: null;
+		};
+	}
+
+	static function chained(base:Coordinates, method:String, args:Array<ReferenceableValue>):Null<Coordinates> {
+		return switch method {
+			case "hexCorner" | "hexEdge" if (args.length == 1 || args.length == 2):
+				final factor = args.length == 2 ? args[1] : RVFloat(1.0);
+				switch base {
+					case SELECTED_HEX_CUBE(_, _, _) | SELECTED_HEX_OFFSET(_, _, _) | SELECTED_HEX_DOUBLED(_, _) | SELECTED_HEX_PIXEL(_, _):
+						method == "hexCorner" ? SELECTED_HEX_CELL_CORNER(base, args[0], factor) : SELECTED_HEX_CELL_EDGE(base, args[0], factor);
+					default: null;
+				}
+			case "offset" if (args.length == 2): WITH_OFFSET(base, args[0], args[1]);
+			default: null;
+		};
+	}
+
+	static function ofCall(ref:String, method:String, args:Array<ReferenceableValue>):Null<Coordinates> {
+		final plainHex = ref == "hex" || ref == "ctx.hex";
+		final plainGrid = ref == "grid" || ref == "ctx.grid";
+		inline function factorAt(i:Int):ReferenceableValue
+			return args.length > i ? args[i] : RVFloat(1.0);
+		final coord:Null<Coordinates> = if (method == "pos") {
+			if (plainHex) null;
+			else if (args.length == 4) WITH_OFFSET(SELECTED_GRID_POSITION(args[0], args[1]), args[2], args[3]);
+			else if (args.length == 2) SELECTED_GRID_POSITION(args[0], args[1]);
+			else null;
+		} else if (plainGrid) {
+			null;
+		} else switch method {
+			case "cube" if (args.length == 3): SELECTED_HEX_CUBE(args[0], args[1], args[2]);
+			case "offset" if (args.length == 2): SELECTED_HEX_OFFSET(args[0], args[1], EVEN);
+			case "offset" if (args.length == 3):
+				switch args[2] {
+					case RVString("even"): SELECTED_HEX_OFFSET(args[0], args[1], EVEN);
+					case RVString("odd"): SELECTED_HEX_OFFSET(args[0], args[1], ODD);
+					default: null;
+				}
+			case "doubled" if (args.length == 2): SELECTED_HEX_DOUBLED(args[0], args[1]);
+			case "pixel" if (args.length == 2): SELECTED_HEX_PIXEL(args[0], args[1]);
+			case "corner" if (args.length == 1 || args.length == 2): SELECTED_HEX_CORNER(args[0], factorAt(1));
+			case "edge" if (args.length == 1 || args.length == 2): SELECTED_HEX_EDGE(args[0], factorAt(1));
+			default: null;
+		};
+		if (coord == null)
+			return null;
+		return plainHex || plainGrid ? coord : NAMED_COORD(ref, coord);
+	}
+}
+
 enum CoordinateSystemDef {
 	NamedGrid(system:GridCoordinateSystem);
 	NamedHex(system:HexCoordinateSystem);
@@ -95,8 +166,8 @@ class HexCoordinateSystemHelper {
 			case ODD: OffsetCoord.ODD;
 		};
 		final hex = switch (system.hexLayout.orientation) {
-			case POINTY: OffsetCoord.qoffsetToCube(parityVal, new OffsetCoord(col, row));
-			case FLAT: OffsetCoord.roffsetToCube(parityVal, new OffsetCoord(col, row));
+			case POINTY: OffsetCoord.roffsetToCube(parityVal, new OffsetCoord(col, row));
+			case FLAT: OffsetCoord.qoffsetToCube(parityVal, new OffsetCoord(col, row));
 		};
 		final pos = system.hexLayout.hexToPixel(hex);
 		return returnPosition(pos.x, pos.y);
@@ -104,8 +175,8 @@ class HexCoordinateSystemHelper {
 
 	public static function resolveHexDoubled(system:HexCoordinateSystem, col:Int, row:Int):FPoint {
 		final hex = switch (system.hexLayout.orientation) {
-			case POINTY: DoubledCoord.qdoubledToCube(new DoubledCoord(col, row));
-			case FLAT: DoubledCoord.rdoubledToCube(new DoubledCoord(col, row));
+			case POINTY: DoubledCoord.rdoubledToCube(new DoubledCoord(col, row));
+			case FLAT: DoubledCoord.qdoubledToCube(new DoubledCoord(col, row));
 		};
 		final pos = system.hexLayout.hexToPixel(hex);
 		return returnPosition(pos.x, pos.y);
