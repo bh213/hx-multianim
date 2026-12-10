@@ -1,793 +1,793 @@
 0.7s 630 slots, atlas 256 x 688
-3s   raised: 7680 whole cells read, 0 overlay pixels so far
-3.9s   raised3: 3360 whole cells read, 0 overlay pixels so far
-4.4s   stairs: 1452 whole cells read, 21504 overlay pixels so far
-5.3s   cuts: 1792 whole cells read, 21504 overlay pixels so far
-7.5s   bridges: 4480 whole cells read, 21504 overlay pixels so far
-7.6s   roads: 400 whole cells read, 21504 overlay pixels so far
-9.1s   dirt: 6400 whole cells read, 21504 overlay pixels so far
-10.6s   sand: 6400 whole cells read, 21504 overlay pixels so far
-11.4s   mixed: 4096 whole cells read, 21504 overlay pixels so far
-11.6s   overlays: 768 whole cells read, 21504 overlay pixels so far
-14.5s   platforms: 12320 whole cells read, 21504 overlay pixels so far
-14.8s   doors: 1008 whole cells read, 21504 overlay pixels so far
-16.3s   dune: 6400 whole cells read, 21504 overlay pixels so far
-17.8s   countsAsDune: 6400 whole cells read, 21504 overlay pixels so far
-19.2s   mud: 6400 whole cells read, 21504 overlay pixels so far
-20.7s   countsAsMud: 6400 whole cells read, 21504 overlay pixels so far
-23.6s   rims: 12800 whole cells read, 21504 overlay pixels so far
-23.7s   fences: 339 whole cells read, 21504 overlay pixels so far
-24.1s   objects: 1365 whole cells read, 21504 overlay pixels so far
-24.4s   tilesets: 1536 whole cells read, 21504 overlay pixels so far
-35.1s   changes cuts: the mix does not build: tilemap cases_cuts: the cut gentle at (127, 1) is on a cell with several open corners (a cell one wide): a cut is on one corner of a level
-35.4s   changes bridges: the mix does not build: tilemap cases_bridges: the bridge planks at (46, 2) is not between two cells of one higher level: a bridge is a run of its cells across or down, with ground of the same level, higher than theirs (0), just past both ends
-50.4s PIECE edge #4 (same: N NE E)
-50.4s    look 0 x37: cuts "45° nw" cell 1,4 | cuts "45° ne" cell 1,4 | cuts "45° se" cell 1,4
-50.4s    look 1 x10: stairs "flight 1 wide at 2" cell 1,3 | stairs "flight 1 wide at 3" cell 1,3 | stairs "flight 1 wide at 4" cell 1,3
-50.4s PIECE edge #10 (same: E SE S)
-50.4s    look 0 x45: cuts "45° ne" cell 1,1 | cuts "45° sw" cell 1,1 | cuts "45° se" cell 1,1
-50.4s    look 1 x21: stairs "flight 1 wide at 0" cell 1,1 | stairs "flight 1 wide at 1" cell 1,1 | stairs "flight 1 wide at 2" cell 1,1
-50.4s PIECE edge #12 (same: N NE E SE S)
-50.4s    look 0 x79: cuts "45° nw" cell 1,2 | cuts "45° ne" cell 1,2 | cuts "45° sw" cell 1,2
-50.4s    look 1 x21: stairs "flight 1 wide at 0" cell 1,2 | stairs "flight 1 wide at 1" cell 1,2 | stairs "flight 1 wide at 2" cell 1,2
-50.4s PIECE edge #26 (same: S SW W)
-50.4s    look 0 x45: cuts "45° nw" cell 6,1 | cuts "45° sw" cell 6,1 | cuts "45° se" cell 6,1
-50.4s    look 1 x21: stairs "flight 1 wide at 0" cell 6,1 | stairs "flight 1 wide at 1" cell 6,1 | stairs "flight 1 wide at 2" cell 6,1
-50.4s PIECE edge #31 (same: E SE S SW W)
-50.4s    look 0 x84: stairs "flight 1 wide at 0" cell 2,1 | stairs "flight 1 wide at 0" cell 3,1 | stairs "flight 1 wide at 0" cell 4,1
-50.4s    look 1 x79: cuts "45° nw" cell 2,1 | cuts "45° nw" cell 3,1 | cuts "45° nw" cell 4,1
-50.4s PIECE edge #34 (same: N W NW)
-50.4s    look 0 x37: cuts "45° nw" cell 6,4 | cuts "45° ne" cell 6,4 | cuts "45° sw" cell 6,4
-50.4s    look 1 x10: stairs "flight 1 wide at 0" cell 6,3 | stairs "flight 1 wide at 1" cell 6,3 | stairs "flight 1 wide at 2" cell 6,3
-50.4s PIECE edge #36 (same: N NE E W NW)
-50.4s    look 0 x93: cuts "45° nw" cell 2,4 | cuts "45° nw" cell 3,4 | cuts "45° nw" cell 4,4
-50.4s    look 1 x20: stairs "flight 1 wide at 0" cell 3,3 | stairs "flight 1 wide at 0" cell 4,3 | stairs "flight 1 wide at 0" cell 5,3
-50.4s PIECE edge #42 (same: N S SW W NW)
-50.4s    look 0 x79: cuts "45° nw" cell 6,2 | cuts "45° ne" cell 6,2 | cuts "45° sw" cell 6,2
-50.4s    look 1 x21: stairs "flight 1 wide at 0" cell 6,2 | stairs "flight 1 wide at 1" cell 6,2 | stairs "flight 1 wide at 2" cell 6,2
-50.4s PIECE grass
-50.4s    look 0 x59112: raised "000 010 000" cell 0,0 | raised "000 010 000" cell 1,0 | raised "000 010 000" cell 2,0
-50.4s    look 1 x5370: mixed ".. .." cell 0,0 | mixed ".. .." cell 1,0 | mixed ".. .." cell 2,0
-50.4s    look 2 x1522: cuts "45° nw" cell 0,0 | cuts "45° nw" cell 1,0 | cuts "45° nw" cell 2,0
-50.4s    look 3 x1116: stairs "flight 1 wide at 0" cell 0,0 | stairs "flight 1 wide at 0" cell 1,0 | stairs "flight 1 wide at 0" cell 2,0
-50.4s    look 4 x588: doors "door at 2, wall 1 high" cell 0,0 | doors "door at 2, wall 1 high" cell 1,0 | doors "door at 2, wall 1 high" cell 2,0
-50.4s    look 5 x144: dirt "NE" cell 3,1 | dirt "NE SE" cell 3,1 | dirt "none" cell 2,2
-50.4s    look 6 x112: dirt "N" cell 2,1 | dirt "N E" cell 2,1 | dirt "NE E" cell 3,1
-50.4s    look 7 x112: dirt "N NE" cell 2,1 | dirt "N NE E" cell 2,1 | dirt "N NE SE" cell 2,1
-50.4s    look 8 x112: dirt "N NE" cell 3,1 | dirt "N NE SE" cell 3,1 | dirt "E" cell 3,2
-50.4s    look 9 x112: dirt "N NE E" cell 3,1 | dirt "N NE E SE" cell 3,1 | dirt "E SE" cell 3,2
-50.4s    look 10 x112: dirt "N" cell 2,2 | dirt "N NE" cell 2,2 | dirt "N SE" cell 2,2
-50.4s    look 11 x112: dirt "E" cell 2,2 | dirt "NE E" cell 2,2 | dirt "E SE" cell 2,2
-50.4s    look 12 x112: dirt "N E" cell 2,2 | dirt "N NE E" cell 2,2 | dirt "N E SE" cell 2,2
-50.4s    look 13 x112: dirt "NE E" cell 3,2 | dirt "N NE E" cell 3,2 | dirt "NE E S" cell 3,2
-50.4s    look 14 x48: dirt "NE E SE" cell 3,2 | dirt "N NE E SE" cell 3,2 | dirt "NE E SE S" cell 3,2
-50.4s    look 15 x48: dirt "N E S" cell 2,2 | dirt "N NE E S" cell 2,2 | dirt "N E SE S" cell 2,2
-50.4s    look 16 x48: dirt "SE S SW" cell 2,3 | dirt "N SE S SW" cell 2,3 | dirt "NE SE S SW" cell 2,3
-50.4s    look 17 x48: dirt "E S W" cell 2,2 | dirt "NE E S W" cell 2,2 | dirt "E SE S W" cell 2,2
-50.4s    look 18 x43: overlays "path NW on grass | dirt" cell 3,1 | overlays "path NW on grass | dirt" cell 3,2 | overlays "path NW on grass | dirt" cell 3,3
-50.4s    look 19 x36: mixed "ns s." cell 1,1 | mixed "nn s." cell 1,1 | mixed "nd s." cell 1,1
-50.4s    look 20 x36: mixed "sn .s" cell 2,1 | mixed "nn .s" cell 2,1 | mixed "dn .s" cell 2,1
-50.4s    look 21 x36: mixed "s. ns" cell 1,2 | mixed "n. ns" cell 1,2 | mixed "d. ns" cell 1,2
-50.4s    look 22 x36: mixed ".s sn" cell 2,2 | mixed "ss sn" cell 2,2 | mixed "ns sn" cell 2,2
-50.4s    look 23 x31: mixed "ds s." cell 1,1 | mixed "dd s." cell 1,1 | mixed "ds d." cell 1,1
-50.4s    look 24 x30: mixed "sd .s" cell 2,1 | mixed "dd .s" cell 2,1 | mixed "sd ss" cell 2,1
-50.4s    look 25 x28: overlays "path NW on grass | dirt" cell 2,1 | overlays "path NW on grass | dirt" cell 2,2 | overlays "path NW on grass | dirt" cell 2,3
-50.4s    look 26 x24: mixed "ns .." cell 1,1 | mixed "nn .." cell 1,1 | mixed "nd .." cell 1,1
-50.4s    look 27 x24: mixed "sn .." cell 2,1 | mixed "nn .." cell 2,1 | mixed "dn .." cell 2,1
-50.4s    look 28 x24: mixed "n. s." cell 1,1 | mixed "n. n." cell 1,1 | mixed "n. d." cell 1,1
-50.4s    look 29 x24: mixed "s. n." cell 1,2 | mixed "n. n." cell 1,2 | mixed "d. n." cell 1,2
-50.4s    look 30 x17: mixed "s. ds" cell 1,2 | mixed "d. ds" cell 1,2 | mixed "ss ds" cell 1,2
-50.4s    look 31 x17: mixed ".s sd" cell 2,2 | mixed "ss sd" cell 2,2 | mixed "ns sd" cell 2,2
-50.4s    look 32 x16: dirt "N S" cell 2,2 | dirt "N NE S" cell 2,2 | dirt "N SE S" cell 2,2
-50.4s    look 33 x16: dirt "E W" cell 2,2 | dirt "NE E W" cell 2,2 | dirt "E SE W" cell 2,2
-50.4s    look 34 x16: dirt "N E S W" cell 2,2 | dirt "N NE E S W" cell 2,2 | dirt "N E SE S W" cell 2,2
-50.4s    look 35 x16: mixed "n. .." cell 1,1 | mixed ".n .." cell 2,1 | mixed ".n s." cell 2,1
-50.4s    look 36 x16: mixed "d. .." cell 1,1 | mixed ".d .." cell 2,1 | mixed ".d s." cell 2,1
-50.4s    look 37 x16: mixed "ds .." cell 1,1 | mixed "dd .." cell 1,1 | mixed "ds .s" cell 1,1
-50.4s    look 38 x16: mixed "sd .." cell 2,1 | mixed "dd .." cell 2,1 | mixed "sd s." cell 2,1
-50.4s    look 39 x16: mixed "d. s." cell 1,1 | mixed "d. d." cell 1,1 | mixed ".d .s" cell 2,1
-50.4s    look 40 x16: mixed "s. d." cell 1,2 | mixed "d. d." cell 1,2 | mixed "ss d." cell 1,2
-50.4s    look 41 x16: overlays "path NW on grass" cell 1,1 | overlays "path NE on grass" cell 2,1 | overlays "path NE SW on grass" cell 2,1
-50.4s    look 42 x10: overlays "path NW NE on grass" cell 1,1 | overlays "path NW NE SE on grass" cell 1,1 | overlays "path SW SE on grass" cell 1,2
-50.4s    look 43 x10: overlays "path NW SW on grass" cell 1,2 | overlays "path NW NE SW on grass" cell 1,2 | overlays "path NE SE on grass" cell 2,2
-50.4s    look 44 x8: mixed "dn .." cell 1,1 | mixed "dn .s" cell 1,1 | mixed "dn .n" cell 1,1
-50.4s    look 45 x8: mixed "nd .." cell 2,1 | mixed "nd s." cell 2,1 | mixed "nd n." cell 2,1
-50.4s    look 46 x8: mixed "dn s." cell 1,1 | mixed "dn d." cell 1,1 | mixed "dn ss" cell 1,1
-50.4s    look 47 x8: mixed "d. n." cell 1,1 | mixed "d. ns" cell 1,1 | mixed ".d .n" cell 2,1
-50.4s    look 48 x8: mixed "ds n." cell 1,1 | mixed "dd n." cell 1,1 | mixed "ds ns" cell 1,1
-50.4s    look 49 x8: mixed "n. d." cell 1,2 | mixed "ns d." cell 1,2 | mixed "nn d." cell 1,2
-50.4s    look 50 x8: mixed "nd .s" cell 2,1 | mixed "nd ss" cell 2,1 | mixed "nd ns" cell 2,1
-50.4s    look 51 x8: mixed "n. ds" cell 1,2 | mixed "ns ds" cell 1,2 | mixed "nn ds" cell 1,2
-50.4s    look 52 x8: mixed "sd .n" cell 2,1 | mixed "dd .n" cell 2,1 | mixed "sd sn" cell 2,1
-50.4s    look 53 x8: mixed "s. dn" cell 1,2 | mixed "d. dn" cell 1,2 | mixed "ss dn" cell 1,2
-50.4s    look 54 x8: mixed ".n sd" cell 2,2 | mixed "sn sd" cell 2,2 | mixed "nn sd" cell 2,2
-50.4s    look 55 x8: mixed ".s nd" cell 2,2 | mixed "ss nd" cell 2,2 | mixed "ns nd" cell 2,2
-50.4s    look 56 x6: overlays "path NW NE on grass" cell 2,1 | overlays "path NW NE SW on grass" cell 2,1 | overlays "path SW SE on grass" cell 2,2
-50.4s    look 57 x6: overlays "path NW SW on grass" cell 1,1 | overlays "path NE SE on grass" cell 2,1 | overlays "path NW SW SE on grass" cell 1,1
-50.4s    look 58 x6: overlays "path NW SW SE on grass" cell 1,2 | overlays "path NW NE SW SE on grass" cell 1,2 | overlays "path NW SW SE on grass | dirt" cell 1,2
-50.4s    look 59 x4: mixed "dn n." cell 1,1 | mixed "dn ns" cell 1,1 | mixed "dn nn" cell 1,1
-50.4s    look 60 x4: mixed "nd .n" cell 2,1 | mixed "nd sn" cell 2,1 | mixed "nd nn" cell 2,1
-50.4s    look 61 x4: mixed "n. dn" cell 1,2 | mixed "ns dn" cell 1,2 | mixed "nn dn" cell 1,2
-50.4s    look 62 x4: mixed ".n nd" cell 2,2 | mixed "sn nd" cell 2,2 | mixed "nn nd" cell 2,2
-50.4s    look 63 x4: overlays "path NW NE SW on grass" cell 1,1 | overlays "path NW NE SW SE on grass" cell 1,1 | overlays "path NW NE SW on grass | dirt" cell 1,1
-50.4s    look 64 x4: overlays "path NE SW SE on grass" cell 2,2 | overlays "path NW NE SW SE on grass" cell 2,2 | overlays "path NE SW SE on water / grass" cell 2,2
-50.4s    look 65 x4: overlays "path NE on grass | dirt" cell 2,1 | overlays "path NE SW on grass | dirt" cell 2,1 | overlays "path SE on grass | dirt" cell 2,2
-50.4s    look 66 x4: overlays "path NW NE on grass | dirt" cell 2,1 | overlays "path NW NE SW on grass | dirt" cell 2,1 | overlays "path SW SE on grass | dirt" cell 2,2
-50.4s    look 67 x2: overlays "path NW NE SE on grass" cell 2,1 | overlays "path NW NE SW SE on grass" cell 2,1
-50.4s    look 68 x2: overlays "path NE SE on grass | dirt" cell 2,1 | overlays "path NE SW SE on grass | dirt" cell 2,1
-50.4s    look 69 x2: overlays "path NW NE SE on grass | dirt" cell 2,1 | overlays "path NW NE SW SE on grass | dirt" cell 2,1
-50.4s    look 70 x2: overlays "path NE SE on grass | dirt" cell 2,2 | overlays "path NW NE SE on grass | dirt" cell 2,2
-50.4s    look 71 x2: overlays "path NE SW SE on grass | dirt" cell 2,2 | overlays "path NW NE SW SE on grass | dirt" cell 2,2
-50.4s    look 72 x1: overlays "path NW NE SW SE on grass | dirt" cell 3,0
-50.4s    look 73 x1: overlays "path NW NE SW SE on grass | dirt" cell 3,1
-50.5s PIECE water
-50.5s    look 0 x3845: bridges "planks, 1 long, middle row" cell 0,0 | bridges "planks, 1 long, middle row" cell 1,0 | bridges "planks, 1 long, middle row" cell 2,0
-50.5s    look 1 x2048: rims "water N, the rest grass" cell 2,1 | rims "water NE, the rest grass" cell 3,1 | rims "water N NE, the rest grass" cell 2,1
-50.5s    look 2 x1706: sand "N" cell 2,1 | sand "NE" cell 3,1 | sand "N NE" cell 2,1
-50.5s    look 3 x364: mixed "s. .." cell 1,1 | mixed ".s .." cell 2,1 | mixed "ss .." cell 1,1
-50.5s    look 4 x272: dune "NE" cell 3,1 | dune "NE SE" cell 3,1 | dune "none" cell 2,2
-50.5s    look 5 x272: mud "NE" cell 3,1 | mud "NE SE" cell 3,1 | mud "none" cell 2,2
-50.5s    look 6 x208: dune "N" cell 2,1 | dune "N E" cell 2,1 | dune "NE E" cell 3,1
-50.5s    look 7 x208: dune "N NE" cell 2,1 | dune "N NE E" cell 2,1 | dune "N NE SE" cell 2,1
-50.5s    look 8 x208: dune "N NE" cell 3,1 | dune "N NE SE" cell 3,1 | dune "E" cell 3,2
-50.5s    look 9 x208: dune "N NE E" cell 3,1 | dune "N NE E SE" cell 3,1 | dune "E SE" cell 3,2
-50.5s    look 10 x208: dune "N" cell 2,2 | dune "N NE" cell 2,2 | dune "N SE" cell 2,2
-50.5s    look 11 x208: dune "E" cell 2,2 | dune "NE E" cell 2,2 | dune "E SE" cell 2,2
-50.5s    look 12 x208: dune "N E" cell 2,2 | dune "N NE E" cell 2,2 | dune "N E SE" cell 2,2
-50.5s    look 13 x208: dune "NE E" cell 3,2 | dune "N NE E" cell 3,2 | dune "NE E S" cell 3,2
-50.5s    look 14 x208: mud "N" cell 2,1 | mud "N E" cell 2,1 | mud "NE E" cell 3,1
-50.5s    look 15 x208: mud "N NE" cell 2,1 | mud "N NE E" cell 2,1 | mud "N NE SE" cell 2,1
-50.5s    look 16 x208: mud "N NE" cell 3,1 | mud "N NE SE" cell 3,1 | mud "E" cell 3,2
-50.5s    look 17 x208: mud "N NE E" cell 3,1 | mud "N NE E SE" cell 3,1 | mud "E SE" cell 3,2
-50.5s    look 18 x208: mud "N" cell 2,2 | mud "N NE" cell 2,2 | mud "N SE" cell 2,2
-50.5s    look 19 x208: mud "E" cell 2,2 | mud "NE E" cell 2,2 | mud "E SE" cell 2,2
-50.5s    look 20 x208: mud "N E" cell 2,2 | mud "N NE E" cell 2,2 | mud "N E SE" cell 2,2
-50.5s    look 21 x208: mud "NE E" cell 3,2 | mud "N NE E" cell 3,2 | mud "NE E S" cell 3,2
-50.5s    look 22 x104: overlays "path NW on water / grass" cell 0,0 | overlays "path NW on water / grass" cell 1,0 | overlays "path NW on water / grass" cell 2,0
-50.5s    look 23 x104: rims "water N, the rest grass" cell 2,2 | rims "water N NE, the rest grass" cell 2,2 | rims "water N NW, the rest grass" cell 2,2
-50.5s    look 24 x104: rims "water E, the rest grass" cell 2,2 | rims "water NE E, the rest grass" cell 2,2 | rims "water E SE, the rest grass" cell 2,2
-50.5s    look 25 x104: rims "water S, the rest grass" cell 2,2 | rims "water SE S, the rest grass" cell 2,2 | rims "water S SW, the rest grass" cell 2,2
-50.5s    look 26 x104: rims "water W, the rest grass" cell 2,2 | rims "water SW W, the rest grass" cell 2,2 | rims "water W NW, the rest grass" cell 2,2
-50.5s    look 27 x96: rims "water N S, the rest grass" cell 2,2 | rims "water N NE S, the rest grass" cell 2,2 | rims "water N SE S, the rest grass" cell 2,2
-50.5s    look 28 x96: rims "water E W, the rest grass" cell 2,2 | rims "water NE E W, the rest grass" cell 2,2 | rims "water E SE W, the rest grass" cell 2,2
-50.5s    look 29 x80: dune "NE E SE" cell 3,2 | dune "N NE E SE" cell 3,2 | dune "NE E SE S" cell 3,2
-50.5s    look 30 x80: dune "N E S" cell 2,2 | dune "N NE E S" cell 2,2 | dune "N E SE S" cell 2,2
-50.5s    look 31 x80: dune "SE S SW" cell 2,3 | dune "N SE S SW" cell 2,3 | dune "NE SE S SW" cell 2,3
-50.5s    look 32 x80: dune "E S W" cell 2,2 | dune "NE E S W" cell 2,2 | dune "E SE S W" cell 2,2
-50.5s    look 33 x80: mud "NE E SE" cell 3,2 | mud "N NE E SE" cell 3,2 | mud "NE E SE S" cell 3,2
-50.5s    look 34 x80: mud "N E S" cell 2,2 | mud "N NE E S" cell 2,2 | mud "N E SE S" cell 2,2
-50.5s    look 35 x80: mud "SE S SW" cell 2,3 | mud "N SE S SW" cell 2,3 | mud "NE SE S SW" cell 2,3
-50.5s    look 36 x80: mud "E S W" cell 2,2 | mud "NE E S W" cell 2,2 | mud "E SE S W" cell 2,2
-50.5s    look 37 x48: rims "water N E, the rest grass" cell 2,2 | rims "water N NE E, the rest grass" cell 2,2 | rims "water N E SE, the rest grass" cell 2,2
-50.5s    look 38 x48: rims "water E S, the rest grass" cell 2,2 | rims "water NE E S, the rest grass" cell 2,2 | rims "water E SE S, the rest grass" cell 2,2
-50.5s    look 39 x48: rims "water N W, the rest grass" cell 2,2 | rims "water N NE W, the rest grass" cell 2,2 | rims "water N SW W, the rest grass" cell 2,2
-50.5s    look 40 x48: rims "water S W, the rest grass" cell 2,2 | rims "water SE S W, the rest grass" cell 2,2 | rims "water S SW W, the rest grass" cell 2,2
-50.5s    look 41 x48: tilesets "o. .." cell 1,1 | tilesets "os .." cell 1,1 | tilesets ".o .." cell 2,1
-50.5s    look 42 x32: rims "water N E S, the rest grass" cell 2,2 | rims "water N NE E S, the rest grass" cell 2,2 | rims "water N E SE S, the rest grass" cell 2,2
-50.5s    look 43 x32: rims "water N E W, the rest grass" cell 2,2 | rims "water N NE E W, the rest grass" cell 2,2 | rims "water N E SE W, the rest grass" cell 2,2
-50.5s    look 44 x32: rims "water N S W, the rest grass" cell 2,2 | rims "water N NE S W, the rest grass" cell 2,2 | rims "water N SE S W, the rest grass" cell 2,2
-50.5s    look 45 x32: rims "water E S W, the rest grass" cell 2,2 | rims "water NE E S W, the rest grass" cell 2,2 | rims "water E SE S W, the rest grass" cell 2,2
-50.5s    look 46 x32: rims "water N E S W, the rest grass" cell 2,2 | rims "water N NE E S W, the rest grass" cell 2,2 | rims "water N E SE S W, the rest grass" cell 2,2
-50.5s    look 47 x24: rims "water N SE, the rest grass" cell 2,2 | rims "water N NE SE, the rest grass" cell 2,2 | rims "water N SE NW, the rest grass" cell 2,2
-50.5s    look 48 x24: rims "water NE S, the rest grass" cell 2,2 | rims "water NE SE S, the rest grass" cell 2,2 | rims "water NE S SW, the rest grass" cell 2,2
-50.5s    look 49 x24: rims "water N SW, the rest grass" cell 2,2 | rims "water N NE SW, the rest grass" cell 2,2 | rims "water N SW NW, the rest grass" cell 2,2
-50.5s    look 50 x24: rims "water E SW, the rest grass" cell 2,2 | rims "water NE E SW, the rest grass" cell 2,2 | rims "water E SE SW, the rest grass" cell 2,2
-50.5s    look 51 x24: rims "water NE W, the rest grass" cell 2,2 | rims "water NE SW W, the rest grass" cell 2,2 | rims "water NE W NW, the rest grass" cell 2,2
-50.5s    look 52 x24: rims "water SE W, the rest grass" cell 2,2 | rims "water SE SW W, the rest grass" cell 2,2 | rims "water SE W NW, the rest grass" cell 2,2
-50.5s    look 53 x24: rims "water E NW, the rest grass" cell 2,2 | rims "water NE E NW, the rest grass" cell 2,2 | rims "water E SE NW, the rest grass" cell 2,2
-50.5s    look 54 x24: rims "water S NW, the rest grass" cell 2,2 | rims "water SE S NW, the rest grass" cell 2,2 | rims "water S SW NW, the rest grass" cell 2,2
-50.5s    look 55 x18: rims "water NE, the rest grass" cell 2,2 | rims "water N, the rest sand" cell 1,2 | rims "water NE, the rest sand" cell 2,2
-50.5s    look 56 x18: rims "water SE, the rest grass" cell 2,2 | rims "water E, the rest sand" cell 2,1 | rims "water E SE, the rest sand" cell 2,1
-50.5s    look 57 x18: rims "water SW, the rest grass" cell 2,2 | rims "water S, the rest sand" cell 3,2 | rims "water SW, the rest sand" cell 2,2
-50.5s    look 58 x18: rims "water NW, the rest grass" cell 2,2 | rims "water N, the rest sand" cell 3,2 | rims "water N SW, the rest sand" cell 3,2
-50.5s    look 59 x16: dune "N S" cell 2,2 | dune "N NE S" cell 2,2 | dune "N SE S" cell 2,2
-50.5s    look 60 x16: dune "E W" cell 2,2 | dune "NE E W" cell 2,2 | dune "E SE W" cell 2,2
-50.5s    look 61 x16: dune "N E S W" cell 2,2 | dune "N NE E S W" cell 2,2 | dune "N E SE S W" cell 2,2
-50.5s    look 62 x16: mud "N S" cell 2,2 | mud "N NE S" cell 2,2 | mud "N SE S" cell 2,2
-50.5s    look 63 x16: mud "E W" cell 2,2 | mud "NE E W" cell 2,2 | mud "E SE W" cell 2,2
-50.5s    look 64 x16: mud "N E S W" cell 2,2 | mud "N NE E S W" cell 2,2 | mud "N E SE S W" cell 2,2
-50.5s    look 65 x16: rims "water N E SW, the rest grass" cell 2,2 | rims "water N NE E SW, the rest grass" cell 2,2 | rims "water N E SE SW, the rest grass" cell 2,2
-50.5s    look 66 x16: rims "water N SE W, the rest grass" cell 2,2 | rims "water N NE SE W, the rest grass" cell 2,2 | rims "water N SE SW W, the rest grass" cell 2,2
-50.5s    look 67 x16: rims "water NE S W, the rest grass" cell 2,2 | rims "water NE SE S W, the rest grass" cell 2,2 | rims "water NE S SW W, the rest grass" cell 2,2
-50.5s    look 68 x16: rims "water E S NW, the rest grass" cell 2,2 | rims "water NE E S NW, the rest grass" cell 2,2 | rims "water E SE S NW, the rest grass" cell 2,2
-50.5s    look 69 x12: tilesets "oo .." cell 1,1 | tilesets "oo s." cell 1,1 | tilesets "oo .s" cell 1,1
-50.5s    look 70 x12: tilesets "oo .." cell 2,1 | tilesets "oo s." cell 2,1 | tilesets "oo o." cell 2,1
-50.5s    look 71 x12: tilesets "o. o." cell 1,1 | tilesets "os o." cell 1,1 | tilesets "o. os" cell 1,1
-50.5s    look 72 x12: tilesets "o. o." cell 1,2 | tilesets "os o." cell 1,2 | tilesets "oo o." cell 1,2
-50.5s    look 73 x10: rims "water NE SE, the rest grass" cell 2,2 | rims "water NE SE, the rest sand" cell 2,2 | rims "water N S, the rest sand" cell 1,2
-50.5s    look 74 x10: rims "water SE SW, the rest grass" cell 2,2 | rims "water SE SW, the rest sand" cell 2,2 | rims "water E W, the rest sand" cell 2,1
-50.5s    look 75 x10: rims "water NE NW, the rest grass" cell 2,2 | rims "water E W, the rest sand" cell 2,3 | rims "water N E W, the rest sand" cell 2,3
-50.5s    look 76 x10: rims "water SW NW, the rest grass" cell 2,2 | rims "water N S, the rest sand" cell 3,2 | rims "water N S SW, the rest sand" cell 3,2
-50.5s    look 77 x8: rims "water N SE SW, the rest grass" cell 2,2 | rims "water N NE SE SW, the rest grass" cell 2,2 | rims "water N SE SW NW, the rest grass" cell 2,2
-50.5s    look 78 x8: rims "water NE SE W, the rest grass" cell 2,2 | rims "water NE SE SW W, the rest grass" cell 2,2 | rims "water NE SE W NW, the rest grass" cell 2,2
-50.5s    look 79 x8: rims "water NE S NW, the rest grass" cell 2,2 | rims "water NE SE S NW, the rest grass" cell 2,2 | rims "water NE S SW NW, the rest grass" cell 2,2
-50.5s    look 80 x8: rims "water E SW NW, the rest grass" cell 2,2 | rims "water NE E SW NW, the rest grass" cell 2,2 | rims "water E SE SW NW, the rest grass" cell 2,2
-50.5s    look 81 x4: overlays "path NW on water / grass" cell 1,1 | overlays "path NE on water / grass" cell 2,1 | overlays "path NE SW on water / grass" cell 2,1
-50.5s    look 82 x4: overlays "path NW SW on water / grass" cell 1,1 | overlays "path NE SE on water / grass" cell 2,1 | overlays "path NW SW SE on water / grass" cell 1,1
-50.5s    look 83 x3: tilesets "oo o." cell 1,1 | tilesets "oo os" cell 1,1 | tilesets "oo oo" cell 1,1
-50.5s    look 84 x3: tilesets "oo .o" cell 2,1 | tilesets "oo so" cell 2,1 | tilesets "oo oo" cell 2,1
-50.5s    look 85 x3: tilesets "o. oo" cell 1,2 | tilesets "os oo" cell 1,2 | tilesets "oo oo" cell 1,2
-50.5s    look 86 x3: tilesets ".o oo" cell 2,2 | tilesets "so oo" cell 2,2 | tilesets "oo oo" cell 2,2
-50.5s    look 87 x2: overlays "path NW NE on water / grass" cell 1,1 | overlays "path NW NE SE on water / grass" cell 1,1
-50.5s    look 88 x2: overlays "path NW NE on water / grass" cell 2,1 | overlays "path NW NE SW on water / grass" cell 2,1
-50.5s    look 89 x2: overlays "path NW NE SW on water / grass" cell 1,1 | overlays "path NW NE SW SE on water / grass" cell 1,1
-50.5s    look 90 x2: overlays "path NW NE SE on water / grass" cell 2,1 | overlays "path NW NE SW SE on water / grass" cell 2,1
-50.5s    look 91 x2: rims "water NE SW, the rest grass" cell 2,2 | rims "water NE SW, the rest sand" cell 2,2
-50.5s    look 92 x2: rims "water NE SE SW, the rest grass" cell 2,2 | rims "water NE SE SW, the rest sand" cell 2,2
-50.5s    look 93 x2: rims "water SE NW, the rest grass" cell 2,2 | rims "water SE NW, the rest sand" cell 2,2
-50.5s    look 94 x2: rims "water NE SE NW, the rest grass" cell 2,2 | rims "water NE SE NW, the rest sand" cell 2,2
-50.5s    look 95 x2: rims "water NE SW NW, the rest grass" cell 2,2 | rims "water NE SW NW, the rest sand" cell 2,2
-50.5s    look 96 x2: rims "water SE SW NW, the rest grass" cell 2,2 | rims "water SE SW NW, the rest sand" cell 2,2
-50.5s    look 97 x2: rims "water NE SE SW NW, the rest grass" cell 2,2 | rims "water NE SE SW NW, the rest sand" cell 2,2
-50.5s PIECE r1side
-50.5s    look 0 x90: cuts "45° nw" cell 2,5 | cuts "45° nw" cell 3,5 | cuts "45° nw" cell 4,5
-50.5s    look 1 x55: raised "000 010 111" cell 2,4 | raised "010 010 111" cell 2,4 | raised "001 010 111" cell 2,4
-50.5s    look 2 x38: doors "doors on a step, at 3" cell 4,3 | doors "doors on a step, at 3" cell 5,3 | doors "doors on a step, at 4" cell 3,3
-50.5s    look 3 x20: stairs "flight 1 wide at 0" cell 3,4 | stairs "flight 1 wide at 0" cell 4,4 | stairs "flight 1 wide at 0" cell 5,4
-50.5s PIECE r1left
-50.5s    look 0 x175: raised "000 011 000" cell 2,3 | raised "010 011 000" cell 2,3 | raised "001 011 000" cell 2,3
-50.5s    look 1 x34: cuts "45° nw" cell 1,5 | cuts "45° ne" cell 1,5 | cuts "45° se" cell 1,5
-50.5s    look 2 x11: doors "doors on a step, at 3" cell 2,3 | doors "doors on a step, at 4" cell 2,3 | doors "doors on a step, at 5" cell 2,3
-50.5s    look 3 x10: stairs "flight 1 wide at 2" cell 1,4 | stairs "flight 1 wide at 3" cell 1,4 | stairs "flight 1 wide at 4" cell 1,4
-50.5s    look 4 x4: bridges "planks, 1 long, plateaus' last row" cell 5,5 | bridges "planks, 2 long, plateaus' last row" cell 6,5 | bridges "planks, 3 long, plateaus' last row" cell 7,5
-50.5s    look 5 x4: bridges "stone, 1 long, plateaus' last row" cell 5,5 | bridges "stone, 2 long, plateaus' last row" cell 6,5 | bridges "stone, 3 long, plateaus' last row" cell 7,5
-50.5s PIECE r1right
-50.5s    look 0 x175: raised "000 011 000" cell 3,3 | raised "010 011 000" cell 3,3 | raised "001 011 000" cell 3,3
-50.5s    look 1 x37: cuts "45° nw" cell 6,5 | cuts "45° ne" cell 6,5 | cuts "45° sw" cell 6,5
-50.5s    look 2 x11: doors "doors on a step, at 3" cell 6,3 | doors "doors on a step, at 4" cell 6,3 | doors "doors on a step, at 5" cell 6,3
-50.5s    look 3 x10: stairs "flight 1 wide at 0" cell 6,4 | stairs "flight 1 wide at 1" cell 6,4 | stairs "flight 1 wide at 2" cell 6,4
-50.5s    look 4 x4: bridges "planks, 1 long, plateaus' last row" cell 3,5 | bridges "planks, 2 long, plateaus' last row" cell 3,5 | bridges "planks, 3 long, plateaus' last row" cell 3,5
-50.5s    look 5 x4: bridges "stone, 1 long, plateaus' last row" cell 3,5 | bridges "stone, 2 long, plateaus' last row" cell 3,5 | bridges "stone, 3 long, plateaus' last row" cell 3,5
-50.5s PIECE r1inL
-50.5s    look 0 x16: raised "000 011 100" cell 2,3 | raised "010 011 100" cell 2,3 | raised "001 011 100" cell 2,3
-50.5s    look 1 x3: bridges "planks north-south, 1 long" cell 4,3 | bridges "planks north-south, 2 long" cell 4,3 | bridges "planks north-south, 3 long" cell 4,3
-50.5s PIECE r2side frame 0
-50.5s    look 0 x20: doors "door at 2, wall 2 high" cell 3,4 | doors "door at 2, wall 2 high" cell 4,4 | doors "door at 2, wall 2 high" cell 5,4
-50.5s    look 1 x6: raised3 "000 222 000" cell 2,3 | raised3 "000 222 222" cell 2,4 | raised3 "111 222 000" cell 2,3
-50.5s PIECE r2side frame 1
-50.5s    look 0 x20: doors "door at 2, wall 2 high" cell 3,5 | doors "door at 2, wall 2 high" cell 4,5 | doors "door at 2, wall 2 high" cell 5,5
-50.5s    look 1 x6: raised3 "000 222 000" cell 2,4 | raised3 "000 222 222" cell 2,5 | raised3 "111 222 000" cell 2,4
-50.5s PIECE r2left frame 0
-50.5s    look 0 x30: raised3 "000 220 000" cell 1,3 | raised3 "000 221 000" cell 1,3 | raised3 "000 220 220" cell 1,4
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 1,4 | doors "door at 3, wall 2 high" cell 1,4 | doors "door at 4, wall 2 high" cell 1,4
-50.5s PIECE r2left frame 1
-50.5s    look 0 x30: raised3 "000 220 000" cell 1,4 | raised3 "000 221 000" cell 1,4 | raised3 "000 220 220" cell 1,5
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 1,5 | doors "door at 3, wall 2 high" cell 1,5 | doors "door at 4, wall 2 high" cell 1,5
-50.5s PIECE r2right frame 0
-50.5s    look 0 x30: raised3 "000 220 000" cell 2,3 | raised3 "000 221 000" cell 2,3 | raised3 "000 220 220" cell 2,4
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 7,4 | doors "door at 3, wall 2 high" cell 7,4 | doors "door at 4, wall 2 high" cell 7,4
-50.5s PIECE r2right frame 1
-50.5s    look 0 x30: raised3 "000 220 000" cell 2,4 | raised3 "000 221 000" cell 2,4 | raised3 "000 220 220" cell 2,5
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 7,5 | doors "door at 3, wall 2 high" cell 7,5 | doors "door at 4, wall 2 high" cell 7,5
-50.5s PIECE r1sInR
-50.5s    look 0 x130: raised "000 010 001" cell 2,3 | raised "010 010 001" cell 2,3 | raised "001 010 001" cell 2,3
-50.5s    look 1 x3: bridges "planks north-south, 1 long" cell 2,3 | bridges "planks north-south, 2 long" cell 2,3 | bridges "planks north-south, 3 long" cell 2,3
-50.5s PIECE duney
-50.5s    look 0 x16: countsAsDune "none" cell 2,2 | countsAsDune "NE" cell 2,2 | countsAsDune "SE" cell 2,2
-50.5s    look 1 x16: countsAsDune "N" cell 2,2 | countsAsDune "N NE" cell 2,2 | countsAsDune "N SE" cell 2,2
-50.5s    look 2 x16: countsAsDune "E" cell 2,2 | countsAsDune "NE E" cell 2,2 | countsAsDune "E SE" cell 2,2
-50.5s    look 3 x16: countsAsDune "N E" cell 2,2 | countsAsDune "N NE E" cell 2,2 | countsAsDune "N E SE" cell 2,2
-50.5s    look 4 x16: countsAsDune "S" cell 2,2 | countsAsDune "NE S" cell 2,2 | countsAsDune "SE S" cell 2,2
-50.5s    look 5 x16: countsAsDune "N S" cell 2,2 | countsAsDune "N NE S" cell 2,2 | countsAsDune "N SE S" cell 2,2
-50.5s    look 6 x16: countsAsDune "E S" cell 2,2 | countsAsDune "NE E S" cell 2,2 | countsAsDune "E SE S" cell 2,2
-50.5s    look 7 x16: countsAsDune "N E S" cell 2,2 | countsAsDune "N NE E S" cell 2,2 | countsAsDune "N E SE S" cell 2,2
-50.5s    look 8 x16: countsAsDune "W" cell 2,2 | countsAsDune "NE W" cell 2,2 | countsAsDune "SE W" cell 2,2
-50.5s    look 9 x16: countsAsDune "N W" cell 2,2 | countsAsDune "N NE W" cell 2,2 | countsAsDune "N SE W" cell 2,2
-50.5s    look 10 x16: countsAsDune "E W" cell 2,2 | countsAsDune "NE E W" cell 2,2 | countsAsDune "E SE W" cell 2,2
-50.5s    look 11 x16: countsAsDune "N E W" cell 2,2 | countsAsDune "N NE E W" cell 2,2 | countsAsDune "N E SE W" cell 2,2
-50.5s    look 12 x16: countsAsDune "S W" cell 2,2 | countsAsDune "NE S W" cell 2,2 | countsAsDune "SE S W" cell 2,2
-50.5s    look 13 x16: countsAsDune "N S W" cell 2,2 | countsAsDune "N NE S W" cell 2,2 | countsAsDune "N SE S W" cell 2,2
-50.5s    look 14 x16: countsAsDune "E S W" cell 2,2 | countsAsDune "NE E S W" cell 2,2 | countsAsDune "E SE S W" cell 2,2
-50.5s    look 15 x16: countsAsDune "N E S W" cell 2,2 | countsAsDune "N NE E S W" cell 2,2 | countsAsDune "N E SE S W" cell 2,2
-50.5s PIECE muddy
-50.5s    look 0 x16: countsAsMud "none" cell 2,2 | countsAsMud "NE" cell 2,2 | countsAsMud "SE" cell 2,2
-50.5s    look 1 x16: countsAsMud "N" cell 2,2 | countsAsMud "N NE" cell 2,2 | countsAsMud "N SE" cell 2,2
-50.5s    look 2 x16: countsAsMud "E" cell 2,2 | countsAsMud "NE E" cell 2,2 | countsAsMud "E SE" cell 2,2
-50.5s    look 3 x16: countsAsMud "N E" cell 2,2 | countsAsMud "N NE E" cell 2,2 | countsAsMud "N E SE" cell 2,2
-50.5s    look 4 x16: countsAsMud "S" cell 2,2 | countsAsMud "NE S" cell 2,2 | countsAsMud "SE S" cell 2,2
-50.5s    look 5 x16: countsAsMud "N S" cell 2,2 | countsAsMud "N NE S" cell 2,2 | countsAsMud "N SE S" cell 2,2
-50.5s    look 6 x16: countsAsMud "E S" cell 2,2 | countsAsMud "NE E S" cell 2,2 | countsAsMud "E SE S" cell 2,2
-50.5s    look 7 x16: countsAsMud "N E S" cell 2,2 | countsAsMud "N NE E S" cell 2,2 | countsAsMud "N E SE S" cell 2,2
-50.5s    look 8 x16: countsAsMud "W" cell 2,2 | countsAsMud "NE W" cell 2,2 | countsAsMud "SE W" cell 2,2
-50.5s    look 9 x16: countsAsMud "N W" cell 2,2 | countsAsMud "N NE W" cell 2,2 | countsAsMud "N SE W" cell 2,2
-50.5s    look 10 x16: countsAsMud "E W" cell 2,2 | countsAsMud "NE E W" cell 2,2 | countsAsMud "E SE W" cell 2,2
-50.5s    look 11 x16: countsAsMud "N E W" cell 2,2 | countsAsMud "N NE E W" cell 2,2 | countsAsMud "N E SE W" cell 2,2
-50.5s    look 12 x16: countsAsMud "S W" cell 2,2 | countsAsMud "NE S W" cell 2,2 | countsAsMud "SE S W" cell 2,2
-50.5s    look 13 x16: countsAsMud "N S W" cell 2,2 | countsAsMud "N NE S W" cell 2,2 | countsAsMud "N SE S W" cell 2,2
-50.5s    look 14 x16: countsAsMud "E S W" cell 2,2 | countsAsMud "NE E S W" cell 2,2 | countsAsMud "E SE S W" cell 2,2
-50.5s    look 15 x16: countsAsMud "N E S W" cell 2,2 | countsAsMud "N NE E S W" cell 2,2 | countsAsMud "N E SE S W" cell 2,2
-50.5s PIECE heath
-50.5s    look 0 x25: doors "door at 2, wall 1 high" cell 2,2 | doors "door at 2, wall 1 high" cell 3,2 | doors "door at 2, wall 1 high" cell 4,2
-50.5s    look 1 x1: raised "111 111 111" cell 2,2
-50.5s PIECE rock
-50.5s    look 0 x25: doors "door at 2, wall 2 high" cell 2,2 | doors "door at 2, wall 2 high" cell 3,2 | doors "door at 2, wall 2 high" cell 4,2
-50.5s    look 1 x1: raised3 "222 222 222" cell 2,2
-50.5s PIECE heath edge #4 (same: N NE E)
-50.5s    look 0 x96: raised "011 011 000" cell 2,2 | raised "011 011 001" cell 2,2 | raised "000 011 011" cell 2,3
-50.5s    look 1 x8: doors "door at 2, wall 1 high" cell 1,3 | doors "door at 3, wall 1 high" cell 1,3 | doors "door at 4, wall 1 high" cell 1,3
-50.5s PIECE heath edge #10 (same: E SE S)
-50.5s    look 0 x111: raised "011 011 000" cell 2,1 | raised "011 011 001" cell 2,1 | raised "011 011 010" cell 2,1
-50.5s    look 1 x8: doors "door at 2, wall 1 high" cell 1,1 | doors "door at 3, wall 1 high" cell 1,1 | doors "door at 4, wall 1 high" cell 1,1
-50.5s PIECE heath edge #12 (same: N NE E SE S)
-50.5s    look 0 x24: raised "011 011 011" cell 2,2 | raised "011 011 111" cell 2,2 | raised "111 011 011" cell 2,2
-50.5s    look 1 x11: doors "door at 2, wall 1 high" cell 1,2 | doors "door at 3, wall 1 high" cell 1,2 | doors "door at 4, wall 1 high" cell 1,2
-50.5s PIECE heath edge #26 (same: S SW W)
-50.5s    look 0 x111: raised "011 011 000" cell 3,1 | raised "011 011 001" cell 3,1 | raised "011 011 010" cell 3,1
-50.5s    look 1 x8: doors "door at 2, wall 1 high" cell 7,1 | doors "door at 3, wall 1 high" cell 7,1 | doors "door at 4, wall 1 high" cell 7,1
-50.5s PIECE heath edge #31 (same: E SE S SW W)
-50.5s    look 0 x25: doors "door at 2, wall 1 high" cell 2,1 | doors "door at 2, wall 1 high" cell 3,1 | doors "door at 2, wall 1 high" cell 4,1
-50.5s    look 1 x24: raised "000 111 111" cell 2,2 | raised "001 111 111" cell 2,2 | raised "111 111 000" cell 2,1
-50.5s PIECE heath edge #34 (same: N W NW)
-50.5s    look 0 x96: raised "011 011 000" cell 3,2 | raised "011 011 010" cell 3,2 | raised "000 011 011" cell 3,3
-50.5s    look 1 x8: doors "door at 2, wall 1 high" cell 7,3 | doors "door at 3, wall 1 high" cell 7,3 | doors "door at 4, wall 1 high" cell 7,3
-50.5s PIECE heath edge #36 (same: N NE E W NW)
-50.5s    look 0 x40: doors "door at 2, wall 1 high" cell 2,3 | doors "door at 2, wall 1 high" cell 3,3 | doors "door at 2, wall 1 high" cell 4,3
-50.5s    look 1 x12: raised "000 111 111" cell 2,3 | raised "010 111 111" cell 2,3 | raised "001 111 111" cell 2,3
-50.5s PIECE heath edge #42 (same: N S SW W NW)
-50.5s    look 0 x24: raised "011 011 011" cell 3,2 | raised "011 011 111" cell 3,2 | raised "011 111 011" cell 3,2
-50.5s    look 1 x11: doors "door at 2, wall 1 high" cell 7,2 | doors "door at 3, wall 1 high" cell 7,2 | doors "door at 4, wall 1 high" cell 7,2
-50.5s PIECE rock edge #4 (same: N NE E)
-50.5s    look 0 x25: raised3 "000 220 220" cell 1,3 | raised3 "000 221 221" cell 1,3 | raised3 "000 022 022" cell 2,3
-50.5s    look 1 x8: doors "doors on a step, at 3" cell 2,2 | doors "doors on a step, at 4" cell 2,2 | doors "doors on a step, at 5" cell 2,2
-50.5s PIECE rock edge #10 (same: E SE S)
-50.5s    look 0 x25: raised3 "000 220 220" cell 1,2 | raised3 "000 221 221" cell 1,2 | raised3 "000 022 022" cell 2,2
-50.5s    look 1 x8: doors "door at 2, wall 2 high" cell 1,1 | doors "door at 3, wall 2 high" cell 1,1 | doors "door at 4, wall 2 high" cell 1,1
-50.5s PIECE rock edge #12 (same: N NE E SE S)
-50.5s    look 0 x5: raised3 "220 220 220" cell 1,2 | raised3 "221 221 221" cell 1,2 | raised3 "022 022 022" cell 2,2
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 1,2 | doors "door at 3, wall 2 high" cell 1,2 | doors "door at 4, wall 2 high" cell 1,2
-50.5s PIECE rock edge #26 (same: S SW W)
-50.5s    look 0 x25: raised3 "000 220 220" cell 2,2 | raised3 "000 221 221" cell 2,2 | raised3 "000 022 022" cell 3,2
-50.5s    look 1 x8: doors "door at 2, wall 2 high" cell 7,1 | doors "door at 3, wall 2 high" cell 7,1 | doors "door at 4, wall 2 high" cell 7,1
-50.5s PIECE rock edge #31 (same: E SE S SW W)
-50.5s    look 0 x34: doors "door at 2, wall 2 high" cell 2,1 | doors "door at 2, wall 2 high" cell 3,1 | doors "door at 2, wall 2 high" cell 4,1
-50.5s    look 1 x5: raised3 "000 222 222" cell 2,2 | raised3 "111 222 222" cell 2,2 | raised3 "222 222 000" cell 2,1
-50.5s PIECE rock edge #34 (same: N W NW)
-50.5s    look 0 x25: raised3 "000 220 220" cell 2,3 | raised3 "000 221 221" cell 2,3 | raised3 "000 022 022" cell 3,3
-50.5s    look 1 x8: doors "doors on a step, at 3" cell 6,2 | doors "doors on a step, at 4" cell 6,2 | doors "doors on a step, at 5" cell 6,2
-50.5s PIECE rock edge #36 (same: N NE E W NW)
-50.5s    look 0 x34: doors "doors on a step, at 3" cell 3,2 | doors "doors on a step, at 3" cell 4,2 | doors "doors on a step, at 3" cell 5,2
-50.5s    look 1 x5: raised3 "000 222 222" cell 2,3 | raised3 "111 222 222" cell 2,3 | raised3 "222 222 000" cell 2,2
-50.5s PIECE rock edge #42 (same: N S SW W NW)
-50.5s    look 0 x5: raised3 "220 220 220" cell 2,2 | raised3 "221 221 221" cell 2,2 | raised3 "022 022 022" cell 3,2
-50.5s    look 1 x5: doors "door at 2, wall 2 high" cell 7,2 | doors "door at 3, wall 2 high" cell 7,2 | doors "door at 4, wall 2 high" cell 7,2
-50.5s all: 99.99%, 41 conflicted pieces, 0 mixed cells; wrote build/tile3d/square/index.html
-50.5s iso: 417 slots, atlas 512 x 864, side frames 32 x 16
-54s   raised: 256 cases read
-54.9s   raised3: 81 cases read
-55.4s   hills: 8 cases read
-57s   platforms: 349 cases read
-60.7s   openings: 244 cases read
-62s   terrain: 256 cases read
-63.4s   dune: 256 cases read
-64.8s   countsAsDune: 256 cases read
-64.8s   fences: 20 cases read
-67s   mixed: 96 cases read
-67.1s   peeling 1: 5510 terrain pixels cleared
-67.9s   raised: 256 cases read
-68s   raised3: 81 cases read
-68.1s   hills: 8 cases read
-68.5s   openings: 244 cases read
-68.9s   terrain: 256 cases read
-69.3s   dune: 256 cases read
-69.7s   countsAsDune: 256 cases read
-70s   mixed: 96 cases read
-100.6s   PIECE grass: 112 of 37340 placements differ; countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with N, the centre counted" (4 px)
-100.6s   PIECE s top band: 106 of 489 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
-100.6s   PIECE sL top band: 73 of 829 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
-100.6s   PIECE sR top band: 74 of 840 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
-100.6s   PIECE door top band: 72 of 726 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
-100.6s   PIECE duney: 256 of 256 placements differ; countsAsDune "dune with none, the centre counted" (42 px) | countsAsDune "dune with N, the centre counted" (35 px) | countsAsDune "dune with NE, the centre counted" (42 px)
-100.6s   PIECE c top band: 89 of 498 placements differ; platforms "canopy with NE S" (1 px) | platforms "canopy with NE SE S" (1 px) | platforms "canopy with N SW" (1 px)
-100.6s   PIECE cL top band: 39 of 449 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with NE SE" (1 px) | platforms "canopy with SW" (1 px)
-100.7s   PIECE cR top band: 39 of 450 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with NE SE" (1 px) | platforms "canopy with NE S" (1 px)
-100.7s   PIECE canopy #1: 66 of 142 placements differ; platforms "canopy with E SE" (1 px) | platforms "canopy with N E SE" (1 px) | platforms "canopy with NE E SE" (1 px)
-100.7s   PIECE canopy #3: 12 of 40 placements differ; platforms "canopy with SE S W" (1 px) | platforms "canopy with N SE S W" (1 px) | platforms "canopy with NE SE S W" (1 px)
-100.7s   PIECE canopy #4: 41 of 164 placements differ; platforms "canopy with E SE S W" (1 px) | platforms "canopy with N E SE S W" (1 px) | platforms "canopy with NE E SE S W" (1 px)
-100.7s   PIECE canopy #6: 8 of 21 placements differ; platforms "canopy with N S NW" (1 px) | platforms "canopy with N NE S NW" (1 px) | platforms "canopy with N SE S NW" (1 px)
-100.7s   PIECE canopy #8: 2 of 12 placements differ; platforms "canopy with N E S NW" (1 px) | platforms "canopy with N E S SW NW" (1 px)
-100.7s   PIECE canopy #9: 3 of 13 placements differ; platforms "canopy with N NE E S NW" (1 px) | platforms "canopy with N NE E S SW NW" (1 px) | platforms "canopies, seed 2" (1 px)
-100.7s   PIECE canopy #11: 2 of 12 placements differ; platforms "canopy with N E SE S NW" (1 px) | platforms "canopy with N E SE S SW NW" (1 px)
-100.7s   PIECE canopy #12: 6 of 65 placements differ; platforms "canopy with N NE E SE S NW" (1 px) | platforms "canopy with N NE E SE S SW NW" (1 px) | platforms "canopies, seed 8" (1 px)
-100.7s   PIECE canopy #13: 62 of 138 placements differ; platforms "canopy with N E" (1 px) | platforms "canopy with N E S" (1 px) | platforms "canopy with SE S" (1 px)
-100.7s   PIECE canopy #15: 10 of 23 placements differ; platforms "canopy with E W NW" (1 px) | platforms "canopy with NE E W NW" (1 px) | platforms "canopy with E SE W NW" (1 px)
-100.7s   PIECE canopy #18: 12 of 40 placements differ; platforms "canopy with N E SE" (1 px) | platforms "canopy with N E SE SW" (1 px) | platforms "canopy with N E SE W" (1 px)
-100.7s   PIECE canopy #20: 2 of 12 placements differ; platforms "canopy with E S W NW" (1 px) | platforms "canopy with NE E S W NW" (1 px)
-100.7s   PIECE canopy #23: 2 of 13 placements differ; platforms "canopy with E SE S W NW" (1 px) | platforms "canopy with NE E SE S W NW" (1 px)
-100.7s   PIECE canopy #26: 36 of 165 placements differ; platforms "canopy with N E SE S" (1 px) | platforms "canopy with N E SE S SW" (1 px) | platforms "canopy with N E SE S W" (1 px)
-100.7s   PIECE canopy #28: 2 of 12 placements differ; platforms "canopy with E S SW W NW" (1 px) | platforms "canopy with NE E S SW W NW" (1 px)
-100.7s   PIECE canopy #31: 5 of 62 placements differ; platforms "canopy with E SE S SW W NW" (1 px) | platforms "canopy with NE E SE S SW W NW" (1 px) | platforms "canopies, seed 2" (1 px)
-100.7s   PIECE heath edge #1: 103 of 210 placements differ; raised "raised with N" (1 px) | raised "raised with N NE" (1 px) | raised "raised with N SE" (1 px)
-100.7s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
-100.7s   PIECE heath edge #4: 46 of 196 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
-100.7s   PIECE heath edge #6: 27 of 77 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
-100.7s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
-100.7s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
-100.7s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
-100.7s   PIECE heath edge #12: 7 of 49 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | hills "hills, seed 5" (1 px)
-100.7s   PIECE heath edge #13: 104 of 215 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
-100.7s   PIECE heath edge #15: 30 of 110 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
-100.7s   PIECE heath edge #17: 1 of 25 placements differ; hills "hills, seed 7" (1 px)
-100.7s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
-100.7s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
-100.7s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
-100.7s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
-100.7s   PIECE heath edge #26: 44 of 197 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
-100.7s   PIECE heath edge #28: 5 of 27 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
-100.7s   PIECE heath edge #31: 9 of 64 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
-100.7s   PIECE heath edge #33: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
-100.7s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
-100.7s   PIECE rock edge #4: 7 of 41 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px)
-100.7s   PIECE rock edge #6: 4 of 70 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
-100.7s   PIECE rock edge #12: 3 of 16 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
-100.7s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
-100.7s   PIECE rock edge #15: 6 of 90 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
-100.7s   PIECE rock edge #26: 6 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px) | hills "hills, seed 7" (1 px)
-100.7s   PIECE rock edge #31: 4 of 25 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
-100.7s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
-100.7s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
-100.7s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
-100.7s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
-100.7s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
-100.7s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
-100.7s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
-100.7s   all: 99.99%, 59 pieces with placements that differ
-100.7s pointy: 728 slots, atlas 512 x 1472, side frames 32 x 16
-102.8s   raised: 64 cases read
-116.4s   raised3: 729 cases read
-117.3s   hills: 8 cases read
-118.7s   platforms: 181 cases read
-121.5s   openings: 57 cases read
-122.9s   terrain: 64 cases read
-123.5s   dune: 64 cases read
-124s   countsAsDune: 64 cases read
-124.6s   rivers: 64 cases read
-126.8s   mouths: 249 cases read
-135.8s   mixed: 96 cases read
-136.7s   peeling 1: 36959 terrain pixels cleared
-137.6s   raised: 64 cases read
-139.7s   raised3: 729 cases read
-139.9s   hills: 8 cases read
-140.3s   openings: 57 cases read
-140.5s   terrain: 64 cases read
-140.7s   dune: 64 cases read
-140.9s   countsAsDune: 64 cases read
-141.1s   rivers: 64 cases read
-141.8s   mouths: 249 cases read
-142.3s   mixed: 96 cases read
-143.2s   peeling 2: 326 terrain pixels cleared
-144s   raised: 64 cases read
-146.2s   raised3: 729 cases read
-146.3s   hills: 8 cases read
-146.7s   openings: 57 cases read
-147s   terrain: 64 cases read
-147.2s   dune: 64 cases read
-147.3s   countsAsDune: 64 cases read
-147.5s   rivers: 64 cases read
-148.2s   mouths: 249 cases read
-148.7s   mixed: 96 cases read
-191.2s   PIECE grass: 64 of 36811 placements differ; countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with NE, the centre counted" (8 px)
-191.2s   PIECE duney: 64 of 64 placements differ; countsAsDune "dune with none, the centre counted" (76 px) | countsAsDune "dune with NE, the centre counted" (68 px) | countsAsDune "dune with E, the centre counted" (61 px)
-191.2s   all: 100%, 2 pieces with placements that differ
-191.2s flat: 728 slots, atlas 512 x 1472, side frames 32 x 24
-193.2s   raised: 64 cases read
-206.5s   raised3: 729 cases read
-207.4s   hills: 8 cases read
-208.8s   platforms: 181 cases read
-211.6s   openings: 71 cases read
-213s   terrain: 64 cases read
-213.6s   dune: 64 cases read
-214.1s   countsAsDune: 64 cases read
-214.7s   rivers: 64 cases read
-216.8s   mouths: 249 cases read
-225.6s   mixed: 96 cases read
-226.5s   peeling 1: 37604 terrain pixels cleared
-227.3s   raised: 64 cases read
-229.4s   raised3: 729 cases read
-229.5s   hills: 8 cases read
-230s   openings: 71 cases read
-230.2s   terrain: 64 cases read
-230.4s   dune: 64 cases read
-230.5s   countsAsDune: 64 cases read
-230.7s   rivers: 64 cases read
-231.4s   mouths: 249 cases read
-232s   mixed: 96 cases read
-232.7s   peeling 2: 193 terrain pixels cleared
-233.6s   raised: 64 cases read
-235.7s   raised3: 729 cases read
-235.8s   hills: 8 cases read
-236.2s   openings: 71 cases read
-236.4s   terrain: 64 cases read
-236.6s   dune: 64 cases read
-236.8s   countsAsDune: 64 cases read
-236.9s   rivers: 64 cases read
-237.6s   mouths: 249 cases read
-238.2s   mixed: 96 cases read
-283.8s   PIECE s top band: 200 of 419 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE S SW" (2 px)
-283.8s   PIECE s lower bands: 204 of 547 placements differ; raised3 "two up, around 010010" (1 px) | raised3 "two up, around 110010" (1 px) | raised3 "two up, around 210010" (1 px)
-283.8s   PIECE sL top band: 968 of 1641 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
-283.8s   PIECE sL lower bands: 178 of 732 placements differ; raised3 "two up, around 010000" (1 px) | raised3 "two up, around 110000" (1 px) | raised3 "two up, around 210000" (1 px)
-283.8s   PIECE sR top band: 985 of 1641 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
-283.8s   PIECE sR lower bands: 178 of 751 placements differ; raised3 "two up, around 002000" (1 px) | raised3 "two up, around 102000" (1 px) | raised3 "two up, around 202000" (1 px)
-283.8s   PIECE s1 top band: 688 of 738 placements differ; raised "raised with none" (4 px) | raised "raised with N" (2 px) | raised "raised with N" (4 px)
-283.8s   PIECE s1 lower bands: 90 of 326 placements differ; openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px)
-283.8s   PIECE door top band: 69 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
-283.8s   PIECE door lower bands: 78 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
-283.8s   PIECE duney: 64 of 64 placements differ; countsAsDune "dune with none, the centre counted" (88 px) | countsAsDune "dune with N, the centre counted" (74 px) | countsAsDune "dune with NE, the centre counted" (73 px)
-283.9s   PIECE c top band: 60 of 151 placements differ; platforms "canopy with NE SW" (1 px) | platforms "canopy with N NE SW" (1 px) | platforms "canopy with SE S SW" (2 px)
-283.9s   PIECE c lower bands: 41 of 108 placements differ; platforms "canopy two up, around 010010" (1 px) | platforms "canopy two up, around 101010" (2 px) | platforms "canopy two up, around 221010" (2 px)
-283.9s   PIECE cL top band: 197 of 362 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with N NE" (1 px) | platforms "canopy with SE S" (1 px)
-283.9s   PIECE cL lower bands: 23 of 138 placements differ; platforms "canopy two up, around 120000" (1 px) | platforms "canopy two up, around 001200" (1 px) | platforms "canopy two up, around 121200" (1 px)
-283.9s   PIECE cR top band: 207 of 373 placements differ; platforms "canopy with SE" (1 px) | platforms "canopy with N SE" (1 px) | platforms "canopy with NE SE" (1 px)
-283.9s   PIECE cR lower bands: 24 of 147 placements differ; platforms "canopy two up, around 012000" (1 px) | platforms "canopy two up, around 022010" (1 px) | platforms "canopy two up, around 210210" (1 px)
-283.9s   PIECE c1 top band: 69 of 104 placements differ; platforms "canopy with none" (2 px) | platforms "canopy with N" (2 px) | platforms "canopy with S" (2 px)
-283.9s   PIECE canopy #4: 4 of 32 placements differ; platforms "canopy two up, around 001001" (1 px) | platforms "canopy two up, around 010101" (1 px) | platforms "canopy two up, around 022101" (1 px)
-283.9s   PIECE canopy #12: 12 of 61 placements differ; platforms "canopy two up, around 120000" (1 px) | platforms "canopy two up, around 121200" (1 px) | platforms "canopy two up, around 122110" (1 px)
-283.9s   PIECE canopy #16: 4 of 32 placements differ; platforms "canopy two up, around 010010" (1 px) | platforms "canopy two up, around 010101" (1 px) | platforms "canopy two up, around 010221" (1 px)
-283.9s   PIECE canopy #24: 12 of 62 placements differ; platforms "canopy two up, around 012000" (1 px) | platforms "canopy two up, around 011210" (1 px) | platforms "canopy two up, around 012120" (1 px)
-283.9s   PIECE canopy #28: 12 of 46 placements differ; platforms "canopy two up, around 121001" (1 px) | platforms "canopy two up, around 122201" (1 px) | platforms "canopy two up, around 120211" (1 px)
-283.9s   PIECE canopy #60: 1 of 9 placements differ; platforms "canopies, seed 5" (1 px)
-283.9s   PIECE heath edge #4: 24 of 51 placements differ; raised "raised with SE" (1 px) | raised "raised with NW" (1 px) | raised "raised with NE NW" (1 px)
-283.9s   PIECE heath edge #12: 59 of 140 placements differ; raised "raised with N NE" (1 px) | raised "raised with N NE SE" (1 px) | raised "raised with N NE S" (1 px)
-283.9s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
-283.9s   PIECE heath edge #16: 21 of 48 placements differ; raised "raised with NE" (1 px) | raised "raised with NE S" (1 px) | raised "raised with SW" (1 px)
-283.9s   PIECE heath edge #24: 61 of 142 placements differ; raised "raised with NE SE" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with NE SE SW" (1 px)
-283.9s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
-283.9s   PIECE heath edge #28: 83 of 139 placements differ; raised3 "two up, around 120001" (1 px) | raised3 "two up, around 121001" (1 px) | raised3 "two up, around 122001" (1 px)
-283.9s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
-283.9s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
-283.9s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
-283.9s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
-283.9s   PIECE rock edge #12: 1 of 132 placements differ; hills "hills, seed 6" (1 px)
-283.9s   PIECE rock edge #16: 1 of 154 placements differ; hills "hills, seed 6" (1 px)
-283.9s   PIECE rock edge #20: 2 of 50 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
-283.9s   PIECE rock edge #24: 1 of 131 placements differ; hills "hills, seed 7" (1 px)
-283.9s   PIECE rock edge #25: 1 of 9 placements differ; openings "doors, walls, seed 29" (1 px)
-283.9s   PIECE rock edge #29: 1 of 7 placements differ; openings "doors, walls, seed 40" (2 px)
-283.9s   PIECE rock edge #30: 1 of 5 placements differ; hills "hills, seed 8" (1 px)
-283.9s   PIECE rock edge #60: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
-283.9s   PIECE rock edge #61: 1 of 4 placements differ; openings "doors, walls, seed 32" (1 px)
-283.9s   all: 99.97%, 44 pieces with placements that differ
-283.9s iso-faces: 433 slots, atlas 512 x 896, side frames 32 x 16
-286.9s   raised: 256 cases read
-287.8s   raised3: 81 cases read
-288.2s   hills: 8 cases read
-291.4s   openings: 220 cases read
-303.1s   PIECE ssw top band: 5 of 86 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 5" (1 px) | openings "doors, walls, seed 21" (1 px)
-303.1s   PIECE ssw foot: 113 of 648 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
-303.1s   PIECE sswR top band: 1 of 13 placements differ; openings "doors, walls, seed 38" (1 px)
-303.1s   PIECE sswR foot: 13 of 68 placements differ; raised "raised with E SE SW" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with NE E SE SW" (1 px)
-303.1s   PIECE sse top band: 5 of 109 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px) | openings "doors, walls, seed 29" (1 px)
-303.1s   PIECE sse foot: 112 of 660 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
-303.1s   PIECE sseL foot: 12 of 69 placements differ; raised "raised with NE SE S" (1 px) | raised "raised with NE SE S SW" (1 px) | raised "raised with NE SE S W" (1 px)
-303.1s   PIECE door top band: 55 of 667 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with N SW" (1 px) | openings "doors, raised with NE SW" (2 px)
-303.1s   PIECE heath edge #1: 95 of 194 placements differ; raised "raised with E SE" (1 px) | raised "raised with N E SE" (1 px) | raised "raised with NE E SE" (1 px)
-303.1s   PIECE heath edge #3: 13 of 51 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
-303.1s   PIECE heath edge #4: 46 of 193 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
-303.1s   PIECE heath edge #6: 25 of 73 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
-303.1s   PIECE heath edge #8: 3 of 21 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
-303.1s   PIECE heath edge #9: 4 of 23 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
-303.1s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
-303.1s   PIECE heath edge #12: 7 of 49 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | hills "hills, seed 5" (1 px)
-303.1s   PIECE heath edge #13: 92 of 199 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
-303.1s   PIECE heath edge #15: 28 of 106 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
-303.1s   PIECE heath edge #17: 1 of 25 placements differ; hills "hills, seed 7" (1 px)
-303.1s   PIECE heath edge #18: 13 of 52 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
-303.1s   PIECE heath edge #19: 1 of 25 placements differ; openings "doors, walls, seed 8" (1 px)
-303.1s   PIECE heath edge #20: 3 of 21 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
-303.1s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
-303.1s   PIECE heath edge #26: 44 of 194 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
-303.1s   PIECE heath edge #28: 5 of 26 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
-303.1s   PIECE heath edge #31: 9 of 64 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
-303.2s   PIECE heath edge #33: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
-303.2s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
-303.2s   PIECE rock edge #4: 7 of 41 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px)
-303.2s   PIECE rock edge #6: 4 of 70 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
-303.2s   PIECE rock edge #12: 3 of 16 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
-303.2s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
-303.2s   PIECE rock edge #15: 6 of 90 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
-303.2s   PIECE rock edge #26: 6 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px) | hills "hills, seed 7" (1 px)
-303.2s   PIECE rock edge #31: 4 of 25 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
-303.2s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
-303.2s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
-303.2s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
-303.2s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
-303.2s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
-303.2s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
-303.2s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
-303.2s   all: 99.98%, 42 pieces with placements that differ
-303.2s pointy-faces: 744 slots, atlas 512 x 1504, side frames 32 x 16
-304.9s   raised: 64 cases read
-318.1s   raised3: 729 cases read
-319s   hills: 8 cases read
-321.6s   openings: 56 cases read
-338.5s   all: 100%, 0 pieces with placements that differ
-338.5s flat-faces: 756 slots, atlas 512 x 1536, side frames 32 x 24
-340.3s   raised: 64 cases read
-353.9s   raised3: 729 cases read
-354.8s   hills: 8 cases read
-357.3s   openings: 65 cases read
-377.3s   PIECE sswL top band: 153 of 870 placements differ; raised3 "two up, around 000210" (2 px) | raised3 "two up, around 100210" (2 px) | raised3 "two up, around 200210" (2 px)
-377.3s   PIECE sswL bands between: 2 of 32 placements differ; hills "hills, seed 1" (2 px) | hills "hills, seed 2" (2 px)
-377.3s   PIECE sswL foot: 89 of 1683 placements differ; raised3 "two up, around 000010" (1 px) | raised3 "two up, around 100010" (1 px) | raised3 "two up, around 200010" (1 px)
-377.3s   PIECE ssw1 top band: 29 of 208 placements differ; raised3 "two up, around 000201" (2 px) | raised3 "two up, around 100201" (2 px) | raised3 "two up, around 200201" (2 px)
-377.3s   PIECE ssw1 bands between: 2 of 58 placements differ; openings "doors, walls, seed 26" (2 px) | openings "doors, walls, seed 28" (2 px)
-377.3s   PIECE ssw1 foot: 100 of 427 placements differ; raised3 "two up, around 000210" (1 px) | raised3 "two up, around 100210" (1 px) | raised3 "two up, around 200210" (1 px)
-377.3s   PIECE ss top band: 315 of 1199 placements differ; raised3 "two up, around 001000" (1 px) | raised3 "two up, around 101000" (1 px) | raised3 "two up, around 201000" (1 px)
-377.3s   PIECE ss bands between: 2 of 49 placements differ; hills "hills, seed 2" (1 px) | openings "doors, walls, seed 28" (1 px)
-377.3s   PIECE ss foot: 1513 of 2569 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE" (1 px)
-377.3s   PIECE ssL foot: 48 of 190 placements differ; raised3 "two up, around 021200" (1 px) | raised3 "two up, around 121200" (1 px) | raised3 "two up, around 221200" (1 px)
-377.3s   PIECE ssR foot: 52 of 193 placements differ; raised3 "two up, around 000212" (1 px) | raised3 "two up, around 100212" (1 px) | raised3 "two up, around 200212" (1 px)
-377.3s   PIECE sseR top band: 155 of 886 placements differ; raised3 "two up, around 010000" (2 px) | raised3 "two up, around 110000" (2 px) | raised3 "two up, around 210000" (2 px)
-377.3s   PIECE sseR foot: 85 of 1679 placements differ; raised3 "two up, around 001000" (1 px) | raised3 "two up, around 101000" (1 px) | raised3 "two up, around 201000" (1 px)
-377.3s   PIECE sse1 top band: 29 of 209 placements differ; raised3 "two up, around 010200" (2 px) | raised3 "two up, around 110200" (2 px) | raised3 "two up, around 210200" (2 px)
-377.3s   PIECE sse1 bands between: 2 of 55 placements differ; openings "doors, walls, seed 26" (2 px) | openings "doors, walls, seed 27" (2 px)
-377.4s   PIECE sse1 foot: 98 of 421 placements differ; raised3 "two up, around 210000" (1 px) | raised3 "two up, around 211000" (1 px) | raised3 "two up, around 212000" (1 px)
-377.4s   PIECE door top band: 48 of 208 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
-377.4s   PIECE door lower bands: 67 of 153 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
-377.4s   PIECE heath edge #4: 23 of 50 placements differ; raised "raised with SE" (1 px) | raised "raised with NW" (1 px) | raised "raised with NE NW" (1 px)
-377.4s   PIECE heath edge #12: 59 of 140 placements differ; raised "raised with N NE" (1 px) | raised "raised with N NE SE" (1 px) | raised "raised with N NE S" (1 px)
-377.4s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
-377.4s   PIECE heath edge #16: 18 of 45 placements differ; raised "raised with NE" (1 px) | raised "raised with NE S" (1 px) | raised "raised with SW" (1 px)
-377.4s   PIECE heath edge #24: 61 of 142 placements differ; raised "raised with NE SE" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with NE SE SW" (1 px)
-377.4s   PIECE heath edge #25: 1 of 4 placements differ; openings "doors, walls, seed 8" (1 px)
-377.4s   PIECE heath edge #28: 83 of 138 placements differ; raised3 "two up, around 120001" (1 px) | raised3 "two up, around 121001" (1 px) | raised3 "two up, around 122001" (1 px)
-377.4s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
-377.4s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
-377.4s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
-377.4s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
-377.4s   PIECE rock edge #12: 1 of 132 placements differ; hills "hills, seed 6" (1 px)
-377.4s   PIECE rock edge #16: 1 of 153 placements differ; hills "hills, seed 6" (1 px)
-377.4s   PIECE rock edge #20: 2 of 50 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
-377.4s   PIECE rock edge #24: 1 of 131 placements differ; hills "hills, seed 7" (1 px)
-377.4s   PIECE rock edge #25: 1 of 9 placements differ; openings "doors, walls, seed 29" (1 px)
-377.4s   PIECE rock edge #29: 1 of 7 placements differ; openings "doors, walls, seed 40" (2 px)
-377.4s   PIECE rock edge #30: 1 of 5 placements differ; hills "hills, seed 8" (1 px)
-377.4s   PIECE rock edge #60: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
-377.4s   PIECE rock edge #61: 1 of 4 placements differ; openings "doors, walls, seed 32" (1 px)
-377.4s   all: 99.97%, 38 pieces with placements that differ
-377.4s iso-lift16: 417 slots, atlas 512 x 864, side frames 32 x 24
-380.2s   raised: 256 cases read
-381.1s   raised3: 81 cases read
-381.6s   hills: 8 cases read
-385s   openings: 244 cases read
-396.9s   PIECE s top band: 106 of 489 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
-396.9s   PIECE sL top band: 73 of 822 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
-396.9s   PIECE sR top band: 74 of 823 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
-396.9s   PIECE door top band: 71 of 721 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
-396.9s   PIECE heath edge #1: 103 of 210 placements differ; raised "raised with N" (1 px) | raised "raised with N NE" (1 px) | raised "raised with N SE" (1 px)
-396.9s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
-396.9s   PIECE heath edge #4: 42 of 195 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
-396.9s   PIECE heath edge #6: 27 of 73 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
-396.9s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
-396.9s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
-396.9s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
-396.9s   PIECE heath edge #12: 4 of 37 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | openings "doors, raised with N NE E SE S NW" (1 px)
-396.9s   PIECE heath edge #13: 104 of 215 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
-396.9s   PIECE heath edge #15: 29 of 103 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
-397s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
-397s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
-397s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
-397s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
-397s   PIECE heath edge #26: 43 of 193 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
-397s   PIECE heath edge #28: 5 of 27 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
-397s   PIECE heath edge #31: 5 of 35 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
-397s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
-397s   PIECE rock edge #4: 4 of 38 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 6" (1 px)
-397s   PIECE rock edge #6: 4 of 69 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
-397s   PIECE rock edge #12: 1 of 8 placements differ; hills "hills, seed 8" (1 px)
-397s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
-397s   PIECE rock edge #15: 6 of 83 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
-397s   PIECE rock edge #26: 5 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 7" (1 px) | openings "doors, walls, seed 21" (1 px)
-397s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
-397s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
-397s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
-397s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
-397s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
-397s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
-397s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
-397s   all: 99.98%, 35 pieces with placements that differ
-397s pointy-lift4: 728 slots, atlas 512 x 1472, side frames 32 x 12
-398.5s   raised: 64 cases read
-399.4s   hills: 8 cases read
-401.9s   openings: 57 cases read
-408.9s   all: 100%, 0 pieces with placements that differ
-408.9s flat-lift12: 728 slots, atlas 512 x 1472, side frames 32 x 28
-410.4s   raised: 64 cases read
-411.3s   hills: 8 cases read
-414s   openings: 71 cases read
-425s   PIECE s top band: 38 of 86 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE S SW" (2 px)
-425s   PIECE s lower bands: 11 of 79 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 1" (2 px) | hills "hills, seed 4" (2 px)
-425s   PIECE sL top band: 115 of 291 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
-425s   PIECE sL lower bands: 36 of 82 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 2" (1 px) | hills "hills, seed 2" (1 px)
-425s   PIECE sR top band: 132 of 291 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
-425s   PIECE sR lower bands: 37 of 101 placements differ; hills "hills, seed 1" (2 px) | hills "hills, seed 1" (2 px) | hills "hills, seed 1" (2 px)
-425s   PIECE s1 top band: 138 of 288 placements differ; raised "raised with none" (6 px) | raised "raised with N" (4 px) | raised "raised with N" (6 px)
-425s   PIECE s1 lower bands: 165 of 231 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 7" (2 px) | openings "doors, walls, seed 3" (3 px)
-425s   PIECE door top band: 70 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
-425s   PIECE door lower bands: 85 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
-425s   PIECE heath edge #13: 2 of 4 placements differ; openings "doors, walls, seed 2" (1 px) | openings "doors, walls, seed 2" (1 px)
-425s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
-425s   PIECE heath edge #28: 2 of 31 placements differ; hills "hills, seed 4" (1 px) | openings "doors, walls, seed 10" (2 px)
-425s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
-425s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
-425s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
-425s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
-425s   PIECE rock edge #12: 1 of 8 placements differ; hills "hills, seed 6" (1 px)
-425s   PIECE rock edge #16: 1 of 14 placements differ; hills "hills, seed 6" (1 px)
-425s   PIECE rock edge #20: 2 of 34 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
-425s   PIECE rock edge #24: 1 of 7 placements differ; hills "hills, seed 7" (1 px)
-425s   PIECE rock edge #29: 1 of 3 placements differ; openings "doors, walls, seed 40" (2 px)
-425s   PIECE rock edge #60: 1 of 4 placements differ; hills "hills, seed 4" (1 px)
-425s   PIECE rock edge #61: 1 of 2 placements differ; hills "hills, seed 5" (1 px)
-425.1s   all: 99.96%, 24 pieces with placements that differ
-425.1s iso-offset: 417 slots, atlas 512 x 864, side frames 32 x 16
-427.9s   raised: 256 cases read
-431.1s   openings: 244 cases read
-432.2s   terrain: 256 cases read
-433.3s   sand: 256 cases read
-433.3s   peeling 1: 1792 terrain pixels cleared
-433.9s   raised: 256 cases read
-434.3s   openings: 244 cases read
-434.6s   terrain: 256 cases read
-434.9s   sand: 256 cases read
-448.9s   PIECE s top band: 52 of 312 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
-448.9s   PIECE sL top band: 68 of 677 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
-448.9s   PIECE sR top band: 69 of 687 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
-448.9s   PIECE door top band: 72 of 726 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
-448.9s   PIECE heath edge #1: 103 of 206 placements differ; raised "raised with E SE" (1 px) | raised "raised with N E SE" (1 px) | raised "raised with NE E SE" (1 px)
-448.9s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
-448.9s   PIECE heath edge #4: 24 of 143 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
-448.9s   PIECE heath edge #6: 27 of 77 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
-448.9s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
-448.9s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
-448.9s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
-448.9s   PIECE heath edge #12: 4 of 24 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | openings "doors, raised with N NE E SE S NW" (1 px)
-448.9s   PIECE heath edge #13: 101 of 212 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
-448.9s   PIECE heath edge #15: 30 of 110 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
-448.9s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
-448.9s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
-448.9s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
-448.9s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
-448.9s   PIECE heath edge #26: 26 of 146 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
-448.9s   PIECE heath edge #28: 5 of 26 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
-448.9s   PIECE heath edge #31: 5 of 35 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | openings "doors, raised with E SE S SW W NW" (1 px)
-448.9s   PIECE heath edge #33: 1 of 3 placements differ; openings "doors, walls, seed 12" (1 px)
-448.9s   PIECE rock edge #1: 3 of 14 placements differ; openings "doors, walls, seed 29" (1 px) | openings "doors, walls, seed 39" (1 px) | openings "doors, walls, seed 40" (1 px)
-448.9s   PIECE rock edge #4: 1 of 3 placements differ; openings "doors, walls, seed 30" (1 px)
-448.9s   PIECE rock edge #6: 4 of 65 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
-448.9s   PIECE rock edge #13: 2 of 18 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px)
-448.9s   PIECE rock edge #15: 6 of 85 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
-448.9s   PIECE rock edge #26: 1 of 4 placements differ; openings "doors, walls, seed 4" (1 px)
-449s   PIECE snow edge #1: 1 of 26 placements differ; openings "doors, walls, seed 33" (1 px)
-449s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
-449s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
-449s   all: 99.99%, 31 pieces with placements that differ
-449s pointy-offset: 728 slots, atlas 512 x 1472, side frames 32 x 16
-450.5s   raised: 64 cases read
-453s   openings: 57 cases read
-453.6s   terrain: 64 cases read
-454.1s   sand: 64 cases read
-464.4s   all: 100%, 0 pieces with placements that differ
-464.4s flat-offset: 728 slots, atlas 512 x 1472, side frames 32 x 24
-465.9s   raised: 64 cases read
-468.4s   openings: 71 cases read
-469s   terrain: 64 cases read
-469.5s   sand: 64 cases read
-482.4s   PIECE s top band: 16 of 36 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE SW" (2 px)
-482.4s   PIECE s lower bands: 2 of 30 placements differ; openings "doors, walls, seed 5" (1 px) | openings "doors, walls, seed 30" (2 px)
-482.4s   PIECE sL top band: 80 of 205 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
-482.4s   PIECE sL lower bands: 29 of 61 placements differ; openings "doors, walls, seed 2" (1 px) | openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 4" (3 px)
-482.4s   PIECE sR top band: 88 of 215 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
-482.4s   PIECE sR lower bands: 21 of 55 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 3" (3 px) | openings "doors, walls, seed 4" (3 px)
-482.4s   PIECE s1 top band: 104 of 253 placements differ; raised "raised with none" (6 px) | raised "raised with N" (4 px) | raised "raised with N" (6 px)
-482.4s   PIECE s1 lower bands: 90 of 228 placements differ; openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px)
-482.4s   PIECE door top band: 69 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
-482.4s   PIECE door lower bands: 78 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
-482.4s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
-482.4s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
-482.4s   PIECE heath edge #28: 1 of 24 placements differ; openings "doors, walls, seed 10" (2 px)
-482.4s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
-482.4s   PIECE heath edge #60: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
-482.4s   PIECE rock edge #20: 2 of 33 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
-482.4s   PIECE rock edge #29: 2 of 2 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 40" (1 px)
-482.4s   all: 99.97%, 17 pieces with placements that differ
+3.5s   raised: 7680 whole cells read, 0 overlay pixels so far
+4.5s   raised3: 3360 whole cells read, 0 overlay pixels so far
+5s   stairs: 1452 whole cells read, 21504 overlay pixels so far
+6s   cuts: 1792 whole cells read, 21504 overlay pixels so far
+8.6s   bridges: 4480 whole cells read, 21504 overlay pixels so far
+8.7s   roads: 400 whole cells read, 21504 overlay pixels so far
+10.5s   dirt: 6400 whole cells read, 21504 overlay pixels so far
+12.2s   sand: 6400 whole cells read, 21504 overlay pixels so far
+13.3s   mixed: 4096 whole cells read, 21504 overlay pixels so far
+13.5s   overlays: 768 whole cells read, 21504 overlay pixels so far
+16.9s   platforms: 12320 whole cells read, 21504 overlay pixels so far
+17.3s   doors: 1008 whole cells read, 21504 overlay pixels so far
+19.1s   dune: 6400 whole cells read, 21504 overlay pixels so far
+20.8s   countsAsDune: 6400 whole cells read, 21504 overlay pixels so far
+22.6s   mud: 6400 whole cells read, 21504 overlay pixels so far
+24.4s   countsAsMud: 6400 whole cells read, 21504 overlay pixels so far
+27.9s   rims: 12800 whole cells read, 21504 overlay pixels so far
+28.1s   fences: 339 whole cells read, 21504 overlay pixels so far
+28.5s   objects: 1365 whole cells read, 21504 overlay pixels so far
+28.9s   tilesets: 1536 whole cells read, 21504 overlay pixels so far
+42.4s   changes cuts: the mix does not build: tilemap cases_cuts: the cut gentle at (127, 1) is on a cell with several open corners (a cell one wide): a cut is on one corner of a level
+42.7s   changes bridges: the mix does not build: tilemap cases_bridges: the bridge planks at (46, 2) is not between two cells of one higher level: a bridge is a run of its cells across or down, with ground of the same level, higher than theirs (0), just past both ends
+62.1s PIECE edge #4 (same: N NE E)
+62.1s    look 0 x37: cuts "45° nw" cell 1,4 | cuts "45° ne" cell 1,4 | cuts "45° se" cell 1,4
+62.1s    look 1 x10: stairs "flight 1 wide at 2" cell 1,3 | stairs "flight 1 wide at 3" cell 1,3 | stairs "flight 1 wide at 4" cell 1,3
+62.1s PIECE edge #10 (same: E SE S)
+62.1s    look 0 x45: cuts "45° ne" cell 1,1 | cuts "45° sw" cell 1,1 | cuts "45° se" cell 1,1
+62.1s    look 1 x21: stairs "flight 1 wide at 0" cell 1,1 | stairs "flight 1 wide at 1" cell 1,1 | stairs "flight 1 wide at 2" cell 1,1
+62.1s PIECE edge #12 (same: N NE E SE S)
+62.1s    look 0 x79: cuts "45° nw" cell 1,2 | cuts "45° ne" cell 1,2 | cuts "45° sw" cell 1,2
+62.1s    look 1 x21: stairs "flight 1 wide at 0" cell 1,2 | stairs "flight 1 wide at 1" cell 1,2 | stairs "flight 1 wide at 2" cell 1,2
+62.1s PIECE edge #26 (same: S SW W)
+62.1s    look 0 x45: cuts "45° nw" cell 6,1 | cuts "45° sw" cell 6,1 | cuts "45° se" cell 6,1
+62.1s    look 1 x21: stairs "flight 1 wide at 0" cell 6,1 | stairs "flight 1 wide at 1" cell 6,1 | stairs "flight 1 wide at 2" cell 6,1
+62.1s PIECE edge #31 (same: E SE S SW W)
+62.1s    look 0 x84: stairs "flight 1 wide at 0" cell 2,1 | stairs "flight 1 wide at 0" cell 3,1 | stairs "flight 1 wide at 0" cell 4,1
+62.1s    look 1 x79: cuts "45° nw" cell 2,1 | cuts "45° nw" cell 3,1 | cuts "45° nw" cell 4,1
+62.1s PIECE edge #34 (same: N W NW)
+62.1s    look 0 x37: cuts "45° nw" cell 6,4 | cuts "45° ne" cell 6,4 | cuts "45° sw" cell 6,4
+62.1s    look 1 x10: stairs "flight 1 wide at 0" cell 6,3 | stairs "flight 1 wide at 1" cell 6,3 | stairs "flight 1 wide at 2" cell 6,3
+62.1s PIECE edge #36 (same: N NE E W NW)
+62.1s    look 0 x93: cuts "45° nw" cell 2,4 | cuts "45° nw" cell 3,4 | cuts "45° nw" cell 4,4
+62.1s    look 1 x20: stairs "flight 1 wide at 0" cell 3,3 | stairs "flight 1 wide at 0" cell 4,3 | stairs "flight 1 wide at 0" cell 5,3
+62.1s PIECE edge #42 (same: N S SW W NW)
+62.1s    look 0 x79: cuts "45° nw" cell 6,2 | cuts "45° ne" cell 6,2 | cuts "45° sw" cell 6,2
+62.1s    look 1 x21: stairs "flight 1 wide at 0" cell 6,2 | stairs "flight 1 wide at 1" cell 6,2 | stairs "flight 1 wide at 2" cell 6,2
+62.1s PIECE grass
+62.1s    look 0 x59112: raised "000 010 000" cell 0,0 | raised "000 010 000" cell 1,0 | raised "000 010 000" cell 2,0
+62.1s    look 1 x5370: mixed ".. .." cell 0,0 | mixed ".. .." cell 1,0 | mixed ".. .." cell 2,0
+62.1s    look 2 x1522: cuts "45° nw" cell 0,0 | cuts "45° nw" cell 1,0 | cuts "45° nw" cell 2,0
+62.1s    look 3 x1116: stairs "flight 1 wide at 0" cell 0,0 | stairs "flight 1 wide at 0" cell 1,0 | stairs "flight 1 wide at 0" cell 2,0
+62.1s    look 4 x588: doors "door at 2, wall 1 high" cell 0,0 | doors "door at 2, wall 1 high" cell 1,0 | doors "door at 2, wall 1 high" cell 2,0
+62.1s    look 5 x144: dirt "NE" cell 3,1 | dirt "NE SE" cell 3,1 | dirt "none" cell 2,2
+62.1s    look 6 x112: dirt "N" cell 2,1 | dirt "N E" cell 2,1 | dirt "NE E" cell 3,1
+62.1s    look 7 x112: dirt "N NE" cell 2,1 | dirt "N NE E" cell 2,1 | dirt "N NE SE" cell 2,1
+62.1s    look 8 x112: dirt "N NE" cell 3,1 | dirt "N NE SE" cell 3,1 | dirt "E" cell 3,2
+62.1s    look 9 x112: dirt "N NE E" cell 3,1 | dirt "N NE E SE" cell 3,1 | dirt "E SE" cell 3,2
+62.1s    look 10 x112: dirt "N" cell 2,2 | dirt "N NE" cell 2,2 | dirt "N SE" cell 2,2
+62.1s    look 11 x112: dirt "E" cell 2,2 | dirt "NE E" cell 2,2 | dirt "E SE" cell 2,2
+62.1s    look 12 x112: dirt "N E" cell 2,2 | dirt "N NE E" cell 2,2 | dirt "N E SE" cell 2,2
+62.1s    look 13 x112: dirt "NE E" cell 3,2 | dirt "N NE E" cell 3,2 | dirt "NE E S" cell 3,2
+62.1s    look 14 x48: dirt "NE E SE" cell 3,2 | dirt "N NE E SE" cell 3,2 | dirt "NE E SE S" cell 3,2
+62.1s    look 15 x48: dirt "N E S" cell 2,2 | dirt "N NE E S" cell 2,2 | dirt "N E SE S" cell 2,2
+62.1s    look 16 x48: dirt "SE S SW" cell 2,3 | dirt "N SE S SW" cell 2,3 | dirt "NE SE S SW" cell 2,3
+62.1s    look 17 x48: dirt "E S W" cell 2,2 | dirt "NE E S W" cell 2,2 | dirt "E SE S W" cell 2,2
+62.1s    look 18 x43: overlays "path NW on grass | dirt" cell 3,1 | overlays "path NW on grass | dirt" cell 3,2 | overlays "path NW on grass | dirt" cell 3,3
+62.1s    look 19 x36: mixed "ns s." cell 1,1 | mixed "nn s." cell 1,1 | mixed "nd s." cell 1,1
+62.1s    look 20 x36: mixed "sn .s" cell 2,1 | mixed "nn .s" cell 2,1 | mixed "dn .s" cell 2,1
+62.1s    look 21 x36: mixed "s. ns" cell 1,2 | mixed "n. ns" cell 1,2 | mixed "d. ns" cell 1,2
+62.1s    look 22 x36: mixed ".s sn" cell 2,2 | mixed "ss sn" cell 2,2 | mixed "ns sn" cell 2,2
+62.1s    look 23 x31: mixed "ds s." cell 1,1 | mixed "dd s." cell 1,1 | mixed "ds d." cell 1,1
+62.1s    look 24 x30: mixed "sd .s" cell 2,1 | mixed "dd .s" cell 2,1 | mixed "sd ss" cell 2,1
+62.1s    look 25 x28: overlays "path NW on grass | dirt" cell 2,1 | overlays "path NW on grass | dirt" cell 2,2 | overlays "path NW on grass | dirt" cell 2,3
+62.1s    look 26 x24: mixed "ns .." cell 1,1 | mixed "nn .." cell 1,1 | mixed "nd .." cell 1,1
+62.1s    look 27 x24: mixed "sn .." cell 2,1 | mixed "nn .." cell 2,1 | mixed "dn .." cell 2,1
+62.1s    look 28 x24: mixed "n. s." cell 1,1 | mixed "n. n." cell 1,1 | mixed "n. d." cell 1,1
+62.1s    look 29 x24: mixed "s. n." cell 1,2 | mixed "n. n." cell 1,2 | mixed "d. n." cell 1,2
+62.1s    look 30 x17: mixed "s. ds" cell 1,2 | mixed "d. ds" cell 1,2 | mixed "ss ds" cell 1,2
+62.1s    look 31 x17: mixed ".s sd" cell 2,2 | mixed "ss sd" cell 2,2 | mixed "ns sd" cell 2,2
+62.1s    look 32 x16: dirt "N S" cell 2,2 | dirt "N NE S" cell 2,2 | dirt "N SE S" cell 2,2
+62.1s    look 33 x16: dirt "E W" cell 2,2 | dirt "NE E W" cell 2,2 | dirt "E SE W" cell 2,2
+62.1s    look 34 x16: dirt "N E S W" cell 2,2 | dirt "N NE E S W" cell 2,2 | dirt "N E SE S W" cell 2,2
+62.1s    look 35 x16: mixed "n. .." cell 1,1 | mixed ".n .." cell 2,1 | mixed ".n s." cell 2,1
+62.1s    look 36 x16: mixed "d. .." cell 1,1 | mixed ".d .." cell 2,1 | mixed ".d s." cell 2,1
+62.1s    look 37 x16: mixed "ds .." cell 1,1 | mixed "dd .." cell 1,1 | mixed "ds .s" cell 1,1
+62.1s    look 38 x16: mixed "sd .." cell 2,1 | mixed "dd .." cell 2,1 | mixed "sd s." cell 2,1
+62.1s    look 39 x16: mixed "d. s." cell 1,1 | mixed "d. d." cell 1,1 | mixed ".d .s" cell 2,1
+62.1s    look 40 x16: mixed "s. d." cell 1,2 | mixed "d. d." cell 1,2 | mixed "ss d." cell 1,2
+62.1s    look 41 x16: overlays "path NW on grass" cell 1,1 | overlays "path NE on grass" cell 2,1 | overlays "path NE SW on grass" cell 2,1
+62.1s    look 42 x10: overlays "path NW NE on grass" cell 1,1 | overlays "path NW NE SE on grass" cell 1,1 | overlays "path SW SE on grass" cell 1,2
+62.1s    look 43 x10: overlays "path NW SW on grass" cell 1,2 | overlays "path NW NE SW on grass" cell 1,2 | overlays "path NE SE on grass" cell 2,2
+62.1s    look 44 x8: mixed "dn .." cell 1,1 | mixed "dn .s" cell 1,1 | mixed "dn .n" cell 1,1
+62.1s    look 45 x8: mixed "nd .." cell 2,1 | mixed "nd s." cell 2,1 | mixed "nd n." cell 2,1
+62.1s    look 46 x8: mixed "dn s." cell 1,1 | mixed "dn d." cell 1,1 | mixed "dn ss" cell 1,1
+62.1s    look 47 x8: mixed "d. n." cell 1,1 | mixed "d. ns" cell 1,1 | mixed ".d .n" cell 2,1
+62.1s    look 48 x8: mixed "ds n." cell 1,1 | mixed "dd n." cell 1,1 | mixed "ds ns" cell 1,1
+62.1s    look 49 x8: mixed "n. d." cell 1,2 | mixed "ns d." cell 1,2 | mixed "nn d." cell 1,2
+62.1s    look 50 x8: mixed "nd .s" cell 2,1 | mixed "nd ss" cell 2,1 | mixed "nd ns" cell 2,1
+62.1s    look 51 x8: mixed "n. ds" cell 1,2 | mixed "ns ds" cell 1,2 | mixed "nn ds" cell 1,2
+62.1s    look 52 x8: mixed "sd .n" cell 2,1 | mixed "dd .n" cell 2,1 | mixed "sd sn" cell 2,1
+62.1s    look 53 x8: mixed "s. dn" cell 1,2 | mixed "d. dn" cell 1,2 | mixed "ss dn" cell 1,2
+62.1s    look 54 x8: mixed ".n sd" cell 2,2 | mixed "sn sd" cell 2,2 | mixed "nn sd" cell 2,2
+62.1s    look 55 x8: mixed ".s nd" cell 2,2 | mixed "ss nd" cell 2,2 | mixed "ns nd" cell 2,2
+62.1s    look 56 x6: overlays "path NW NE on grass" cell 2,1 | overlays "path NW NE SW on grass" cell 2,1 | overlays "path SW SE on grass" cell 2,2
+62.1s    look 57 x6: overlays "path NW SW on grass" cell 1,1 | overlays "path NE SE on grass" cell 2,1 | overlays "path NW SW SE on grass" cell 1,1
+62.1s    look 58 x6: overlays "path NW SW SE on grass" cell 1,2 | overlays "path NW NE SW SE on grass" cell 1,2 | overlays "path NW SW SE on grass | dirt" cell 1,2
+62.1s    look 59 x4: mixed "dn n." cell 1,1 | mixed "dn ns" cell 1,1 | mixed "dn nn" cell 1,1
+62.1s    look 60 x4: mixed "nd .n" cell 2,1 | mixed "nd sn" cell 2,1 | mixed "nd nn" cell 2,1
+62.1s    look 61 x4: mixed "n. dn" cell 1,2 | mixed "ns dn" cell 1,2 | mixed "nn dn" cell 1,2
+62.1s    look 62 x4: mixed ".n nd" cell 2,2 | mixed "sn nd" cell 2,2 | mixed "nn nd" cell 2,2
+62.1s    look 63 x4: overlays "path NW NE SW on grass" cell 1,1 | overlays "path NW NE SW SE on grass" cell 1,1 | overlays "path NW NE SW on grass | dirt" cell 1,1
+62.1s    look 64 x4: overlays "path NE SW SE on grass" cell 2,2 | overlays "path NW NE SW SE on grass" cell 2,2 | overlays "path NE SW SE on water / grass" cell 2,2
+62.1s    look 65 x4: overlays "path NE on grass | dirt" cell 2,1 | overlays "path NE SW on grass | dirt" cell 2,1 | overlays "path SE on grass | dirt" cell 2,2
+62.1s    look 66 x4: overlays "path NW NE on grass | dirt" cell 2,1 | overlays "path NW NE SW on grass | dirt" cell 2,1 | overlays "path SW SE on grass | dirt" cell 2,2
+62.1s    look 67 x2: overlays "path NW NE SE on grass" cell 2,1 | overlays "path NW NE SW SE on grass" cell 2,1
+62.1s    look 68 x2: overlays "path NE SE on grass | dirt" cell 2,1 | overlays "path NE SW SE on grass | dirt" cell 2,1
+62.1s    look 69 x2: overlays "path NW NE SE on grass | dirt" cell 2,1 | overlays "path NW NE SW SE on grass | dirt" cell 2,1
+62.1s    look 70 x2: overlays "path NE SE on grass | dirt" cell 2,2 | overlays "path NW NE SE on grass | dirt" cell 2,2
+62.1s    look 71 x2: overlays "path NE SW SE on grass | dirt" cell 2,2 | overlays "path NW NE SW SE on grass | dirt" cell 2,2
+62.1s    look 72 x1: overlays "path NW NE SW SE on grass | dirt" cell 3,0
+62.1s    look 73 x1: overlays "path NW NE SW SE on grass | dirt" cell 3,1
+62.1s PIECE water
+62.1s    look 0 x3845: bridges "planks, 1 long, middle row" cell 0,0 | bridges "planks, 1 long, middle row" cell 1,0 | bridges "planks, 1 long, middle row" cell 2,0
+62.1s    look 1 x2048: rims "water N, the rest grass" cell 2,1 | rims "water NE, the rest grass" cell 3,1 | rims "water N NE, the rest grass" cell 2,1
+62.1s    look 2 x1706: sand "N" cell 2,1 | sand "NE" cell 3,1 | sand "N NE" cell 2,1
+62.1s    look 3 x364: mixed "s. .." cell 1,1 | mixed ".s .." cell 2,1 | mixed "ss .." cell 1,1
+62.1s    look 4 x272: dune "NE" cell 3,1 | dune "NE SE" cell 3,1 | dune "none" cell 2,2
+62.1s    look 5 x272: mud "NE" cell 3,1 | mud "NE SE" cell 3,1 | mud "none" cell 2,2
+62.1s    look 6 x208: dune "N" cell 2,1 | dune "N E" cell 2,1 | dune "NE E" cell 3,1
+62.1s    look 7 x208: dune "N NE" cell 2,1 | dune "N NE E" cell 2,1 | dune "N NE SE" cell 2,1
+62.1s    look 8 x208: dune "N NE" cell 3,1 | dune "N NE SE" cell 3,1 | dune "E" cell 3,2
+62.1s    look 9 x208: dune "N NE E" cell 3,1 | dune "N NE E SE" cell 3,1 | dune "E SE" cell 3,2
+62.1s    look 10 x208: dune "N" cell 2,2 | dune "N NE" cell 2,2 | dune "N SE" cell 2,2
+62.1s    look 11 x208: dune "E" cell 2,2 | dune "NE E" cell 2,2 | dune "E SE" cell 2,2
+62.1s    look 12 x208: dune "N E" cell 2,2 | dune "N NE E" cell 2,2 | dune "N E SE" cell 2,2
+62.1s    look 13 x208: dune "NE E" cell 3,2 | dune "N NE E" cell 3,2 | dune "NE E S" cell 3,2
+62.1s    look 14 x208: mud "N" cell 2,1 | mud "N E" cell 2,1 | mud "NE E" cell 3,1
+62.1s    look 15 x208: mud "N NE" cell 2,1 | mud "N NE E" cell 2,1 | mud "N NE SE" cell 2,1
+62.1s    look 16 x208: mud "N NE" cell 3,1 | mud "N NE SE" cell 3,1 | mud "E" cell 3,2
+62.1s    look 17 x208: mud "N NE E" cell 3,1 | mud "N NE E SE" cell 3,1 | mud "E SE" cell 3,2
+62.1s    look 18 x208: mud "N" cell 2,2 | mud "N NE" cell 2,2 | mud "N SE" cell 2,2
+62.1s    look 19 x208: mud "E" cell 2,2 | mud "NE E" cell 2,2 | mud "E SE" cell 2,2
+62.1s    look 20 x208: mud "N E" cell 2,2 | mud "N NE E" cell 2,2 | mud "N E SE" cell 2,2
+62.1s    look 21 x208: mud "NE E" cell 3,2 | mud "N NE E" cell 3,2 | mud "NE E S" cell 3,2
+62.1s    look 22 x104: overlays "path NW on water / grass" cell 0,0 | overlays "path NW on water / grass" cell 1,0 | overlays "path NW on water / grass" cell 2,0
+62.1s    look 23 x104: rims "water N, the rest grass" cell 2,2 | rims "water N NE, the rest grass" cell 2,2 | rims "water N NW, the rest grass" cell 2,2
+62.1s    look 24 x104: rims "water E, the rest grass" cell 2,2 | rims "water NE E, the rest grass" cell 2,2 | rims "water E SE, the rest grass" cell 2,2
+62.1s    look 25 x104: rims "water S, the rest grass" cell 2,2 | rims "water SE S, the rest grass" cell 2,2 | rims "water S SW, the rest grass" cell 2,2
+62.1s    look 26 x104: rims "water W, the rest grass" cell 2,2 | rims "water SW W, the rest grass" cell 2,2 | rims "water W NW, the rest grass" cell 2,2
+62.1s    look 27 x96: rims "water N S, the rest grass" cell 2,2 | rims "water N NE S, the rest grass" cell 2,2 | rims "water N SE S, the rest grass" cell 2,2
+62.1s    look 28 x96: rims "water E W, the rest grass" cell 2,2 | rims "water NE E W, the rest grass" cell 2,2 | rims "water E SE W, the rest grass" cell 2,2
+62.1s    look 29 x80: dune "NE E SE" cell 3,2 | dune "N NE E SE" cell 3,2 | dune "NE E SE S" cell 3,2
+62.1s    look 30 x80: dune "N E S" cell 2,2 | dune "N NE E S" cell 2,2 | dune "N E SE S" cell 2,2
+62.1s    look 31 x80: dune "SE S SW" cell 2,3 | dune "N SE S SW" cell 2,3 | dune "NE SE S SW" cell 2,3
+62.1s    look 32 x80: dune "E S W" cell 2,2 | dune "NE E S W" cell 2,2 | dune "E SE S W" cell 2,2
+62.1s    look 33 x80: mud "NE E SE" cell 3,2 | mud "N NE E SE" cell 3,2 | mud "NE E SE S" cell 3,2
+62.1s    look 34 x80: mud "N E S" cell 2,2 | mud "N NE E S" cell 2,2 | mud "N E SE S" cell 2,2
+62.1s    look 35 x80: mud "SE S SW" cell 2,3 | mud "N SE S SW" cell 2,3 | mud "NE SE S SW" cell 2,3
+62.1s    look 36 x80: mud "E S W" cell 2,2 | mud "NE E S W" cell 2,2 | mud "E SE S W" cell 2,2
+62.1s    look 37 x48: rims "water N E, the rest grass" cell 2,2 | rims "water N NE E, the rest grass" cell 2,2 | rims "water N E SE, the rest grass" cell 2,2
+62.1s    look 38 x48: rims "water E S, the rest grass" cell 2,2 | rims "water NE E S, the rest grass" cell 2,2 | rims "water E SE S, the rest grass" cell 2,2
+62.1s    look 39 x48: rims "water N W, the rest grass" cell 2,2 | rims "water N NE W, the rest grass" cell 2,2 | rims "water N SW W, the rest grass" cell 2,2
+62.1s    look 40 x48: rims "water S W, the rest grass" cell 2,2 | rims "water SE S W, the rest grass" cell 2,2 | rims "water S SW W, the rest grass" cell 2,2
+62.1s    look 41 x48: tilesets "o. .." cell 1,1 | tilesets "os .." cell 1,1 | tilesets ".o .." cell 2,1
+62.1s    look 42 x32: rims "water N E S, the rest grass" cell 2,2 | rims "water N NE E S, the rest grass" cell 2,2 | rims "water N E SE S, the rest grass" cell 2,2
+62.1s    look 43 x32: rims "water N E W, the rest grass" cell 2,2 | rims "water N NE E W, the rest grass" cell 2,2 | rims "water N E SE W, the rest grass" cell 2,2
+62.1s    look 44 x32: rims "water N S W, the rest grass" cell 2,2 | rims "water N NE S W, the rest grass" cell 2,2 | rims "water N SE S W, the rest grass" cell 2,2
+62.1s    look 45 x32: rims "water E S W, the rest grass" cell 2,2 | rims "water NE E S W, the rest grass" cell 2,2 | rims "water E SE S W, the rest grass" cell 2,2
+62.1s    look 46 x32: rims "water N E S W, the rest grass" cell 2,2 | rims "water N NE E S W, the rest grass" cell 2,2 | rims "water N E SE S W, the rest grass" cell 2,2
+62.1s    look 47 x24: rims "water N SE, the rest grass" cell 2,2 | rims "water N NE SE, the rest grass" cell 2,2 | rims "water N SE NW, the rest grass" cell 2,2
+62.1s    look 48 x24: rims "water NE S, the rest grass" cell 2,2 | rims "water NE SE S, the rest grass" cell 2,2 | rims "water NE S SW, the rest grass" cell 2,2
+62.1s    look 49 x24: rims "water N SW, the rest grass" cell 2,2 | rims "water N NE SW, the rest grass" cell 2,2 | rims "water N SW NW, the rest grass" cell 2,2
+62.1s    look 50 x24: rims "water E SW, the rest grass" cell 2,2 | rims "water NE E SW, the rest grass" cell 2,2 | rims "water E SE SW, the rest grass" cell 2,2
+62.1s    look 51 x24: rims "water NE W, the rest grass" cell 2,2 | rims "water NE SW W, the rest grass" cell 2,2 | rims "water NE W NW, the rest grass" cell 2,2
+62.1s    look 52 x24: rims "water SE W, the rest grass" cell 2,2 | rims "water SE SW W, the rest grass" cell 2,2 | rims "water SE W NW, the rest grass" cell 2,2
+62.1s    look 53 x24: rims "water E NW, the rest grass" cell 2,2 | rims "water NE E NW, the rest grass" cell 2,2 | rims "water E SE NW, the rest grass" cell 2,2
+62.1s    look 54 x24: rims "water S NW, the rest grass" cell 2,2 | rims "water SE S NW, the rest grass" cell 2,2 | rims "water S SW NW, the rest grass" cell 2,2
+62.1s    look 55 x18: rims "water NE, the rest grass" cell 2,2 | rims "water N, the rest sand" cell 1,2 | rims "water NE, the rest sand" cell 2,2
+62.1s    look 56 x18: rims "water SE, the rest grass" cell 2,2 | rims "water E, the rest sand" cell 2,1 | rims "water E SE, the rest sand" cell 2,1
+62.1s    look 57 x18: rims "water SW, the rest grass" cell 2,2 | rims "water S, the rest sand" cell 3,2 | rims "water SW, the rest sand" cell 2,2
+62.1s    look 58 x18: rims "water NW, the rest grass" cell 2,2 | rims "water N, the rest sand" cell 3,2 | rims "water N SW, the rest sand" cell 3,2
+62.1s    look 59 x16: dune "N S" cell 2,2 | dune "N NE S" cell 2,2 | dune "N SE S" cell 2,2
+62.1s    look 60 x16: dune "E W" cell 2,2 | dune "NE E W" cell 2,2 | dune "E SE W" cell 2,2
+62.1s    look 61 x16: dune "N E S W" cell 2,2 | dune "N NE E S W" cell 2,2 | dune "N E SE S W" cell 2,2
+62.1s    look 62 x16: mud "N S" cell 2,2 | mud "N NE S" cell 2,2 | mud "N SE S" cell 2,2
+62.1s    look 63 x16: mud "E W" cell 2,2 | mud "NE E W" cell 2,2 | mud "E SE W" cell 2,2
+62.1s    look 64 x16: mud "N E S W" cell 2,2 | mud "N NE E S W" cell 2,2 | mud "N E SE S W" cell 2,2
+62.1s    look 65 x16: rims "water N E SW, the rest grass" cell 2,2 | rims "water N NE E SW, the rest grass" cell 2,2 | rims "water N E SE SW, the rest grass" cell 2,2
+62.1s    look 66 x16: rims "water N SE W, the rest grass" cell 2,2 | rims "water N NE SE W, the rest grass" cell 2,2 | rims "water N SE SW W, the rest grass" cell 2,2
+62.1s    look 67 x16: rims "water NE S W, the rest grass" cell 2,2 | rims "water NE SE S W, the rest grass" cell 2,2 | rims "water NE S SW W, the rest grass" cell 2,2
+62.1s    look 68 x16: rims "water E S NW, the rest grass" cell 2,2 | rims "water NE E S NW, the rest grass" cell 2,2 | rims "water E SE S NW, the rest grass" cell 2,2
+62.1s    look 69 x12: tilesets "oo .." cell 1,1 | tilesets "oo s." cell 1,1 | tilesets "oo .s" cell 1,1
+62.1s    look 70 x12: tilesets "oo .." cell 2,1 | tilesets "oo s." cell 2,1 | tilesets "oo o." cell 2,1
+62.1s    look 71 x12: tilesets "o. o." cell 1,1 | tilesets "os o." cell 1,1 | tilesets "o. os" cell 1,1
+62.1s    look 72 x12: tilesets "o. o." cell 1,2 | tilesets "os o." cell 1,2 | tilesets "oo o." cell 1,2
+62.1s    look 73 x10: rims "water NE SE, the rest grass" cell 2,2 | rims "water NE SE, the rest sand" cell 2,2 | rims "water N S, the rest sand" cell 1,2
+62.1s    look 74 x10: rims "water SE SW, the rest grass" cell 2,2 | rims "water SE SW, the rest sand" cell 2,2 | rims "water E W, the rest sand" cell 2,1
+62.1s    look 75 x10: rims "water NE NW, the rest grass" cell 2,2 | rims "water E W, the rest sand" cell 2,3 | rims "water N E W, the rest sand" cell 2,3
+62.1s    look 76 x10: rims "water SW NW, the rest grass" cell 2,2 | rims "water N S, the rest sand" cell 3,2 | rims "water N S SW, the rest sand" cell 3,2
+62.1s    look 77 x8: rims "water N SE SW, the rest grass" cell 2,2 | rims "water N NE SE SW, the rest grass" cell 2,2 | rims "water N SE SW NW, the rest grass" cell 2,2
+62.1s    look 78 x8: rims "water NE SE W, the rest grass" cell 2,2 | rims "water NE SE SW W, the rest grass" cell 2,2 | rims "water NE SE W NW, the rest grass" cell 2,2
+62.1s    look 79 x8: rims "water NE S NW, the rest grass" cell 2,2 | rims "water NE SE S NW, the rest grass" cell 2,2 | rims "water NE S SW NW, the rest grass" cell 2,2
+62.1s    look 80 x8: rims "water E SW NW, the rest grass" cell 2,2 | rims "water NE E SW NW, the rest grass" cell 2,2 | rims "water E SE SW NW, the rest grass" cell 2,2
+62.1s    look 81 x4: overlays "path NW on water / grass" cell 1,1 | overlays "path NE on water / grass" cell 2,1 | overlays "path NE SW on water / grass" cell 2,1
+62.1s    look 82 x4: overlays "path NW SW on water / grass" cell 1,1 | overlays "path NE SE on water / grass" cell 2,1 | overlays "path NW SW SE on water / grass" cell 1,1
+62.1s    look 83 x3: tilesets "oo o." cell 1,1 | tilesets "oo os" cell 1,1 | tilesets "oo oo" cell 1,1
+62.1s    look 84 x3: tilesets "oo .o" cell 2,1 | tilesets "oo so" cell 2,1 | tilesets "oo oo" cell 2,1
+62.1s    look 85 x3: tilesets "o. oo" cell 1,2 | tilesets "os oo" cell 1,2 | tilesets "oo oo" cell 1,2
+62.1s    look 86 x3: tilesets ".o oo" cell 2,2 | tilesets "so oo" cell 2,2 | tilesets "oo oo" cell 2,2
+62.1s    look 87 x2: overlays "path NW NE on water / grass" cell 1,1 | overlays "path NW NE SE on water / grass" cell 1,1
+62.1s    look 88 x2: overlays "path NW NE on water / grass" cell 2,1 | overlays "path NW NE SW on water / grass" cell 2,1
+62.1s    look 89 x2: overlays "path NW NE SW on water / grass" cell 1,1 | overlays "path NW NE SW SE on water / grass" cell 1,1
+62.1s    look 90 x2: overlays "path NW NE SE on water / grass" cell 2,1 | overlays "path NW NE SW SE on water / grass" cell 2,1
+62.1s    look 91 x2: rims "water NE SW, the rest grass" cell 2,2 | rims "water NE SW, the rest sand" cell 2,2
+62.1s    look 92 x2: rims "water NE SE SW, the rest grass" cell 2,2 | rims "water NE SE SW, the rest sand" cell 2,2
+62.1s    look 93 x2: rims "water SE NW, the rest grass" cell 2,2 | rims "water SE NW, the rest sand" cell 2,2
+62.1s    look 94 x2: rims "water NE SE NW, the rest grass" cell 2,2 | rims "water NE SE NW, the rest sand" cell 2,2
+62.1s    look 95 x2: rims "water NE SW NW, the rest grass" cell 2,2 | rims "water NE SW NW, the rest sand" cell 2,2
+62.1s    look 96 x2: rims "water SE SW NW, the rest grass" cell 2,2 | rims "water SE SW NW, the rest sand" cell 2,2
+62.1s    look 97 x2: rims "water NE SE SW NW, the rest grass" cell 2,2 | rims "water NE SE SW NW, the rest sand" cell 2,2
+62.1s PIECE r1side
+62.1s    look 0 x90: cuts "45° nw" cell 2,5 | cuts "45° nw" cell 3,5 | cuts "45° nw" cell 4,5
+62.1s    look 1 x55: raised "000 010 111" cell 2,4 | raised "010 010 111" cell 2,4 | raised "001 010 111" cell 2,4
+62.1s    look 2 x38: doors "doors on a step, at 3" cell 4,3 | doors "doors on a step, at 3" cell 5,3 | doors "doors on a step, at 4" cell 3,3
+62.1s    look 3 x20: stairs "flight 1 wide at 0" cell 3,4 | stairs "flight 1 wide at 0" cell 4,4 | stairs "flight 1 wide at 0" cell 5,4
+62.1s PIECE r1left
+62.1s    look 0 x175: raised "000 011 000" cell 2,3 | raised "010 011 000" cell 2,3 | raised "001 011 000" cell 2,3
+62.1s    look 1 x34: cuts "45° nw" cell 1,5 | cuts "45° ne" cell 1,5 | cuts "45° se" cell 1,5
+62.1s    look 2 x11: doors "doors on a step, at 3" cell 2,3 | doors "doors on a step, at 4" cell 2,3 | doors "doors on a step, at 5" cell 2,3
+62.1s    look 3 x10: stairs "flight 1 wide at 2" cell 1,4 | stairs "flight 1 wide at 3" cell 1,4 | stairs "flight 1 wide at 4" cell 1,4
+62.1s    look 4 x4: bridges "planks, 1 long, plateaus' last row" cell 5,5 | bridges "planks, 2 long, plateaus' last row" cell 6,5 | bridges "planks, 3 long, plateaus' last row" cell 7,5
+62.1s    look 5 x4: bridges "stone, 1 long, plateaus' last row" cell 5,5 | bridges "stone, 2 long, plateaus' last row" cell 6,5 | bridges "stone, 3 long, plateaus' last row" cell 7,5
+62.1s PIECE r1right
+62.1s    look 0 x175: raised "000 011 000" cell 3,3 | raised "010 011 000" cell 3,3 | raised "001 011 000" cell 3,3
+62.1s    look 1 x37: cuts "45° nw" cell 6,5 | cuts "45° ne" cell 6,5 | cuts "45° sw" cell 6,5
+62.1s    look 2 x11: doors "doors on a step, at 3" cell 6,3 | doors "doors on a step, at 4" cell 6,3 | doors "doors on a step, at 5" cell 6,3
+62.1s    look 3 x10: stairs "flight 1 wide at 0" cell 6,4 | stairs "flight 1 wide at 1" cell 6,4 | stairs "flight 1 wide at 2" cell 6,4
+62.1s    look 4 x4: bridges "planks, 1 long, plateaus' last row" cell 3,5 | bridges "planks, 2 long, plateaus' last row" cell 3,5 | bridges "planks, 3 long, plateaus' last row" cell 3,5
+62.1s    look 5 x4: bridges "stone, 1 long, plateaus' last row" cell 3,5 | bridges "stone, 2 long, plateaus' last row" cell 3,5 | bridges "stone, 3 long, plateaus' last row" cell 3,5
+62.1s PIECE r1inL
+62.1s    look 0 x16: raised "000 011 100" cell 2,3 | raised "010 011 100" cell 2,3 | raised "001 011 100" cell 2,3
+62.1s    look 1 x3: bridges "planks north-south, 1 long" cell 4,3 | bridges "planks north-south, 2 long" cell 4,3 | bridges "planks north-south, 3 long" cell 4,3
+62.1s PIECE r2side frame 0
+62.1s    look 0 x20: doors "door at 2, wall 2 high" cell 3,4 | doors "door at 2, wall 2 high" cell 4,4 | doors "door at 2, wall 2 high" cell 5,4
+62.1s    look 1 x6: raised3 "000 222 000" cell 2,3 | raised3 "000 222 222" cell 2,4 | raised3 "111 222 000" cell 2,3
+62.1s PIECE r2side frame 1
+62.1s    look 0 x20: doors "door at 2, wall 2 high" cell 3,5 | doors "door at 2, wall 2 high" cell 4,5 | doors "door at 2, wall 2 high" cell 5,5
+62.1s    look 1 x6: raised3 "000 222 000" cell 2,4 | raised3 "000 222 222" cell 2,5 | raised3 "111 222 000" cell 2,4
+62.1s PIECE r2left frame 0
+62.1s    look 0 x30: raised3 "000 220 000" cell 1,3 | raised3 "000 221 000" cell 1,3 | raised3 "000 220 220" cell 1,4
+62.1s    look 1 x5: doors "door at 2, wall 2 high" cell 1,4 | doors "door at 3, wall 2 high" cell 1,4 | doors "door at 4, wall 2 high" cell 1,4
+62.1s PIECE r2left frame 1
+62.1s    look 0 x30: raised3 "000 220 000" cell 1,4 | raised3 "000 221 000" cell 1,4 | raised3 "000 220 220" cell 1,5
+62.1s    look 1 x5: doors "door at 2, wall 2 high" cell 1,5 | doors "door at 3, wall 2 high" cell 1,5 | doors "door at 4, wall 2 high" cell 1,5
+62.1s PIECE r2right frame 0
+62.1s    look 0 x30: raised3 "000 220 000" cell 2,3 | raised3 "000 221 000" cell 2,3 | raised3 "000 220 220" cell 2,4
+62.1s    look 1 x5: doors "door at 2, wall 2 high" cell 7,4 | doors "door at 3, wall 2 high" cell 7,4 | doors "door at 4, wall 2 high" cell 7,4
+62.1s PIECE r2right frame 1
+62.1s    look 0 x30: raised3 "000 220 000" cell 2,4 | raised3 "000 221 000" cell 2,4 | raised3 "000 220 220" cell 2,5
+62.1s    look 1 x5: doors "door at 2, wall 2 high" cell 7,5 | doors "door at 3, wall 2 high" cell 7,5 | doors "door at 4, wall 2 high" cell 7,5
+62.2s PIECE r1sInR
+62.2s    look 0 x130: raised "000 010 001" cell 2,3 | raised "010 010 001" cell 2,3 | raised "001 010 001" cell 2,3
+62.2s    look 1 x3: bridges "planks north-south, 1 long" cell 2,3 | bridges "planks north-south, 2 long" cell 2,3 | bridges "planks north-south, 3 long" cell 2,3
+62.2s PIECE duney
+62.2s    look 0 x16: countsAsDune "none" cell 2,2 | countsAsDune "NE" cell 2,2 | countsAsDune "SE" cell 2,2
+62.2s    look 1 x16: countsAsDune "N" cell 2,2 | countsAsDune "N NE" cell 2,2 | countsAsDune "N SE" cell 2,2
+62.2s    look 2 x16: countsAsDune "E" cell 2,2 | countsAsDune "NE E" cell 2,2 | countsAsDune "E SE" cell 2,2
+62.2s    look 3 x16: countsAsDune "N E" cell 2,2 | countsAsDune "N NE E" cell 2,2 | countsAsDune "N E SE" cell 2,2
+62.2s    look 4 x16: countsAsDune "S" cell 2,2 | countsAsDune "NE S" cell 2,2 | countsAsDune "SE S" cell 2,2
+62.2s    look 5 x16: countsAsDune "N S" cell 2,2 | countsAsDune "N NE S" cell 2,2 | countsAsDune "N SE S" cell 2,2
+62.2s    look 6 x16: countsAsDune "E S" cell 2,2 | countsAsDune "NE E S" cell 2,2 | countsAsDune "E SE S" cell 2,2
+62.2s    look 7 x16: countsAsDune "N E S" cell 2,2 | countsAsDune "N NE E S" cell 2,2 | countsAsDune "N E SE S" cell 2,2
+62.2s    look 8 x16: countsAsDune "W" cell 2,2 | countsAsDune "NE W" cell 2,2 | countsAsDune "SE W" cell 2,2
+62.2s    look 9 x16: countsAsDune "N W" cell 2,2 | countsAsDune "N NE W" cell 2,2 | countsAsDune "N SE W" cell 2,2
+62.2s    look 10 x16: countsAsDune "E W" cell 2,2 | countsAsDune "NE E W" cell 2,2 | countsAsDune "E SE W" cell 2,2
+62.2s    look 11 x16: countsAsDune "N E W" cell 2,2 | countsAsDune "N NE E W" cell 2,2 | countsAsDune "N E SE W" cell 2,2
+62.2s    look 12 x16: countsAsDune "S W" cell 2,2 | countsAsDune "NE S W" cell 2,2 | countsAsDune "SE S W" cell 2,2
+62.2s    look 13 x16: countsAsDune "N S W" cell 2,2 | countsAsDune "N NE S W" cell 2,2 | countsAsDune "N SE S W" cell 2,2
+62.2s    look 14 x16: countsAsDune "E S W" cell 2,2 | countsAsDune "NE E S W" cell 2,2 | countsAsDune "E SE S W" cell 2,2
+62.2s    look 15 x16: countsAsDune "N E S W" cell 2,2 | countsAsDune "N NE E S W" cell 2,2 | countsAsDune "N E SE S W" cell 2,2
+62.2s PIECE muddy
+62.2s    look 0 x16: countsAsMud "none" cell 2,2 | countsAsMud "NE" cell 2,2 | countsAsMud "SE" cell 2,2
+62.2s    look 1 x16: countsAsMud "N" cell 2,2 | countsAsMud "N NE" cell 2,2 | countsAsMud "N SE" cell 2,2
+62.2s    look 2 x16: countsAsMud "E" cell 2,2 | countsAsMud "NE E" cell 2,2 | countsAsMud "E SE" cell 2,2
+62.2s    look 3 x16: countsAsMud "N E" cell 2,2 | countsAsMud "N NE E" cell 2,2 | countsAsMud "N E SE" cell 2,2
+62.2s    look 4 x16: countsAsMud "S" cell 2,2 | countsAsMud "NE S" cell 2,2 | countsAsMud "SE S" cell 2,2
+62.2s    look 5 x16: countsAsMud "N S" cell 2,2 | countsAsMud "N NE S" cell 2,2 | countsAsMud "N SE S" cell 2,2
+62.2s    look 6 x16: countsAsMud "E S" cell 2,2 | countsAsMud "NE E S" cell 2,2 | countsAsMud "E SE S" cell 2,2
+62.2s    look 7 x16: countsAsMud "N E S" cell 2,2 | countsAsMud "N NE E S" cell 2,2 | countsAsMud "N E SE S" cell 2,2
+62.2s    look 8 x16: countsAsMud "W" cell 2,2 | countsAsMud "NE W" cell 2,2 | countsAsMud "SE W" cell 2,2
+62.2s    look 9 x16: countsAsMud "N W" cell 2,2 | countsAsMud "N NE W" cell 2,2 | countsAsMud "N SE W" cell 2,2
+62.2s    look 10 x16: countsAsMud "E W" cell 2,2 | countsAsMud "NE E W" cell 2,2 | countsAsMud "E SE W" cell 2,2
+62.2s    look 11 x16: countsAsMud "N E W" cell 2,2 | countsAsMud "N NE E W" cell 2,2 | countsAsMud "N E SE W" cell 2,2
+62.2s    look 12 x16: countsAsMud "S W" cell 2,2 | countsAsMud "NE S W" cell 2,2 | countsAsMud "SE S W" cell 2,2
+62.2s    look 13 x16: countsAsMud "N S W" cell 2,2 | countsAsMud "N NE S W" cell 2,2 | countsAsMud "N SE S W" cell 2,2
+62.2s    look 14 x16: countsAsMud "E S W" cell 2,2 | countsAsMud "NE E S W" cell 2,2 | countsAsMud "E SE S W" cell 2,2
+62.2s    look 15 x16: countsAsMud "N E S W" cell 2,2 | countsAsMud "N NE E S W" cell 2,2 | countsAsMud "N E SE S W" cell 2,2
+62.2s PIECE heath
+62.2s    look 0 x25: doors "door at 2, wall 1 high" cell 2,2 | doors "door at 2, wall 1 high" cell 3,2 | doors "door at 2, wall 1 high" cell 4,2
+62.2s    look 1 x1: raised "111 111 111" cell 2,2
+62.2s PIECE rock
+62.2s    look 0 x25: doors "door at 2, wall 2 high" cell 2,2 | doors "door at 2, wall 2 high" cell 3,2 | doors "door at 2, wall 2 high" cell 4,2
+62.2s    look 1 x1: raised3 "222 222 222" cell 2,2
+62.2s PIECE heath edge #4 (same: N NE E)
+62.2s    look 0 x96: raised "011 011 000" cell 2,2 | raised "011 011 001" cell 2,2 | raised "000 011 011" cell 2,3
+62.2s    look 1 x8: doors "door at 2, wall 1 high" cell 1,3 | doors "door at 3, wall 1 high" cell 1,3 | doors "door at 4, wall 1 high" cell 1,3
+62.2s PIECE heath edge #10 (same: E SE S)
+62.2s    look 0 x111: raised "011 011 000" cell 2,1 | raised "011 011 001" cell 2,1 | raised "011 011 010" cell 2,1
+62.2s    look 1 x8: doors "door at 2, wall 1 high" cell 1,1 | doors "door at 3, wall 1 high" cell 1,1 | doors "door at 4, wall 1 high" cell 1,1
+62.2s PIECE heath edge #12 (same: N NE E SE S)
+62.2s    look 0 x24: raised "011 011 011" cell 2,2 | raised "011 011 111" cell 2,2 | raised "111 011 011" cell 2,2
+62.2s    look 1 x11: doors "door at 2, wall 1 high" cell 1,2 | doors "door at 3, wall 1 high" cell 1,2 | doors "door at 4, wall 1 high" cell 1,2
+62.2s PIECE heath edge #26 (same: S SW W)
+62.2s    look 0 x111: raised "011 011 000" cell 3,1 | raised "011 011 001" cell 3,1 | raised "011 011 010" cell 3,1
+62.2s    look 1 x8: doors "door at 2, wall 1 high" cell 7,1 | doors "door at 3, wall 1 high" cell 7,1 | doors "door at 4, wall 1 high" cell 7,1
+62.2s PIECE heath edge #31 (same: E SE S SW W)
+62.2s    look 0 x25: doors "door at 2, wall 1 high" cell 2,1 | doors "door at 2, wall 1 high" cell 3,1 | doors "door at 2, wall 1 high" cell 4,1
+62.2s    look 1 x24: raised "000 111 111" cell 2,2 | raised "001 111 111" cell 2,2 | raised "111 111 000" cell 2,1
+62.2s PIECE heath edge #34 (same: N W NW)
+62.2s    look 0 x96: raised "011 011 000" cell 3,2 | raised "011 011 010" cell 3,2 | raised "000 011 011" cell 3,3
+62.2s    look 1 x8: doors "door at 2, wall 1 high" cell 7,3 | doors "door at 3, wall 1 high" cell 7,3 | doors "door at 4, wall 1 high" cell 7,3
+62.2s PIECE heath edge #36 (same: N NE E W NW)
+62.2s    look 0 x40: doors "door at 2, wall 1 high" cell 2,3 | doors "door at 2, wall 1 high" cell 3,3 | doors "door at 2, wall 1 high" cell 4,3
+62.2s    look 1 x12: raised "000 111 111" cell 2,3 | raised "010 111 111" cell 2,3 | raised "001 111 111" cell 2,3
+62.2s PIECE heath edge #42 (same: N S SW W NW)
+62.2s    look 0 x24: raised "011 011 011" cell 3,2 | raised "011 011 111" cell 3,2 | raised "011 111 011" cell 3,2
+62.2s    look 1 x11: doors "door at 2, wall 1 high" cell 7,2 | doors "door at 3, wall 1 high" cell 7,2 | doors "door at 4, wall 1 high" cell 7,2
+62.2s PIECE rock edge #4 (same: N NE E)
+62.2s    look 0 x25: raised3 "000 220 220" cell 1,3 | raised3 "000 221 221" cell 1,3 | raised3 "000 022 022" cell 2,3
+62.2s    look 1 x8: doors "doors on a step, at 3" cell 2,2 | doors "doors on a step, at 4" cell 2,2 | doors "doors on a step, at 5" cell 2,2
+62.2s PIECE rock edge #10 (same: E SE S)
+62.2s    look 0 x25: raised3 "000 220 220" cell 1,2 | raised3 "000 221 221" cell 1,2 | raised3 "000 022 022" cell 2,2
+62.2s    look 1 x8: doors "door at 2, wall 2 high" cell 1,1 | doors "door at 3, wall 2 high" cell 1,1 | doors "door at 4, wall 2 high" cell 1,1
+62.2s PIECE rock edge #12 (same: N NE E SE S)
+62.2s    look 0 x5: raised3 "220 220 220" cell 1,2 | raised3 "221 221 221" cell 1,2 | raised3 "022 022 022" cell 2,2
+62.2s    look 1 x5: doors "door at 2, wall 2 high" cell 1,2 | doors "door at 3, wall 2 high" cell 1,2 | doors "door at 4, wall 2 high" cell 1,2
+62.2s PIECE rock edge #26 (same: S SW W)
+62.2s    look 0 x25: raised3 "000 220 220" cell 2,2 | raised3 "000 221 221" cell 2,2 | raised3 "000 022 022" cell 3,2
+62.2s    look 1 x8: doors "door at 2, wall 2 high" cell 7,1 | doors "door at 3, wall 2 high" cell 7,1 | doors "door at 4, wall 2 high" cell 7,1
+62.2s PIECE rock edge #31 (same: E SE S SW W)
+62.2s    look 0 x34: doors "door at 2, wall 2 high" cell 2,1 | doors "door at 2, wall 2 high" cell 3,1 | doors "door at 2, wall 2 high" cell 4,1
+62.2s    look 1 x5: raised3 "000 222 222" cell 2,2 | raised3 "111 222 222" cell 2,2 | raised3 "222 222 000" cell 2,1
+62.2s PIECE rock edge #34 (same: N W NW)
+62.2s    look 0 x25: raised3 "000 220 220" cell 2,3 | raised3 "000 221 221" cell 2,3 | raised3 "000 022 022" cell 3,3
+62.2s    look 1 x8: doors "doors on a step, at 3" cell 6,2 | doors "doors on a step, at 4" cell 6,2 | doors "doors on a step, at 5" cell 6,2
+62.2s PIECE rock edge #36 (same: N NE E W NW)
+62.2s    look 0 x34: doors "doors on a step, at 3" cell 3,2 | doors "doors on a step, at 3" cell 4,2 | doors "doors on a step, at 3" cell 5,2
+62.2s    look 1 x5: raised3 "000 222 222" cell 2,3 | raised3 "111 222 222" cell 2,3 | raised3 "222 222 000" cell 2,2
+62.2s PIECE rock edge #42 (same: N S SW W NW)
+62.2s    look 0 x5: raised3 "220 220 220" cell 2,2 | raised3 "221 221 221" cell 2,2 | raised3 "022 022 022" cell 3,2
+62.2s    look 1 x5: doors "door at 2, wall 2 high" cell 7,2 | doors "door at 3, wall 2 high" cell 7,2 | doors "door at 4, wall 2 high" cell 7,2
+62.2s all: 99.99%, 41 conflicted pieces, 0 mixed cells; wrote build/tile3d/square/index.html
+62.2s iso: 417 slots, atlas 512 x 864, side frames 32 x 16
+66.4s   raised: 256 cases read
+67.6s   raised3: 81 cases read
+68.3s   hills: 8 cases read
+70.3s   platforms: 349 cases read
+75s   openings: 244 cases read
+76.7s   terrain: 256 cases read
+78.4s   dune: 256 cases read
+80.1s   countsAsDune: 256 cases read
+80.2s   fences: 20 cases read
+83s   mixed: 96 cases read
+83.1s   peeling 1: 5510 terrain pixels cleared
+83.9s   raised: 256 cases read
+84.1s   raised3: 81 cases read
+84.1s   hills: 8 cases read
+84.7s   openings: 244 cases read
+85.2s   terrain: 256 cases read
+85.7s   dune: 256 cases read
+86.1s   countsAsDune: 256 cases read
+86.5s   mixed: 96 cases read
+127.2s   PIECE grass: 112 of 37340 placements differ; countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with N, the centre counted" (4 px)
+127.2s   PIECE s top band: 106 of 489 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
+127.2s   PIECE sL top band: 73 of 829 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
+127.2s   PIECE sR top band: 74 of 840 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
+127.2s   PIECE door top band: 72 of 726 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
+127.2s   PIECE duney: 256 of 256 placements differ; countsAsDune "dune with none, the centre counted" (42 px) | countsAsDune "dune with N, the centre counted" (35 px) | countsAsDune "dune with NE, the centre counted" (42 px)
+127.2s   PIECE c top band: 89 of 498 placements differ; platforms "canopy with NE S" (1 px) | platforms "canopy with NE SE S" (1 px) | platforms "canopy with N SW" (1 px)
+127.2s   PIECE cL top band: 39 of 449 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with NE SE" (1 px) | platforms "canopy with SW" (1 px)
+127.2s   PIECE cR top band: 39 of 450 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with NE SE" (1 px) | platforms "canopy with NE S" (1 px)
+127.2s   PIECE canopy #1: 66 of 142 placements differ; platforms "canopy with E SE" (1 px) | platforms "canopy with N E SE" (1 px) | platforms "canopy with NE E SE" (1 px)
+127.2s   PIECE canopy #3: 12 of 40 placements differ; platforms "canopy with SE S W" (1 px) | platforms "canopy with N SE S W" (1 px) | platforms "canopy with NE SE S W" (1 px)
+127.2s   PIECE canopy #4: 41 of 164 placements differ; platforms "canopy with E SE S W" (1 px) | platforms "canopy with N E SE S W" (1 px) | platforms "canopy with NE E SE S W" (1 px)
+127.2s   PIECE canopy #6: 8 of 21 placements differ; platforms "canopy with N S NW" (1 px) | platforms "canopy with N NE S NW" (1 px) | platforms "canopy with N SE S NW" (1 px)
+127.2s   PIECE canopy #8: 2 of 12 placements differ; platforms "canopy with N E S NW" (1 px) | platforms "canopy with N E S SW NW" (1 px)
+127.2s   PIECE canopy #9: 3 of 13 placements differ; platforms "canopy with N NE E S NW" (1 px) | platforms "canopy with N NE E S SW NW" (1 px) | platforms "canopies, seed 2" (1 px)
+127.2s   PIECE canopy #11: 2 of 12 placements differ; platforms "canopy with N E SE S NW" (1 px) | platforms "canopy with N E SE S SW NW" (1 px)
+127.2s   PIECE canopy #12: 6 of 65 placements differ; platforms "canopy with N NE E SE S NW" (1 px) | platforms "canopy with N NE E SE S SW NW" (1 px) | platforms "canopies, seed 8" (1 px)
+127.2s   PIECE canopy #13: 62 of 138 placements differ; platforms "canopy with N E" (1 px) | platforms "canopy with N E S" (1 px) | platforms "canopy with SE S" (1 px)
+127.2s   PIECE canopy #15: 10 of 23 placements differ; platforms "canopy with E W NW" (1 px) | platforms "canopy with NE E W NW" (1 px) | platforms "canopy with E SE W NW" (1 px)
+127.2s   PIECE canopy #18: 12 of 40 placements differ; platforms "canopy with N E SE" (1 px) | platforms "canopy with N E SE SW" (1 px) | platforms "canopy with N E SE W" (1 px)
+127.3s   PIECE canopy #20: 2 of 12 placements differ; platforms "canopy with E S W NW" (1 px) | platforms "canopy with NE E S W NW" (1 px)
+127.3s   PIECE canopy #23: 2 of 13 placements differ; platforms "canopy with E SE S W NW" (1 px) | platforms "canopy with NE E SE S W NW" (1 px)
+127.3s   PIECE canopy #26: 36 of 165 placements differ; platforms "canopy with N E SE S" (1 px) | platforms "canopy with N E SE S SW" (1 px) | platforms "canopy with N E SE S W" (1 px)
+127.3s   PIECE canopy #28: 2 of 12 placements differ; platforms "canopy with E S SW W NW" (1 px) | platforms "canopy with NE E S SW W NW" (1 px)
+127.3s   PIECE canopy #31: 5 of 62 placements differ; platforms "canopy with E SE S SW W NW" (1 px) | platforms "canopy with NE E SE S SW W NW" (1 px) | platforms "canopies, seed 2" (1 px)
+127.3s   PIECE heath edge #1: 103 of 210 placements differ; raised "raised with N" (1 px) | raised "raised with N NE" (1 px) | raised "raised with N SE" (1 px)
+127.3s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
+127.3s   PIECE heath edge #4: 46 of 196 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
+127.3s   PIECE heath edge #6: 27 of 77 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
+127.3s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
+127.3s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
+127.3s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
+127.3s   PIECE heath edge #12: 7 of 49 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | hills "hills, seed 5" (1 px)
+127.3s   PIECE heath edge #13: 104 of 215 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
+127.3s   PIECE heath edge #15: 30 of 110 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
+127.3s   PIECE heath edge #17: 1 of 25 placements differ; hills "hills, seed 7" (1 px)
+127.3s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
+127.3s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
+127.3s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
+127.3s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
+127.3s   PIECE heath edge #26: 44 of 197 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
+127.3s   PIECE heath edge #28: 5 of 27 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
+127.3s   PIECE heath edge #31: 9 of 64 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
+127.3s   PIECE heath edge #33: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
+127.3s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
+127.3s   PIECE rock edge #4: 7 of 41 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px)
+127.3s   PIECE rock edge #6: 4 of 70 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
+127.3s   PIECE rock edge #12: 3 of 16 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
+127.3s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
+127.3s   PIECE rock edge #15: 6 of 90 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
+127.3s   PIECE rock edge #26: 6 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px) | hills "hills, seed 7" (1 px)
+127.3s   PIECE rock edge #31: 4 of 25 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
+127.3s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
+127.3s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
+127.3s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
+127.3s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
+127.3s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
+127.3s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
+127.3s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
+127.3s   all: 99.99%, 59 pieces with placements that differ
+127.3s pointy: 728 slots, atlas 512 x 1472, side frames 32 x 16
+129.8s   raised: 64 cases read
+147.4s   raised3: 729 cases read
+148.7s   hills: 8 cases read
+150.4s   platforms: 181 cases read
+154s   openings: 57 cases read
+155.9s   terrain: 64 cases read
+156.6s   dune: 64 cases read
+157.4s   countsAsDune: 64 cases read
+158.1s   rivers: 64 cases read
+161s   mouths: 249 cases read
+173.2s   mixed: 96 cases read
+174.3s   peeling 1: 36959 terrain pixels cleared
+175.2s   raised: 64 cases read
+177.9s   raised3: 729 cases read
+178.2s   hills: 8 cases read
+178.6s   openings: 57 cases read
+178.9s   terrain: 64 cases read
+179.2s   dune: 64 cases read
+179.4s   countsAsDune: 64 cases read
+179.6s   rivers: 64 cases read
+180.5s   mouths: 249 cases read
+181s   mixed: 96 cases read
+182.1s   peeling 2: 326 terrain pixels cleared
+183.1s   raised: 64 cases read
+185.7s   raised3: 729 cases read
+185.9s   hills: 8 cases read
+186.3s   openings: 57 cases read
+186.7s   terrain: 64 cases read
+186.9s   dune: 64 cases read
+187.1s   countsAsDune: 64 cases read
+187.3s   rivers: 64 cases read
+188.1s   mouths: 249 cases read
+188.8s   mixed: 96 cases read
+245.6s   PIECE grass: 64 of 36811 placements differ; countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with none, the centre counted" (8 px) | countsAsDune "dune with NE, the centre counted" (8 px)
+245.6s   PIECE duney: 64 of 64 placements differ; countsAsDune "dune with none, the centre counted" (76 px) | countsAsDune "dune with NE, the centre counted" (68 px) | countsAsDune "dune with E, the centre counted" (61 px)
+245.6s   all: 100%, 2 pieces with placements that differ
+245.6s flat: 728 slots, atlas 512 x 1472, side frames 32 x 24
+248s   raised: 64 cases read
+265.9s   raised3: 729 cases read
+267.1s   hills: 8 cases read
+268.9s   platforms: 181 cases read
+272.6s   openings: 71 cases read
+274.5s   terrain: 64 cases read
+275.3s   dune: 64 cases read
+276s   countsAsDune: 64 cases read
+276.8s   rivers: 64 cases read
+279.5s   mouths: 249 cases read
+291.5s   mixed: 96 cases read
+292.5s   peeling 1: 37604 terrain pixels cleared
+293.6s   raised: 64 cases read
+296.3s   raised3: 729 cases read
+296.4s   hills: 8 cases read
+296.9s   openings: 71 cases read
+297.1s   terrain: 64 cases read
+297.4s   dune: 64 cases read
+297.7s   countsAsDune: 64 cases read
+297.9s   rivers: 64 cases read
+298.6s   mouths: 249 cases read
+299.3s   mixed: 96 cases read
+300.2s   peeling 2: 193 terrain pixels cleared
+301.3s   raised: 64 cases read
+303.9s   raised3: 729 cases read
+304s   hills: 8 cases read
+304.5s   openings: 71 cases read
+304.7s   terrain: 64 cases read
+305.1s   dune: 64 cases read
+305.3s   countsAsDune: 64 cases read
+305.5s   rivers: 64 cases read
+306.3s   mouths: 249 cases read
+306.9s   mixed: 96 cases read
+367.2s   PIECE s top band: 200 of 419 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE S SW" (2 px)
+367.2s   PIECE s lower bands: 204 of 547 placements differ; raised3 "two up, around 010010" (1 px) | raised3 "two up, around 110010" (1 px) | raised3 "two up, around 210010" (1 px)
+367.2s   PIECE sL top band: 968 of 1641 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
+367.2s   PIECE sL lower bands: 178 of 732 placements differ; raised3 "two up, around 010000" (1 px) | raised3 "two up, around 110000" (1 px) | raised3 "two up, around 210000" (1 px)
+367.2s   PIECE sR top band: 985 of 1641 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
+367.2s   PIECE sR lower bands: 178 of 751 placements differ; raised3 "two up, around 002000" (1 px) | raised3 "two up, around 102000" (1 px) | raised3 "two up, around 202000" (1 px)
+367.2s   PIECE s1 top band: 688 of 738 placements differ; raised "raised with none" (4 px) | raised "raised with N" (2 px) | raised "raised with N" (4 px)
+367.2s   PIECE s1 lower bands: 90 of 326 placements differ; openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px)
+367.2s   PIECE door top band: 69 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
+367.2s   PIECE door lower bands: 78 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
+367.2s   PIECE duney: 64 of 64 placements differ; countsAsDune "dune with none, the centre counted" (88 px) | countsAsDune "dune with N, the centre counted" (74 px) | countsAsDune "dune with NE, the centre counted" (73 px)
+367.2s   PIECE c top band: 60 of 151 placements differ; platforms "canopy with NE SW" (1 px) | platforms "canopy with N NE SW" (1 px) | platforms "canopy with SE S SW" (2 px)
+367.2s   PIECE c lower bands: 41 of 108 placements differ; platforms "canopy two up, around 010010" (1 px) | platforms "canopy two up, around 101010" (2 px) | platforms "canopy two up, around 221010" (2 px)
+367.3s   PIECE cL top band: 197 of 362 placements differ; platforms "canopy with NE" (1 px) | platforms "canopy with N NE" (1 px) | platforms "canopy with SE S" (1 px)
+367.3s   PIECE cL lower bands: 23 of 138 placements differ; platforms "canopy two up, around 120000" (1 px) | platforms "canopy two up, around 001200" (1 px) | platforms "canopy two up, around 121200" (1 px)
+367.3s   PIECE cR top band: 207 of 373 placements differ; platforms "canopy with SE" (1 px) | platforms "canopy with N SE" (1 px) | platforms "canopy with NE SE" (1 px)
+367.3s   PIECE cR lower bands: 24 of 147 placements differ; platforms "canopy two up, around 012000" (1 px) | platforms "canopy two up, around 022010" (1 px) | platforms "canopy two up, around 210210" (1 px)
+367.3s   PIECE c1 top band: 69 of 104 placements differ; platforms "canopy with none" (2 px) | platforms "canopy with N" (2 px) | platforms "canopy with S" (2 px)
+367.3s   PIECE canopy #4: 4 of 32 placements differ; platforms "canopy two up, around 001001" (1 px) | platforms "canopy two up, around 010101" (1 px) | platforms "canopy two up, around 022101" (1 px)
+367.3s   PIECE canopy #12: 12 of 61 placements differ; platforms "canopy two up, around 120000" (1 px) | platforms "canopy two up, around 121200" (1 px) | platforms "canopy two up, around 122110" (1 px)
+367.3s   PIECE canopy #16: 4 of 32 placements differ; platforms "canopy two up, around 010010" (1 px) | platforms "canopy two up, around 010101" (1 px) | platforms "canopy two up, around 010221" (1 px)
+367.3s   PIECE canopy #24: 12 of 62 placements differ; platforms "canopy two up, around 012000" (1 px) | platforms "canopy two up, around 011210" (1 px) | platforms "canopy two up, around 012120" (1 px)
+367.3s   PIECE canopy #28: 12 of 46 placements differ; platforms "canopy two up, around 121001" (1 px) | platforms "canopy two up, around 122201" (1 px) | platforms "canopy two up, around 120211" (1 px)
+367.3s   PIECE canopy #60: 1 of 9 placements differ; platforms "canopies, seed 5" (1 px)
+367.3s   PIECE heath edge #4: 24 of 51 placements differ; raised "raised with SE" (1 px) | raised "raised with NW" (1 px) | raised "raised with NE NW" (1 px)
+367.3s   PIECE heath edge #12: 59 of 140 placements differ; raised "raised with N NE" (1 px) | raised "raised with N NE SE" (1 px) | raised "raised with N NE S" (1 px)
+367.3s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
+367.3s   PIECE heath edge #16: 21 of 48 placements differ; raised "raised with NE" (1 px) | raised "raised with NE S" (1 px) | raised "raised with SW" (1 px)
+367.3s   PIECE heath edge #24: 61 of 142 placements differ; raised "raised with NE SE" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with NE SE SW" (1 px)
+367.3s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
+367.4s   PIECE heath edge #28: 83 of 139 placements differ; raised3 "two up, around 120001" (1 px) | raised3 "two up, around 121001" (1 px) | raised3 "two up, around 122001" (1 px)
+367.4s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
+367.4s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
+367.4s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
+367.4s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
+367.4s   PIECE rock edge #12: 1 of 132 placements differ; hills "hills, seed 6" (1 px)
+367.4s   PIECE rock edge #16: 1 of 154 placements differ; hills "hills, seed 6" (1 px)
+367.4s   PIECE rock edge #20: 2 of 50 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
+367.4s   PIECE rock edge #24: 1 of 131 placements differ; hills "hills, seed 7" (1 px)
+367.4s   PIECE rock edge #25: 1 of 9 placements differ; openings "doors, walls, seed 29" (1 px)
+367.4s   PIECE rock edge #29: 1 of 7 placements differ; openings "doors, walls, seed 40" (2 px)
+367.4s   PIECE rock edge #30: 1 of 5 placements differ; hills "hills, seed 8" (1 px)
+367.4s   PIECE rock edge #60: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
+367.4s   PIECE rock edge #61: 1 of 4 placements differ; openings "doors, walls, seed 32" (1 px)
+367.4s   all: 99.97%, 44 pieces with placements that differ
+367.4s iso-faces: 433 slots, atlas 512 x 896, side frames 32 x 16
+371.1s   raised: 256 cases read
+372.3s   raised3: 81 cases read
+372.9s   hills: 8 cases read
+377.1s   openings: 220 cases read
+392.4s   PIECE ssw top band: 5 of 86 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 5" (1 px) | openings "doors, walls, seed 21" (1 px)
+392.4s   PIECE ssw foot: 113 of 648 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
+392.4s   PIECE sswR top band: 1 of 13 placements differ; openings "doors, walls, seed 38" (1 px)
+392.4s   PIECE sswR foot: 13 of 68 placements differ; raised "raised with E SE SW" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with NE E SE SW" (1 px)
+392.5s   PIECE sse top band: 5 of 109 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px) | openings "doors, walls, seed 29" (1 px)
+392.5s   PIECE sse foot: 112 of 660 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
+392.5s   PIECE sseL foot: 12 of 69 placements differ; raised "raised with NE SE S" (1 px) | raised "raised with NE SE S SW" (1 px) | raised "raised with NE SE S W" (1 px)
+392.5s   PIECE door top band: 55 of 667 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with N SW" (1 px) | openings "doors, raised with NE SW" (2 px)
+392.5s   PIECE heath edge #1: 95 of 194 placements differ; raised "raised with E SE" (1 px) | raised "raised with N E SE" (1 px) | raised "raised with NE E SE" (1 px)
+392.5s   PIECE heath edge #3: 13 of 51 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
+392.5s   PIECE heath edge #4: 46 of 193 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
+392.5s   PIECE heath edge #6: 25 of 73 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
+392.5s   PIECE heath edge #8: 3 of 21 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
+392.5s   PIECE heath edge #9: 4 of 23 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
+392.5s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
+392.5s   PIECE heath edge #12: 7 of 49 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | hills "hills, seed 5" (1 px)
+392.5s   PIECE heath edge #13: 92 of 199 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
+392.5s   PIECE heath edge #15: 28 of 106 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
+392.5s   PIECE heath edge #17: 1 of 25 placements differ; hills "hills, seed 7" (1 px)
+392.5s   PIECE heath edge #18: 13 of 52 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
+392.5s   PIECE heath edge #19: 1 of 25 placements differ; openings "doors, walls, seed 8" (1 px)
+392.5s   PIECE heath edge #20: 3 of 21 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
+392.5s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
+392.5s   PIECE heath edge #26: 44 of 194 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
+392.5s   PIECE heath edge #28: 5 of 26 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
+392.5s   PIECE heath edge #31: 9 of 64 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
+392.6s   PIECE heath edge #33: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
+392.6s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
+392.6s   PIECE rock edge #4: 7 of 41 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px)
+392.6s   PIECE rock edge #6: 4 of 70 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
+392.6s   PIECE rock edge #12: 3 of 16 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
+392.6s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
+392.6s   PIECE rock edge #15: 6 of 90 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
+392.6s   PIECE rock edge #26: 6 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px) | hills "hills, seed 7" (1 px)
+392.6s   PIECE rock edge #31: 4 of 25 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
+392.6s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
+392.6s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
+392.6s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
+392.6s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
+392.6s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
+392.6s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
+392.6s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
+392.6s   all: 99.98%, 42 pieces with placements that differ
+392.6s pointy-faces: 744 slots, atlas 512 x 1504, side frames 32 x 16
+394.8s   raised: 64 cases read
+412.4s   raised3: 729 cases read
+413.6s   hills: 8 cases read
+417.1s   openings: 56 cases read
+439.4s   all: 100%, 0 pieces with placements that differ
+439.4s flat-faces: 756 slots, atlas 512 x 1536, side frames 32 x 24
+441.7s   raised: 64 cases read
+459.8s   raised3: 729 cases read
+461s   hills: 8 cases read
+464.5s   openings: 65 cases read
+491.1s   PIECE sswL top band: 153 of 870 placements differ; raised3 "two up, around 000210" (2 px) | raised3 "two up, around 100210" (2 px) | raised3 "two up, around 200210" (2 px)
+491.1s   PIECE sswL bands between: 2 of 32 placements differ; hills "hills, seed 1" (2 px) | hills "hills, seed 2" (2 px)
+491.1s   PIECE sswL foot: 89 of 1683 placements differ; raised3 "two up, around 000010" (1 px) | raised3 "two up, around 100010" (1 px) | raised3 "two up, around 200010" (1 px)
+491.1s   PIECE ssw1 top band: 29 of 208 placements differ; raised3 "two up, around 000201" (2 px) | raised3 "two up, around 100201" (2 px) | raised3 "two up, around 200201" (2 px)
+491.2s   PIECE ssw1 bands between: 2 of 58 placements differ; openings "doors, walls, seed 26" (2 px) | openings "doors, walls, seed 28" (2 px)
+491.2s   PIECE ssw1 foot: 100 of 427 placements differ; raised3 "two up, around 000210" (1 px) | raised3 "two up, around 100210" (1 px) | raised3 "two up, around 200210" (1 px)
+491.2s   PIECE ss top band: 315 of 1199 placements differ; raised3 "two up, around 001000" (1 px) | raised3 "two up, around 101000" (1 px) | raised3 "two up, around 201000" (1 px)
+491.2s   PIECE ss bands between: 2 of 49 placements differ; hills "hills, seed 2" (1 px) | openings "doors, walls, seed 28" (1 px)
+491.2s   PIECE ss foot: 1513 of 2569 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE" (1 px)
+491.2s   PIECE ssL foot: 48 of 190 placements differ; raised3 "two up, around 021200" (1 px) | raised3 "two up, around 121200" (1 px) | raised3 "two up, around 221200" (1 px)
+491.2s   PIECE ssR foot: 52 of 193 placements differ; raised3 "two up, around 000212" (1 px) | raised3 "two up, around 100212" (1 px) | raised3 "two up, around 200212" (1 px)
+491.2s   PIECE sseR top band: 155 of 886 placements differ; raised3 "two up, around 010000" (2 px) | raised3 "two up, around 110000" (2 px) | raised3 "two up, around 210000" (2 px)
+491.2s   PIECE sseR foot: 85 of 1679 placements differ; raised3 "two up, around 001000" (1 px) | raised3 "two up, around 101000" (1 px) | raised3 "two up, around 201000" (1 px)
+491.2s   PIECE sse1 top band: 29 of 209 placements differ; raised3 "two up, around 010200" (2 px) | raised3 "two up, around 110200" (2 px) | raised3 "two up, around 210200" (2 px)
+491.2s   PIECE sse1 bands between: 2 of 55 placements differ; openings "doors, walls, seed 26" (2 px) | openings "doors, walls, seed 27" (2 px)
+491.2s   PIECE sse1 foot: 98 of 421 placements differ; raised3 "two up, around 210000" (1 px) | raised3 "two up, around 211000" (1 px) | raised3 "two up, around 212000" (1 px)
+491.2s   PIECE door top band: 48 of 208 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
+491.2s   PIECE door lower bands: 67 of 153 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
+491.2s   PIECE heath edge #4: 23 of 50 placements differ; raised "raised with SE" (1 px) | raised "raised with NW" (1 px) | raised "raised with NE NW" (1 px)
+491.2s   PIECE heath edge #12: 59 of 140 placements differ; raised "raised with N NE" (1 px) | raised "raised with N NE SE" (1 px) | raised "raised with N NE S" (1 px)
+491.2s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
+491.2s   PIECE heath edge #16: 18 of 45 placements differ; raised "raised with NE" (1 px) | raised "raised with NE S" (1 px) | raised "raised with SW" (1 px)
+491.2s   PIECE heath edge #24: 61 of 142 placements differ; raised "raised with NE SE" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with NE SE SW" (1 px)
+491.2s   PIECE heath edge #25: 1 of 4 placements differ; openings "doors, walls, seed 8" (1 px)
+491.2s   PIECE heath edge #28: 83 of 138 placements differ; raised3 "two up, around 120001" (1 px) | raised3 "two up, around 121001" (1 px) | raised3 "two up, around 122001" (1 px)
+491.3s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
+491.3s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
+491.3s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
+491.3s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
+491.3s   PIECE rock edge #12: 1 of 132 placements differ; hills "hills, seed 6" (1 px)
+491.3s   PIECE rock edge #16: 1 of 153 placements differ; hills "hills, seed 6" (1 px)
+491.3s   PIECE rock edge #20: 2 of 50 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
+491.3s   PIECE rock edge #24: 1 of 131 placements differ; hills "hills, seed 7" (1 px)
+491.3s   PIECE rock edge #25: 1 of 9 placements differ; openings "doors, walls, seed 29" (1 px)
+491.3s   PIECE rock edge #29: 1 of 7 placements differ; openings "doors, walls, seed 40" (2 px)
+491.3s   PIECE rock edge #30: 1 of 5 placements differ; hills "hills, seed 8" (1 px)
+491.3s   PIECE rock edge #60: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
+491.3s   PIECE rock edge #61: 1 of 4 placements differ; openings "doors, walls, seed 32" (1 px)
+491.3s   all: 99.97%, 38 pieces with placements that differ
+491.3s iso-lift16: 417 slots, atlas 512 x 864, side frames 32 x 24
+495s   raised: 256 cases read
+496.2s   raised3: 81 cases read
+496.9s   hills: 8 cases read
+501.5s   openings: 244 cases read
+517.7s   PIECE s top band: 106 of 489 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
+517.7s   PIECE sL top band: 73 of 822 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
+517.7s   PIECE sR top band: 74 of 823 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
+517.7s   PIECE door top band: 71 of 721 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
+517.7s   PIECE heath edge #1: 103 of 210 placements differ; raised "raised with N" (1 px) | raised "raised with N NE" (1 px) | raised "raised with N SE" (1 px)
+517.7s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
+517.7s   PIECE heath edge #4: 42 of 195 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
+517.7s   PIECE heath edge #6: 27 of 73 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
+517.7s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
+517.7s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
+517.7s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
+517.7s   PIECE heath edge #12: 4 of 37 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | openings "doors, raised with N NE E SE S NW" (1 px)
+517.7s   PIECE heath edge #13: 104 of 215 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
+517.7s   PIECE heath edge #15: 29 of 103 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
+517.8s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
+517.8s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
+517.8s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
+517.8s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
+517.8s   PIECE heath edge #26: 43 of 193 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
+517.8s   PIECE heath edge #28: 5 of 27 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
+517.8s   PIECE heath edge #31: 5 of 35 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | hills "hills, seed 2" (1 px)
+517.8s   PIECE rock edge #1: 7 of 38 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 8" (1 px)
+517.8s   PIECE rock edge #4: 4 of 38 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 6" (1 px)
+517.8s   PIECE rock edge #6: 4 of 69 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
+517.8s   PIECE rock edge #12: 1 of 8 placements differ; hills "hills, seed 8" (1 px)
+517.8s   PIECE rock edge #13: 7 of 44 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 5" (1 px) | hills "hills, seed 6" (1 px)
+517.8s   PIECE rock edge #15: 6 of 83 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
+517.8s   PIECE rock edge #26: 5 of 40 placements differ; hills "hills, seed 5" (1 px) | hills "hills, seed 7" (1 px) | openings "doors, walls, seed 21" (1 px)
+517.8s   PIECE snow edge #1: 1 of 29 placements differ; openings "doors, walls, seed 33" (1 px)
+517.8s   PIECE snow edge #4: 1 of 8 placements differ; hills "hills, seed 4" (1 px)
+517.8s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
+517.8s   PIECE snow edge #12: 1 of 5 placements differ; hills "hills, seed 1" (1 px)
+517.8s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
+517.8s   PIECE snow edge #26: 2 of 8 placements differ; hills "hills, seed 4" (1 px) | hills "hills, seed 6" (1 px)
+517.8s   PIECE snow edge #31: 2 of 6 placements differ; hills "hills, seed 3" (1 px) | hills "hills, seed 4" (1 px)
+517.8s   all: 99.98%, 35 pieces with placements that differ
+517.8s pointy-lift4: 728 slots, atlas 512 x 1472, side frames 32 x 12
+519.8s   raised: 64 cases read
+521s   hills: 8 cases read
+524.5s   openings: 57 cases read
+533.8s   all: 100%, 0 pieces with placements that differ
+533.8s flat-lift12: 728 slots, atlas 512 x 1472, side frames 32 x 28
+535.8s   raised: 64 cases read
+537s   hills: 8 cases read
+540.8s   openings: 71 cases read
+555.8s   PIECE s top band: 38 of 86 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE S SW" (2 px)
+555.8s   PIECE s lower bands: 11 of 79 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 1" (2 px) | hills "hills, seed 4" (2 px)
+555.8s   PIECE sL top band: 115 of 291 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
+555.8s   PIECE sL lower bands: 36 of 82 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 2" (1 px) | hills "hills, seed 2" (1 px)
+555.8s   PIECE sR top band: 132 of 291 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
+555.8s   PIECE sR lower bands: 37 of 101 placements differ; hills "hills, seed 1" (2 px) | hills "hills, seed 1" (2 px) | hills "hills, seed 1" (2 px)
+555.8s   PIECE s1 top band: 138 of 288 placements differ; raised "raised with none" (6 px) | raised "raised with N" (4 px) | raised "raised with N" (6 px)
+555.8s   PIECE s1 lower bands: 165 of 231 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 7" (2 px) | openings "doors, walls, seed 3" (3 px)
+555.9s   PIECE door top band: 70 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
+555.9s   PIECE door lower bands: 85 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
+555.9s   PIECE heath edge #13: 2 of 4 placements differ; openings "doors, walls, seed 2" (1 px) | openings "doors, walls, seed 2" (1 px)
+555.9s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
+555.9s   PIECE heath edge #28: 2 of 31 placements differ; hills "hills, seed 4" (1 px) | openings "doors, walls, seed 10" (2 px)
+555.9s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
+555.9s   PIECE heath edge #30: 1 of 7 placements differ; hills "hills, seed 8" (1 px)
+555.9s   PIECE heath edge #60: 4 of 9 placements differ; hills "hills, seed 1" (1 px) | hills "hills, seed 3" (1 px) | hills "hills, seed 5" (1 px)
+555.9s   PIECE heath edge #61: 2 of 6 placements differ; hills "hills, seed 2" (1 px) | hills "hills, seed 8" (1 px)
+555.9s   PIECE rock edge #12: 1 of 8 placements differ; hills "hills, seed 6" (1 px)
+555.9s   PIECE rock edge #16: 1 of 14 placements differ; hills "hills, seed 6" (1 px)
+555.9s   PIECE rock edge #20: 2 of 34 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
+555.9s   PIECE rock edge #24: 1 of 7 placements differ; hills "hills, seed 7" (1 px)
+555.9s   PIECE rock edge #29: 1 of 3 placements differ; openings "doors, walls, seed 40" (2 px)
+555.9s   PIECE rock edge #60: 1 of 4 placements differ; hills "hills, seed 4" (1 px)
+555.9s   PIECE rock edge #61: 1 of 2 placements differ; hills "hills, seed 5" (1 px)
+555.9s   all: 99.96%, 24 pieces with placements that differ
+555.9s iso-offset: 417 slots, atlas 512 x 864, side frames 32 x 16
+559.6s   raised: 256 cases read
+564s   openings: 244 cases read
+565.6s   terrain: 256 cases read
+567.1s   sand: 256 cases read
+567.2s   peeling 1: 1792 terrain pixels cleared
+567.8s   raised: 256 cases read
+568.4s   openings: 244 cases read
+568.8s   terrain: 256 cases read
+569.3s   sand: 256 cases read
+588.2s   PIECE s top band: 52 of 312 placements differ; raised "raised with NE S" (1 px) | raised "raised with NE SE S" (1 px) | raised "raised with N SW" (1 px)
+588.2s   PIECE sL top band: 68 of 677 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with SW" (1 px)
+588.2s   PIECE sR top band: 69 of 687 placements differ; raised "raised with NE" (1 px) | raised "raised with NE SE" (1 px) | raised "raised with NE S" (1 px)
+588.2s   PIECE door top band: 72 of 726 placements differ; openings "doors, raised with NE S" (1 px) | openings "doors, raised with NE SE S" (1 px) | openings "doors, raised with N SW" (1 px)
+588.2s   PIECE heath edge #1: 103 of 206 placements differ; raised "raised with E SE" (1 px) | raised "raised with N E SE" (1 px) | raised "raised with NE E SE" (1 px)
+588.2s   PIECE heath edge #3: 20 of 67 placements differ; raised "raised with SE S W" (1 px) | raised "raised with N SE S W" (1 px) | raised "raised with NE SE S W" (1 px)
+588.2s   PIECE heath edge #4: 24 of 143 placements differ; raised "raised with E SE S W" (1 px) | raised "raised with N E SE S W" (1 px) | raised "raised with NE E SE S W" (1 px)
+588.2s   PIECE heath edge #6: 27 of 77 placements differ; raised "raised with N S NW" (1 px) | raised "raised with N NE S NW" (1 px) | raised "raised with N SE S NW" (1 px)
+588.2s   PIECE heath edge #8: 3 of 22 placements differ; raised "raised with N E S NW" (1 px) | raised "raised with N E S SW NW" (1 px) | openings "doors, raised with N E S SW NW" (1 px)
+588.2s   PIECE heath edge #9: 4 of 24 placements differ; raised "raised with N NE E S NW" (1 px) | raised "raised with N NE E S SW NW" (1 px) | openings "doors, raised with N NE E S NW" (1 px)
+588.2s   PIECE heath edge #11: 4 of 24 placements differ; raised "raised with N E SE S NW" (1 px) | raised "raised with N E SE S SW NW" (1 px) | openings "doors, raised with N E SE S NW" (1 px)
+588.2s   PIECE heath edge #12: 4 of 24 placements differ; raised "raised with N NE E SE S NW" (1 px) | raised "raised with N NE E SE S SW NW" (1 px) | openings "doors, raised with N NE E SE S NW" (1 px)
+588.2s   PIECE heath edge #13: 101 of 212 placements differ; raised "raised with N E" (1 px) | raised "raised with N E S" (1 px) | raised "raised with SE S" (1 px)
+588.2s   PIECE heath edge #15: 30 of 110 placements differ; raised "raised with E W NW" (1 px) | raised "raised with NE E W NW" (1 px) | raised "raised with E SE W NW" (1 px)
+588.3s   PIECE heath edge #18: 20 of 68 placements differ; raised "raised with N E SE" (1 px) | raised "raised with N E SE SW" (1 px) | raised "raised with N E SE W" (1 px)
+588.3s   PIECE heath edge #19: 1 of 27 placements differ; openings "doors, walls, seed 8" (1 px)
+588.3s   PIECE heath edge #20: 3 of 22 placements differ; raised "raised with E S W NW" (1 px) | raised "raised with NE E S W NW" (1 px) | openings "doors, raised with NE E S W NW" (1 px)
+588.3s   PIECE heath edge #23: 4 of 24 placements differ; raised "raised with E SE S W NW" (1 px) | raised "raised with NE E SE S W NW" (1 px) | openings "doors, raised with E SE S W NW" (1 px)
+588.3s   PIECE heath edge #26: 26 of 146 placements differ; raised "raised with N E SE S" (1 px) | raised "raised with N E SE S SW" (1 px) | raised "raised with N E SE S W" (1 px)
+588.3s   PIECE heath edge #28: 5 of 26 placements differ; raised "raised with E S SW W NW" (1 px) | raised "raised with NE E S SW W NW" (1 px) | openings "doors, raised with E S SW W NW" (1 px)
+588.3s   PIECE heath edge #31: 5 of 35 placements differ; raised "raised with E SE S SW W NW" (1 px) | raised "raised with NE E SE S SW W NW" (1 px) | openings "doors, raised with E SE S SW W NW" (1 px)
+588.3s   PIECE heath edge #33: 1 of 3 placements differ; openings "doors, walls, seed 12" (1 px)
+588.3s   PIECE rock edge #1: 3 of 14 placements differ; openings "doors, walls, seed 29" (1 px) | openings "doors, walls, seed 39" (1 px) | openings "doors, walls, seed 40" (1 px)
+588.3s   PIECE rock edge #4: 1 of 3 placements differ; openings "doors, walls, seed 30" (1 px)
+588.3s   PIECE rock edge #6: 4 of 65 placements differ; openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 7" (1 px) | openings "doors, walls, seed 31" (1 px)
+588.3s   PIECE rock edge #13: 2 of 18 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px)
+588.3s   PIECE rock edge #15: 6 of 85 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 6" (1 px) | openings "doors, walls, seed 16" (1 px)
+588.3s   PIECE rock edge #26: 1 of 4 placements differ; openings "doors, walls, seed 4" (1 px)
+588.3s   PIECE snow edge #1: 1 of 26 placements differ; openings "doors, walls, seed 33" (1 px)
+588.3s   PIECE snow edge #6: 4 of 118 placements differ; openings "doors, walls, seed 22" (1 px) | openings "doors, walls, seed 25" (1 px) | openings "doors, walls, seed 30" (1 px)
+588.4s   PIECE snow edge #15: 3 of 56 placements differ; openings "doors, walls, seed 30" (1 px) | openings "doors, walls, seed 32" (1 px) | openings "doors, walls, seed 33" (1 px)
+588.4s   all: 99.99%, 31 pieces with placements that differ
+588.4s pointy-offset: 728 slots, atlas 512 x 1472, side frames 32 x 16
+590.4s   raised: 64 cases read
+593.9s   openings: 57 cases read
+594.6s   terrain: 64 cases read
+595.3s   sand: 64 cases read
+609.4s   all: 100%, 0 pieces with placements that differ
+609.4s flat-offset: 728 slots, atlas 512 x 1472, side frames 32 x 24
+611.4s   raised: 64 cases read
+615s   openings: 71 cases read
+615.7s   terrain: 64 cases read
+616.4s   sand: 64 cases read
+634.1s   PIECE s top band: 16 of 36 placements differ; raised "raised with NE SW" (1 px) | raised "raised with N NE SW" (1 px) | raised "raised with SE SW" (2 px)
+634.1s   PIECE s lower bands: 2 of 30 placements differ; openings "doors, walls, seed 5" (1 px) | openings "doors, walls, seed 30" (2 px)
+634.1s   PIECE sL top band: 80 of 205 placements differ; raised "raised with NE" (1 px) | raised "raised with N NE" (1 px) | raised "raised with SE S" (1 px)
+634.2s   PIECE sL lower bands: 29 of 61 placements differ; openings "doors, walls, seed 2" (1 px) | openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 4" (3 px)
+634.2s   PIECE sR top band: 88 of 215 placements differ; raised "raised with SE" (1 px) | raised "raised with N SE" (1 px) | raised "raised with NE SE" (1 px)
+634.2s   PIECE sR lower bands: 21 of 55 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 3" (3 px) | openings "doors, walls, seed 4" (3 px)
+634.2s   PIECE s1 top band: 104 of 253 placements differ; raised "raised with none" (6 px) | raised "raised with N" (4 px) | raised "raised with N" (6 px)
+634.2s   PIECE s1 lower bands: 90 of 228 placements differ; openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px) | openings "doors, walls, seed 3" (4 px)
+634.2s   PIECE door top band: 69 of 288 placements differ; openings "doors, raised with NE SW" (1 px) | openings "doors, raised with N NE SW" (1 px) | openings "doors, raised with SE S SW" (2 px)
+634.2s   PIECE door lower bands: 78 of 205 placements differ; openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 1" (1 px) | openings "doors, walls, seed 2" (2 px)
+634.2s   PIECE heath edge #13: 2 of 4 placements differ; raised "raised with N SE S" (1 px) | openings "doors, walls, seed 17" (1 px)
+634.2s   PIECE heath edge #25: 1 of 5 placements differ; openings "doors, walls, seed 8" (1 px)
+634.2s   PIECE heath edge #28: 1 of 24 placements differ; openings "doors, walls, seed 10" (2 px)
+634.2s   PIECE heath edge #29: 1 of 8 placements differ; openings "doors, walls, seed 8" (2 px)
+634.2s   PIECE heath edge #60: 1 of 5 placements differ; openings "doors, walls, seed 12" (1 px)
+634.2s   PIECE rock edge #20: 2 of 33 placements differ; openings "doors, walls, seed 33" (1 px) | openings "doors, walls, seed 33" (1 px)
+634.2s   PIECE rock edge #29: 2 of 2 placements differ; openings "doors, walls, seed 3" (1 px) | openings "doors, walls, seed 40" (1 px)
+634.2s   all: 99.97%, 17 pieces with placements that differ
