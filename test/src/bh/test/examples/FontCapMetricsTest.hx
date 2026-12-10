@@ -122,6 +122,10 @@ class FontCapMetricsTest extends BuilderTestBase {
 		Assert.equals(-5.0, FontManager.inkAlignWidth(font, "HH ", 0.5), "a space after (4) counts as trail");
 		Assert.equals(3.0, FontManager.inkAlignWidth(font, " HH", 0.5), "a space before (4) as lead");
 		Assert.equals(0.0, FontManager.inkAlignWidth(font, "   ", 0.5), "no letters");
+		// a line read where it is in a longer text, as InkText reads each of its lines
+		Assert.equals(3.0, FontManager.inkAlignWidthIn(font, "HH\n HH\nH ", 3, 6, 0.5), "\" HH\" in place");
+		Assert.equals(-5.0, FontManager.inkAlignWidthIn(font, "H\nHH ", 2, 5, 0.5), "\"HH \" in place");
+		Assert.equals(0.0, FontManager.inkAlignWidthIn(font, "HH\n\nHH", 3, 3, 0.5), "an empty line");
 		for (align in [h2d.Text.Align.Center, h2d.Text.Align.Right]) {
 			final ink = new bh.base.InkText(font);
 			final plain = new h2d.Text(font);
@@ -160,6 +164,76 @@ class FontCapMetricsTest extends BuilderTestBase {
 		Assert.equals(-3.0, FontManager.inkAlignWidth(font, "HH", 1), "a right edge takes it off");
 		FontManager.setMetrics(font, null);
 		Assert.equals(0.0, FontManager.inkPad(font), "not measured: not known");
+	}
+
+	/** A font given the metrics its `.fnt` resource carries; one that carries none leaves it as it was. */
+	@Test
+	public function testSetMetricsFromFnt():Void {
+		final font = FontManager.getFontByName("o4b03").clone();
+		final carries = hxd.res.Any.fromBytes("fonts/carries.fnt",
+			haxe.io.Bytes.ofString('info face="x" size=8 capTop=2.5 capHeight=3\ncommon lineHeight=8'));
+		final plain = hxd.res.Any.fromBytes("fonts/plain.fnt", haxe.io.Bytes.ofString('info face="x" size=8\ncommon lineHeight=8'));
+		Assert.isFalse(FontManager.setMetricsFromFnt(font, plain), "a .fnt without them");
+		Assert.isNull(FontManager.metricsOf(font));
+		Assert.isTrue(FontManager.setMetricsFromFnt(font, carries));
+		Assert.equals("2,4,4,2", metricsSaid(font), "capTop and capHeight measured, the rest from the glyphs");
+		Assert.isFalse(FontManager.setMetricsFromFnt(font, plain));
+		Assert.equals("2,4,4,2", metricsSaid(font), "left as it was");
+		FontManager.setMetrics(font, null);
+	}
+
+	/** A font's measured metrics go with its registration: gone with the last name it is registered under. */
+	@Test
+	public function testUnregisterTakesTheMeasuredMetricsAway():Void {
+		final font = FontManager.getFontByName("o4b03").clone();
+		FontManager.registerFont("measured-a", font);
+		FontManager.registerFont("measured-b", font);
+		FontManager.setMetrics(font, {capTop: 3, capHeight: 3});
+		FontManager.unregisterFont("measured-a");
+		Assert.notNull(FontManager.metricsOf(font), "still registered under another name: kept");
+		FontManager.unregisterFont("measured-b");
+		Assert.isNull(FontManager.metricsOf(font), "its last name gone: its metrics too, and the font is held no more");
+		FontManager.registerFont("measured-a", font);
+		Assert.equals("1,5,4,2", metricsSaid(font), "registered again: from its glyphs' boxes, as a font new to it");
+		FontManager.unregisterFont("measured-a");
+	}
+
+	/** Kerning between the spaces at a line's ends and its letters moves the ink, as Heaps draws it. */
+	@Test
+	public function testInkAlignCountsKerningAtALinesEnds():Void {
+		final font = FontManager.getFontByName("o4b03").clone();
+		// 'H' after a space is drawn a pixel closer; a space after 'H' is 2 px narrower
+		font.getChar("H".code).addKerning(" ".code, -1);
+		font.getChar(" ".code).addKerning("H".code, -2);
+		Assert.equals(2.0, FontManager.inkAlignWidth(font, " HH", 0.5), "lead: the space's 4 less 1, trail 1");
+		Assert.equals(-3.0, FontManager.inkAlignWidth(font, "HH ", 0.5), "trail: 1 and the space's 4 less 2");
+		Assert.equals(-3.0, FontManager.inkAlignWidth(font, "HH ", 1), "right: the same trail");
+		final ink = new bh.base.InkText(font);
+		ink.maxWidth = 41;
+		ink.textAlign = h2d.Text.Align.Center;
+		ink.text = " HH";
+		// the line is 4 - 1 + 5 + 5 = 13 wide, its ink from 3 to 12: centred in 41 it starts at 16, the line at 13
+		Assert.equals(13.0, startOf(ink), "the ink centred where Heaps draws it");
+	}
+
+	/** The offset a font is registered with moves left-aligned text alone: centred and right-aligned
+	 *  text is placed by its ink, wherever the offset puts the glyphs. */
+	@Test
+	public function testRegisteredOffsetXLeavesCentredAndRightAlignedInkInPlace():Void {
+		final plain = FontManager.getFontByName("o4b03").clone();
+		final moved = FontManager.getFontByName("o4b03").clone();
+		FontManager.registerFont("ink-offset", moved, 3, 0);
+		function inkStart(font:h2d.Font, align:h2d.Text.Align):Float {
+			final t = new bh.base.InkText(font);
+			t.maxWidth = 41;
+			t.textAlign = align;
+			t.text = "HH";
+			return startOf(t) + font.getChar("H".code).t.dx;
+		}
+		Assert.equals(inkStart(plain, Left) + 3, inkStart(moved, Left), "left-aligned: moved by the offset");
+		Assert.equals(inkStart(plain, Center), inkStart(moved, Center), "centred: its ink in the middle, offset or not");
+		Assert.equals(inkStart(plain, Right), inkStart(moved, Right), "right-aligned: its ink ends at the edge");
+		FontManager.unregisterFont("ink-offset");
 	}
 
 	/** Builder and codegen both draw `text(...)` as InkText, and read xHeight and descent. */

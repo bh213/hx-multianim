@@ -1071,7 +1071,7 @@ text(font, '${$ref.extraPoint("missing", 99, 88).x}', #00FF00): 0, 0
 * `$ctx.font("name").xHeight` - how tall the small letters are above the baseline (measured, else the glyph box of `x`)
 * `$ctx.font("name").descent` - how far g, j, p, q and y reach below the baseline
 
-To centre text vertically in a box on its capitals, whatever the font's padding, place it at `y = ($h - $ctx.font(f).capHeight) div 2 - $ctx.font(f).capTop` (`lineHeight` sits a pixel font a little high). A font given measured metrics (`FontManager.setMetrics(font, FontManager.metricsOfFnt(fntText))`, read from `capTop= capHeight= xHeight= descent=` on a `.fnt`'s info line) gives its ink's values, so a distance field's padding is left out. Centred and right-aligned text is aligned by its ink, not its advances.
+To centre text vertically in a box on its capitals, whatever the font's padding, place it at `y = ($h - $ctx.font(f).capHeight) div 2 - $ctx.font(f).capTop` (`lineHeight` sits a pixel font a little high). A font given measured metrics gives its ink's values, so a distance field's padding is left out. The game gives them, once a font (no `.fnt` is read by itself): `FontManager.setMetricsFromFnt(font, hxd.Res.fonts.exo2)` reads `capTop= capHeight= xHeight= descent=` from the info line of the `.fnt` the font was made from, and `FontManager.setMetrics(font, FontManager.metricsOfFnt(fntText))` does the same from its text. Centred and right-aligned text is aligned by its ink, not its advances, so the X offset a font is registered with moves left-aligned text alone.
 
 Font metrics are resolved at build time and can be used in expressions:
 

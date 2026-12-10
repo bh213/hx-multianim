@@ -491,6 +491,50 @@ class TileGridTest extends utest.Test {
 		Assert.isFalse(map.solidAt(c.x, c.y, 1), "for one on its top");
 	}
 
+	public function testOffTheSquareGridAShapeInTheSquaresTermsIsAFullCell() {
+		// the parser refuses half, slope and poly off the square grid; one that reaches a map another
+		// way is a full cell there, never a part of a box no cell has
+		final map = liftedMap('rise any { side: "side" }', ["000", "000", "000"]);
+		final shapes:Array<bh.multianim.MultiAnimParser.TileCollide> = [
+			CollideHalf(0), CollideHalf(1), CollideHalf(2), CollideHalf(3),
+			CollideSlope(0), CollideSlope(1), CollideSlope(2), CollideSlope(3),
+			CollidePoly([0.0, 0, 4, 0, 4, 4, 0, 4]),
+		];
+		for (shape in shapes) {
+			@:privateAccess map.terrainCollide[0] = shape;
+			var solid = 0;
+			for (cy in 0...3)
+				for (cx in 0...3) {
+					final c = map.centerOf(cx, cy);
+					if (map.solidAt(c.x, c.y))
+						solid++;
+				}
+			Assert.equals(9, solid, shape + ": every cell's middle is solid");
+		}
+		final c = map.centerOf(1, 1);
+		@:privateAccess map.terrainCollide[0] = CollideOneWay(0);
+		Assert.isFalse(map.solidAt(c.x, c.y), "a one-way cell is read with collisionAt, on every grid");
+		@:privateAccess map.terrainCollide[0] = CollideNone;
+		Assert.isFalse(map.solidAt(c.x, c.y));
+		@:privateAccess map.terrainCollide[0] = CollideFull;
+		Assert.isTrue(map.solidAt(c.x, c.y));
+	}
+
+	public function testACollisionsFromIsOneStringForEachSource() {
+		final map = liftedMap('rise any { side: "side" collide: full }', ["000", "010", "000"]);
+		@:privateAccess map.terrainCollide[0] = CollideFull;
+		// the first of each makes its string
+		Assert.equals("rise any", map.collisionAt(1, 1, 0)?.from);
+		Assert.equals("terrain ground", map.collisionAt(0, 0)?.from);
+		final before = bh.base.TileMap.fromStrings;
+		for (_ in 0...20) {
+			Assert.equals("rise any", map.collisionAt(1, 1, 0)?.from);
+			Assert.equals("terrain ground", map.collisionAt(0, 0)?.from);
+			Assert.equals("terrain ground", map.collisionAt(2, 2)?.from, "another cell of the terrain");
+		}
+		Assert.equals(0, bh.base.TileMap.fromStrings - before, "no string made for a source already said");
+	}
+
 	public function testALiftedCellHasItsSideAndItsRisesMetadata() {
 		final levels = ["00000", "02100", "00100", "00000"];
 		final map = liftedMap('rise any { side: "side" metadata { cliff:bool => true } }', levels);

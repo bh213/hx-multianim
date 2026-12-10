@@ -21,6 +21,8 @@ class FontManager {
 	 * Register a font with an optional offset to normalize positioning.
 	 * Use offsetX/offsetY to adjust glyph positions so text at (0,0) starts at the top-left.
 	 * This is useful for fonts with built-in padding or baseline offsets that get multiplied by scale.
+	 * offsetX moves left-aligned text alone: centred and right-aligned text is placed by its ink
+	 * (`inkAlignWidth`), wherever the offset puts the glyphs.
 	 * The offset changes the `h2d.Font` itself; `unregisterFont` takes it off again.
 	 */
 	public static function registerFont(name:String, font:h2d.Font, offsetX:Float = 0, offsetY:Float = 0) {
@@ -40,7 +42,9 @@ class FontManager {
 
 
 	/** Removes a font, so its name can be registered again (a second font of a taken name is an
-	 *  error), and takes off the offset it was registered with; returns whether it was there. */
+	 *  error), and takes off the offset it was registered with; returns whether it was there. The
+	 *  metrics it was given (`setMetrics`) go with the last name it is registered under, and the font
+	 *  is held no more. */
 	public static function unregisterFont(name:String):Bool {
 		final lowerName = name.toLowerCase();
 		final font = fontRegistry.get(lowerName);
@@ -51,7 +55,17 @@ class FontManager {
 			@:privateAccess font.lineHeight -= offset.offsetY;
 		}
 		fontOffsets.remove(lowerName);
-		return fontRegistry.remove(lowerName);
+		final removed = fontRegistry.remove(lowerName);
+		if (font != null) {
+			var held = false;
+			for (other in fontRegistry)
+				if (other == font) {
+					held = true;
+					break;
+				}
+			if (!held) measured.remove(font);
+		}
+		return removed;
 	}
 
 	public static function getFontByName(name:String):h2d.Font {
@@ -70,8 +84,9 @@ class FontManager {
 	 * Gives a font the metrics of its ink, measured in the pixels of its `.fnt` at the `.fnt`'s own size
 	 * (the font's size when it was loaded): `capTop`, `capHeight`, `xHeight` and `descent` then come
 	 * from them, scaled to the size the font is drawn at (an SDF font resized by `toSdfFont(size)`), with
-	 * the offset the font was registered with. Null takes them away. A `.fnt` may carry them on its
-	 * `info` line (`metricsOfFnt`).
+	 * the offset the font was registered with. Null takes them away. Nothing reads them for a font by
+	 * itself: a `.fnt` may carry them on its `info` line, and the game gives them (`setMetricsFromFnt`,
+	 * or `metricsOfFnt` on the file's text). `unregisterFont` takes them away with the font's last name.
 	 */
 	public static function setMetrics(font:h2d.Font, metrics:Null<FontMetrics>):Void {
 		if (font == null) return;
@@ -81,6 +96,19 @@ class FontManager {
 	/** The metrics a font was given, or null. */
 	public static function metricsOf(font:h2d.Font):Null<FontMetrics> {
 		return font == null ? null : measured.get(font);
+	}
+
+	/**
+	 * Gives a font the metrics its `.fnt` carries on its `info` line (`metricsOfFnt`): `fnt` is the
+	 * resource the font was made from (`hxd.Res.fonts.exo2.toSdfFont(20, …)` and `hxd.Res.fonts.exo2`).
+	 * Returns whether it carried any; a `.fnt` without them leaves the font as it was.
+	 */
+	public static function setMetricsFromFnt(font:h2d.Font, fnt:hxd.res.Resource):Bool {
+		if (font == null || fnt == null) return false;
+		final metrics = metricsOfFnt(fnt.entry.getText());
+		if (metrics == null) return false;
+		setMetrics(font, metrics);
+		return true;
 	}
 
 	/**
@@ -169,27 +197,46 @@ class FontManager {
 	/**
 	 * How much to change a line's width (its advances, as Heaps measures it to align it) so that its
 	 * ink, not its advances, is centred (`k` 0.5) or right-aligned (`k` 1): the space before its first
-	 * letter counts on the left and the space after its last on the right, spaces at its ends and
-	 * letter spacing included, from the glyphs' boxes. A distance field's padding is the same on both
-	 * sides, so it drops out of a centre; a right edge takes it from `inkPad` (measured metrics only).
-	 * 0 for a line with no letters.
+	 * letter counts on the left and the space after its last on the right, spaces at its ends, their
+	 * kerning and letter spacing included, from the glyphs' boxes. A distance field's padding is the
+	 * same on both sides, so it drops out of a centre; a right edge takes it from `inkPad` (measured
+	 * metrics only). The offset the font was registered with is in every glyph's box, so it drops out
+	 * too: it moves left-aligned text alone. 0 for a line with no letters.
 	 */
 	public static function inkAlignWidth(font:h2d.Font, line:String, k:Float, letterSpacing:Float = 0):Float {
+		return inkAlignWidthIn(font, line, 0, line.length, k, letterSpacing);
+	}
+
+	/** `inkAlignWidth` for the line that is `text` from `start` up to `end`: no string is made of it. */
+	public static function inkAlignWidthIn(font:h2d.Font, text:String, start:Int, end:Int, k:Float, letterSpacing:Float = 0):Float {
 		var first = -1, last = -1;
-		for (i in 0...line.length) {
-			final c = StringTools.fastCodeAt(line, i);
+		for (i in start...end) {
+			final c = StringTools.fastCodeAt(text, i);
 			if (c == " ".code || c == "\t".code || c == "\r".code) continue;
 			if (first < 0) first = i;
 			last = i;
 		}
 		if (first < 0) return 0;
+		// as Heaps lays the line out: each glyph's advance, and its kerning after the one before it
 		var lead = 0.0;
-		for (i in 0...first) lead += font.getChar(StringTools.fastCodeAt(line, i)).width + letterSpacing;
-		final f = font.getChar(StringTools.fastCodeAt(line, first));
-		lead += f.t.dx;
-		final l = font.getChar(StringTools.fastCodeAt(line, last));
+		var prev = -1;
+		for (i in start...first) {
+			final c = StringTools.fastCodeAt(text, i);
+			final e = font.getChar(c);
+			lead += e.width + e.getKerningOffset(prev) + letterSpacing;
+			prev = c;
+		}
+		final f = font.getChar(StringTools.fastCodeAt(text, first));
+		lead += f.getKerningOffset(prev) + f.t.dx;
+		prev = StringTools.fastCodeAt(text, last);
+		final l = font.getChar(prev);
 		var trail = l.width - (l.t.dx + l.t.width) + letterSpacing;
-		for (i in last + 1...line.length) trail += font.getChar(StringTools.fastCodeAt(line, i)).width + letterSpacing;
+		for (i in last + 1...end) {
+			final c = StringTools.fastCodeAt(text, i);
+			final e = font.getChar(c);
+			trail += e.width + e.getKerningOffset(prev) + letterSpacing;
+			prev = c;
+		}
 		// The ink's own lead and trail are the boxes' and the padding: it cancels in a centre (k 0.5).
 		return lead * (2 - 2 * k) - trail + inkPad(font) * (1 - 2 * k);
 	}

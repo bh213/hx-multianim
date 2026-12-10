@@ -326,10 +326,12 @@ jobs:
           const passed = '${{ steps.test-results.outputs.passed }}' === 'true';
           const result = `${{ steps.test-results.outputs.result }}`.trim();
 
-          const { data: comments } = await github.rest.issues.listComments({
+          // every page: one page is 30 comments, and the earlier report may be past it
+          const comments = await github.paginate(github.rest.issues.listComments, {
             owner: repoOwner,
             repo: repoName,
             issue_number: prNumber,
+            per_page: 100,
           });
 
           const botComment = comments.find(comment =>
@@ -493,7 +495,8 @@ jobs:
           const reportUrl = `https://${owner}.github.io/${repo}/pr-${prNumber}/tile3d-report/index.html`;
           const result = (process.env.RESULT || '').trim();
           const passed = result.startsWith('PASS');
-          const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number: prNumber });
+          // every page: one page is 30 comments, and the earlier report may be past it
+          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 });
           const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('## Tile Maps Against 3D'));
           const body = [
             '## Tile Maps Against 3D',

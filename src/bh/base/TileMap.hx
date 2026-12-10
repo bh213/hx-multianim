@@ -683,6 +683,14 @@ class TileMap extends h2d.Object {
 	var shapeKind = -1;
 	var shapeSource = -1;
 	var shapePiece = -1;
+	// `shapeFrom`'s strings, by `shapeKind` then by what gave the shape (`shapeFromKey`): one made
+	// for each, emptied by `setSource`
+	final fromCache:Array<Null<haxe.ds.IntMap<String>>> = [for (_ in 0...8) null];
+	// `cutWallOutline`'s cell square and its first clip, the same arrays every call
+	final clipSquare:Array<Float> = [for (_ in 0...8) 0.0];
+	final clipHalf:Array<Float> = [];
+	// the longest `span` of the tileset's rises (`maxSpan`), from `setSource`
+	var riseSpan = 0;
 	// the cells around one an autotile's piece is worked out from, for its shape
 	final pieceMask:Array<Array<Int>> = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 	// A combination's key: its sources' indices in a mixed radix (terrain, rise, each layer's
@@ -800,6 +808,12 @@ class TileMap extends h2d.Object {
 	public static var chunkChecks:Int = 0;
 	#end
 
+	// Watchdog for tests, gated the same way: strings built for a collision's `from` (`shapeFrom`).
+	// A game that reads `collisionAt` around a walker every frame asks for the same few over and over.
+	#if MULTIANIM_ALLOC_TRACK
+	public static var fromStrings:Int = 0;
+	#end
+
 	public function new(mapName:String, sourceName:String, def:TilemapDef, tileset:TilesetDef, tiles:TileMapTiles, ?parent:h2d.Object) {
 		super(parent);
 		this.mapName = mapName;
@@ -839,6 +853,11 @@ class TileMap extends h2d.Object {
 		bridgeSpan = 0;
 		for (b in bridgeDefs)
 			if (b.span > bridgeSpan) bridgeSpan = b.span;
+		riseSpan = 0;
+		for (r in tileset.rises)
+			if (r.span > riseSpan) riseSpan = r.span;
+		for (k in 0...fromCache.length)
+			fromCache[k] = null;
 		// the rises' metadata, then the ramps', a ramp's at `rises.length` + its index (`sideRises`),
 		// then the bridges', a bridge's after every ramp's
 		riseMetadata = [for (r in tileset.rises) tiles.metadata(r.metadata)];
@@ -2086,13 +2105,14 @@ class TileMap extends h2d.Object {
 				c.parts[i] = null;
 			}
 		}
+		// emptied in place: a chunk is cleared at every redraw, and keeps its arrays
 		for (p in c.halfRows)
 			p.remove();
-		c.halfRows = [];
+		c.halfRows.resize(0);
 		for (o in c.objects)
 			o.remove();
-		c.objects = [];
-		c.animated = [];
+		c.objects.resize(0);
+		c.animated.resize(0);
 	}
 
 	/** The decor of the map's file, built by the builder: replaces the decor there was, not the actors. **/
@@ -2494,11 +2514,13 @@ class TileMap extends h2d.Object {
 		final y0 = shapeBoxY;
 		final w = shapeBoxW;
 		final h = shapeBoxH;
-		final cellOutline:Array<Float> = square ? [x0, y0, x0 + w, y0, x0 + w, y0 + h, x0, y0 + h] : [];
+		// the whole box: made only for the shapes that are it
+		inline function cellOutline():Array<Float>
+			return square ? [x0, y0, x0 + w, y0, x0 + w, y0 + h, x0, y0 + h] : [];
 		return switch shape {
 			case CollideNone: null;
-			case CollideFull: {shape: "full", side: null, points: cellOutline, from: from};
-			case CollideOneWay(side): {shape: "oneway", side: COLLIDE_SIDES[side], points: cellOutline, from: from};
+			case CollideFull: {shape: "full", side: null, points: cellOutline(), from: from};
+			case CollideOneWay(side): {shape: "oneway", side: COLLIDE_SIDES[side], points: cellOutline(), from: from};
 			case CollideHalf(side):
 				final points:Array<Float> = !square ? [] : switch side {
 					case 0: [x0, y0, x0 + w, y0, x0 + w, y0 + h / 2, x0, y0 + h / 2];
@@ -2567,12 +2589,18 @@ class TileMap extends h2d.Object {
 
 	/** Whether a point is in a shape in its box (`shapeBoxX` …). **/
 	function inShape(shape:TileCollide, x:Float, y:Float):Bool {
+		// off the square grid the box is no cell's: a cell is full or not, every point of it, and a
+		// shape in the square's terms (the parser refuses one there) is a full cell
+		if (grid.kind != Orthogonal)
+			return switch shape {
+				case CollideNone | CollideOneWay(_): false;
+				default: true;
+			};
 		final u = (x - shapeBoxX) / shapeBoxW;
 		final v = (y - shapeBoxY) / shapeBoxH;
 		return switch shape {
 			case CollideNone | CollideOneWay(_): false;
-			// off the square grid the box is no cell's: a full cell is every point of it
-			case CollideFull: grid.kind != Orthogonal || (u >= 0 && u < 1 && v >= 0 && v < 1);
+			case CollideFull: u >= 0 && u < 1 && v >= 0 && v < 1;
 			case CollideHalf(side): switch side {
 					case 0: v < 0.5;
 					case 1: u >= 0.5;
@@ -2674,13 +2702,22 @@ class TileMap extends h2d.Object {
 		final y0:Float = cy * grid.tileHeight;
 		final x1 = x0 + grid.tileWidth;
 		final y1 = y0 + grid.tileHeight;
-		final square = [x0, y0, x1, y0, x1, y1, x0, y1];
-		return clipBySlant(clipBySlant(square, 0, true), slantBand, false);
+		final square = clipSquare;
+		square[0] = x0;
+		square[1] = y0;
+		square[2] = x1;
+		square[3] = y0;
+		square[4] = x1;
+		square[5] = y1;
+		square[6] = x0;
+		square[7] = y1;
+		// the outline handed out is the caller's own; the square and the first clip are kept
+		return clipBySlant(clipBySlant(square, 0, true, clipHalf), slantBand, false, []);
 	}
 
-	/** A polygon clipped to the points below the slant moved down `offset` (`below`), or above it. **/
-	function clipBySlant(points:Array<Float>, offset:Float, below:Bool):Array<Float> {
-		final out:Array<Float> = [];
+	/** A polygon clipped to the points below the slant moved down `offset` (`below`), or above it, into `out` (emptied first; not `points` itself). **/
+	function clipBySlant(points:Array<Float>, offset:Float, below:Bool, out:Array<Float>):Array<Float> {
+		out.resize(0);
 		final n = points.length >> 1;
 		inline function side(x:Float, y:Float):Float
 			return (y - slantLine(x) - offset) * (below ? 1 : -1);
@@ -2956,8 +2993,51 @@ class TileMap extends h2d.Object {
 		};
 	}
 
-	/** What gave the shape `shapeAt` last found, as `TilemapCollision.from` says it. **/
+	/** What gave the shape `shapeAt` last found, as `TilemapCollision.from` says it: one string for each, kept (`fromCache`). **/
 	function shapeFrom():String {
+		final kind = shapeKind;
+		if (kind < 0 || kind >= fromCache.length)
+			return '';
+		final key = shapeFromKey();
+		if (key < 0)
+			return makeShapeFrom();
+		var cache = fromCache[kind];
+		if (cache == null) {
+			cache = new haxe.ds.IntMap();
+			fromCache[kind] = cache;
+		}
+		var from = cache.get(key);
+		if (from == null) {
+			from = makeShapeFrom();
+			cache.set(key, from);
+		}
+		return from;
+	}
+
+	/** A number for what gave the shape `shapeAt` last found, its own among those of its `shapeKind`; -1 for one too large to keep by. **/
+	function shapeFromKey():Int {
+		return switch shapeKind {
+			case 0 | 2 | 5: shapeSource;
+			case 1: shapePiece >= 0 && shapePiece < 256 ? shapeSource * 256 + shapePiece : -1;
+			case 3 | 4: entryFromKey(layerCell[shapeSource][shapePiece], shapeKind == 4);
+			default: entryFromKey(cornerCell[shapeSource][shapePiece], shapeKind == 6);
+		};
+	}
+
+	/** `shapeFromKey` for entry `e` of layer `shapeSource`, with its autotile piece's index (`shapeAux`) for a `piece`. **/
+	function entryFromKey(e:Int, piece:Bool):Int {
+		if (shapeSource < 0 || shapeSource > 0x7FF || e < 0 || e > 0xFFFF)
+			return -1;
+		final entry = (shapeSource << 16) | e;
+		if (!piece)
+			return entry;
+		return shapeAux >= 0 && shapeAux < 16 ? (entry << 4) | shapeAux : -1;
+	}
+
+	function makeShapeFrom():String {
+		#if MULTIANIM_ALLOC_TRACK
+		fromStrings++;
+		#end
 		return switch shapeKind {
 			case 0: 'terrain ' + tileset.terrains[shapeSource].name;
 			case 1: 'autotile ' + tileset.terrains[shapeSource].autotiles[0] + ' ' + shapePiece;
@@ -3404,11 +3484,8 @@ class TileMap extends h2d.Object {
 	}
 
 	/** How far a side reaches from the cell above it: the longest `span` of the tileset's rises. **/
-	function maxSpan():Int {
-		var span = 0;
-		for (r in tileset.rises)
-			if (r.span > span) span = r.span;
-		return span;
+	inline function maxSpan():Int {
+		return riseSpan;
 	}
 
 	/** The map's tileset as a message names it: `plains + swamp` for a map of several. **/

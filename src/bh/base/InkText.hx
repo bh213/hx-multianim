@@ -17,10 +17,21 @@ class InkText extends h2d.Text {
 			default: return out;
 		}
 		final f = font != null ? font : this.font;
-		final lines = out.split("\n");
-		if (lines.length != sizes.length) return out;
-		for (i in 0...lines.length)
-			sizes[i] += FontManager.inkAlignWidth(f, lines[i], k, letterSpacing);
+		// a line of `out` for each size, read in place: no array of them, no string a line
+		var count = 1;
+		var at = out.indexOf("\n");
+		while (at >= 0) {
+			count++;
+			at = out.indexOf("\n", at + 1);
+		}
+		if (count != sizes.length) return out;
+		var start = 0;
+		for (i in 0...count) {
+			var end = out.indexOf("\n", start);
+			if (end < 0) end = out.length;
+			sizes[i] += FontManager.inkAlignWidthIn(f, out, start, end, k, letterSpacing);
+			start = end + 1;
+		}
 		return out;
 	}
 }
