@@ -118,7 +118,11 @@ typedef TilemapCollision = {
 	final shape:String;
 	/** A `half`'s or a `oneway`'s side (`top`, `right`, `bottom`, `left`), a `slope`'s corner (`nw`, `ne`, `se`, `sw`); null otherwise. **/
 	final side:Null<String>;
-	/** Its outline in the map's pixels, x, y in turn (a `oneway`'s the whole cell); empty off the square grid. **/
+	/**
+		Its outline in the map's pixels, x, y in turn; empty off the square grid. A `oneway`'s is its
+		cell from its surface to the far side: the edge on its `side` is the surface a game stands on
+		(the cell's own edge, or set in from it by the inset, `oneway top 6`).
+	**/
 	final points:Array<Float>;
 	/** What gave it: `terrain water`, `autotile shore 12` (a piece by its index), `rise 1`, `ramp stairs`, `bridge planks`, `cell tree`. **/
 	final from:String;
@@ -230,10 +234,19 @@ private typedef LayerEntry = {
 	final pieces:Null<Map<Int, TileCollide>>;
 }
 
-/** Terrains a rule names, by index: grounds, and overlays as their bits. **/
+/** Terrains a rule names, by index: grounds, and overlays as their bits; `none`: a cell with no ground and no overlay, and what is outside the map. **/
 private typedef RuleTerrains = {
 	final grounds:Array<Bool>;
 	final overlays:Int;
+	final none:Bool;
+}
+
+/** A rule's test of the one neighbour at (cx + dx, cy + dy): it has one of the terrains, or with `not` none of them. **/
+private typedef RuleToward = {
+	final dx:Int;
+	final dy:Int;
+	final not:Bool;
+	final terrains:RuleTerrains;
 }
 
 /** A layer's `rule { }`, its names read against the tileset and the layer's entries. **/
@@ -241,6 +254,8 @@ private typedef RulePlan = {
 	final on:RuleTerrains;
 	final beside:Null<RuleTerrains>;
 	final notBeside:Null<RuleTerrains>;
+	/** `above:`, `below:`, `left:`, `right:` and their `not` forms; null when the rule has none. **/
+	final toward:Null<Array<RuleToward>>;
 	final levelMin:Int;
 	final levelMax:Int;
 	final chance:Float;
@@ -1189,7 +1204,8 @@ class TileMap extends h2d.Object {
 		}
 		return switch c {
 			case CollideHalf(v): CollideHalf(side(v));
-			case CollideOneWay(v): CollideOneWay(side(v));
+			// its inset goes with its side: in from wherever that side now is
+			case CollideOneWay(v, inset): CollideOneWay(side(v), inset);
 			case CollideSlope(v): CollideSlope(corner(v));
 			case CollidePoly(points):
 				final out:Array<Float> = [];
@@ -1260,6 +1276,7 @@ class TileMap extends h2d.Object {
 					on: ruleTerrains(l.name, rule, "on", rule.on),
 					beside: rule.beside != null ? ruleTerrains(l.name, rule, "beside", rule.beside) : null,
 					notBeside: rule.notBeside != null ? ruleTerrains(l.name, rule, "not beside", rule.notBeside) : null,
+					toward: ruleToward(l.name, rule),
 					levelMin: rule.levelMin != null ? rule.levelMin : -2147483647,
 					levelMax: rule.levelMax != null ? rule.levelMax : 2147483647,
 					chance: rule.chance,
@@ -1281,47 +1298,90 @@ class TileMap extends h2d.Object {
 		}
 	}
 
-	/** A rule's terrain names by index; `BuilderError` `tilemap_rule` for one the tileset has not. **/
+	/**
+		A rule's terrain names by index; `BuilderError` `tilemap_rule` for one the tileset has not.
+		`none` is a name in every list: a cell with no ground and no overlay.
+	**/
 	function ruleTerrains(layer:String, rule:TilemapRuleDef, key:String, names:Array<String>):RuleTerrains {
 		final grounds = [for (_ in tileset.terrains) false];
 		var overlays = 0;
+		var none = false;
 		for (name in names) {
+			if (name == "none") {
+				none = true;
+				continue;
+			}
 			final i = terrainIndexOf(name);
 			if (i < 0)
 				throw BuilderError.of('tilemap $mapName: layer $layer: the rule' + (rule.line != null ? ' on line ' + rule.line : '') + ' has $key: $name, which is not a terrain of tileset '
-					+ tilesetWords() + ' (' + [for (t in tileset.terrains) t.name].join(", ") + ')', "tilemap_rule");
+					+ tilesetWords() + ' (' + [for (t in tileset.terrains) t.name].join(", ") + ', or none)', "tilemap_rule");
 			if (overlayBitOf[i] != 0)
 				overlays |= overlayBitOf[i];
 			else
 				grounds[i] = true;
 		}
-		return {grounds: grounds, overlays: overlays};
+		return {grounds: grounds, overlays: overlays, none: none};
 	}
 
-	/** Whether a cell is one of a rule's terrains, as `on:` reads it: an overlay on it where it has one, else its ground. **/
+	/**
+		A rule's `above:`, `below:`, `left:`, `right:` (and `not` forms) read against the tileset, null
+		for a rule with none; `BuilderError` `tilemap_rule` off the square grid, where the screen's
+		four directions are no cell's neighbours.
+	**/
+	function ruleToward(layer:String, rule:TilemapRuleDef):Null<Array<RuleToward>> {
+		final written = rule.toward;
+		if (written == null || written.length == 0)
+			return null;
+		final words = ["above", "right", "below", "left"];
+		if (grid.kind != Orthogonal) {
+			final first = written[0];
+			throw BuilderError.of('tilemap $mapName: layer $layer: the rule' + (rule.line != null ? ' on line ' + rule.line : '') + ' has ' + (first.not ? "not " : "") + words[first.dir]
+				+ ':, the cell\'s one neighbour that way on the screen, which is for the square grid; on the ' + (grid.kind == Isometric ? "isometric" : "hex")
+				+ ' grid a cell has no neighbour straight above, below, left or right of it: beside: reads all of its neighbours', "tilemap_rule");
+		}
+		return [for (t in written) {
+			dx: t.dir == 1 ? 1 : t.dir == 3 ? -1 : 0,
+			dy: t.dir == 0 ? -1 : t.dir == 2 ? 1 : 0,
+			not: t.not,
+			terrains: ruleTerrains(layer, rule, (t.not ? "not " : "") + words[t.dir], t.names)
+		}];
+	}
+
+	/** Whether a cell is one of a rule's terrains, as `on:` reads it: an overlay on it where it has one, else its ground (`none`: neither). **/
 	inline function ruleIsOn(t:RuleTerrains, index:Int):Bool {
 		final bits = overlayBits[index];
 		if (bits != 0)
 			return (bits & t.overlays) != 0;
 		final g = terrainIndex[index];
-		return g >= 0 && t.grounds[g];
+		return g >= 0 ? t.grounds[g] : t.none;
 	}
 
-	/** Whether a cell has one of a rule's terrains at all, as `beside:` reads it: its ground or an overlay on it. **/
+	/** Whether a cell has one of a rule's terrains at all, as `beside:` reads it: its ground or an overlay on it (`none`: it has neither). **/
 	inline function ruleHas(t:RuleTerrains, index:Int):Bool {
 		final g = terrainIndex[index];
-		return (overlayBits[index] & t.overlays) != 0 || (g >= 0 && t.grounds[g]);
+		final bits = overlayBits[index];
+		return (bits & t.overlays) != 0 || (g >= 0 ? t.grounds[g] : bits == 0 && t.none);
 	}
 
-	/** Whether any neighbour of a cell (8, or 6 on the hex grid) has one of the terrains. **/
+	/** Whether the cell at (x, y) has one of the terrains; outside the map is `none` and no terrain. **/
+	inline function ruleHasAt(t:RuleTerrains, x:Int, y:Int):Bool {
+		return inside(x, y) ? ruleHas(t, y * width + x) : t.none;
+	}
+
+	/** Whether any neighbour of a cell (8, or 6 on the hex grid) has one of the terrains; one outside the map is `none`. **/
 	function ruleBeside(t:RuleTerrains, cx:Int, cy:Int):Bool {
-		for (d in 0...grid.neighbourCount) {
-			final x = grid.neighbourX(cx, cy, d);
-			final y = grid.neighbourY(cx, cy, d);
-			if (inside(x, y) && ruleHas(t, y * width + x))
+		for (d in 0...grid.neighbourCount)
+			if (ruleHasAt(t, grid.neighbourX(cx, cy, d), grid.neighbourY(cx, cy, d)))
 				return true;
-		}
 		return false;
+	}
+
+	/** Whether each of a rule's directions holds for the cell: the one neighbour there has one of its terrains, or with `not` none. **/
+	function ruleTowardHolds(toward:Array<RuleToward>, cx:Int, cy:Int):Bool {
+		for (t in toward)
+			if (ruleHasAt(t.terrains, cx + t.dx, cy + t.dy) == t.not)
+				return false;
+		return true;
 	}
 
 	/**
@@ -1376,6 +1436,10 @@ class TileMap extends h2d.Object {
 					if (plan.beside != null && !ruleBeside(plan.beside, cx, cy))
 						continue;
 					if (plan.notBeside != null && ruleBeside(plan.notBeside, cx, cy))
+						continue;
+					// an object of several cells is tested from its anchor, as beside: is
+					final toward = plan.toward;
+					if (toward != null && !ruleTowardHolds(toward, cx, cy))
 						continue;
 					final draw = (seed * 31 + ri * 7919) | 0;
 					if (plan.chance < 1 && RoughEdge.hash(draw, cx, cy) >= plan.chance)
@@ -2520,7 +2584,15 @@ class TileMap extends h2d.Object {
 		return switch shape {
 			case CollideNone: null;
 			case CollideFull: {shape: "full", side: null, points: cellOutline(), from: from};
-			case CollideOneWay(side): {shape: "oneway", side: COLLIDE_SIDES[side], points: cellOutline(), from: from};
+			case CollideOneWay(side, inset):
+				// from its surface, `inset` in from its side, to the far side of the box
+				final points:Array<Float> = !square ? [] : switch side {
+					case 0: [x0, y0 + inset, x0 + w, y0 + inset, x0 + w, y0 + h, x0, y0 + h];
+					case 1: [x0, y0, x0 + w - inset, y0, x0 + w - inset, y0 + h, x0, y0 + h];
+					case 2: [x0, y0, x0 + w, y0, x0 + w, y0 + h - inset, x0, y0 + h - inset];
+					default: [x0 + inset, y0, x0 + w, y0, x0 + w, y0 + h, x0 + inset, y0 + h];
+				};
+				{shape: "oneway", side: COLLIDE_SIDES[side], points: points, from: from};
 			case CollideHalf(side):
 				final points:Array<Float> = !square ? [] : switch side {
 					case 0: [x0, y0, x0 + w, y0, x0 + w, y0 + h / 2, x0, y0 + h / 2];
@@ -2593,13 +2665,13 @@ class TileMap extends h2d.Object {
 		// shape in the square's terms (the parser refuses one there) is a full cell
 		if (grid.kind != Orthogonal)
 			return switch shape {
-				case CollideNone | CollideOneWay(_): false;
+				case CollideNone | CollideOneWay(_, _): false;
 				default: true;
 			};
 		final u = (x - shapeBoxX) / shapeBoxW;
 		final v = (y - shapeBoxY) / shapeBoxH;
 		return switch shape {
-			case CollideNone | CollideOneWay(_): false;
+			case CollideNone | CollideOneWay(_, _): false;
 			case CollideFull: u >= 0 && u < 1 && v >= 0 && v < 1;
 			case CollideHalf(side): switch side {
 					case 0: v < 0.5;

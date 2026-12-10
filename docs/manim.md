@@ -2439,8 +2439,9 @@ as metadata does; a source without `collide:` leaves the shape under it.
 | `collide: half top` | The half of the cell on that side: `top`, `right`, `bottom` or `left` (a fence along a cell's edge) |
 | `collide: slope ne` | The triangle in that corner, `nw`, `ne`, `se` or `sw`, cut from the corner beside it to the one past it: a 45° slope |
 | `collide: oneway bottom` | The whole cell, solid only to what comes in through that side (a ledge hopped down from, a platform jumped through) |
+| `collide: oneway top 6` | The same, its surface set 6 px in from that side: a deck drawn below the top of its cell. Whole pixels, less than the cell across that side (an object of several cells: its footprint) |
 | `collide: poly(2, 2, 6, 2, 6, 6)` | A polygon, pixels from the cell's top left, x, y in turn, 3 points or more (a 2:1 slope, a post) |
-| `collide { 46: full, 0..15: half top, 20, 22: slope ne }` | In an autotile: the shape of the cell each piece is drawn on, by index (one, several, a range). A terrain drawn by it takes the piece's shape where the cell draws a piece listed, its own `collide:` elsewhere |
+| `collide { 46: full, 0..15: half top, 20, 22: slope ne }` | In an autotile: the shape of the cell each piece is drawn on, by index (one, several, a range). A terrain drawn by it takes the piece's shape where the cell draws a piece listed, its own `collide:` elsewhere. With `allowPartialMapping`, an index that draws another's tile takes that index's shape unless one is written for it: the shape goes with the piece drawn. A number after `oneway <side>` is its inset unless a `:` or `..` follows it (the next entry's index): `6: oneway top 4, 7: full` |
 
 ```manim
 #shore autotile { format: blob47 tileSize: 16 file: "shore.png"  collide { 46: full, 0..15: half top } }
@@ -2462,7 +2463,9 @@ as metadata does; a source without `collide:` leaves the shape under it.
 
 `map.collisionAt(cx, cy, ?level)` gives a cell's shape, or null where it has none: `shape` (`full`,
 `half`, `slope`, `oneway`, `poly`), `side` (a `half`'s or `oneway`'s side, a `slope`'s corner),
-`points` (its outline in the map's pixels, x, y in turn; a `oneway`'s the whole cell) and `from` (what
+`points` (its outline in the map's pixels, x, y in turn; a `oneway`'s is the cell from its surface to
+the far side, so `oneway top 6` in a 16 px cell is (0, 6), (16, 6), (16, 16), (0, 16), and the edge on
+its `side` is the surface a game stands on) and `from` (what
 gave it: `terrain water`, `autotile shore 46`, `rise 1`, `ramp stairs`, `bridge planks`, `cell
 fence`). `map.solidAt(x, y, ?level)` says whether a point of the map is in its cell's shape, allocating
 nothing; never in a `oneway`, whose side the game reads to let what moves the other way through. A
@@ -2682,17 +2685,27 @@ layer plants {
 | `on: grass, dirt` | Required: the terrains of the cells it places on. A cell is what is on top of it: an overlay where it has one (a boardwalk), else its ground |
 | `beside: water` | One of the cell's neighbours (8, or 6 on the hex grid) has one of these, as its ground or an overlay |
 | `not beside: water` | None of its neighbours has one of these |
+| `above: none` / `below:` / `left:` / `right:` | The one neighbour that way on the screen, (cx, cy - 1), (cx, cy + 1), (cx - 1, cy), (cx + 1, cy), has one of these. Each once; nothing to do with a map's levels. Square grid only (`tilemap_rule` on another) |
+| `not above: water` (any of the four) | That neighbour has none of these |
 | `level: 1` / `level: 0..2` | The cell's level is within these, both included |
 | `chance: 8%` | Of a cell that meets the rule having one at all (or a fraction, `0.08`); 100% when not given |
 | `cell: flower 3 \| tuft` | Required: the cells it places, each drawn by its weight (1 when not given). Cells of the tileset or frames of the layer's sheet, as in the legend |
 
+- `none` is a name in every list: a cell with no ground and no overlay. A map seen from the side is
+  ground and air, and its decoration goes by the one cell above or below: `on: none  below: grass`
+  places in the air right over the ground (pebbles, grass tufts drawn at the bottom of a cell), `on:
+  none  above: grass` under a ceiling (icicles), `on: grass  above: none` on the ground's top cell
+  (moss drawn over the tile).
+- Outside the map is `none`, for `beside:`, `not beside:` and the directions, and never a terrain. So
+  the top row's ground has `above: none`, and on a map seen from above `beside: none` matches every
+  cell on its border. `on:` is always a cell of the map.
 - The rules go in order, each on the cells no earlier one filled; the rows are the map's own and win.
   A cell the game sets with `setCell` becomes the map's own too, a space included: a cell the game
   cleared stays clear.
 - On the square grid no rule places a cell where a side, a ramp, a cut or a bridge is drawn over it.
 - An object of several cells (`size: w, h`, anchored at its bottom-left cell unless it says) needs
-  every cell it covers free, on the rule's terrains and at its level; `beside:` and `not beside:` are
-  read at its anchor. Where it does not fit, the next rule is tried.
+  every cell it covers free, on the rule's terrains and at its level; `beside:`, `not beside:` and the
+  directions are read at its anchor. Where it does not fit, the next rule is tried.
 - The draws are each cell's own, from the layer's `seed:` (0 when not given), the rule and the cell:
   the map comes out the same every build, and a cell draws the same however the map got there.
 - `setTerrain` and `setLevel` place the rules' cells near the change again (as far as the largest
@@ -2701,9 +2714,14 @@ layer plants {
 - A layer of rules alone needs no `rows:` (nor a legend). A rule's cells are not in its rows: the
   DevBridge's `map_get` shows the rows as written.
 - Parse errors: a rule without `on:` or `cell:`, a chance outside 0..100%, a level range written
-  backwards, a name or key given twice, `not` not followed by `beside:`, rules on a layer `on:
-  corners`, a `seed:` without rules. Build error `tilemap_rule`: a terrain the tileset has not.
+  backwards, a name or key given twice, `not` not followed by `beside:` or a direction, rules on a
+  layer `on: corners`, a `seed:` without rules. Build error `tilemap_rule`: a terrain the tileset has
+  not, or a direction on an isometric or hex tileset (a cell there has no neighbour straight above,
+  below, left or right of it).
 
+[test/examples/204-tilemapSideRules/](../test/examples/204-tilemapSideRules/) is a map seen from the
+side: flowers in the air over the ground, reeds hung under two ledges, lilies on a pool, signs at the
+tops' right ends.
 [test/examples/200-tilemapRules/](../test/examples/200-tilemapRules/) scatters reeds, lilies, rocks,
 trees and flowers over an island, with CC0 art drawn for it (`test/res/decor`).
 

@@ -1732,6 +1732,12 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(203, "tilemapTilesets", () -> createMp().tilemapTilesets.create(), async, "tilemapTilesets", null, 2.0);
 	}
 
+	/** A map seen from the side, decorated by rules that read one neighbour (`on: none  below: grass`, `above:`, `not left:`): flowers on the ground, reeds hung under ledges, lilies on the pool, signs at the tops' right ends. **/
+	@Test
+	public function test204_TilemapSideRules(async:utest.Async):Void {
+		simpleMacroTest(204, "tilemapSideRules", () -> createMp().tilemapSideRules.create(), async, "tilemapSideRules", null, 2.0);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

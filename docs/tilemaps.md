@@ -496,6 +496,27 @@ layer plants {
 
 ![Reeds at the shore, lilies on open water, flowers on grass, all placed by rules](../test/examples/200-tilemapRules/reference.png)
 
+A map seen from the side is ground and air, and what decorates it goes by the one cell above or
+below, not by any neighbour. `none` names a cell with no terrain, and `above:`, `below:`, `left:`,
+`right:` read the one neighbour that way (each with a `not` form; square grid only):
+
+```manim
+layer decor {
+    seed: 5
+    rule { on: none   below: grass  chance: 55%  cell: flowerRed | tuft 3 | rock }   // in the air, right over the ground
+    rule { on: none   above: grass  chance: 60%  cell: reeds flipY }                 // hung under a ledge
+}
+layer tops {
+    rule { on: water  above: none   cell: lily }                                     // a pool open to the air
+    rule { on: grass  above: none   right: none  cell: sign }                        // the right end of a top
+}
+```
+
+![A side view: flowers over the ground, reeds under two ledges, lilies on a pool, signs at the right ends](../test/examples/204-tilemapSideRules/reference.png)
+
+Outside the map counts as `none`: the top row's ground has `above: none`, and on a map seen from
+above `beside: none` matches every cell on its border.
+
 ### Fences on the corners between cells
 
 A fence belongs on the cells' edges, its posts on their corners. A layer `on: corners` has a row
@@ -654,6 +675,11 @@ A few sources need more than one shape for every cell:
   post and its rails are drawn: `collisionAtCorner(x, y)`; `solidAt` reads corners too.
 - **An object of several cells** has its shape in its whole footprint: the hut's polygon above is
   in its 32 x 32 box, from its top left.
+- **A platform drawn lower in its cell**: `collide: oneway top 6` sets the surface 6 px below the
+  cell's top, where the deck is drawn. The outline runs from there to the cell's bottom, and its top
+  edge is what a game stands on. `oneway top` alone is the cell's own top.
+- **A sheet without every piece** (`allowPartialMapping`): an index that draws another's tile
+  collides as that one, so a shape is written once, for the piece the sheet has.
 - **A cut** needs nothing: `levelAtPoint(px, py)` says the level below in the triangle a top corner
   cuts off, and under a bottom corner the slanted band of its face is solid where the rise collides,
   the ground past its foot open.
@@ -744,6 +770,8 @@ wrong; a mistake the parser sees is a parse error with a line and column.
 | `tilemap_object_outside`, `_overlap`, `_covered` | an object off the map, over another, or changed at a cell not its anchor | move its character; change it at its anchor (`objectAt`) |
 | `tilemap_tilesets` | two tilesets with another grid or tile size, or a name in both | make them match; rename one |
 | `tilemap_level`, `tilemap_layer` | `setLevel` with no character for that level, `setCell` on a layer the map has not | add the level to the levels legend; check the layer's name |
+| `tilemap_rule` | a rule names a terrain the tileset has not, or reads `above:`/`below:`/`left:`/`right:` on an isometric or hex tileset | name a terrain of the tileset (or `none`); off the square grid use `beside:` |
+| `autotile_collide` | a piece's `oneway <side> n` set in as far as its tile is wide or high | an inset less than `tileSize` |
 | `tilemap_level_block` | with `levelBlock: w, h`, a block of the levels rows not at one level | raise or lower the whole block, on multiples of w and h from the top left |
 
 | It builds, but you see | Look at |

@@ -13375,6 +13375,12 @@ bh_multianim_MacroManimParser.prototype = {
 				if(fmt == bh_multianim_AutotileFormat.Hex64 && bh_multianim_MacroManimParser.collideNeedsSquare(shape)) {
 					this.error("autotile collide: index " + k + ": a hex64 piece is full or none; half, slope, oneway and poly are in the square cell's terms");
 				}
+				if(tileSize != null) {
+					if(tileSize._hx_index == 2) {
+						var n = tileSize.i;
+						this.oneWayInsetFits("autotile collide " + k,shape,n,n,"piece");
+					}
+				}
 			}
 		}
 		if((sides != null || facingOther) && fmt != bh_multianim_AutotileFormat.Hex64) {
@@ -15152,6 +15158,60 @@ bh_multianim_MacroManimParser.prototype = {
 					squareOnly("cell " + c.name);
 				}
 			}
+		} else {
+			var cellW = grid != null ? grid.width : tileSize;
+			var cellH = grid != null ? grid.height : tileSize;
+			var _g = 0;
+			while(_g < terrains.length) {
+				var t = terrains[_g];
+				++_g;
+				this.oneWayInsetFits("terrain " + t.name,t.collide,cellW,cellH,"cell");
+			}
+			var _g = 0;
+			while(_g < rises.length) {
+				var r = rises[_g];
+				++_g;
+				var riseName = "rise " + (r.rise == 0 ? "any" : r.rise == null ? "null" : "" + r.rise);
+				this.oneWayInsetFits(riseName,r.collide,cellW,cellH,"cell");
+				var pieces = r.collidePieces;
+				if(pieces != null) {
+					var h = pieces.h;
+					var _g_h = h;
+					var _g_keys = Object.keys(h);
+					var _g_length = _g_keys.length;
+					var _g_current = 0;
+					while(_g_current < _g_length) {
+						var key = _g_keys[_g_current++];
+						var _g_key = key;
+						var _g_value = _g_h[key];
+						var piece = _g_key;
+						var shape = _g_value;
+						this.oneWayInsetFits("" + riseName + " " + piece,shape,cellW,cellH,"cell");
+					}
+				}
+			}
+			var _g = 0;
+			while(_g < ramps.length) {
+				var r = ramps[_g];
+				++_g;
+				this.oneWayInsetFits("ramp " + r.name,r.collide,cellW,cellH,"cell");
+			}
+			var _g = 0;
+			while(_g < bridges.length) {
+				var b = bridges[_g];
+				++_g;
+				this.oneWayInsetFits("bridge " + b.name,b.collide,cellW,cellH,"cell");
+			}
+			var _g = 0;
+			while(_g < cells.length) {
+				var c = cells[_g];
+				++_g;
+				var tmp = c.width;
+				var cw = tmp != null ? tmp : 1;
+				var tmp1 = c.height;
+				var ch = tmp1 != null ? tmp1 : 1;
+				this.oneWayInsetFits("cell " + c.name,c.collide,cellW * cw,cellH * ch,cw > 1 || ch > 1 ? "footprint" : "cell");
+			}
 		}
 		var _g = 0;
 		while(_g < platforms.length) {
@@ -15242,7 +15302,8 @@ bh_multianim_MacroManimParser.prototype = {
 		case "none":
 			return bh_multianim_TileCollide.CollideNone;
 		case "oneway":
-			return bh_multianim_TileCollide.CollideOneWay(this.parseCollideSide(owner,"oneway"));
+			var side = this.parseCollideSide(owner,"oneway");
+			return bh_multianim_TileCollide.CollideOneWay(side,this.parseOneWayInset(owner,side));
 		case "poly":
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 			var points = [];
@@ -15277,6 +15338,41 @@ bh_multianim_MacroManimParser.prototype = {
 			this.error("" + owner + ": collide: " + shape + " is followed by " + (shape == "half" ? "the side of the cell that is solid" : "the side it is solid to what comes in through") + (" (top, right, bottom or left), got " + name));
 		}
 		return side;
+	}
+	,parseOneWayInset: function(owner,side) {
+		var _g = this.tokens[this.tpos].type;
+		switch(_g._hx_index) {
+		case 20:
+			var inset = this.parseInteger();
+			return this.error("" + owner + ": collide: oneway " + bh_multianim_MacroManimParser.COLLIDE_SIDES[side] + (" is followed by how many pixels its surface is set in from that side, 0 or more; got " + inset));
+		case 29:
+			var _g1 = _g.s;
+			var after = this.tokens[this.tpos + 1 < this.tokens.length ? this.tpos + 1 : this.tpos].type;
+			switch(after._hx_index) {
+			case 11:case 13:
+				return 0;
+			default:
+			}
+			return this.parseInteger();
+		case 30:
+			var n = _g.s;
+			return this.error("" + owner + ": collide: oneway " + bh_multianim_MacroManimParser.COLLIDE_SIDES[side] + (" is followed by how many whole pixels its surface is set in from that side; got " + n));
+		default:
+			return 0;
+		}
+	}
+	,oneWayInsetFits: function(owner,c,w,h,box) {
+		if(c != null) {
+			if(c._hx_index == 4) {
+				var side = c.side;
+				var inset = c.inset;
+				var upright = side == 0 || side == 2;
+				var across = upright ? h : w;
+				if(inset >= across) {
+					this.error("" + owner + ": collide: oneway " + bh_multianim_MacroManimParser.COLLIDE_SIDES[side] + (" " + inset + " sets its surface " + inset + " px in from the ") + bh_multianim_MacroManimParser.COLLIDE_SIDES[side] + (", and its " + box + " is " + across + " px ") + (upright ? "high" : "wide") + ": an inset is less than that");
+				}
+			}
+		}
 	}
 	,parseAutotileCollide: function() {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
@@ -16646,111 +16742,130 @@ bh_multianim_MacroManimParser.prototype = {
 						var s2 = _g1;
 						if(bh_multianim_MacroManimParser.isKeyword(s2,"not")) {
 							this.advance();
+							var dir = -2;
 							var _g2 = this.tokens[this.tpos].type;
 							if(_g2._hx_index == 32) {
-								var s21 = _g2.s;
+								var _g3 = _g2.s;
+								var s21 = _g3;
 								if(bh_multianim_MacroManimParser.isKeyword(s21,"beside")) {
-									this.advance();
+									dir = -1;
 								} else {
-									this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+									var s22 = _g3;
+									var d = bh_multianim_MacroManimParser.RULE_DIRECTIONS.indexOf(s22.toLowerCase());
+									if(d >= 0) {
+										dir = d;
+									}
 								}
-							} else {
-								this.error("" + what + ": not is followed by beside: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
 							}
+							if(dir == -2) {
+								this.error("" + what + ": not is followed by beside:, above:, below:, left: or right: (not beside: water), got " + Std.string(this.tokens[this.tpos].type));
+							}
+							this.advance();
 							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-							if(rule.notBeside != null) {
-								this.error("" + what + ": not beside: is given twice");
+							if(dir >= 0) {
+								this.parseTilemapRuleToward(what,rule,dir,true);
+							} else {
+								if(rule.notBeside != null) {
+									this.error("" + what + ": not beside: is given twice");
+								}
+								rule.notBeside = this.parseTilemapRuleNames(what,"not beside");
 							}
-							rule.notBeside = this.parseTilemapRuleNames(what,"not beside");
 						} else {
 							var s3 = _g1;
-							if(bh_multianim_MacroManimParser.isKeyword(s3,"level")) {
+							if(bh_multianim_MacroManimParser.RULE_DIRECTIONS.indexOf(s3.toLowerCase()) != -1) {
 								this.advance();
 								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-								if(rule.levelMin != null) {
-									this.error("" + what + ": level: is given twice");
-								}
-								var low = this.parseInteger();
-								var high = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot) ? this.parseInteger() : low;
-								if(high < low) {
-									this.error("" + what + ": level: " + low + ".." + high + " runs backwards; write the lower level first");
-								}
-								rule.levelMin = low;
-								rule.levelMax = high;
+								this.parseTilemapRuleToward(what,rule,bh_multianim_MacroManimParser.RULE_DIRECTIONS.indexOf(s3.toLowerCase()),false);
 							} else {
 								var s4 = _g1;
-								if(bh_multianim_MacroManimParser.isKeyword(s4,"chance")) {
+								if(bh_multianim_MacroManimParser.isKeyword(s4,"level")) {
 									this.advance();
 									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-									if(chanceSet) {
-										this.error("" + what + ": chance: is given twice");
+									if(rule.levelMin != null) {
+										this.error("" + what + ": level: is given twice");
 									}
-									chanceSet = true;
-									var n = this.parseUnitNumber();
-									if(n.unit != "%" && n.unit != "") {
-										this.error("" + what + ": chance: is a percent (8%) or a fraction (0.08), got " + n.value + n.unit);
+									var low = this.parseInteger();
+									var high = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDoubleDot) ? this.parseInteger() : low;
+									if(high < low) {
+										this.error("" + what + ": level: " + low + ".." + high + " runs backwards; write the lower level first");
 									}
-									var chance = n.unit == "%" ? n.value / 100 : n.value;
-									if(chance <= 0 || chance > 1) {
-										this.error("" + what + ": chance: is more than 0 and at most 100% (or 1), got " + n.value + n.unit);
-									}
-									rule.chance = chance;
+									rule.levelMin = low;
+									rule.levelMax = high;
 								} else {
 									var s5 = _g1;
-									if(bh_multianim_MacroManimParser.isKeyword(s5,"cell")) {
+									if(bh_multianim_MacroManimParser.isKeyword(s5,"chance")) {
 										this.advance();
 										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-										if(rule.cells.length > 0) {
-											this.error("" + what + ": cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)");
+										if(chanceSet) {
+											this.error("" + what + ": chance: is given twice");
 										}
-										do {
-											var name = this.expectIdentifierOrString();
-											var turn = this.parseTurnWords("" + what + ": cell: " + name);
-											var _g3 = 0;
-											var _g4 = rule.cells.length;
-											while(_g3 < _g4) {
-												var k = _g3++;
-												if(rule.cells[k] == name && (rule.turns == null ? 0 : rule.turns[k]) == turn) {
-													this.error("" + what + ": cell: " + name + (turn != 0 ? " turned so" : "") + " is given twice");
-												}
-											}
-											var weight;
-											var _g5 = this.tokens[this.tpos].type;
-											switch(_g5._hx_index) {
-											case 29:
-												var _g6 = _g5.s;
-												weight = this.parseFloat_();
-												break;
-											case 30:
-												var _g7 = _g5.s;
-												weight = this.parseFloat_();
-												break;
-											default:
-												weight = 1.0;
-											}
-											if(weight <= 0) {
-												this.error("" + what + ": cell: " + name + "'s weight is more than 0, got " + weight);
-											}
-											if(turn != 0 && rule.turns == null) {
-												var _g8 = [];
-												var _g9 = 0;
-												var _g10 = rule.cells;
-												while(_g9 < _g10.length) {
-													var _ = _g10[_g9];
-													++_g9;
-													_g8.push(0);
-												}
-												rule.turns = _g8;
-											}
-											var ruleTurns = rule.turns;
-											if(ruleTurns != null) {
-												ruleTurns.push(turn);
-											}
-											rule.cells.push(name);
-											rule.weights.push(weight);
-										} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TPipe));
+										chanceSet = true;
+										var n = this.parseUnitNumber();
+										if(n.unit != "%" && n.unit != "") {
+											this.error("" + what + ": chance: is a percent (8%) or a fraction (0.08), got " + n.value + n.unit);
+										}
+										var chance = n.unit == "%" ? n.value / 100 : n.value;
+										if(chance <= 0 || chance > 1) {
+											this.error("" + what + ": chance: is more than 0 and at most 100% (or 1), got " + n.value + n.unit);
+										}
+										rule.chance = chance;
 									} else {
-										this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+										var s6 = _g1;
+										if(bh_multianim_MacroManimParser.isKeyword(s6,"cell")) {
+											this.advance();
+											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+											if(rule.cells.length > 0) {
+												this.error("" + what + ": cell: is given twice; one cell: takes several, a | between them (cell: flower | mushroom)");
+											}
+											do {
+												var name = this.expectIdentifierOrString();
+												var turn = this.parseTurnWords("" + what + ": cell: " + name);
+												var _g4 = 0;
+												var _g5 = rule.cells.length;
+												while(_g4 < _g5) {
+													var k = _g4++;
+													if(rule.cells[k] == name && (rule.turns == null ? 0 : rule.turns[k]) == turn) {
+														this.error("" + what + ": cell: " + name + (turn != 0 ? " turned so" : "") + " is given twice");
+													}
+												}
+												var weight;
+												var _g6 = this.tokens[this.tpos].type;
+												switch(_g6._hx_index) {
+												case 29:
+													var _g7 = _g6.s;
+													weight = this.parseFloat_();
+													break;
+												case 30:
+													var _g8 = _g6.s;
+													weight = this.parseFloat_();
+													break;
+												default:
+													weight = 1.0;
+												}
+												if(weight <= 0) {
+													this.error("" + what + ": cell: " + name + "'s weight is more than 0, got " + weight);
+												}
+												if(turn != 0 && rule.turns == null) {
+													var _g9 = [];
+													var _g10 = 0;
+													var _g11 = rule.cells;
+													while(_g10 < _g11.length) {
+														var _ = _g11[_g10];
+														++_g10;
+														_g9.push(0);
+													}
+													rule.turns = _g9;
+												}
+												var ruleTurns = rule.turns;
+												if(ruleTurns != null) {
+													ruleTurns.push(turn);
+												}
+												rule.cells.push(name);
+												rule.weights.push(weight);
+											} while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TPipe));
+										} else {
+											this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, above:, below:, left:, right: and their not forms, level:, chance: and cell:)");
+										}
 									}
 								}
 							}
@@ -16758,7 +16873,7 @@ bh_multianim_MacroManimParser.prototype = {
 					}
 				}
 			} else {
-				this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, level:, chance: and cell:)");
+				this.error("" + what + ": unexpected property " + Std.string(this.tokens[this.tpos].type) + " (on:, beside:, not beside:, above:, below:, left:, right: and their not forms, level:, chance: and cell:)");
 			}
 		}
 		if(rule.on.length == 0) {
@@ -16768,6 +16883,21 @@ bh_multianim_MacroManimParser.prototype = {
 			this.error("" + what + ": cell: is required, the cells it places (cell: flower 3 | mushroom)");
 		}
 		return rule;
+	}
+	,parseTilemapRuleToward: function(what,rule,dir,not) {
+		var key = (not ? "not " : "") + bh_multianim_MacroManimParser.RULE_DIRECTIONS[dir];
+		var had = rule.toward;
+		var toward = had != null ? had : [];
+		rule.toward = toward;
+		var _g = 0;
+		while(_g < toward.length) {
+			var t = toward[_g];
+			++_g;
+			if(t.dir == dir && t.not == not) {
+				this.error("" + what + ": " + key + ": is given twice");
+			}
+		}
+		toward.push({ dir : dir, not : not, names : this.parseTilemapRuleNames(what,key)});
 	}
 	,parseTilemapRuleNames: function(what,key) {
 		var names = [this.expectIdentifierOrString()];
@@ -19346,7 +19476,7 @@ var bh_multianim_TileCollide = $hxEnums["bh.multianim.TileCollide"] = { __ename_
 	,CollideFull: {_hx_name:"CollideFull",_hx_index:1,__enum__:"bh.multianim.TileCollide",toString:$estr}
 	,CollideHalf: ($_=function(side) { return {_hx_index:2,side:side,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideHalf",$_.__params__ = ["side"],$_)
 	,CollideSlope: ($_=function(corner) { return {_hx_index:3,corner:corner,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideSlope",$_.__params__ = ["corner"],$_)
-	,CollideOneWay: ($_=function(side) { return {_hx_index:4,side:side,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideOneWay",$_.__params__ = ["side"],$_)
+	,CollideOneWay: ($_=function(side,inset) { return {_hx_index:4,side:side,inset:inset,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollideOneWay",$_.__params__ = ["side","inset"],$_)
 	,CollidePoly: ($_=function(points) { return {_hx_index:5,points:points,__enum__:"bh.multianim.TileCollide",toString:$estr}; },$_._hx_name="CollidePoly",$_.__params__ = ["points"],$_)
 };
 bh_multianim_TileCollide.__constructs__ = [bh_multianim_TileCollide.CollideNone,bh_multianim_TileCollide.CollideFull,bh_multianim_TileCollide.CollideHalf,bh_multianim_TileCollide.CollideSlope,bh_multianim_TileCollide.CollideOneWay,bh_multianim_TileCollide.CollidePoly];
@@ -26362,7 +26492,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "bridge":
 		return "**bridge** — In a tileset (square grid): a walk over lower cells between two cells of one higher level. A map marks it on the lower cells in its levels' legend; a run of them across or down with ground of one higher level past both ends stands at that level. East-west: `ew` (`left`, `right` at its ends), `under` below it over `span` cells (`underLeft`, `underRight`); north-south: `ns` (`top`, `bottom`). A piece's frames are its rows across the width. The rim stays whole and no side falls on it; drawn among the actors, so one passes under it (`setActorLevel(actor, level)` draws one on its deck); `bridgeAt(x, y)`\n\n```manim\nbridge planks { ew: \"plank\" left: \"plankL\" right: \"plankR\" under: \"legs\" ns: \"plankV\" }\nlevels { legend { \"=\": bridge planks } rows: [ … ] }\n```";
 	case "collide":
-		return "**collide** — In a tileset's terrain, rise, ramp, bridge or cell: how its cells collide. `full`, `none` (clears what is under it), `half top|right|bottom|left`, `slope nw|ne|se|sw` (the solid corner), `oneway top|right|bottom|left` (solid to what comes in through that side), `poly(x, y, …)` (pixels from the cell's top left). In an autotile, `collide { 46: full, 0..15: half top }` by piece. A later source wins (terrain, overlays, side, layer cells); `map.collisionAt(cx, cy, ?level)`, `map.solidAt(x, y, ?level)`. Off the square grid full or none.\n\n```manim\nterrain water { autotile: shore  collide: full }\ncell fence { collide: half bottom }\n```";
+		return "**collide** — In a tileset's terrain, rise, ramp, bridge or cell: how its cells collide. `full`, `none` (clears what is under it), `half top|right|bottom|left`, `slope nw|ne|se|sw` (the solid corner), `oneway top|right|bottom|left` (solid to what comes in through that side; `oneway top 6` its surface 6 px in from that side, a deck drawn below the cell's top), `poly(x, y, …)` (pixels from the cell's top left). In an autotile, `collide { 46: full, 0..15: half top }` by piece (with `allowPartialMapping`, an index that draws another's tile takes that one's shape unless it has its own). A later source wins (terrain, overlays, side, layer cells); `map.collisionAt(cx, cy, ?level)`, `map.solidAt(x, y, ?level)`. Off the square grid full or none.\n\n```manim\nterrain water { autotile: shore  collide: full }\ncell fence { collide: half bottom }\n```";
 	case "corners":
 		return "**on: corners** — A tile map layer whose rows are the corners between cells, (width + 1) x (height + 1): each character a post, drawn by its cell's connect16 autotile joined to the posts beside it, centred on the corner (a fence along the cells' edges)\n\n```manim\ncell fence { autotile: fence16 }\nlayer fences { on: corners legend { \"+\": fence } rows: [ … ] }\n```";
 	case "countsAs":
@@ -26384,7 +26514,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "@final":case "final":
 		return "**@final** — Immutable named constant: `@final NAME = 42`";
 	case "foot":
-		return "**foot** — In a rise (isometric and hex grids): `foot: yes` draws each piece's last frame on the band of the side that meets the ground in front, the frames before it from the top down above it (the last of those again); a side one level high is its foot alone. Without it the frames go from the top down, the last again below them. Not on the square grid, where a rise of that many levels draws its own foot in its `span:` frames\n\n```manim\nrise any { side: \"cliff\" foot: yes }\n```";
+		return "**foot** — In a rise (isometric and hex grids): `foot: yes` draws each piece's last frame on the band of the side that meets the ground in front, the frames before it from the top down above it (the last of those again); a side one level high is its foot alone. Without it the frames go from the top down, the last again below them. Not on the square grid, where a rise of that many levels draws its own foot in its `span:` frames\r\n\r\n```manim\r\nrise any { side: \"cliff\" foot: yes }\r\n```";
 	case "fringe":
 		return "**fringe** — In a graphics shape's `edge:`: `fringe(length, step[, seed: n])`, tufts up to `length` pixels long every `step` pixels along the outline, outward, in the shape's colour (on a line, on both sides)\n\n```manim\nroundrect(#40A040, filled, 40, 24, 6, edge: fringe(3, 4))\n```";
 	case "grid":
@@ -26418,7 +26548,7 @@ manim_lsp_HoverProvider.lookupKeyword = function(word) {
 	case "rough":
 		return "**rough** — In a graphics shape's `edge:`: `rough(amount, step[, seed: n])`, a point every `step` pixels along the outline, each moved up to `amount` pixels across it, the same every draw for one seed\n\n```manim\nrect(#C04040, filled, $w, 24, edge: rough(1.5, 4, seed: 3))\n```";
 	case "rule":
-		return "**rule** — In a tile map's layer: cells it places by the terrain, where its rows leave a space. `on:` the terrains (an overlay where the cell has one, else its ground), `beside:` / `not beside:` its neighbours' terrains, `level:` its level (`0..2`), `chance:` of one at all, `cell:` the cells by weight. Rules go in order, each on the cells no earlier one filled; the rows and `setCell` are the map's own. The layer's `seed:` makes the draws: the same map every build; `setTerrain`/`setLevel` place them again near the change.\n\n```manim\nlayer plants {\n    seed: 3\n    rule { on: water  beside: grass  chance: 45%  cell: reeds }\n    rule { on: grass  chance: 30%  cell: flower 2 | tuft }\n}\n```";
+		return "**rule** — In a tile map's layer: cells it places by the terrain, where its rows leave a space. `on:` the terrains (an overlay where the cell has one, else its ground), `beside:` / `not beside:` its neighbours' terrains, `above:` / `below:` / `left:` / `right:` (and `not above:` …) the one neighbour that way on the screen (square grid), `level:` its level (`0..2`), `chance:` of one at all, `cell:` the cells by weight. `none` in any of those lists is a cell with no terrain, and what is outside the map (`on: none  below: grass`: the air right over the ground). Rules go in order, each on the cells no earlier one filled; the rows and `setCell` are the map's own. The layer's `seed:` makes the draws: the same map every build; `setTerrain`/`setLevel` place them again near the change.\n\n```manim\nlayer plants {\n    seed: 3\n    rule { on: water  beside: grass  chance: 45%  cell: reeds }\n    rule { on: grass  chance: 30%  cell: flower 2 | tuft }\n    rule { on: none  below: grass  chance: 35%  cell: pebble }\n}\n```";
 	case "seJoin":case "swJoin":
 		return "**" + word + "** — In a cut (square grid): drawn in place of `sw` / `se` (as many pieces) where a staircase's slant goes on from the corner into the same cut's corner a run across and a row up, so there is no outline where the slant leaves the cell\n\n```manim\ncut slope { sw: \"sw\" se: \"se\" swJoin: \"swJ\" seJoin: \"seJ\" }\n```";
 	case "settings":
@@ -27389,6 +27519,7 @@ bh_multianim_MacroManimParser.COLLIDE_SIDES = ["top","right","bottom","left"];
 bh_multianim_MacroManimParser.COLLIDE_CORNERS = ["nw","ne","se","sw"];
 bh_multianim_MacroManimParser.RAMP_OVERLAYS = ["outerleft","outerright","topouterleft","topouterright","besideleft","besideright","topbesideleft","topbesideright"];
 bh_multianim_MacroManimParser.RISE_COLLIDE_PIECES = ["side","left","right","single","outerLeft","outerRight","innerLeft","innerRight","singleInnerLeft","singleInnerRight","singleInner"];
+bh_multianim_MacroManimParser.RULE_DIRECTIONS = ["above","right","below","left"];
 bh_multianim_ManimKeywordInfo.elementNames = (function($this) {
 	var $r;
 	var _g = new haxe_ds_StringMap();

@@ -1075,8 +1075,12 @@ enum TileCollide {
 	CollideHalf(side:Int);
 	/** The triangle in that corner, cut from the corner beside it to the one past it: a 45° slope. **/
 	CollideSlope(corner:Int);
-	/** The whole cell, solid only to what comes in through that side (a ledge, a platform jumped through). **/
-	CollideOneWay(side:Int);
+	/**
+		Solid only to what comes in through that side (a ledge, a platform jumped through). Its surface
+		is `inset` pixels in from that side of the cell (`oneway top 6`: a deck drawn 6 px below the
+		cell's top), 0 the side itself; the shape is the cell from the surface to its far side.
+	**/
+	CollideOneWay(side:Int, inset:Int);
 	/** A polygon: pixels from the cell's top left, x, y in turn, 3 points or more. **/
 	CollidePoly(points:Array<Float>);
 }
@@ -1507,12 +1511,18 @@ typedef TilemapLayerDef = {
 **/
 @:nullSafety
 typedef TilemapRuleDef = {
-	/** Terrains (or overlays) the cell is; an object of several cells needs each cell it covers to be one. **/
+	/**
+		Terrains (or overlays) the cell is; an object of several cells needs each cell it covers to be one.
+		In every list of a rule `none` is a name too: a cell with no ground and no overlay, and for a
+		neighbour what is outside the map.
+	**/
 	var on:Array<String>;
 	/** `beside: water`: one of the cell's neighbours (8, or 6 on the hex grid) is one of these. **/
 	var ?beside:Array<String>;
 	/** `not beside: water`: none of its neighbours is one of these. **/
 	var ?notBeside:Array<String>;
+	/** `above:`, `below:`, `left:`, `right:` and their `not` forms, as written; null when none is. Square grid. **/
+	var ?toward:Array<TilemapRuleToward>;
 	/** `level: 1` or `level: 1..3`: the cell's level within these, both included. **/
 	var ?levelMin:Int;
 	var ?levelMax:Int;
@@ -1525,6 +1535,18 @@ typedef TilemapRuleDef = {
 	var ?turns:Array<Int>;
 	/** Where it is written in its file, for the builder's errors. **/
 	var ?line:Int;
+}
+
+/**
+	A rule's test of the one neighbour in a direction of the screen (`above: none`, `not left: water`):
+	that neighbour is one of `names` (with `not`: is none of them). `dir` 0 above (cx, cy - 1),
+	1 right (cx + 1, cy), 2 below (cx, cy + 1), 3 left (cx - 1, cy); nothing to do with a map's levels.
+**/
+@:nullSafety
+typedef TilemapRuleToward = {
+	var dir:Int;
+	var not:Bool;
+	var names:Array<String>;
 }
 
 /** A mark the game reads by name, in cells: a point, or a rectangle with `w` and `h`. **/

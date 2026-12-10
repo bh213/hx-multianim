@@ -7845,6 +7845,11 @@ class MacroManimParser {
 					error('autotile collide: index $k is not one of this format\'s (0-' + (count - 1) + ')');
 				if (fmt == Hex64 && collideNeedsSquare(shape))
 					error('autotile collide: index $k: a hex64 piece is full or none; half, slope, oneway and poly are in the square cell\'s terms');
+				// a tileSize a number: its pieces' box is known here (any other is the builder's to check)
+				switch (tileSize) {
+					case RVInteger(n): oneWayInsetFits('autotile collide $k', shape, n, n, "piece");
+					default:
+				}
 			}
 		}
 		if ((sides != null || facingOther) && fmt != Hex64)
@@ -8875,6 +8880,29 @@ class MacroManimParser {
 			}
 			for (c in cells)
 				if (collideNeedsSquare(c.collide)) squareOnly('cell ' + c.name);
+		} else {
+			// a one-way's surface is set in from its side: short of the far side of its box
+			final cellW:Int = grid != null ? grid.width : cast tileSize;
+			final cellH:Int = grid != null ? grid.height : cast tileSize;
+			for (t in terrains)
+				oneWayInsetFits('terrain ' + t.name, t.collide, cellW, cellH, "cell");
+			for (r in rises) {
+				final riseName = 'rise ' + (r.rise == 0 ? "any" : Std.string(r.rise));
+				oneWayInsetFits(riseName, r.collide, cellW, cellH, "cell");
+				final pieces = r.collidePieces;
+				if (pieces != null)
+					for (piece => shape in pieces)
+						oneWayInsetFits('$riseName $piece', shape, cellW, cellH, "cell");
+			}
+			for (r in ramps)
+				oneWayInsetFits('ramp ' + r.name, r.collide, cellW, cellH, "cell");
+			for (b in bridges)
+				oneWayInsetFits('bridge ' + b.name, b.collide, cellW, cellH, "cell");
+			for (c in cells) {
+				final cw:Int = c.width ?? 1;
+				final ch:Int = c.height ?? 1;
+				oneWayInsetFits('cell ' + c.name, c.collide, cellW * cw, cellH * ch, cw > 1 || ch > 1 ? "footprint" : "cell");
+			}
 		}
 		for (p in platforms)
 			if (p.edge == null && !Lambda.exists(rises, r -> r.platform == p.name))
@@ -8938,7 +8966,9 @@ class MacroManimParser {
 			case "none": CollideNone;
 			case "full": CollideFull;
 			case "half": CollideHalf(parseCollideSide(owner, "half"));
-			case "oneway": CollideOneWay(parseCollideSide(owner, "oneway"));
+			case "oneway":
+				final side = parseCollideSide(owner, "oneway");
+				CollideOneWay(side, parseOneWayInset(owner, side));
 			case "slope":
 				final name = expectIdentifierOrString().toLowerCase();
 				final corner = COLLIDE_CORNERS.indexOf(name);
@@ -8973,6 +9003,44 @@ class MacroManimParser {
 			error('$owner: collide: $shape is followed by ' + (shape == "half" ? 'the side of the cell that is solid' : 'the side it is solid to what comes in through')
 				+ ' (top, right, bottom or left), got $name');
 		return side;
+	}
+
+	/**
+		The inset a `oneway <side>` may be followed by: whole pixels its surface is set in from that
+		side, 0 with none. In an autotile's `collide { }` the next entry's index is a number too: a
+		number followed by `:` or `..` is that index, any other the inset (`6: oneway top 4, 7: full`).
+	**/
+	function parseOneWayInset(owner:String, side:Int):Int {
+		switch (peek()) {
+			case TInteger(_):
+				final after = tokens[tpos + 1 < tokens.length ? tpos + 1 : tpos].type;
+				switch (after) {
+					case TColon | TDoubleDot: return 0;
+					default:
+				}
+				return parseInteger();
+			case TMinus:
+				final inset = parseInteger();
+				return error('$owner: collide: oneway ' + COLLIDE_SIDES[side] + ' is followed by how many pixels its surface is set in from that side, 0 or more; got $inset');
+			case TFloat(n):
+				return error('$owner: collide: oneway ' + COLLIDE_SIDES[side] + ' is followed by how many whole pixels its surface is set in from that side; got $n');
+			default:
+				return 0;
+		}
+	}
+
+	/** A one-way's inset is less than its box across that side (`w` x `h` pixels; `box` names it: cell, footprint or piece), or nothing of it is left. **/
+	function oneWayInsetFits(owner:String, c:Null<TileCollide>, w:Int, h:Int, box:String):Void {
+		switch (c) {
+			case null:
+			case CollideOneWay(side, inset):
+				final upright = side == 0 || side == 2;
+				final across = upright ? h : w;
+				if (inset >= across)
+					error('$owner: collide: oneway ' + COLLIDE_SIDES[side] + ' $inset sets its surface $inset px in from the ' + COLLIDE_SIDES[side] + ', and its $box is $across px '
+						+ (upright ? "high" : "wide") + ': an inset is less than that');
+			default:
+		}
 	}
 
 	/** Whether a shape is drawn in the square's own terms (any but full and none), for the square grid alone. **/
@@ -9960,8 +10028,9 @@ class MacroManimParser {
 	}
 
 	/**
-		After `rule`: `{ on: grass  beside: water  not beside: rock  level: 0..1  chance: 8%  cell: reeds 3 | lily }`.
-		The names are checked by the builder, which knows the tileset.
+		After `rule`: `{ on: grass  beside: water  not beside: rock  level: 0..1  chance: 8%  cell: reeds 3 | lily }`,
+		and the one neighbour in a direction, `above: none  not left: water` (above, below, left, right).
+		The names (terrains, or `none`) are checked by the builder, which knows the tileset and its grid.
 	**/
 	function parseTilemapRule(layer:String):TilemapRuleDef {
 		final what = 'layer $layer: rule';
@@ -9983,15 +10052,30 @@ class MacroManimParser {
 					rule.beside = parseTilemapRuleNames(what, "beside");
 				case TIdentifier(s) if (isKeyword(s, "not")):
 					advance();
+					// -1 beside, 0 to 3 a direction
+					var dir = -2;
 					switch (peek()) {
 						case TIdentifier(s2) if (isKeyword(s2, "beside")):
-							advance();
+							dir = -1;
+						case TIdentifier(s2):
+							final d = RULE_DIRECTIONS.indexOf(s2.toLowerCase());
+							if (d >= 0) dir = d;
 						default:
-							error('$what: not is followed by beside: (not beside: water), got ' + peek());
 					}
+					if (dir == -2)
+						error('$what: not is followed by beside:, above:, below:, left: or right: (not beside: water), got ' + peek());
+					advance();
 					expect(TColon);
-					if (rule.notBeside != null) error('$what: not beside: is given twice');
-					rule.notBeside = parseTilemapRuleNames(what, "not beside");
+					if (dir >= 0)
+						parseTilemapRuleToward(what, rule, dir, true);
+					else {
+						if (rule.notBeside != null) error('$what: not beside: is given twice');
+						rule.notBeside = parseTilemapRuleNames(what, "not beside");
+					}
+				case TIdentifier(s) if (RULE_DIRECTIONS.contains(s.toLowerCase())):
+					advance();
+					expect(TColon);
+					parseTilemapRuleToward(what, rule, RULE_DIRECTIONS.indexOf(s.toLowerCase()), false);
 				case TIdentifier(s) if (isKeyword(s, "level")):
 					advance();
 					expect(TColon);
@@ -10036,12 +10120,26 @@ class MacroManimParser {
 						rule.weights.push(weight);
 					} while (match(TPipe));
 				default:
-					error('$what: unexpected property ' + peek() + ' (on:, beside:, not beside:, level:, chance: and cell:)');
+					error('$what: unexpected property ' + peek() + ' (on:, beside:, not beside:, above:, below:, left:, right: and their not forms, level:, chance: and cell:)');
 			}
 		}
 		if (rule.on.length == 0) error('$what: on: is required, the terrains its cells are placed on');
 		if (rule.cells.length == 0) error('$what: cell: is required, the cells it places (cell: flower 3 | mushroom)');
 		return rule;
+	}
+
+	// a rule's directions, by `TilemapRuleToward.dir`
+	static final RULE_DIRECTIONS = ["above", "right", "below", "left"];
+
+	/** After `above:` (or `not above:`, any of the four): the names its one neighbour there is, or is not; each given once. **/
+	function parseTilemapRuleToward(what:String, rule:TilemapRuleDef, dir:Int, not:Bool):Void {
+		final key = (not ? "not " : "") + RULE_DIRECTIONS[dir];
+		final had = rule.toward;
+		final toward:Array<TilemapRuleToward> = had != null ? had : [];
+		rule.toward = toward;
+		for (t in toward)
+			if (t.dir == dir && t.not == not) error('$what: $key: is given twice');
+		toward.push({dir: dir, not: not, names: parseTilemapRuleNames(what, key)});
 	}
 
 	/** `grass, dirt`: names after a rule's key, up to the next key (a name followed by a colon). **/

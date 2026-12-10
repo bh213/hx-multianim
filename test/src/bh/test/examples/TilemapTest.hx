@@ -4309,6 +4309,133 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAOneWaysSurfaceIsSetInFromItsSide() {
+		final builder = builderFromSource(source('#deck16 autotile { format: connect16 tileSize: 8 demo: #886644, #664422
+				collide { 2: oneway top 2, 8: oneway bottom 1  10: full  5: oneway left 6: half top  3: oneway right 11..12: none } }
+			#m tilemap { tileset: plains size: 7, 3 legend { ".": grass } terrain: [".......", ".......", "......."]
+				layer things { legend { "d": deck, "u": deck flipY, "r": deck rot90, "p": plank, "h": hedge, "b": barge }
+					rows: ["dur p  ", "hh     ", " b     "] } }',
+			'cell deck { collide: oneway top 3 } cell plank { collide: oneway top } cell hedge { autotile: deck16 } cell barge { size: 2, 1 collide: oneway left 5 }',
+			'deck: 16, 8, 8, 8\nplank: 16, 8, 8, 8\nbarge: 0, 0, 16, 8'));
+		final map = builder.buildTilemap("m");
+		function shapeOf(cx:Int, cy:Int):String {
+			final c = map.collisionAt(cx, cy);
+			return c == null ? "none" : c.shape + " " + c.side;
+		}
+		Assert.equals("oneway top", shapeOf(0, 0), "an inset leaves the shape a oneway with its side");
+		Assert.same([0.0, 3.0, 8.0, 3.0, 8.0, 8.0, 0.0, 8.0], map.collisionAt(0, 0)?.points, "from its surface, 3 px below the cell's top, to the cell's bottom");
+		Assert.equals("oneway bottom", shapeOf(1, 0), "flipped: solid to what comes in from below");
+		Assert.same([8.0, 0.0, 16.0, 0.0, 16.0, 5.0, 8.0, 5.0], map.collisionAt(1, 0)?.points, "its surface 3 px above the cell's bottom");
+		Assert.equals("oneway right", shapeOf(2, 0), "turned a quarter");
+		Assert.same([16.0, 0.0, 21.0, 0.0, 21.0, 8.0, 16.0, 8.0], map.collisionAt(2, 0)?.points, "its surface 3 px in from the cell's right");
+		Assert.same([32.0, 0.0, 40.0, 0.0, 40.0, 8.0, 32.0, 8.0], map.collisionAt(4, 0)?.points, "with no inset: the whole cell, as before");
+		Assert.isFalse(map.solidAt(4, 6), "a point is never in a oneway, inset or not");
+		Assert.same([0.0, 10.0, 8.0, 10.0, 8.0, 16.0, 0.0, 16.0], map.collisionAt(0, 1)?.points, "an autotile's piece (joined east): its own inset");
+		Assert.equals("oneway bottom", shapeOf(1, 1));
+		Assert.same([8.0, 8.0, 16.0, 8.0, 16.0, 15.0, 8.0, 15.0], map.collisionAt(1, 1)?.points, "joined west: 1 px in from the bottom");
+		final barge = [13.0, 16.0, 24.0, 16.0, 24.0, 24.0, 13.0, 24.0];
+		Assert.same(barge, map.collisionAt(1, 2)?.points, "an object of two cells: in from the left of its footprint");
+		Assert.same(barge, map.collisionAt(2, 2)?.points, "from either of its cells");
+
+		// in an autotile's collide { } a number after the side is the inset, unless it is the next entry's index
+		final shapes = builder.autotileCollide("deck16");
+		Assert.equals("CollideOneWay(0,2)", Std.string(shapes?.get(2)));
+		Assert.equals("CollideOneWay(2,1)", Std.string(shapes?.get(8)), "a number followed by another entry's index is the inset");
+		Assert.equals("CollideOneWay(3,0)", Std.string(shapes?.get(5)), "6: is the next entry");
+		Assert.equals("CollideHalf(0)", Std.string(shapes?.get(6)));
+		Assert.equals("CollideOneWay(1,0)", Std.string(shapes?.get(3)), "11..12: is the next entry's range");
+		Assert.equals("CollideNone", Std.string(shapes?.get(11)));
+	}
+
+	@Test
+	public function testOneWayInsetErrors() {
+		function expect(fragment:String, src:String, ?pos:haxe.PosInfos) {
+			final error = parseExpectingError(src);
+			Assert.notNull(error, 'expected an error with "$fragment"', pos);
+			if (error != null) Assert.stringContains(fragment, error, pos);
+		}
+		final ts = (cell:String) -> '#t tileset { tileSize: 8 atlas: "fp" terrain g { cells: "grass" } cell a { $cell } }';
+		Assert.isNull(parseExpectingError(ts("collide: oneway top 7")), "an inset up to a pixel short of the cell");
+		Assert.isNull(parseExpectingError(ts("collide: oneway top 0")), "0: the side itself");
+		expect("cell a: collide: oneway top 8 sets its surface 8 px in from the top, and its cell is 8 px high: an inset is less than that", ts("collide: oneway top 8"));
+		expect("cell a: collide: oneway left is followed by how many pixels its surface is set in from that side, 0 or more; got -1", ts("collide: oneway left -1"));
+		expect("cell a: collide: oneway top is followed by how many whole pixels its surface is set in from that side; got 2.5", ts("collide: oneway top 2.5"));
+		Assert.isNull(parseExpectingError(ts("size: 2, 1 collide: oneway left 15")), "an object's box is its footprint");
+		expect("cell a: collide: oneway left 16 sets its surface 16 px in from the left, and its footprint is 16 px wide", ts("size: 2, 1 collide: oneway left 16"));
+		expect("cell a: collide: oneway bottom 8 sets its surface 8 px in from the bottom, and its footprint is 8 px high", ts("size: 2, 1 collide: oneway bottom 8"));
+		expect("terrain w: collide: oneway bottom 9", '#t tileset { tileSize: 8 atlas: "fp" terrain w { cells: "grass" collide: oneway bottom 9 } }');
+		expect("rise 1 left: collide: oneway right 8",
+			'#t tileset { tileSize: 8 atlas: "fp" edge: e terrain g { cells: "grass" } rise 1 { side: "grass" left: "grass" span: 1 collide { left: oneway right 8 } } }');
+		expect("terrain w: collide: on the isometric grid is full or none",
+			'#t tileset { grid: isometric, 32, 16 atlas: "fp" terrain w { cells: "grass" collide: oneway top 2 } }');
+		expect("autotile collide 3: collide: oneway top 8 sets its surface 8 px in from the top, and its piece is 8 px high",
+			'#a autotile { format: blob47 tileSize: 8 demo: #fff, #000 collide { 3: oneway top 8 } }');
+		// a tileSize the parser cannot read as a number: the builder's to check
+		Assert.equals("autotile_collide", builderErrorCode(() -> builderFromSource('#a autotile { format: blob47 tileSize: 4 * 2 demo: #fff, #000 collide { 3: oneway top 8 } }')
+			.autotileHasPiece("a", 3)));
+	}
+
+	@Test
+	public function testAPieceDrawnInAnothersPlaceHasThatPiecesShape() {
+		// a pond whose sheet has three pieces: the middle, the lone one and the top edge; every other
+		// index draws the closest of them, and collides as the one it draws
+		final middle = Autotile.getBlob47Index(255);
+		final top = Autotile.getBlob47Index(Autotile.E | Autotile.SE | Autotile.S | Autotile.SW | Autotile.W);
+		final left = Autotile.getBlob47Index(Autotile.N | Autotile.NE | Autotile.E | Autotile.SE | Autotile.S);
+		final mapping:Map<Int, Int> = [middle => middle, 0 => 0, top => top];
+		final shapes:Map<Int, String> = [middle => "full", 0 => "slope ne", top => "half bottom"];
+		final map = builderFromSource(source('
+			#pond autotile { format: blob47 tileSize: 8 tiles: generated(color(8, 8, #2A4A9A)) generated(color(8, 8, #4A78D0)) generated(color(8, 8, #6A98F0))
+				allowPartialMapping: true mapping: [' + middle + ': 0, 0: 1, ' + top + ': 2]
+				collide { ' + middle + ': full  0: slope ne  ' + top + ': half bottom  ' + left + ': half left } }
+			#c tileset { tileSize: 8 atlas: "fp" terrain grass { cells: "grass" } terrain pond { autotile: pond collide: oneway top } }
+			#m tilemap { tileset: c size: 5, 5 legend { ".": grass, "p": pond }
+				terrain: [".....", ".ppp.", ".ppp.", ".ppp.", "....."] }')).buildTilemap("m");
+		function shapeOf(cx:Int, cy:Int):String {
+			final c = map.collisionAt(cx, cy);
+			return c == null ? "none" : c.shape + (c.side != null ? " " + c.side : "") + " from " + c.from;
+		}
+		var fellBack = 0;
+		for (cy in 1...4)
+			for (cx in 1...4) {
+				var mask = 0;
+				inline function pond(dx:Int, dy:Int, bit:Int)
+					if (cx + dx >= 1 && cx + dx <= 3 && cy + dy >= 1 && cy + dy <= 3) mask |= bit;
+				pond(0, -1, Autotile.N);
+				pond(1, -1, Autotile.NE);
+				pond(1, 0, Autotile.E);
+				pond(1, 1, Autotile.SE);
+				pond(0, 1, Autotile.S);
+				pond(-1, 1, Autotile.SW);
+				pond(-1, 0, Autotile.W);
+				pond(-1, -1, Autotile.NW);
+				final index = Autotile.getBlob47Index(mask);
+				if (index == left)
+					continue;
+				final drawn = Autotile.getBlob47FallbackChain(index, mapping).result;
+				if (drawn != index) fellBack++;
+				Assert.equals(shapes.get(drawn) + " from autotile pond " + index, shapeOf(cx, cy),
+					'the cell at $cx, $cy works out piece $index and draws $drawn: that piece\'s shape, under its own index');
+			}
+		Assert.equals(6, fellBack, "every piece but the middle, the top edge and the left edge draws another's");
+		Assert.equals("half left from autotile pond " + left, shapeOf(1, 2), "an index with a shape written for it keeps it, though it draws another's tile");
+
+		// a layer's cell drawn by a connect16 autotile with two pieces
+		final fenceMapping:Map<Int, Int> = [10 => 10, 5 => 5];
+		final fenceShapes:Map<Int, String> = [10 => "half top", 5 => "half left"];
+		final hedges = builderFromSource(source('#hedge16 autotile { format: connect16 tileSize: 8 tiles: generated(color(8, 8, #886644)) generated(color(8, 8, #664422))
+				allowPartialMapping: true mapping: [10: 0, 5: 1] collide { 10: half top  5: half left } }
+			#m tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."]
+				layer hedge { legend { "h": hedge } rows: ["hh ", "h  ", "   "] } }', 'cell hedge { autotile: hedge16 }')).buildTilemap("m");
+		for (at in [{cx: 0, cy: 0, index: 6}, {cx: 1, cy: 0, index: 8}, {cx: 0, cy: 1, index: 1}]) {
+			final drawn = Autotile.getConnect16FallbackChain(at.index, fenceMapping).result;
+			final c = hedges.collisionAt(at.cx, at.cy);
+			Assert.equals(fenceShapes.get(drawn) + " from autotile hedge16 " + at.index, c == null ? "none" : c.shape + " " + c.side + " from " + c.from,
+				"a hedge's piece " + at.index + " draws " + drawn);
+		}
+	}
+
+	@Test
 	public function testAnObjectOfSeveralCellsHasItsShapeInItsWholeFootprint() {
 		final map = builderFromSource(source('#m tilemap { tileset: plains size: 4, 3 legend { ".": grass } terrain: ["....", "....", "...."]
 			layer things { legend { "h": hut } rows: ["    ", "    ", " h  "] } }', 'cell hut { size: 2, 2 anchor: 0, 1 collide: half bottom }', 'hut: 0, 0, 16, 16')).buildTilemap("m");
@@ -4464,6 +4591,69 @@ class TilemapTest extends BuilderTestBase {
 		return o == null ? null : {x: o.x, y: o.y, width: o.width, height: o.height};
 	}
 
+	/** A map seen from the side: ground with a gap and a pool, a wall each end, a ledge in the air, air (no terrain) elsewhere. **/
+	static function sideViewSource(layers:String, ?extraTileset:String = ""):String {
+		return source('#m tilemap { tileset: plains size: 8, 6 legend { "#": grass, "~": water, " ": none }
+			terrain: [
+				"       #",
+				"   ##   ",
+				"        ",
+				"#    ~~#",
+				"###  ###",
+				"########"]
+			' + layers + ' }', extraTileset);
+	}
+
+	@Test
+	public function testARuleIsPlacedOnAnEmptyCellAndByTheNeighbourInOneDirection() {
+		final map = builderFromSource(sideViewSource('
+			layer pebbles { rule { on: none  below: grass  cell: flower } }
+			layer moss { rule { on: grass  above: none  cell: stairs } }
+			layer reeds { rule { on: grass  not above: water  cell: flower } }
+			layer brackets { rule { on: none  left: grass  not right: grass  cell: roof } }
+			layer ends { rule { on: grass  left: none  cell: roof } }')).buildTilemap("m");
+		final pebbles = ["...ff...", "........", "f......f", ".ff.....", "...ff...", "........"];
+		final moss = [".......s", "...ss...", "........", "s......s", ".ss.....", "...ss..."];
+		Assert.same(pebbles, layerRows(map, "pebbles"), "on: none, below: grass: only in the air right over grass (not over the water, nor over the gap)");
+		Assert.same(moss, layerRows(map, "moss"),
+			"on: grass, above: none: the grass with air over it, the top row's too (outside the map is none); not under the pool, nor down a wall's face");
+		Assert.same([".......f", "...ff...", "........", "f......f", "fff....f", "ffffffff"], layerRows(map, "reeds"),
+			"not above: water: every grass cell but the two under the pool");
+		Assert.same(["........", ".....r..", "........", ".r......", "...r....", "........"], layerRows(map, "brackets"),
+			"left: and not right: together: air with grass on its left and none on its right");
+		Assert.same([".......r", "...r....", "........", "r.......", "r....r..", "r......."], layerRows(map, "ends"),
+			"left: none: air on its left, the map's left border too");
+
+		// a change: the wall grows a cell, the rules' cells about it placed again
+		map.setTerrain(1, 3, "#");
+		Assert.same(["...ff...", "........", "ff.....f", "..f.....", "...ff...", "........"], layerRows(map, "pebbles"), "the pebble now over the new cell");
+		Assert.same([".......s", "...ss...", "........", "ss.....s", "..s.....", "...ss..."], layerRows(map, "moss"), "moss on the new top, none under it");
+		map.setTerrain(1, 3, " ");
+		Assert.same(pebbles, layerRows(map, "pebbles"), "and back");
+		Assert.same(moss, layerRows(map, "moss"));
+	}
+
+	@Test
+	public function testARulesNeighboursOutsideTheMapAreNoneAndAnObjectIsTestedFromItsAnchor() {
+		// seen from above: grass with one hole
+		final map = builderFromSource(source('#m tilemap { tileset: plains size: 7, 7 legend { ".": grass, " ": none }
+			terrain: [".......", ".......", ".......", "... ...", ".......", ".......", "......."]
+			layer rim {
+				rule { on: grass  beside: none  cell: roof }
+				rule { on: grass  not beside: none  cell: flower }
+			} }')).buildTilemap("m");
+		Assert.same(["rrrrrrr", "rfffffr", "rfrrrfr", "rfr.rfr", "rfrrrfr", "rfffffr", "rrrrrrr"], layerRows(map, "rim"),
+			"beside: none: around the hole and all along the border; not beside: none: the rest");
+
+		// a tree of 2x2 cells, its anchor the lower left: below: is read from the anchor alone, on: for all four
+		final trees = builderFromSource(sideViewSource('layer trees { rule { on: none  below: grass  cell: tree } }', 'cell tree { size: 2, 2 }')).buildTilemap("m");
+		Assert.same({x: 0, y: 1, width: 2, height: 2}, objectBox(trees.objectAt("trees", 1, 1)),
+			"its anchor stands over the left wall; the cell beside it has air below, and the tree is placed all the same");
+		Assert.same({x: 2, y: 2, width: 2, height: 2}, objectBox(trees.objectAt("trees", 3, 2)), "the next one that fits: four cells of air, grass under its anchor");
+		Assert.isNull(trees.objectAt("trees", 3, 0), "over the ledge it would reach out of the map: on: is a cell of the map");
+		Assert.isNull(trees.objectAt("trees", 4, 4), "none in the gap: from one anchor it runs into the tree before it, from the other into the ground");
+	}
+
 	@Test
 	public function testRuleErrors() {
 		function expect(fragment:String, layer:String, ?pos:haxe.PosInfos) {
@@ -4480,6 +4670,10 @@ class TilemapTest extends BuilderTestBase {
 		expect("layer p: rule: cell: flower is given twice", "rule { on: grass cell: flower | flower }");
 		expect("layer p: rule: on: grass is given twice", "rule { on: grass, grass cell: flower }");
 		expect("layer p: rule: unexpected property", "rule { on: grass cell: flower near: water }");
+		expect("layer p: rule: above: is given twice", "rule { on: grass above: none above: water cell: flower }");
+		expect("layer p: rule: not left: is given twice", "rule { on: grass not left: none left: dirt not left: water cell: flower }");
+		expect("layer p: rule: below: none is given twice", "rule { on: grass below: none, none cell: flower }");
+		expect("layer p: rule: not is followed by beside:, above:, below:, left: or right:", "rule { on: grass not on: water cell: flower }");
 		expect("layer p: seed: is for its rules' draws", "seed: 3");
 		expect("layer p: on: corners has its posts written in its rows", 'on: corners legend { "f": flower } rows: ["   ", "   "] rule { on: grass cell: flower }');
 		Assert.isNull(parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
@@ -4487,6 +4681,31 @@ class TilemapTest extends BuilderTestBase {
 			"every property; a rule's layer needs no rows");
 		Assert.equals("tilemap_rule", builderErrorCode(() -> builderFromSource(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
 			layer p { rule { on: lava cell: flower } } }')).buildTilemap("m")), "a terrain the tileset has not");
+		Assert.isNull(parseExpectingError(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."]
+			layer p { rule { on: none, grass above: none, water not above: dirt below: grass not below: none left: none not left: water right: dirt Not Right: water
+				beside: none not beside: none cell: flower } } }')), "every direction and its not form, none in every list");
+
+		function ruleError(map:String):Null<BuilderError> {
+			try {
+				builderFromSource(source(map)).buildTilemap("m");
+			} catch (e:BuilderError)
+				return e;
+			return null;
+		}
+		final unknown = ruleError('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass } terrain: [".."] layer p { rule { on: grass not below: lava cell: flower } } }');
+		Assert.equals("tilemap_rule", unknown?.code);
+		Assert.stringContains("has not below: lava, which is not a terrain of tileset", unknown?.message ?? "");
+		final hex = ruleError('#h tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" } }
+			#m tilemap { tileset: h size: 2, 1 legend { ".": w } terrain: [".."] layer p { rule { on: w above: none cell: flower } } }');
+		Assert.equals("tilemap_rule", hex?.code, "a direction of the screen is the square grid's");
+		Assert.stringContains("has above:, the cell's one neighbour that way on the screen, which is for the square grid; on the hex grid", hex?.message ?? "");
+		final iso = ruleError('#i tileset { grid: isometric, 32, 16 atlas: "fp" terrain w { cells: "grass" } }
+			#m tilemap { tileset: i size: 2, 1 legend { ".": w } terrain: [".."] layer p { rule { on: w not left: w cell: flower } } }');
+		Assert.equals("tilemap_rule", iso?.code);
+		Assert.stringContains("has not left:, the cell's one neighbour that way on the screen, which is for the square grid; on the isometric grid", iso?.message ?? "");
+		Assert.isNull(ruleError('#h tileset { grid: hex, 32, 28, pointy, odd atlas: "fp" terrain w { cells: "grass" } }
+			#m tilemap { tileset: h size: 2, 1 legend { ".": w } terrain: [".."] layer p { rule { on: w beside: none cell: flower } } }'),
+			"beside: none on any grid");
 	}
 
 	// ===== Flipped and turned cells =====

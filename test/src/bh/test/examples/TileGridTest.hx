@@ -512,7 +512,7 @@ class TileGridTest extends utest.Test {
 			Assert.equals(9, solid, shape + ": every cell's middle is solid");
 		}
 		final c = map.centerOf(1, 1);
-		@:privateAccess map.terrainCollide[0] = CollideOneWay(0);
+		@:privateAccess map.terrainCollide[0] = CollideOneWay(0, 0);
 		Assert.isFalse(map.solidAt(c.x, c.y), "a one-way cell is read with collisionAt, on every grid");
 		@:privateAccess map.terrainCollide[0] = CollideNone;
 		Assert.isFalse(map.solidAt(c.x, c.y));

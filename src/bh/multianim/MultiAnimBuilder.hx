@@ -3662,8 +3662,11 @@ class MultiAnimBuilder {
 	 *  lifetime: multiParserResult never changes (hot reload creates a new builder). */
 	// Per autotile index, its tiles: one, or several drawn by turns (`mapping: [15: 7 | 8 | 9]`), each turned as its mapping says
 	var autotileTileCache:Map<String, Array<Null<Array<AutotileTile>>>> = [];
-	// Per autotile index, beside `autotileTileCache`: whether `allowPartialMapping` drew another's tile for it (`autotileHasPiece`)
-	var autotileFallbackCache:Map<String, Array<Bool>> = [];
+	// Per autotile index, beside `autotileTileCache`: the index whose tile it draws, another's where
+	// `allowPartialMapping` drew the closest mapped tile for it (`autotileHasPiece`, `autotileCollide`)
+	var autotileDrawnCache:Map<String, Array<Int>> = [];
+	// An autotile's `collide { }` with the shapes its fallen-back indices take (`autotileCollide`)
+	var autotileCollideCache:Map<String, Map<Int, bh.multianim.MultiAnimParser.TileCollide>> = [];
 	var incrementalMode:Bool = false;
 	/** Set true while iterating a constant-count repeatable body in incremental mode (the loop has
 	 *  no settable-param dependency, so `hasIncrementalRepeat` is false but `incrementalMode` stays
@@ -10504,8 +10507,8 @@ class MultiAnimBuilder {
 		final tiles = getAutotileTiles(name, at.node, at.def);
 		if (index < 0 || index >= tiles.length)
 			return false;
-		final fallbacks = autotileFallbackCache.get(name);
-		return fallbacks == null || !fallbacks[index];
+		final drawn = autotileDrawnCache.get(name);
+		return drawn == null || drawn[index] == index;
 	}
 
 	/** The format of an autotile of this file; `missing_ref` for a name it has not. */
@@ -10513,9 +10516,32 @@ class MultiAnimBuilder {
 		return getAutotileDef(name).def.format;
 	}
 
-	/** An autotile's shapes by piece (`collide { }`), or null; `missing_ref` for a name the file has not. */
+	/**
+		An autotile's shapes by piece (`collide { }`), or null; `missing_ref` for a name the file has not.
+		With `allowPartialMapping`, an index that draws another's tile and has no shape written for it
+		has that index's shape: the shape goes with the piece drawn. One written for it stays.
+	**/
 	public function autotileCollide(name:String):Null<Map<Int, bh.multianim.MultiAnimParser.TileCollide>> {
-		return getAutotileDef(name).def.collide;
+		final at = getAutotileDef(name);
+		final written = at.def.collide;
+		if (written == null || at.def.allowPartialMapping != true)
+			return written;
+		final cached = autotileCollideCache.get(name);
+		if (cached != null)
+			return cached;
+		getAutotileTiles(name, at.node, at.def);
+		final shapes = written.copy();
+		final drawn = autotileDrawnCache.get(name);
+		if (drawn != null)
+			for (i in 0...drawn.length) {
+				if (drawn[i] == i || written.exists(i))
+					continue;
+				final shape = written.get(drawn[i]);
+				if (shape != null)
+					shapes.set(i, shape);
+			}
+		autotileCollideCache.set(name, shapes);
+		return shapes;
 	}
 
 	function getAutotileDef(name:String):{node:Node, def:AutotileDef} {
@@ -11249,6 +11275,15 @@ class MultiAnimBuilder {
 		final tileSize = resolveAsInteger(def.tileSize);
 		if (tileSize <= 0)
 			throw builderErrorAt(node, 'autotile "$name": tileSize must be > 0, got $tileSize');
+		// a one-way piece's surface is set in short of its tile's far side (the parser checks a tileSize written as a number)
+		final written = def.collide;
+		if (written != null)
+			for (k => shape in written)
+				switch shape {
+					case CollideOneWay(_, inset) if (inset >= tileSize):
+						throw builderErrorAt(node, 'autotile "$name": collide { } gives index $k a oneway set in $inset px, and its tiles are $tileSize px: an inset is less than that', "autotile_collide");
+					default:
+				}
 
 		final source = resolveAutotileSource(name, node, def, tileSize);
 
@@ -11293,13 +11328,15 @@ class MultiAnimBuilder {
 			return {sources: sources, turned: t != null ? t : [for (_ in sources) 0]};
 		}
 		final tiles:Array<Null<Array<AutotileTile>>> = [];
-		final fellBack:Array<Bool> = [for (_ in 0...count) false];
+		// the index each index draws: its own, or the one it fell back to
+		final drawn:Array<Int> = [for (i in 0...count) i];
 		for (i in 0...count) {
 			var found = sourcesOf(i);
 			// corner index 0 is drawn as nothing: never a fallback's
 			if (found == null && partial && i != optionalIndex) {
-				found = sourcesOf(fallbackOf(i));
-				fellBack[i] = true;
+				final from = fallbackOf(i);
+				found = sourcesOf(from);
+				drawn[i] = from;
 			}
 			if (found == null) {
 				if (i == optionalIndex) {
@@ -11350,7 +11387,7 @@ class MultiAnimBuilder {
 			tiles.push(missing ? null : variants);
 		}
 		autotileTileCache.set(name, tiles);
-		autotileFallbackCache.set(name, fellBack);
+		autotileDrawnCache.set(name, drawn);
 		return tiles;
 	}
 
