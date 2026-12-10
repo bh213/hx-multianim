@@ -1,1 +1,1 @@
-PASS: 3D tile checks, 151 categories (820s)
+PASS: 3D tile checks, 151 categories (482s)
