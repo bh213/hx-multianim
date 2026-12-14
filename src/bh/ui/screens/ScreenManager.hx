@@ -487,6 +487,8 @@ class ScreenManager {
 		fitModalOverlayToScene();
 		// Shaders move by the game's own time: the dt it gives, slowed or stopped as it is
 		bh.base.ShaderClock.advance(dt);
+		// and so do the integration points in the scene (`ext`), on the same dt
+		bh.multianim.Extensions.advance(dt);
 		stepStageFade(dt);
 		tweens.update(dt);
 		audio.update(dt);

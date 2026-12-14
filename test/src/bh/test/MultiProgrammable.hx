@@ -523,6 +523,57 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/108-applyParamUpdate/applyParamUpdate.manim", "applyParamUpdate")
 	public var applyParamUpdate;
 
+	@:manim("test/examples/215-extension/extension.manim", "extHero")
+	public var extHero;
+
+	@:manim("test/examples/215-extension/extension.manim", "extFlow")
+	public var extFlow;
+
+	@:manim("test/examples/215-extension/extension.manim", "extRepeat")
+	public var extRepeat;
+
+	@:manim("test/examples/215-extension/extension.manim", "extArms")
+	public var extArms;
+
+	@:manim("test/examples/215-extension/extension.manim", "extLook")
+	public var extLook;
+
+	@:manim("test/examples/215-extension/extension.manim", "extLivePoint")
+	public var extLivePoint;
+
+	@:manim("test/examples/215-extension/extension.manim", "extNested")
+	public var extNested;
+
+	@:manim("test/examples/215-extension/extension.manim", "extSwitch")
+	public var extSwitch;
+
+	@:manim("test/examples/215-extension/extension.manim", "extNamedColor")
+	public var extNamedColor;
+
+	@:manim("test/examples/215-extension/extension.manim", "extArmInput")
+	public var extArmInput;
+
+	@:manim("test/examples/215-extension/extension.manim", "extMixed")
+	public var extMixed;
+
+	@:manim("test/examples/215-extension/extension.manim", "extGrid")
+	public var extGrid;
+
+	@:manim("test/examples/215-extension/extension.manim", "extGridN")
+	public var extGridN;
+
+	@:manim("test/examples/215-extension/extension.manim", "extNames")
+	public var extNames;
+
+	@:manim("test/examples/215-extension/extension.manim", "extNamesAsNumber")
+	public var extNamesAsNumber;
+
+	@:manim("test/examples/215-extension/extension.manim", "extMoved")
+	public var extMoved;
+
+	@:manim("test/examples/215-extension/extension.manim", "extRepeatN")
+	public var extRepeatN;
+
 	@:manim("test/examples/122-codegenOverlappingApply/codegenOverlappingApply.manim", "codegenOverlappingApply")
 	public var codegenOverlappingApply;
 
@@ -1042,6 +1093,21 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPoint")
 	public var cpExtraPoint;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPointNested")
+	public var cpExtraPointNested;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPointFlat")
+	public var cpExtraPointFlat;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPointState")
+	public var cpExtraPointState;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPointMoved")
+	public var cpExtraPointMoved;
+
+	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpExtraPointChain")
+	public var cpExtraPointChain;
 
 	@:manim("test/examples/164-codegenParityReview/codegenParityReview.manim", "cpAutotileIdx")
 	public var cpAutotileIdx;

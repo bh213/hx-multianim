@@ -131,6 +131,13 @@ function Format-TestResults($content, $Label) {
         Write-Host " - $reason" -ForegroundColor $reasonColor
     }
 
+    # Visual tests expected to fail (a known fault upstream), named on every run
+    $expected = [regex]::Matches($content, '^visual_expected_failure:\s*(.+)$', 'Multiline')
+    foreach ($m in $expected) {
+        Write-Host "  EXPECTED FAILURE " -ForegroundColor DarkYellow -NoNewline
+        Write-Host $m.Groups[1].Value.Trim() -ForegroundColor Yellow
+    }
+
     # Macro mismatch details
     $macroDetails = [regex]::Matches($content, '^\s+macro_detail:\s*(.+)$', 'Multiline')
     foreach ($m in $macroDetails) {

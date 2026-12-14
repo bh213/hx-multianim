@@ -17,6 +17,10 @@ typedef ShaderParamInfo = {
 	?unit:String,
 	?label:String,
 	?choices:Array<String>,
+	/** An integration point's input whose value is a name of one of the point's outputs, a list of names
+	 *  (`animationNames`): checked once the file is loaded, an unknown name an error listing those it has. Of a
+	 *  `CFList` each item, of a `CFMap` each key. */
+	?namesOf:String,
 };
 
 /**
@@ -288,7 +292,8 @@ class ShaderCatalog {
 		return find(name) != null;
 	}
 
-	/** The type's name as a tool says it: `float`, `color`, `bool`, `int`, `word`, `palette`. **/
+	/** The type's name as a tool says it: `float`, `color`, `bool`, `int`, `word`, `palette`; an integration point's
+		`string`, `list`, `map`. **/
 	public static function typeName(type:CustomFilterArgType):String {
 		return switch type {
 			case CFFloat: "float";
@@ -297,6 +302,9 @@ class ShaderCatalog {
 			case CFInt: "int";
 			case CFWord: "word";
 			case CFPalette: "palette";
+			case CFString: "string";
+			case CFList: "list";
+			case CFMap: "map";
 		};
 	}
 }

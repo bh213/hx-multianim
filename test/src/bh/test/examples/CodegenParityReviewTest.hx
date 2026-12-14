@@ -868,6 +868,84 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		Assert.equals(210, Math.round(at.y));
 	}
 
+	// marine.anim idle: targeting -1, -12 facing l, 5, -12 facing r; the element at 100, 200
+	function checkExtraPointFollowsTheArm(live:bh.multianim.LiveProgrammable, label:String):Void {
+		function at():String {
+			final m = live.getNamedDrawn("mark");
+			return m == null ? "none" : Math.round(m.x) + "," + Math.round(m.y);
+		}
+		Assert.equals("105,188", at(), '$label: the arm drawn');
+		// the position follows the arm drawn
+		live.setParameter("dir", "l");
+		Assert.equals("99,188", at(), '$label: the other arm\'s element, on the change of arm alone');
+		// and is worked out again on a param it uses
+		live.setParameter("dx", 1);
+		Assert.equals("100,188", at(), '$label: the other arm\'s element, not the hidden one\'s');
+		live.setParameter("dir", "r");
+		Assert.equals("106,188", at(), '$label: and back');
+		live.setParameter("dx", 0);
+		Assert.equals("105,188", at(), '$label: and back');
+	}
+
+	static function drawnAt(live:bh.multianim.LiveProgrammable, name:String):String {
+		final m = live.getNamedDrawn(name);
+		return m == null ? "none" : Math.round(m.x) + "," + Math.round(m.y);
+	}
+
+	// A position that reads an element's extra point follows the element
+	function checkExtraPointFollowsTheState(live:bh.multianim.LiveProgrammable, label:String):Void {
+		Assert.equals("105,188", drawnAt(live, "mark"), label);
+		Assert.equals("0,105", drawnAt(live, "markX"), label);
+		live.setParameter("dir", "l");
+		Assert.equals("99,188", drawnAt(live, "mark"), '$label: the point of the state the param gives the element');
+		Assert.equals("0,99", drawnAt(live, "markX"), '$label: as a value too');
+		live.setParameter("dir", "r");
+		Assert.equals("105,188", drawnAt(live, "mark"), '$label: and back');
+	}
+
+	@Test
+	public function testExtraPointFollowsTheElementsState():Void {
+		checkExtraPointFollowsTheState(BuilderTestBase.buildFromFile(FIXTURE, "cpExtraPointState", null, Incremental), "builder");
+		checkExtraPointFollowsTheState(cast createMp().cpExtraPointState.create(), "codegen");
+	}
+
+	function checkExtraPointFollowsThePlace(live:bh.multianim.LiveProgrammable, label:String):Void {
+		Assert.equals("105,188", drawnAt(live, "mark"), label);
+		live.setParameter("px", 110);
+		Assert.equals("115,188", drawnAt(live, "mark"), '$label: the point where the element stands now');
+		Assert.equals("0,115", drawnAt(live, "markX"), '$label: as a value too');
+	}
+
+	@Test
+	public function testExtraPointFollowsTheElementsPlace():Void {
+		checkExtraPointFollowsThePlace(BuilderTestBase.buildFromFile(FIXTURE, "cpExtraPointMoved", null, Incremental), "builder");
+		checkExtraPointFollowsThePlace(cast createMp().cpExtraPointMoved.create(), "codegen");
+	}
+
+	function checkExtraPointThroughAnElement(live:bh.multianim.LiveProgrammable, label:String):Void {
+		Assert.equals("110,176", drawnAt(live, "mark"), label);
+		live.setParameter("px", 110);
+		Assert.equals("120,176", drawnAt(live, "mark"), '$label: the element it reads stands on a point that moved');
+	}
+
+	@Test
+	public function testExtraPointFollowsAnElementThatStandsOnAPoint():Void {
+		checkExtraPointThroughAnElement(BuilderTestBase.buildFromFile(FIXTURE, "cpExtraPointChain", null, Incremental), "builder");
+		checkExtraPointThroughAnElement(cast createMp().cpExtraPointChain.create(), "codegen");
+	}
+
+	@Test
+	public function testExtraPointOfAnElementInAnArm():Void {
+		checkExtraPointFollowsTheArm(BuilderTestBase.buildFromFile(FIXTURE, "cpExtraPointFlat", null, Incremental), "builder");
+		checkExtraPointFollowsTheArm(cast createMp().cpExtraPointFlat.create(), "codegen");
+	}
+
+	@Test
+	public function testExtraPointOfAnElementInAnArmThatIsAContainer():Void {
+		checkExtraPointFollowsTheArm(BuilderTestBase.buildFromFile(FIXTURE, "cpExtraPointNested", null, Incremental), "builder");
+		checkExtraPointFollowsTheArm(cast createMp().cpExtraPointNested.create(), "codegen");
+	}
+
 	function checkAutotileIndex(setParameter:(String, Dynamic) -> Void, root:h2d.Object, label:String):Void {
 		final before = BuilderTestBase.findVisibleBitmapDescendants(root)[0].tile;
 		setParameter("i", 5);

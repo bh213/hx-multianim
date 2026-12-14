@@ -86,6 +86,29 @@ class LiveProgrammableTools {
 		return false;
 	}
 
+	/** Of several objects of one name (one an `@()` arm): the index of the one drawn under `root`, else of the
+	 *  first in `root`'s tree, else of the first that has a parent, else 0. An arm that is a container counts:
+	 *  an element inside a hidden one has a parent and is not drawn. */
+	public static function drawnIndexOf(objects:Array<h2d.Object>, ?root:Null<h2d.Object>):Int {
+		var inTree = -1;
+		var parented = -1;
+		for (i in 0...objects.length) {
+			// (generated code passes a field not made yet, a hidden arm's, as null)
+			final o:Null<h2d.Object> = objects[i];
+			if (o == null)
+				continue;
+			if (root != null) {
+				if (isDrawnUnder(o, root))
+					return i;
+				if (inTree < 0 && isAttachedTo(o, root))
+					inTree = i;
+			}
+			if (parented < 0 && o.parent != null)
+				parented = i;
+		}
+		return inTree >= 0 ? inTree : (parented >= 0 ? parented : 0);
+	}
+
 	/** The `names`-map key for a name with optional indices. */
 	public static inline function namedKey(name:String, ?index:Null<Int>, ?indexY:Null<Int>):String {
 		return if (indexY != null) '$name $index $indexY' else if (index != null) '$name $index' else name;

@@ -43,6 +43,8 @@ import bh.stateanim.AnimParser;
 	  `music.click => "…"` metadata (such a key's click plays no `ui.click`).
 	- `soundFiles`: the files the file's own `#name sounds { }` and `#name music { }` blocks name
 	  (`file:`, `files:`, a layer's files, a track's file). A `#name mix { }` block names nothing.
+	- `exts`: the integration points the file places (`ext hero(…)`), each needing its library; `extFiles`
+	  the files their arguments name, by point (known when the point's description is, `ExtCatalog`).
 	- `uiSounds`: the keys of the `#ui` sounds bank the file's widgets and interactives play by default,
 	  having no `sound.<key>` of their own. The parse does not know which widget the host makes of a
 	  programmable, so it goes by the parameters each widget passes: an `interactive()` plays `click`
@@ -75,6 +77,11 @@ typedef ManimNeeds = {
 	 *  alias, then the tileset's name: the atlas is named in the imported file, so a tool that reads
 	 *  it lists them under that atlas. */
 	importCells:Map<String, Map<String, Array<String>>>,
+	/** The integration points the file places (`ext name(…)`), by name: each needs its library installed. */
+	exts:Array<String>,
+	/** The files each point's arguments name (its description's `files`, when the description is known here:
+	 *  described at compile time or registered, `ExtCatalog`), by the point's name. */
+	extFiles:Map<String, Array<String>>,
 };
 
 /**
@@ -166,6 +173,9 @@ class ManimNeedsTools {
 		n.music.sort(Reflect.compare);
 		n.soundFiles.sort(Reflect.compare);
 		n.uiSounds.sort(Reflect.compare);
+		n.exts.sort(Reflect.compare);
+		for (_ => files in n.extFiles)
+			files.sort(Reflect.compare);
 		for (_ => byTileset in n.importCells)
 			for (_ => cells in byTileset)
 				cells.sort(Reflect.compare);
@@ -184,6 +194,8 @@ class ManimNeedsTools {
 			soundFiles: n.soundFiles,
 			uiSounds: n.uiSounds,
 			importCells: n.importCells,
+			exts: n.exts,
+			extFiles: n.extFiles,
 		};
 	}
 
@@ -278,6 +290,8 @@ class ManimNeedsTools {
 	final soundFiles:Array<String> = [];
 	final uiSounds:Array<String> = [];
 	final importCells:Map<String, Map<String, Array<String>>> = [];
+	final exts:Array<String> = [];
+	final extFiles:Map<String, Array<String>> = [];
 	final cursors:Array<String> = [];
 	final ownSheets:Array<String> = [];
 	final ownCursors:Array<String> = [];
@@ -607,6 +621,7 @@ class ManimNeedsTools {
 			case NAMED_COORD(_, inner): coord(inner);
 			case WITH_OFFSET(base, x, y): coord(base); rv(x); rv(y);
 			case EXTRA_POINT_REF(_, _, fallback): coord(fallback);
+			case EXT_POINT(_, _):
 			case EXTRA_POINT_ANIM(filename, _, _, _, fallback):
 				add(anims, filename);
 				coord(fallback);
@@ -824,6 +839,31 @@ class ManimNeedsTools {
 				if (p.animFile != null)
 					add(anims, p.animFile);
 			case MASK(w, h): rv(w); rv(h);
+			case EXTENSION(pointName, args, _):
+				add(exts, pointName);
+				final info = ExtCatalog.find(pointName);
+				final defs = info == null ? null : ExtCatalog.inputsOfArgs(info, [for (a in args) a.name]);
+				for (n in 0...args.length) {
+					final a = args[n];
+					final keys = a.keys;
+					if (keys != null)
+						for (k in keys)
+							rv(k);
+					final def = defs == null ? null : defs[n];
+					if (info != null && def != null && ExtCatalog.isFile(info, def.name)) {
+						final files = names(a.value);
+						if (files != null) {
+							var list = extFiles.get(pointName);
+							if (list == null) {
+								list = [];
+								extFiles.set(pointName, list);
+							}
+							for (f in files)
+								add(list, f);
+						}
+					} else
+						rv(a.value);
+				}
 			case REPEAT(_, r): repeat(r);
 			case REPEAT2D(_, _, rx, ry): repeat(rx); repeat(ry);
 			case STATIC_REF(external, ref, parameters) | DYNAMIC_REF(external, ref, parameters):

@@ -240,17 +240,21 @@ class ProgrammableBuilder {
 	}
 
 	/** A named stateanim's point where it draws it (`MultiAnimBuilder.extraPointWhereDrawn`): of the
-	 *  name's elements (one per `@()` arm), the one in the scene graph, the first when none is; null
-	 *  when its animation has no such point. */
-	public static function extraPointOf(elements:Array<h2d.Object>, pointName:String):Null<bh.base.FPoint> {
-		var element:Null<h2d.Object> = null;
-		for (e in elements)
-			if (e != null && (element == null || (element.parent == null && e.parent != null)))
-				element = e;
+	 *  name's elements (one per `@()` arm), the one drawn under `root` (the instance), else the first in its
+	 *  tree, the first when none is; null when its animation has no such point. */
+	public static function extraPointOf(elements:Array<h2d.Object>, pointName:String, ?root:h2d.Object):Null<bh.base.FPoint> {
+		final element:Null<h2d.Object> = elements.length == 0 ? null
+			: elements[bh.multianim.LiveProgrammable.LiveProgrammableTools.drawnIndexOf(elements, root)];
 		if (element == null)
 			return null;
 		final pt = (cast element : bh.stateanim.AnimationSM).getExtraPoint(pointName);
 		return pt == null ? null : MultiAnimBuilder.extraPointWhereDrawn(element, pt.x, pt.y);
+	}
+
+	/** extraPointOf for a name with an element in an `@()` arm: by this name the codegen knows an update that is to
+	 *  run again after the visibility pass (ProgrammableCodeGen.readsLateExt). */
+	public static function extraPointOfDrawn(elements:Array<h2d.Object>, pointName:String, ?root:h2d.Object):Null<bh.base.FPoint> {
+		return extraPointOf(elements, pointName, root);
 	}
 
 	/** Whether the parameter `key` of programmable `name` (in the import `externalRef`, else this

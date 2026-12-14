@@ -336,6 +336,41 @@ layouts {
   bitmap(generated(color(5, 5, #FF0000))): $player.extraPoint("targeting")
 }
 
+// The drawn element in an arm that is a container: the point is that arm's element's, when the position is
+// worked out again (CodegenParityReviewTest)
+#cpExtraPointNested programmable(dir:[l, r]=r, dx:int=0) {
+  @(dir=>l) layers() {
+    #player stateanim("marine.anim", "idle", direction=>"l"): 100, 200
+  }
+  @else layers() {
+    #player stateanim("marine.anim", "idle", direction=>"r"): 100, 200
+  }
+  #mark bitmap(generated(color(5, 5, #FF0000))): $player.extraPoint("targeting").offset($dx, 0)
+}
+#cpExtraPointFlat programmable(dir:[l, r]=r, dx:int=0) {
+  @(dir=>l) #player stateanim("marine.anim", "idle", direction=>"l"): 100, 200
+  @else #player stateanim("marine.anim", "idle", direction=>"r"): 100, 200
+  #mark bitmap(generated(color(5, 5, #FF0000))): $player.extraPoint("targeting").offset($dx, 0)
+}
+// ... and follows the element: the state a param gives it, the place a param puts it at, as a position and
+// as a value
+#cpExtraPointState programmable(dir:[l, r]=r) {
+  #player stateanim("marine.anim", "idle", direction=>$dir): 100, 200
+  #mark bitmap(generated(color(5, 5, #FF0000))): $player.extraPoint("targeting")
+  #markX bitmap(generated(color(5, 5, #00FF00))): 0, $player.extraPoint("targeting").x
+}
+#cpExtraPointMoved programmable(px:int=100) {
+  #player stateanim("marine.anim", "idle", direction=>"r"): $px, 200
+  #mark bitmap(generated(color(5, 5, #FF0000))): $player.extraPoint("targeting")
+  #markX bitmap(generated(color(5, 5, #00FF00))): 0, $player.extraPoint("targeting").x
+}
+// ... through an element that stands on it
+#cpExtraPointChain programmable(px:int=100) {
+  #player stateanim("marine.anim", "idle", direction=>"r"): $px, 200
+  #gun stateanim("marine.anim", "idle", direction=>"r"): $player.extraPoint("targeting")
+  #mark bitmap(generated(color(5, 5, #FF0000))): $gun.extraPoint("targeting")
+}
+
 // A @final names the programmable a ref places by its value, and one that uses a param follows it,
 // in codegen as in the builder (CodegenParityReviewTest)
 #cpRefWide programmable() {

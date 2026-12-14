@@ -283,7 +283,7 @@
 			"patterns": [
 				{
 					"name": "entity.name.class.multianim",
-					"match": "\\b(programmable|stateanim|tileset|tilemap|stateAnim|flow|apply|text|richText|tileGroup|tilegroup|repeatable|repeatable2D|ninepatch|layers|placeholder|bitmap|point|interactive|pixels|palette|paths|particles|animatedPath|graphics|polygon|circle|ellipse|roundRect|roundrect|autotile|curves|data|mask|atlas2|slot|spacer|dynamicRef|staticRef|slotContent|slotcontent|cursor|sounds|mix|music)\\b"
+					"match": "\\b(programmable|stateanim|tileset|tilemap|stateAnim|flow|apply|text|richText|tileGroup|tilegroup|repeatable|repeatable2D|ninepatch|layers|placeholder|bitmap|point|interactive|pixels|palette|paths|particles|animatedPath|graphics|polygon|circle|ellipse|roundRect|roundrect|autotile|curves|data|mask|atlas2|slot|spacer|dynamicRef|staticRef|slotContent|slotcontent|cursor|sounds|mix|music|ext)\\b"
 				},
 				{
 					"name": "keyword.control.multianim",

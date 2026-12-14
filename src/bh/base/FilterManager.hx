@@ -287,6 +287,8 @@ class FilterManager {
 							throw 'Custom filter "$name" argument "' + def.name + '" names a palette, and none can be read here.';
 						values[def.name] = palette(Std.string(raw));
 					}
+				case CFString | CFList | CFMap:
+					throw 'Custom filter "$name" argument "' + def.name + '": a filter takes no ' + bh.multianim.ShaderCatalog.typeName(def.type) + '.';
 			}
 		}
 		return values;

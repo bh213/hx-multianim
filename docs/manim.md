@@ -1029,7 +1029,7 @@ bitmap(...): $player.extraPoint("bulletSpawn", fallback: 50, 50)
 bitmap(...): $player.extraPoint("bulletSpawn").offset(10, 0)
 ```
 
-* `$ref.extraPoint("pointName")` - position from current animation's extra point, where the element draws it: in the space the element is placed in, moved by its position and scaled and turned as it is (a marker placed at it sits on the art; do not add the element's position again). Of a name in several `@()` arms, the arm drawn is used
+* `$ref.extraPoint("pointName")` - position from current animation's extra point, where the element draws it: in the space the element is placed in, moved by its position and scaled and turned as it is (a marker placed at it sits on the art; do not add the element's position again). Of a name in several `@()` arms, the arm drawn is used. It follows the element: worked out again when a parameter turns it (`direction => $dir`), moves it (`pos: $px, 200`) or shows another arm of it; a stateanim moved from code is not followed
 * `$ref.extraPoint("pointName", fallback: coords)` - with fallback if point not found
 
 **Directly from an .anim file** (Mode 2):

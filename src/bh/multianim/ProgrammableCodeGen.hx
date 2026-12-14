@@ -94,6 +94,30 @@ class ProgrammableCodeGen {
 	// into it (FlowSpliceMarker), as by the builder
 	static var flowFieldNames:Map<String, Bool> = new Map();
 	static var namedElements:Map<String, Array<String>> = [];
+	// Each `ext` or stateanim named in the programmable to the params that decide what is read of it
+	// (collectExtFeeds, from the parse before anything is generated): what reads it ($hero.out(…), $hero.point(…),
+	// $player.extraPoint(…)) is updated on them (collectParamRefsImpl), after the element's own updates
+	static var extFeeds:Map<String, Array<String>> = new Map();
+	// Each `ext` named in the programmable to its point's handle type (null: Dynamic), for getExt and the typed
+	// getter: every one, also those the builder builds at run time (a @switch arm's, a runtime repeat's)
+	static var extNames:Map<String, Null<String>> = new Map();
+	// Those named `#name[$i]`
+	static var extIndexed:Map<String, Bool> = new Map();
+	// Those with an element generated here (a field): the others are found among what the builder built (extHostBody)
+	static var extStatic:Map<String, Bool> = new Map();
+	// An expression reads an ext the builder builds at run time: such updates run again after the visibility pass,
+	// which builds a @switch arm again or sets its inputs in place
+	static var lateExtUsed:Bool = false;
+	// Those with an element the builder builds at run time (a @switch arm's, a runtime repeat's), beside any
+	// generated here: read through what is built now, after the visibility pass too
+	static var extLate:Map<String, Bool> = new Map();
+	// Each to its point's name (its outputs' types)
+	static var extPoints:Map<String, String> = new Map();
+	// An expression reads the extra point of a stateanim in an `@()` arm (extraPointOfExpr): such updates run again
+	// after the visibility pass, which makes the element of an arm hidden so far
+	static var extraPointLateUsed:Bool = false;
+	// Each element's field to the field it is placed in (the visibility conditions an ext sits under)
+	static var fieldParents:Map<String, String> = new Map();
 	// node: the site — an index may recur in mutually exclusive arms (get_name answers with the shown one)
 	static var indexedNamedElements:Map<String, Array<{index:Int, fieldName:String, node:Node}>> = new Map();
 	static var indexed2DNamedElements:Map<String, Array<{indexX:Int, indexY:Int, fieldName:String, node:Node}>> = new Map();
@@ -246,6 +270,15 @@ class ProgrammableCodeGen {
 		repeatSinkFields = [];
 		currentRepeatSinkField = null;
 		namedElements = [];
+		extFeeds = new Map();
+		extNames = new Map();
+		extIndexed = new Map();
+		extStatic = new Map();
+		lateExtUsed = false;
+		extLate = new Map();
+		extPoints = new Map();
+		extraPointLateUsed = false;
+		fieldParents = new Map();
 		indexedNamedElements = new Map();
 		indexed2DNamedElements = new Map();
 		slotEntries = [];
@@ -759,6 +792,8 @@ class ProgrammableCodeGen {
 
 		// Process children — parentField=null means add directly to this (the h2d.Object root)
 		rootCtorExprs = constructorExprs;
+		if (rootNode.children != null)
+			collectExtFeeds(rootNode.children, []);
 		if (rootNode.children != null && rootTileGroupField == null)
 			processChildren(rootNode.children, rootParentField, instanceFields, constructorExprs, null, pos);
 		rootCtorExprs = null;
@@ -1044,10 +1079,18 @@ class ProgrammableCodeGen {
 		// full pass) runs everything. Entries with no recorded refs run unconditionally
 		// (conservative — they gate internally or are cheap).
 		final exprUpdateExprs:Array<Expr> = [];
+		// Those that read an ext the builder builds at run time (readsLateExt), and the params they follow: run again
+		// after the visibility pass (_updateExtReads)
+		final lateExprs:Array<Expr> = [];
+		final lateRefs:Array<String> = [];
 		final replayExprs:Array<Expr> = [macro if (this.__stale == null) return, macro var _changedParam:String = null];
 		final gatedCount = gatedUpdates.length;
 		for (ui in 0...expressionUpdates.length) {
 			final update = expressionUpdates[ui];
+			final late = lateExtUsed && readsLateExt(update.updateExpr);
+			if (late && update.paramRefs != null)
+				for (r in update.paramRefs)
+					if (!lateRefs.contains(r)) lateRefs.push(r);
 			final k = gatedUpdates.indexOf(ui);
 			var body = update.updateExpr;
 			if (k >= 0) {
@@ -1067,6 +1110,7 @@ class ProgrammableCodeGen {
 			}
 			if (update.paramRefs == null || update.paramRefs.length == 0) {
 				exprUpdateExprs.push(body);
+				if (late) lateExprs.push(body);
 			} else {
 				// One param changed, or (no param named) the batch endUpdate passes as __exprBatch: an
 				// entry runs once for the batch when any of its params is in it (builder parity:
@@ -1077,9 +1121,14 @@ class ProgrammableCodeGen {
 					oneChanged = macro $oneChanged || _changedParam == $v{r};
 					inBatch = macro $inBatch || this.__exprBatch.indexOf($v{r}) >= 0;
 				}
-				exprUpdateExprs.push(macro if (_changedParam == null ? (this.__exprBatch == null || $inBatch) : $oneChanged) $body);
+				final gatedBody = macro if (_changedParam == null ? (this.__exprBatch == null || $inBatch) : $oneChanged) $body;
+				exprUpdateExprs.push(gatedBody);
+				if (late) lateExprs.push(gatedBody);
 			}
 		}
+		if (lateExprs.length > 0)
+			instanceFields.push(makeMethod("_updateExtReads", lateExprs,
+				[{name: "_changedParam", type: macro :String, opt: true, value: null}], macro :Void, [APrivate], pos));
 		if (hasGated) {
 			// Two underscores: a parameter's backing field is `_<name>`, so a parameter `stale` cannot take it
 			instanceFields.push(makeField("__stale", FVar(macro :Null<Array<Bool>>, macro null), [APrivate], pos));
@@ -1242,6 +1291,9 @@ class ProgrammableCodeGen {
 			} else {
 				applyExprs.push(macro this._applyVisibility());
 			}
+			// What reads an ext of a @switch arm or a runtime repeat reads it again once that is built again
+			if (lateExprs.length > 0 && lateRefs.contains(name))
+				applyExprs.push(macro this._updateExtReads($v{name}));
 
 			// Defer the rebuild to endUpdate() while a batch is open — coalesces a multi-param
 			// state change (e.g. status + disabled) into ONE _applyVisibility/_updateExpressions/
@@ -1321,6 +1373,11 @@ class ProgrammableCodeGen {
 		else
 			macro this._applyVisibility();
 		final batchHides:Expr = hasHidesPass ? macro this._applyHides() : macro {};
+		final batchExtReads:Expr = lateExprs.length > 0 ? macro {
+			this.__exprBatch = this._batchChanged;
+			this._updateExtReads();
+			this.__exprBatch = null;
+		} : macro {};
 		instanceFields.push(makeMethod("endUpdate", [
 			macro if (!this._batchMode) throw "endUpdate: no matching beginUpdate",
 			macro this._batchMode = false,
@@ -1334,6 +1391,7 @@ class ProgrammableCodeGen {
 					this._updateExpressions();
 					this.__exprBatch = null;
 					$batchVisPass;
+					$batchExtReads;
 				} catch (e:Dynamic) {
 					this.__exprBatch = null;
 					this.__applying = _wasApplying;
@@ -1662,6 +1720,75 @@ class ProgrammableCodeGen {
 				{name: "x", type: macro :Int},
 				{name: "y", type: macro :Int},
 			], macro :h2d.Object, [APublic], pos));
+		}
+
+		// 8d. Integration points: getExt(name) / getExtByIndex(name, index), as a BuilderResult's, and a typed getter
+		// of each named ext's handle (extHandle_name) when its point names the handle's type
+		if (extNames.keys().hasNext()) {
+			final byName:Array<Case> = [];
+			final byIndex:Array<Case> = [];
+			// What the builder built at run time (a @switch arm's, a runtime repeat's) is in the sinks
+			final extSinks = switchSinkFields.concat(repeatSinkFields);
+			for (name => handleType in extNames) {
+				final fields = extStatic.exists(name) ? namedElements.get(name) : null;
+				// What an expression reads ($name.out(…), $name.point(…)): extHostExpr's call
+				if (lateExtUsed)
+					instanceFields.push(makeMethod(extHostMethod(name), [macro return ${extHostBody(name, fields, extSinks, pos)}], [],
+						macro :Null<bh.multianim.Extensions.ExtHost>, [APrivate], pos));
+				// Of several (one an arm, an iteration) the one drawn: a hidden arm's is out of the tree
+				final gather:Array<Expr> = [macro final _objs:Array<h2d.Object> = []];
+				if (fields != null)
+					for (f in fields)
+						gather.push(macro if ($p{["this", f]} != null) _objs.push(cast $p{["this", f]}));
+				for (sf in extSinks)
+					gather.push(macro for (_o in $p{["this", sf]}.namedObjects($v{name})) _objs.push(_o));
+				gather.push(macro bh.multianim.Extensions.hostOf(_objs, this));
+				final hostExpr:Expr = {expr: EBlock(gather), pos: pos};
+				if (extIndexed.exists(name)) {
+					final at:Array<Expr> = [macro final _objs:Array<h2d.Object> = []];
+					if (fields != null && indexedNamedElements.exists(name))
+						at.push(macro if (indexY == null) {
+							final _s = $p{["this", "get_" + identPart(name)]}(index);
+							if (_s != null) _objs.push(_s);
+						});
+					if (fields != null && indexed2DNamedElements.exists(name))
+						at.push(macro if (indexY != null) {
+							final _s = $p{["this", "get_" + identPart(name)]}(index, (indexY : Int));
+							if (_s != null) _objs.push(_s);
+						});
+					if (extSinks.length > 0)
+						at.push(macro final _key = bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey($v{name}, index, indexY));
+					for (sf in extSinks)
+						at.push(macro for (_o in $p{["this", sf]}.namedObjects(_key)) _objs.push(_o));
+					at.push(macro bh.multianim.Extensions.hostOf(_objs, this));
+					final atExpr:Expr = {expr: EBlock(at), pos: pos};
+					byIndex.push({values: [macro $v{name}], expr: macro return bh.multianim.Extensions.elementOfHost($atExpr, $v{name})});
+				}
+				{
+					byName.push({values: [macro $v{name}], expr: macro return bh.multianim.Extensions.elementOfHost($hostExpr, $v{name})});
+					if (extIndexed.exists(name))
+						continue;
+					final handleCt:ComplexType = handleType != null ? Context.toComplexType(Context.getType(handleType)) : macro :Dynamic;
+					instanceFields.push(makeMethod("extHandle_" + identPart(name), [
+						macro {
+							final _e = bh.multianim.Extensions.elementOfHost($hostExpr, $v{name});
+							return _e == null ? null : cast _e.handle;
+						}
+					], [], handleCt, [APublic], pos));
+				}
+			}
+			instanceFields.push(makeMethod("getExt", [{
+				expr: ESwitch(macro name, byName, macro throw bh.multianim.BuilderError.of('"' + name + '" is no ext element', "ext")),
+				pos: pos
+			}], [{name: "name", type: macro :String}], macro :Null<bh.multianim.Extensions.ExtElement>, [APublic], pos));
+			instanceFields.push(makeMethod("getExtByIndex", [{
+				expr: ESwitch(macro name, byIndex, macro throw bh.multianim.BuilderError.of('"' + name + '" is no indexed ext element', "ext")),
+				pos: pos
+			}], [
+				{name: "name", type: macro :String},
+				{name: "index", type: macro :Int},
+				{name: "indexY", opt: true, type: macro :Null<Int>},
+			], macro :Null<bh.multianim.Extensions.ExtElement>, [APublic], pos));
 		}
 
 		// 8c. Slot accessors (on instance) — init expressions already pushed to constructorExprs in step 6
@@ -2841,6 +2968,8 @@ class ProgrammableCodeGen {
 		} : VisibilityEntry);
 		if (visEntry != null)
 			visibilityEntries.push(visEntry);
+		if (parentField != null)
+			fieldParents.set(fieldName, parentField);
 
 		siblings.push({node: node, fieldName: fieldName});
 
@@ -2992,6 +3121,7 @@ class ProgrammableCodeGen {
 		// the factory's tween manager until the instance is given its own (setTweenManager)
 		ctorExprs.push(macro $p{["this", sinkField]}.tweenManager = this._pb.tweenManager);
 		switchSinkFields.push(sinkField);
+		noteLateExts([node]);
 
 		// Check if all non-default arms are pure enum (CoEnums)
 		var allEnum = true;
@@ -3630,6 +3760,7 @@ class ProgrammableCodeGen {
 		// the factory's tween manager until the instance is given its own (setTweenManager)
 		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
 		repeatSinkFields.push(repeatSinkField);
+		noteLateExts([node]);
 
 		// Build loop body expressions from child nodes. currentRepeatSinkField routes each child's
 		// builder-forwarding path (emitRuntimeChildViaBuilder) through this repeat's sink.
@@ -4166,6 +4297,7 @@ class ProgrammableCodeGen {
 		ctorExprs.push(macro $p{["this", repeatSinkField]} = new bh.multianim.MultiAnimBuilder.SwitchArmResults(this._fireRebuildListeners));
 		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
 		repeatSinkFields.push(repeatSinkField);
+		noteLateExts([node]);
 		final sinkRef = macro $p{["this", repeatSinkField]};
 		final clearItems:Expr = inFlow
 			? macro for (_rt_item in $containerRef.removeItems()) this._pb.resetRepeatSink($sinkRef, _rt_item)
@@ -5399,6 +5531,7 @@ class ProgrammableCodeGen {
 		// the factory's tween manager until the instance is given its own (setTweenManager)
 		ctorExprs.push(macro $p{["this", repeatSinkField]}.tweenManager = this._pb.tweenManager);
 		repeatSinkFields.push(repeatSinkField);
+		noteLateExts([node]);
 
 		// Build loop body expressions from child nodes, routed through this repeat's sink.
 		final containerRef = macro _rt_cont;
@@ -5697,6 +5830,9 @@ class ProgrammableCodeGen {
 
 			case PLACEHOLDER(type, source):
 				generatePlaceholderCreate(node, fieldName, type, source, pos);
+
+			case EXTENSION(pointName, args, line):
+				generateExtensionCreate(node, fieldName, pointName, args, line, pos);
 
 			case STATIC_REF(externalReference, programmableRefRV, parameters):
 				// staticRef name can be driven by a param ($which), a loop var or a @final, matching
@@ -6781,7 +6917,7 @@ class ProgrammableCodeGen {
 				final ox = resolveRVStatic(offsetX);
 				final oy = resolveRVStatic(offsetY);
 				if (basePt != null && ox != null && oy != null) {x: basePt.x + ox, y: basePt.y + oy} else null;
-			case EXTRA_POINT_REF(_, _, _) | EXTRA_POINT_ANIM(_, _, _, _, _):
+			case EXTRA_POINT_REF(_, _, _) | EXTRA_POINT_ANIM(_, _, _, _, _) | EXT_POINT(_, _):
 				null; // requires runtime resolution — not available at macro time
 		};
 	}
@@ -7023,6 +7159,14 @@ class ProgrammableCodeGen {
 
 	/** Generate a runtime expression for extracting .x or .y from a coordinate method call */
 	static function resolveMethodCallToRuntimeComponentExpr(ref:String, method:String, args:Array<ReferenceableValue>, component:String):Expr {
+		if (method == "point" && extNames.exists(ref) && args.length == 1) {
+			final pointName = switch args[0] {
+				case RVString(s): s;
+				default: Context.error('$$$ref.point() takes the point\'s name, written', Context.currentPos());
+			};
+			final epExpr = extPointExpr(ref, pointName, Context.currentPos());
+			return component == "x" ? macro ($epExpr.x : Float) : macro ($epExpr.y : Float);
+		}
 		final argExprs = args.map(a -> rvToExpr(a));
 
 		// Grid methods — check named systems too
@@ -7378,6 +7522,9 @@ class ProgrammableCodeGen {
 							macro { final _ep = $epExpr; if (_ep == null) throw $v{'extraPoint: point "$pointName" not found'}; (_ep.y : Float); }
 					};
 				}
+			case EXT_POINT(elementName, pointName):
+				final epExpr = extPointExpr(elementName, pointName, pos);
+				{x: macro ($epExpr.x : Float), y: macro ($epExpr.y : Float)};
 			case EXTRA_POINT_ANIM(filename, animName, pointName, selectorRefs, fallback):
 				final fallbackXY = fallback != null ? coordsToXYExprs(fallback, pos, node) : null;
 				final fbX = fallbackXY != null ? fallbackXY.x : null;
@@ -7858,6 +8005,335 @@ class ProgrammableCodeGen {
 			createExprs: [macro $b{mapBuildExprs}],
 			isContainer: false,
 			exprUpdates: updatesSA,
+		};
+	}
+
+	// ==================== Integration points (`ext`) ====================
+
+	/** The name of an `ext` as written (`#hero`, `#hero[$i]`), or null. */
+	static function extNameOf(node:Node):Null<String> {
+		return switch node.updatableName {
+			case UNTObject(n) | UNTUpdatable(n): n;
+			case UNTIndexed(n, _) | UNTIndexed2D(n, _, _): n;
+		};
+	}
+
+	/** Every named `ext` under `nodes`, wherever it is (a `@switch` arm's and a runtime repeat's, which the builder
+	 *  builds at run time, too): its handle's type (extNames); and for it and every named stateanim the params that
+	 *  decide what is read of it (extFeeds: an ext's settled outputs and points, a stateanim's extra points) — those
+	 *  of its own values and its place, of the `@()` arms it and the elements around it sit in, and every param of
+	 *  a `@switch` or a repeat it is built in; those of an element it reads itself (it stands on that one's point).
+	 *  As the builder works them out (MultiAnimBuilder.collectExtFeeds); more than strictly needed is harmless. */
+	static function collectExtFeeds(nodes:Array<Node>, around:Array<String>):Void {
+		final here = around.copy();
+		for (node in nodes)
+			collectSubtreeConditionalRefs(node, here);
+		for (node in nodes)
+			switch node.type {
+				case EXTENSION(_, _, _) | STATEANIM(_, _, _, _) | STATEANIM_CONSTRUCT(_, _, _):
+					final name = extNameOf(node);
+					if (name == null || name == "")
+						continue;
+					var feeds = extFeeds.get(name);
+					if (feeds == null) {
+						feeds = [];
+						extFeeds.set(name, feeds);
+					}
+					for (r in here)
+						if (!feeds.contains(r)) feeds.push(r);
+					// its own values and its place: what reads a point of it follows it where it stands
+					collectArmParamRefs([node], feeds);
+					switch node.type {
+						case EXTENSION(pointName, _, _):
+							final info = bh.multianim.ExtCatalog.find(pointName);
+							if (extNames.get(name) == null)
+								extNames.set(name, info == null ? null : info.handle);
+							extPoints.set(name, pointName);
+							if (node.updatableName.match(UNTIndexed(_, _) | UNTIndexed2D(_, _, _)))
+								extIndexed.set(name, true);
+						default:
+					}
+				case SWITCH(paramName, arms):
+					final unit = here.copy();
+					if (paramDefs.exists(paramName) && !unit.contains(paramName)) unit.push(paramName);
+					for (arm in arms) {
+						if (arm.pattern != null)
+							collectConditionValueRefs(arm.pattern, unit);
+						collectArmParamRefs(arm.children, unit);
+					}
+					for (arm in arms)
+						collectExtFeeds(arm.children, unit);
+				case REPEAT(_, _) | REPEAT2D(_, _, _, _):
+					if (node.children != null) {
+						final unit = here.copy();
+						collectArmParamRefs([node], unit);
+						collectExtFeeds(node.children, unit);
+					}
+				default:
+					if (node.children != null)
+						collectExtFeeds(node.children, here);
+			}
+	}
+
+	/** When the element in `fieldName` is drawn: its own `@()` condition and those of every element it is in; null
+	 *  when it sits under none. */
+	static function drawnConditionOf(fieldName:String):Null<Expr> {
+		var cond:Null<Expr> = null;
+		var f:Null<String> = fieldName;
+		while (f != null) {
+			final name = f;
+			final entry = Lambda.find(visibilityEntries, e -> e.fieldName == name);
+			if (entry != null) {
+				final own = entry.condition;
+				cond = cond == null ? own : macro ($own) && ($cond);
+			}
+			f = fieldParents.get(name);
+		}
+		return cond;
+	}
+
+	/** The params that decide what is read of the ext or stateanim named `name` (none when it is neither), added
+	 *  to `refs`. */
+	static function addExtFeeds(name:String, refs:Array<String>):Void {
+		final feeds = extFeeds.get(name);
+		if (feeds != null)
+			for (f in feeds)
+				if (!refs.contains(f))
+					refs.push(f);
+	}
+
+	/** The host of the ext named `elementName`: of several `@()` arms the one whose condition holds, with those of
+	 *  every element it is in (before the visibility pass every arm's element is still in place), as
+	 *  extraPointOfExpr picks. One the builder builds at run time (a `@switch` arm's, a runtime repeat's) is found
+	 *  among what is built now, with the generated ones of its name (extHostBody). */
+	static function extHostExpr(elementName:String, pos:Position):Expr {
+		if (!extNames.exists(elementName)) {
+			Context.error('ProgrammableCodeGen: $$$elementName is no ext of this programmable', pos);
+			return macro null;
+		}
+		// A method of the instance, written once every element is known (extHostBody): a later @switch may hold
+		// another site of the name
+		lateExtUsed = true;
+		return macro $p{["this", extHostMethod(elementName)]}();
+	}
+
+	static function extHostMethod(name:String):String
+		return "_extHost_" + identPart(name);
+
+	/** Every named `ext` under `nodes` is built by the builder at run time (a `@switch`'s arms, a runtime repeat's
+	 *  body): extLate. */
+	static function noteLateExts(nodes:Array<Node>):Void {
+		for (node in nodes) {
+			switch node.type {
+				case EXTENSION(_, _, _):
+					final name = extNameOf(node);
+					if (name != null && name != "")
+						extLate.set(name, true);
+				case SWITCH(_, arms):
+					for (arm in arms)
+						noteLateExts(arm.children);
+				default:
+			}
+			if (node.children != null)
+				noteLateExts(node.children);
+		}
+	}
+
+	/** Whether `e` reads an ext some site of which is built at run time (its extHostExpr call). */
+	static function readsLateExt(e:Expr):Bool {
+		var text:Null<String> = null;
+		// (or the extra point of a stateanim in an arm: extraPointOfExpr)
+		if (extraPointLateUsed) {
+			text = haxe.macro.ExprTools.toString(e);
+			if (text.indexOf("extraPointOfDrawn(") >= 0)
+				return true;
+		}
+		for (name in extNames.keys()) {
+			// (one with no element generated here is read from what is built now, too)
+			if (!extLate.exists(name) && extStatic.exists(name))
+				continue;
+			if (text == null)
+				text = haxe.macro.ExprTools.toString(e);
+			if (text.indexOf(extHostMethod(name) + "(") >= 0)
+				return true;
+		}
+		return false;
+	}
+
+	/** extHostExpr's method body. A name whose elements are all generated here: the one whose arm's condition
+	 *  holds. One with a site built at run time: of the generated ones and what the sinks hold, the one drawn. */
+	static function extHostBody(elementName:String, elementFields:Null<Array<String>>, extSinks:Array<String>, pos:Position):Expr {
+		if (extLate.exists(elementName) || elementFields == null || elementFields.length == 0) {
+			final gather:Array<Expr> = [macro final _objs:Array<h2d.Object> = []];
+			if (elementFields != null)
+				for (f in elementFields)
+					gather.push(macro if ($p{["this", f]} != null) _objs.push(cast $p{["this", f]}));
+			for (sf in extSinks)
+				gather.push(macro for (_o in $p{["this", sf]}.namedObjects($v{elementName})) _objs.push(_o));
+			gather.push(macro bh.multianim.Extensions.hostOf(_objs, this));
+			return {expr: EBlock(gather), pos: pos};
+		}
+		final fields:Array<Expr> = [for (f in elementFields) macro (cast $p{["this", f]} : h2d.Object)];
+		if (elementFields.length < 2)
+			return macro bh.multianim.Extensions.hostOf([$a{fields}]);
+		var chosen:Expr = macro null;
+		var i = elementFields.length - 1;
+		while (i >= 0) {
+			final cond = drawnConditionOf(elementFields[i]);
+			final fieldExpr = fields[i];
+			chosen = cond != null ? macro($cond ? $fieldExpr : $chosen) : fieldExpr;
+			i--;
+		}
+		return macro {
+			final _drawn:Null<h2d.Object> = $chosen;
+			bh.multianim.Extensions.hostOf(_drawn != null ? [_drawn] : [$a{fields}]);
+		};
+	}
+
+	/** `$name.point(p)`: where the ext draws it, an error when it has none (builder: resolveExtPoint). */
+	static function extPointExpr(elementName:String, pointName:String, pos:Position):Expr {
+		final hostExpr = extHostExpr(elementName, pos);
+		final message = '$$$elementName.point("$pointName"): the ext has no point "$pointName"';
+		return macro {
+			final _ep = bh.multianim.Extensions.pointWhereDrawn($hostExpr, $v{pointName});
+			if (_ep == null) throw bh.multianim.BuilderError.of($v{message}, "ext_output");
+			_ep;
+		};
+	}
+
+	/** A written argument's value as its input's type takes it (builder: MultiAnimBuilder.extValueOf); converted and
+	 *  checked at run time by `Extensions.typedInput`. */
+	static function extValueExpr(def:bh.multianim.ShaderCatalog.ShaderParamInfo, arg:ExtArg):Expr {
+		return switch def.type {
+			case CFFloat: macro ((${rvToExpr(arg.value)} : Float) : Dynamic);
+			case CFInt: macro ((${rvToExprInt(arg.value)} : Int) : Dynamic);
+			case CFColor: macro ((${extColorExpr(arg.value)} : Int) : Dynamic);
+			case CFBool | CFWord | CFString | CFPalette: macro (Std.string(${rvToExpr(arg.value, true)}) : Dynamic);
+			case CFList:
+				switch arg.value {
+					case RVArray(items):
+						final itemExprs = [for (i in items) macro Std.string(${rvToExpr(i, true)})];
+						macro ([$a{itemExprs}] : Dynamic);
+					default: macro (Std.string(${rvToExpr(arg.value, true)}) : Dynamic);
+				}
+			case CFMap:
+				final sets:Array<Expr> = [macro final _m = new Map<String, String>()];
+				final keys = arg.keys;
+				switch arg.value {
+					case RVArray(items) if (keys != null):
+						for (i in 0...items.length)
+							sets.push(macro _m.set(Std.string(${rvToExpr(keys[i], true)}), Std.string(${rvToExpr(items[i], true)})));
+					case RVArray([]):
+					default:
+						// a word, a text or a list of names: not taken as an empty map (builder: extValueOf)
+						Context.error('ext input "' + def.name + '" is a list of pairs ([a => b])', Context.currentPos());
+				}
+				sets.push(macro (_m : Dynamic));
+				macro $b{sets};
+		};
+	}
+
+	/** A colour as written: a name (`red`) or `#RRGGBB` text is its value here, as the builder's
+	 *  resolveAsColorInteger reads it; anything else is worked out as a number. */
+	static function extColorExpr(rv:ReferenceableValue):Expr {
+		return switch rv {
+			case RVString(s):
+				final c = MacroManimParser.tryStringToColor(s);
+				if (c != null) {
+					final n:Int = c;
+					macro $v{n};
+				} else rvToExprInt(rv);
+			case RVParenthesis(e): extColorExpr(e);
+			case RVTernary(cond, ifTrue, ifFalse):
+				macro(${rvToExpr(cond)} != 0 ? ${extColorExpr(ifTrue)} : ${extColorExpr(ifFalse)});
+			default: rvToExpr(rv);
+		};
+	}
+
+	/** `ext name(…)`: `Extensions.create` with the written arguments, each of its input's type, as the builder makes
+	 *  it (MultiAnimBuilder.buildExtension); an input bound to a param written in place when it changes
+	 *  (`ExtHost.write`: only when its value does), a file input fixed. The point's description must be known here:
+	 *  its library describes it at compile time (a `--macro` in its extraParams.hxml). */
+	static function generateExtensionCreate(node:Node, fieldName:String, pointName:String, args:Array<ExtArg>, line:Int, pos:Position):CreateResult {
+		final fieldRef = macro $p{["this", fieldName]};
+		final ctxField = fieldName + "_extCtx";
+		final ctxRef = macro $p{["this", ctxField]};
+		final info = bh.multianim.ExtCatalog.find(pointName);
+		if (info == null) {
+			Context.error('ext $pointName: no integration point "$pointName" is described at compile time. The library that draws it describes it '
+				+ '(a --macro in its extraParams.hxml): add the library. Described: ' + bh.multianim.ExtCatalog.names().join(", "), pos);
+			return null;
+		}
+		var boxExpr:Expr = macro null;
+		final inputs:Array<{def:bh.multianim.ShaderCatalog.ShaderParamInfo, arg:ExtArg}> = [];
+		// matched as the parser and the builder match them (ExtCatalog.inputsOfArgs)
+		final defs = bh.multianim.ExtCatalog.inputsOfArgs(info, [for (a in args) a.name], (_, what) -> Context.error('ext $pointName $what', pos));
+		for (n in 0...args.length) {
+			final a = args[n];
+			if (a.name == "size") {
+				switch a.value {
+					case RVArray([w, h]):
+						boxExpr = macro {x: 0., y: 0., width: (${rvToExpr(w)} : Float), height: (${rvToExpr(h)} : Float)};
+						recordUntrackedParams(collectParamRefs(a.value), 'ext $pointName size');
+					default:
+				}
+				continue;
+			}
+			final def = defs[n];
+			if (def != null)
+				inputs.push({def: def, arg: a});
+		}
+		final sets:Array<Expr> = [];
+		final updates:Array<{fieldName:String, updateExpr:Expr, paramRefs:Array<String>}> = [];
+		for (i in inputs) {
+			final inputName = i.def.name;
+			final valueExpr = extValueExpr(i.def, i.arg);
+			sets.push(macro _extArgs.set($v{inputName}, bh.multianim.Extensions.typedInput($v{pointName}, $v{inputName}, $valueExpr, $ctxRef)));
+			final refs = collectParamRefs(i.arg.value);
+			final keys = i.arg.keys;
+			if (keys != null)
+				for (k in keys)
+					for (r in collectParamRefs(k))
+						if (!refs.contains(r))
+							refs.push(r);
+			if (refs.length == 0)
+				continue;
+			if (bh.multianim.ExtCatalog.isFile(info, inputName)) {
+				recordUntrackedParams(refs, 'ext $pointName file "$inputName"');
+				continue;
+			}
+			updates.push({
+				fieldName: fieldName,
+				updateExpr: macro (cast $fieldRef : bh.multianim.Extensions.ExtHost).write($v{inputName}, $valueExpr, $ctxRef),
+				paramRefs: refs,
+			});
+		}
+		// What reads its settled outputs follows the params worked out before anything was generated (collectExtFeeds)
+		final name = extNameOf(node);
+		if (name != null && name != "")
+			extStatic.set(name, true);
+		final createExprs:Array<Expr> = [
+			macro $ctxRef = new bh.multianim.Extensions.ExtContext(this._pb.resourceLoader, $v{pointName}, $v{currentManimPath}, $v{line}),
+			macro {
+				final _extArgs = new Map<String, Dynamic>();
+				if (bh.multianim.Extensions.isInstalled($v{pointName})) {
+					$b{sets};
+				}
+				$fieldRef = bh.multianim.Extensions.create($v{pointName}, _extArgs, $ctxRef, $boxExpr);
+			},
+		];
+		final ctxFieldDef:Field = {
+			name: ctxField,
+			kind: FVar(macro :bh.multianim.Extensions.ExtContext, null),
+			access: [APrivate],
+			pos: pos,
+		};
+		return {
+			fieldType: macro :h2d.Object,
+			createExprs: createExprs,
+			isContainer: false,
+			exprUpdates: updates,
+			extraFields: [ctxFieldDef],
 		};
 	}
 
@@ -8364,6 +8840,9 @@ class ProgrammableCodeGen {
 				case CFInt: macro bh.multianim.MultiAnimParser.CustomFilterArgType.CFInt;
 				case CFWord: macro bh.multianim.MultiAnimParser.CustomFilterArgType.CFWord;
 				case CFPalette: macro bh.multianim.MultiAnimParser.CustomFilterArgType.CFPalette;
+				case CFString | CFList | CFMap:
+					Context.error('a filter takes no ' + ShaderCatalog.typeName(a.type), pos);
+					macro null;
 			};
 			final fields:Array<ObjectField> = [
 				{field: "value", expr: macro($valExpr : Dynamic)},
@@ -9400,21 +9879,29 @@ class ProgrammableCodeGen {
 	 *  ProgrammableBuilder.extraPointOf, as the builder's resolveExtraPointRef. */
 	static function extraPointOfExpr(elementFields:Array<String>, pointNameExpr:Expr):Expr {
 		final fields:Array<Expr> = [for (f in elementFields) macro (cast $p{["this", f]} : h2d.Object)];
-		if (elementFields.length < 2)
+		var inArm = elementFields.length > 1;
+		for (f in elementFields)
+			if (drawnConditionOf(f) != null)
+				inArm = true;
+		if (!inArm)
 			return macro bh.multianim.ProgrammableBuilder.extraPointOf([$a{fields}], $pointNameExpr);
+		// An arm hidden so far has its element only once the visibility pass made it: what reads the point runs
+		// again after that pass (extraPointOfDrawn is what readsLateExt knows it by)
+		extraPointLateUsed = true;
+		lateExtUsed = true;
 		// The one whose arm matches: before the visibility pass every arm's element is still in place
 		var chosen:Expr = macro null;
 		var i = elementFields.length - 1;
 		while (i >= 0) {
-			final f = elementFields[i];
-			final entry = Lambda.find(visibilityEntries, e -> e.fieldName == f);
+			// with the conditions of every element it is in (an arm that is a container)
+			final cond = drawnConditionOf(elementFields[i]);
 			final fieldExpr = fields[i];
-			chosen = entry != null ? macro(${entry.condition} ? $fieldExpr : $chosen) : fieldExpr;
+			chosen = cond != null ? macro($cond ? $fieldExpr : $chosen) : fieldExpr;
 			i--;
 		}
 		return macro {
 			final _drawn:Null<h2d.Object> = $chosen;
-			bh.multianim.ProgrammableBuilder.extraPointOf(_drawn != null ? [_drawn] : [$a{fields}], $pointNameExpr);
+			bh.multianim.ProgrammableBuilder.extraPointOfDrawn(_drawn != null ? [_drawn] : [$a{fields}], $pointNameExpr, this);
 		};
 	}
 
@@ -9691,6 +10178,15 @@ class ProgrammableCodeGen {
 					final __textNum:Float = $num;
 					Math.isNaN(__textNum) ? $joined : bh.multianim.ProgrammableBuilder.numberText(__textNum);
 				};
+			case RVParenthesis(e) if (forString && hasTextExtOut(e)):
+				// An ext's output that is no number (a list of names, a size): worked out as a number, and its
+				// text taken when that is refused, as the builder's RVParenthesis does on not_a_number
+				final num = rvToExpr(e, false);
+				final joined = rvToExpr(e, true);
+				macro(try bh.multianim.ProgrammableBuilder.numberText($num) catch (_err:bh.multianim.BuilderError) {
+					if (_err.code != "not_a_number") throw _err;
+					$joined;
+				});
 			case RVParenthesis(e):
 				// Parentheses force arithmetic evaluation (mirrors runtime RVParenthesis case:
 				// "${value + 10} produces 87 not 7710"). Recurse with forString=false so inner
@@ -9796,8 +10292,15 @@ class ProgrammableCodeGen {
 								macro 0;
 						}
 					default:
-						Context.error('Cannot resolve method call $$ref.$method() in expression context — use .x or .y to extract coordinates', Context.currentPos());
-						macro 0;
+						if (method == "out" && extNames.exists(ref) && args.length == 1) {
+							// $hero.out("duration"): a settled output of the ext named hero
+							final hostExpr = extHostExpr(ref, Context.currentPos());
+							final outName = rvToExpr(args[0], true);
+							forString ? macro bh.multianim.Extensions.outText($hostExpr, $outName) : macro bh.multianim.Extensions.outNumber($hostExpr, $outName);
+						} else {
+							Context.error('Cannot resolve method call $$ref.$method() in expression context — use .x or .y to extract coordinates', Context.currentPos());
+							macro 0;
+						}
 				}
 			case RVChainedMethodCall(base, property, _):
 				if (property == "lineHeight" || property == "baseLine" || property == "capTop" || property == "capHeight" || property == "xHeight" || property == "descent") {
@@ -9905,7 +10408,10 @@ class ProgrammableCodeGen {
 				collectParamRefsImpl(name, refs);
 				collectParamRefsImpl(index, refs);
 				collectParamRefsImpl(defaultValue, refs);
-			case RVMethodCall(_, _, args):
+			case RVMethodCall(ref, method, args):
+				// $hero.out(…) / $hero.point(…) / $player.extraPoint(…): the params that decide what is read of the element
+				if (method == "out" || method == "point" || method == "extraPoint")
+					addExtFeeds(ref, refs);
 				for (a in args) collectParamRefsImpl(a, refs);
 			case RVChainedMethodCall(base, _, args):
 				collectParamRefsImpl(base, refs);
@@ -9984,11 +10490,14 @@ class ProgrammableCodeGen {
 			case NAMED_COORD(_, c): collectCoordinateParamRefs(c, refs);
 			case WITH_OFFSET(base, offX, offY):
 				collectCoordinateParamRefs(base, refs); collectParamRefsImpl(offX, refs); collectParamRefsImpl(offY, refs);
-			case EXTRA_POINT_REF(_, _, fallback):
+			case EXTRA_POINT_REF(elementName, _, fallback):
+				addExtFeeds(elementName, refs);
 				if (fallback != null) collectCoordinateParamRefs(fallback, refs);
 			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
 				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
 				if (fallback != null) collectCoordinateParamRefs(fallback, refs);
+			case EXT_POINT(elementName, _):
+				addExtFeeds(elementName, refs);
 		}
 	}
 
@@ -10590,6 +11099,12 @@ class ProgrammableCodeGen {
 							$fieldRef.setPosition(_ep.x, _ep.y);
 						};
 				}
+			case EXT_POINT(elementName, pointName):
+				final epExpr = extPointExpr(elementName, pointName, pos);
+				macro {
+					final _ep = $epExpr;
+					$fieldRef.setPosition(_ep.x, _ep.y);
+				};
 			case EXTRA_POINT_ANIM(filename, animName, pointName, selectorRefs, fallback):
 				final fallbackExpr = fallback != null ? generatePositionExpr(fallback, fieldName, pos, node) : null;
 				final selExprs:Array<Expr> = [macro final _selMap = new Map<String, String>()];
@@ -10632,11 +11147,14 @@ class ProgrammableCodeGen {
 			case SELECTED_HEX_CELL_EDGE(cell, direction, factor): collectCoordParamRefs(cell, refs); collectParamRefsImpl(direction, refs); collectParamRefsImpl(factor, refs);
 			case NAMED_COORD(_, coord): collectCoordParamRefs(coord, refs);
 			case WITH_OFFSET(base, offsetX, offsetY): collectCoordParamRefs(base, refs); collectParamRefsImpl(offsetX, refs); collectParamRefsImpl(offsetY, refs);
-			case EXTRA_POINT_REF(_, _, fallback):
+			case EXTRA_POINT_REF(elementName, _, fallback):
+				addExtFeeds(elementName, refs);
 				if (fallback != null) collectCoordParamRefs(fallback, refs);
 			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
 				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
 				if (fallback != null) collectCoordParamRefs(fallback, refs);
+			case EXT_POINT(elementName, _):
+				addExtFeeds(elementName, refs);
 		}
 	}
 
@@ -10708,11 +11226,17 @@ class ProgrammableCodeGen {
 				collectParamRefsImpl(offsetX, refs);
 				collectParamRefsImpl(offsetY, refs);
 				refs;
-			case EXTRA_POINT_REF(_, _, fallback):
-				if (fallback != null) collectPositionParamRefs(fallback) else [];
+			case EXTRA_POINT_REF(elementName, _, fallback):
+				final refs:Array<String> = fallback != null ? collectPositionParamRefs(fallback) : [];
+				addExtFeeds(elementName, refs);
+				refs;
 			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
 				final refs:Array<String> = fallback != null ? collectPositionParamRefs(fallback) : [];
 				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
+				refs;
+			case EXT_POINT(elementName, _):
+				final refs:Array<String> = [];
+				addExtFeeds(elementName, refs);
 				refs;
 			default: [];
 		};
@@ -11220,6 +11744,15 @@ class ProgrammableCodeGen {
 							collectArmParamRefs(innerArm.children, refs);
 						}
 					true;
+				case EXTENSION(_, args, _):
+					for (a in args) {
+						value(a.value);
+						final keys = a.keys;
+						if (keys != null)
+							for (k in keys)
+								value(k);
+					}
+					true;
 				case POINT | LAYERS | APPLY | TILEGROUP | SLOT(_, _) | SLOT_CONTENT | TILEMAP_REF(_, _):
 					// Nothing written in the payload (an apply's values are its node's, a slot's params its own)
 					true;
@@ -11687,6 +12220,25 @@ class ProgrammableCodeGen {
 				def != null && def.type == PPTString;
 			case RVCallbacks(_, defaultValue): defaultValue == null || isStringRV(defaultValue);
 			case RVCallbacksWithIndex(_, _, defaultValue): defaultValue == null || isStringRV(defaultValue);
+			default: false;
+		};
+	}
+
+	/** Whether `rv` reads an ext's output that may be no number (`$hero.out("animationNames")`: by its point's
+	 *  description, any output not a float, an int or a bool). */
+	static function hasTextExtOut(rv:ReferenceableValue):Bool {
+		return switch rv {
+			case RVMethodCall(ref, "out", [nameRV]) if (extNames.exists(ref)):
+				final pointName = extPoints.get(ref);
+				final info = pointName == null ? null : bh.multianim.ExtCatalog.find(pointName);
+				final def = info == null ? null : switch nameRV {
+					case RVString(n): bh.multianim.ExtCatalog.output(info, n);
+					default: null;
+				};
+				def == null || !(def.type == OutFloat || def.type == OutInt || def.type == OutBool);
+			case RVParenthesis(e) | EUnaryOp(_, e): hasTextExtOut(e);
+			case EBinop(_, a, b): hasTextExtOut(a) || hasTextExtOut(b);
+			case RVTernary(c, a, b): hasTextExtOut(c) || hasTextExtOut(a) || hasTextExtOut(b);
 			default: false;
 		};
 	}

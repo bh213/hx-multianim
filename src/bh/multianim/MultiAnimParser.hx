@@ -422,12 +422,14 @@ enum ReferenceableValue {
 }
 
 class ReferenceableValueTools {
-	/** True when an expression holds a float literal (`$r * 0.8`): where a whole number is wanted, the
-	 *  builder and codegen work such an expression out as a float and truncate it once, at the end. */
+	/** True when an expression holds a float literal (`$r * 0.8`) or an ext's output (`$hero.out("duration") * 2`,
+	 *  seconds): where a whole number is wanted, the builder and codegen work such an expression out as a float
+	 *  and truncate it once, at the end. */
 	public static function hasFloatLiteral(v:Null<ReferenceableValue>):Bool {
 		if (v == null) return false;
 		return switch v {
 			case RVFloat(_): true;
+			case RVMethodCall(ref, "out", _) if (ref != "ctx"): true;
 			case EBinop(_, e1, e2): hasFloatLiteral(e1) || hasFloatLiteral(e2);
 			case EUnaryOp(_, e) | RVParenthesis(e): hasFloatLiteral(e);
 			case RVTernary(_, ifTrue, ifFalse): hasFloatLiteral(ifTrue) || hasFloatLiteral(ifFalse);
@@ -1886,7 +1888,24 @@ enum NodeType {
 	DYNAMIC_REF(externalReference:Null<String>, programmableReference:ReferenceableValue, parameters:Map<String, ReferenceableValue>);
 	FINAL_VAR(name:String, value:ReferenceableValue);
 	SWITCH(paramName:String, arms:Array<SwitchArm>);
+	/** `ext name(positional, key: value)`: an integration point, a thing another library draws (`Extensions`). Its
+	 *  arguments by position and by name, as written; read with nothing installed, checked against the point's
+	 *  description where one is known (`ExtCatalog`) and when it is built. `line`: where `ext` is written, for the
+	 *  point's errors. */
+	EXTENSION(name:String, args:Array<ExtArg>, line:Int);
 }
+
+/** An argument of an `ext`: by name (`animation: "idle"`) or by position (`name` null). A list is an `RVArray`; a list
+ *  of pairs (`[hat => "crown", weapon => none]`) is the values in `value` and the keys in `keys`. `size: w, h` is the
+ *  box the element takes (an `RVArray` of the two), no input of the point. */
+@:nullSafety
+typedef ExtArg = {
+	?name:String,
+	value:ReferenceableValue,
+	?keys:Array<ReferenceableValue>,
+	/** The line it is written on, for errors. */
+	line:Int,
+};
 
 @:nullSafety
 typedef SwitchArm = {
@@ -1913,6 +1932,12 @@ enum CustomFilterArgType {
 	CFWord;
 	/** A palette of the file, by its name written bare (`palette: gameboy`): taken as its colours, an `Array<Int>`. */
 	CFPalette;
+	/** A text, quoted or built (`"heroes/hero"`, `'armour/${$armour}'`): taken as a `String`. An integration point's. */
+	CFString;
+	/** A list of texts (`["base", $hat]`): taken as an `Array<String>`. An integration point's. */
+	CFList;
+	/** A list of pairs (`[hand => "sword", hat => none]`): taken as a `Map<String, String>`. An integration point's. */
+	CFMap;
 }
 
 @:nullSafety

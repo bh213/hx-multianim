@@ -2153,8 +2153,9 @@ var bh_multianim_Coordinates = $hxEnums["bh.multianim.Coordinates"] = { __ename_
 	,WITH_OFFSET: ($_=function(base,offsetX,offsetY) { return {_hx_index:13,base:base,offsetX:offsetX,offsetY:offsetY,__enum__:"bh.multianim.Coordinates",toString:$estr}; },$_._hx_name="WITH_OFFSET",$_.__params__ = ["base","offsetX","offsetY"],$_)
 	,EXTRA_POINT_REF: ($_=function(elementName,pointName,fallback) { return {_hx_index:14,elementName:elementName,pointName:pointName,fallback:fallback,__enum__:"bh.multianim.Coordinates",toString:$estr}; },$_._hx_name="EXTRA_POINT_REF",$_.__params__ = ["elementName","pointName","fallback"],$_)
 	,EXTRA_POINT_ANIM: ($_=function(filename,animName,pointName,selector,fallback) { return {_hx_index:15,filename:filename,animName:animName,pointName:pointName,selector:selector,fallback:fallback,__enum__:"bh.multianim.Coordinates",toString:$estr}; },$_._hx_name="EXTRA_POINT_ANIM",$_.__params__ = ["filename","animName","pointName","selector","fallback"],$_)
+	,EXT_POINT: ($_=function(elementName,pointName) { return {_hx_index:16,elementName:elementName,pointName:pointName,__enum__:"bh.multianim.Coordinates",toString:$estr}; },$_._hx_name="EXT_POINT",$_.__params__ = ["elementName","pointName"],$_)
 };
-bh_multianim_Coordinates.__constructs__ = [bh_multianim_Coordinates.ZERO,bh_multianim_Coordinates.OFFSET,bh_multianim_Coordinates.LAYOUT,bh_multianim_Coordinates.SELECTED_GRID_POSITION,bh_multianim_Coordinates.SELECTED_HEX_CORNER,bh_multianim_Coordinates.SELECTED_HEX_EDGE,bh_multianim_Coordinates.SELECTED_HEX_CUBE,bh_multianim_Coordinates.SELECTED_HEX_OFFSET,bh_multianim_Coordinates.SELECTED_HEX_DOUBLED,bh_multianim_Coordinates.SELECTED_HEX_PIXEL,bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER,bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE,bh_multianim_Coordinates.NAMED_COORD,bh_multianim_Coordinates.WITH_OFFSET,bh_multianim_Coordinates.EXTRA_POINT_REF,bh_multianim_Coordinates.EXTRA_POINT_ANIM];
+bh_multianim_Coordinates.__constructs__ = [bh_multianim_Coordinates.ZERO,bh_multianim_Coordinates.OFFSET,bh_multianim_Coordinates.LAYOUT,bh_multianim_Coordinates.SELECTED_GRID_POSITION,bh_multianim_Coordinates.SELECTED_HEX_CORNER,bh_multianim_Coordinates.SELECTED_HEX_EDGE,bh_multianim_Coordinates.SELECTED_HEX_CUBE,bh_multianim_Coordinates.SELECTED_HEX_OFFSET,bh_multianim_Coordinates.SELECTED_HEX_DOUBLED,bh_multianim_Coordinates.SELECTED_HEX_PIXEL,bh_multianim_Coordinates.SELECTED_HEX_CELL_CORNER,bh_multianim_Coordinates.SELECTED_HEX_CELL_EDGE,bh_multianim_Coordinates.NAMED_COORD,bh_multianim_Coordinates.WITH_OFFSET,bh_multianim_Coordinates.EXTRA_POINT_REF,bh_multianim_Coordinates.EXTRA_POINT_ANIM,bh_multianim_Coordinates.EXT_POINT];
 var bh_multianim_HexCoordinateSystemHelper = function() { };
 bh_multianim_HexCoordinateSystemHelper.__name__ = true;
 bh_multianim_HexCoordinateSystemHelper.returnPosition = function(x,y) {
@@ -2240,6 +2241,278 @@ function bh_multianim_CoordinateSystems_resolveAsGrid(system,gridX,gridY,offsetX
 	}
 	return new bh_base_FPoint(system.spacingX * gridX + offsetX,system.spacingY * gridY + offsetY);
 }
+var bh_multianim_ExtCatalog = function() { };
+bh_multianim_ExtCatalog.__name__ = true;
+bh_multianim_ExtCatalog.all = function() {
+	var p = bh_multianim_ExtCatalog.points;
+	if(p == null) {
+		p = new haxe_ds_StringMap();
+		bh_multianim_ExtCatalog.points = p;
+	}
+	return p;
+};
+bh_multianim_ExtCatalog.describe = function(info) {
+	var _g = 0;
+	var _g1 = info.inputs;
+	while(_g < _g1.length) {
+		var i = _g1[_g];
+		++_g;
+		if(i.name == "size") {
+			throw haxe_Exception.thrown("ext " + info.name + ": an input cannot be named size (size: w, h is the box every ext takes)");
+		}
+		if(i.type._hx_index == 5) {
+			throw haxe_Exception.thrown("ext " + info.name + ": input \"" + i.name + "\" is a palette, which an integration point does not take");
+		}
+	}
+	bh_multianim_ExtCatalog.all().h[info.name] = info;
+};
+bh_multianim_ExtCatalog.forget = function(name) {
+	var _this = bh_multianim_ExtCatalog.all();
+	if(Object.prototype.hasOwnProperty.call(_this.h,name)) {
+		delete(_this.h[name]);
+	}
+};
+bh_multianim_ExtCatalog.find = function(name) {
+	return bh_multianim_ExtCatalog.all().h[name];
+};
+bh_multianim_ExtCatalog.names = function() {
+	var _g = [];
+	var h = bh_multianim_ExtCatalog.all().h;
+	var k_h = h;
+	var k_keys = Object.keys(h);
+	var k_length = k_keys.length;
+	var k_current = 0;
+	while(k_current < k_length) {
+		var k = k_keys[k_current++];
+		_g.push(k);
+	}
+	var out = _g;
+	out.sort(Reflect.compare);
+	return out;
+};
+bh_multianim_ExtCatalog.input = function(info,name) {
+	var _g = 0;
+	var _g1 = info.inputs;
+	while(_g < _g1.length) {
+		var i = _g1[_g];
+		++_g;
+		if(i.name == name) {
+			return i;
+		}
+	}
+	return null;
+};
+bh_multianim_ExtCatalog.output = function(info,name) {
+	var _g = 0;
+	var _g1 = info.outputs;
+	while(_g < _g1.length) {
+		var o = _g1[_g];
+		++_g;
+		if(o.name == name) {
+			return o;
+		}
+	}
+	return null;
+};
+bh_multianim_ExtCatalog.isFile = function(info,input) {
+	var _g = 0;
+	var _g1 = info.files;
+	while(_g < _g1.length) {
+		var f = _g1[_g];
+		++_g;
+		if(f.input == input) {
+			return true;
+		}
+	}
+	return false;
+};
+bh_multianim_ExtCatalog.inputOfArg = function(info,name,index) {
+	if(name != null) {
+		return bh_multianim_ExtCatalog.input(info,name);
+	}
+	if(index < info.inputs.length) {
+		return info.inputs[index];
+	} else {
+		return null;
+	}
+};
+bh_multianim_ExtCatalog.inputsOfArgs = function(info,names,refuse) {
+	var out = [];
+	var position = 0;
+	var _g = 0;
+	var _g1 = names.length;
+	while(_g < _g1) {
+		var i = _g++;
+		var name = names[i];
+		if(name == "size") {
+			out.push(null);
+			continue;
+		}
+		var def = bh_multianim_ExtCatalog.inputOfArg(info,name,position);
+		if(name == null) {
+			++position;
+		}
+		if(def == null) {
+			if(refuse != null) {
+				refuse(i,name != null ? "has no input \"" + name + "\": its inputs are " + bh_multianim_ExtCatalog.inputNames(info) : "takes " + info.inputs.length + " inputs (" + bh_multianim_ExtCatalog.inputNames(info) + "), more are given");
+			}
+		} else if(out.indexOf(def) >= 0) {
+			if(refuse != null) {
+				refuse(i,"has input \"" + def.name + "\" given twice");
+			}
+			def = null;
+		}
+		out.push(def);
+	}
+	return out;
+};
+bh_multianim_ExtCatalog.inputNames = function(info) {
+	var _g = [];
+	var _g1 = 0;
+	var _g2 = info.inputs;
+	while(_g1 < _g2.length) {
+		var i = _g2[_g1];
+		++_g1;
+		_g.push(i.name);
+	}
+	return _g.join(", ");
+};
+bh_multianim_ExtCatalog.notInstalledMessage = function(name) {
+	var info = bh_multianim_ExtCatalog.find(name);
+	if(info != null) {
+		return "ext " + name + " needs " + info.library + ": add the library and call " + info.install + " as the game starts";
+	} else {
+		return "ext " + name + " is not installed: no library has described or registered \"" + name + "\" (add the library that draws it and call its install() as the game starts)";
+	}
+};
+bh_multianim_ExtCatalog.valueOf = function(type,raw) {
+	switch(type._hx_index) {
+	case 0:
+		return bh_multianim_ExtCatalog.numberOf(raw);
+	case 1:
+		return bh_multianim_ExtCatalog.numberOf(raw) | 0;
+	case 2:
+		if(typeof(raw) == "boolean") {
+			return raw;
+		} else {
+			var s = Std.string(raw);
+			switch(s) {
+			case "":case "0":case "false":case "no":
+				return false;
+			case "1":case "true":case "yes":
+				return true;
+			default:
+				var n = parseFloat(s);
+				if(isNaN(n)) {
+					throw haxe_Exception.thrown("expected yes or no, got \"" + s + "\"");
+				}
+				return n != 0;
+			}
+		}
+		break;
+	case 3:
+		return bh_multianim_ExtCatalog.numberOf(raw) | 0;
+	case 5:
+		throw haxe_Exception.thrown("an integration point takes no palette");
+	case 4:case 6:
+		return Std.string(raw);
+	case 7:
+		if(((raw) instanceof Array)) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = raw;
+			while(_g1 < _g2.length) {
+				var v = _g2[_g1];
+				++_g1;
+				_g.push(Std.string(v));
+			}
+			return _g;
+		} else if(typeof(raw) == "string" && raw == "") {
+			return [];
+		} else {
+			return [Std.string(raw)];
+		}
+		break;
+	case 8:
+		if(js_Boot.__implements(raw,haxe_IMap)) {
+			var m = raw;
+			var out = new haxe_ds_StringMap();
+			var k = m.keys();
+			while(k.hasNext()) {
+				var k1 = k.next();
+				var key = Std.string(k1);
+				var value = Std.string(m.get(k1));
+				out.h[key] = value;
+			}
+			return out;
+		} else {
+			throw haxe_Exception.thrown("expected a list of pairs ([a => b])");
+		}
+		break;
+	}
+};
+bh_multianim_ExtCatalog.numberOf = function(raw) {
+	if(typeof(raw) == "number" || typeof(raw) == "number" && ((raw | 0) === raw)) {
+		return raw;
+	}
+	if(typeof(raw) == "boolean") {
+		if(raw) {
+			return 1;
+		} else {
+			return 0;
+		}
+	}
+	var s = StringTools.trim(Std.string(raw));
+	var n = StringTools.startsWith(s,"0x") || StringTools.startsWith(s,"0X") ? Std.parseInt(s) : parseFloat(s);
+	if(n == null || isNaN(n)) {
+		throw haxe_Exception.thrown("expected a number, got \"" + s + "\"");
+	}
+	return n;
+};
+bh_multianim_ExtCatalog.sameValue = function(a,b) {
+	if(a == b) {
+		return true;
+	}
+	if(a == null || b == null) {
+		return false;
+	}
+	if(((a) instanceof Array) && ((b) instanceof Array)) {
+		var x = a;
+		var y = b;
+		if(x.length != y.length) {
+			return false;
+		}
+		var _g = 0;
+		var _g1 = x.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(!bh_multianim_ExtCatalog.sameValue(x[i],y[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+	if(js_Boot.__implements(a,haxe_IMap) && js_Boot.__implements(b,haxe_IMap)) {
+		var x = a;
+		var y = b;
+		var n = 0;
+		var k = x.keys();
+		while(k.hasNext()) {
+			var k1 = k.next();
+			if(!y.exists(k1) || !bh_multianim_ExtCatalog.sameValue(x.get(k1),y.get(k1))) {
+				return false;
+			}
+			++n;
+		}
+		var _ = y.keys();
+		while(_.hasNext()) {
+			var _1 = _.next();
+			--n;
+		}
+		return n == 0;
+	}
+	return false;
+};
 var bh_multianim_MacroBlendMode = $hxEnums["bh.multianim.MacroBlendMode"] = { __ename__:true,__constructs__:null
 	,MBNone: {_hx_name:"MBNone",_hx_index:0,__enum__:"bh.multianim.MacroBlendMode",toString:$estr}
 	,MBAlpha: {_hx_name:"MBAlpha",_hx_index:1,__enum__:"bh.multianim.MacroBlendMode",toString:$estr}
@@ -4365,6 +4638,9 @@ bh_multianim_MacroManimParser.prototype = {
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed);
 				return bh_multianim_ReferenceableValue.RVElementOfArray(s,idx);
 			}
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
+				return this.parsePropertyOrMethodChain(s);
+			}
 			return bh_multianim_ReferenceableValue.RVReference(s);
 		case 35:
 			var s = _g.s;
@@ -4797,6 +5073,12 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
 			return bh_multianim_Coordinates.EXTRA_POINT_REF(ref,pointName,fallback);
+		}
+		if(method == "point" && this.namedElements != null && this.namedElements.indexOf(ref) >= 0) {
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+			var pointName = this.expectIdentifierOrString();
+			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+			return bh_multianim_Coordinates.EXT_POINT(ref,pointName);
 		}
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 		var _namedCoordSystems = this.namedCoordSystems;
@@ -6774,6 +7056,183 @@ bh_multianim_MacroManimParser.prototype = {
 			return false;
 		}
 	}
+	,parseExtArgs: function(pointName) {
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+		var args = [];
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+			if(args.length > 0) {
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+			}
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+				break;
+			}
+			var at = this.tokens[this.tpos];
+			var argName = [null];
+			if(this.isNamedParamNext()) {
+				argName[0] = this.expectIdentifierOrString();
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+			} else if(Lambda.exists(args,(function() {
+				return function(a) {
+					return a.name != null;
+				};
+			})())) {
+				this.errorAtLine(at.line,at.col,"ext " + pointName + ": an argument by position after one by name");
+			}
+			if(argName[0] == "size") {
+				if(Lambda.exists(args,(function() {
+					return function(a) {
+						return a.name == "size";
+					};
+				})())) {
+					this.errorAtLine(at.line,at.col,"ext " + pointName + ": \"size\" given twice");
+				}
+				var w = this.parseFloatOrReference();
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+				var h = this.parseFloatOrReference();
+				args.push({ name : "size", value : bh_multianim_ReferenceableValue.RVArray([w,h]), line : at.line});
+				continue;
+			}
+			if(argName[0] != null && Lambda.exists(args,(function(argName) {
+				return function(a) {
+					return a.name == argName[0];
+				};
+			})(argName))) {
+				this.errorAtLine(at.line,at.col,"ext " + pointName + ": \"" + argName[0] + "\" given twice");
+			}
+			var arg = this.tokens[this.tpos].type._hx_index == 3 ? this.parseExtList(pointName,at.line) : { value : this.parseAnything(), line : at.line};
+			if(argName[0] != null) {
+				arg.name = argName[0];
+			}
+			args.push(arg);
+		}
+		this.checkExtArgs(pointName,args);
+		return args;
+	}
+	,parseExtList: function(pointName,line) {
+		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
+		var values = [];
+		var keys = [];
+		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+			if(values.length > 0) {
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+			}
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TBracketClosed)) {
+				break;
+			}
+			var first = this.parseAnything();
+			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TArrow)) {
+				if(values.length > keys.length) {
+					this.error("ext " + pointName + ": a list of pairs (a => b) is all pairs");
+				}
+				keys.push(first);
+				values.push(this.parseAnything());
+			} else {
+				if(keys.length > 0) {
+					this.error("ext " + pointName + ": a list of pairs (a => b) is all pairs");
+				}
+				values.push(first);
+			}
+		}
+		if(keys.length > 0) {
+			return { value : bh_multianim_ReferenceableValue.RVArray(values), keys : keys, line : line};
+		} else {
+			return { value : bh_multianim_ReferenceableValue.RVArray(values), line : line};
+		}
+	}
+	,checkExtArgs: function(pointName,args) {
+		var _gthis = this;
+		var info = bh_multianim_ExtCatalog.find(pointName);
+		if(info == null) {
+			return;
+		}
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < args.length) {
+			var a = args[_g1];
+			++_g1;
+			_g.push(a.name);
+		}
+		var defs = bh_multianim_ExtCatalog.inputsOfArgs(info,_g,function(i,what) {
+			_gthis.errorAtLine(args[i].line,1,"ext " + pointName + " " + what);
+		});
+		var _g = 0;
+		var _g1 = args.length;
+		while(_g < _g1) {
+			var n = _g++;
+			var a = args[n];
+			var def = defs[n];
+			if(def == null) {
+				continue;
+			}
+			var _g2 = a.value;
+			var isList;
+			if(_g2._hx_index == 3) {
+				var _g3 = _g2.refArr;
+				isList = true;
+			} else {
+				isList = false;
+			}
+			switch(def.type._hx_index) {
+			case 7:
+				if(a.keys != null) {
+					this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + "\" is a list of names, not of pairs");
+				}
+				break;
+			case 8:
+				var tmp;
+				if(a.keys == null) {
+					var _g4 = a.value;
+					tmp = !(_g4._hx_index == 3 && _g4.refArr.length == 0);
+				} else {
+					tmp = false;
+				}
+				if(tmp) {
+					this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + "\" is a list of pairs ([a => b])");
+				}
+				break;
+			default:
+				if(isList) {
+					this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + "\" is one " + bh_multianim_ShaderCatalog.typeName(def.type) + ", not a list");
+				}
+			}
+			var _g5 = a.value;
+			switch(def.type._hx_index) {
+			case 0:
+				if(_g5._hx_index == 1) {
+					var s = _g5.s;
+					if(parseFloat(s) != parseFloat(s)) {
+						this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + ("\" is a number, not \"" + s + "\""));
+					}
+				}
+				break;
+			case 2:
+				if(_g5._hx_index == 1) {
+					var s1 = _g5.s;
+					if(["true","false","yes","no"].indexOf(s1.toLowerCase()) < 0) {
+						this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + ("\" is yes or no, not \"" + s1 + "\""));
+					}
+				}
+				break;
+			case 3:
+				if(_g5._hx_index == 1) {
+					var s2 = _g5.s;
+					if(parseFloat(s2) != parseFloat(s2)) {
+						this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + ("\" is a number, not \"" + s2 + "\""));
+					}
+				}
+				break;
+			case 4:
+				if(_g5._hx_index == 1) {
+					var s3 = _g5.s;
+					if(def.choices != null && def.choices.indexOf(s3) < 0) {
+						this.errorAtLine(a.line,1,"ext " + pointName + " input \"" + def.name + "\" is one of " + def.choices.join(", ") + (", not \"" + s3 + "\""));
+					}
+				}
+				break;
+			default:
+			}
+		}
+	}
 	,parseLayoutContent: function() {
 		var _g = this.tokens[this.tpos].type;
 		if(_g._hx_index == 32) {
@@ -8095,367 +8554,342 @@ bh_multianim_MacroManimParser.prototype = {
 										node = this.createNode(bh_multianim_NodeType.LAYERS,parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 									} else {
 										var s = _g1;
-										if(bh_multianim_MacroManimParser.isKeyword(s,"mask")) {
+										if(bh_multianim_MacroManimParser.isKeyword(s,"ext")) {
+											var extLine = this.tokens[this.tpos].line;
 											this.advance();
-											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-											var w = this.parseIntegerOrReference();
-											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-											var h = this.parseIntegerOrReference();
-											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-											node = this.createNode(bh_multianim_NodeType.MASK(w,h),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+											var pointName = this.expectIdentifierOrString();
+											var extArgs = this.parseExtArgs(pointName);
+											node = this.createNode(bh_multianim_NodeType.EXTENSION(pointName,extArgs,extLine),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 										} else {
 											var s = _g1;
-											if(bh_multianim_MacroManimParser.isKeyword(s,"spacer")) {
+											if(bh_multianim_MacroManimParser.isKeyword(s,"mask")) {
 												this.advance();
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-												var spacerW = this.parseIntegerOrReference();
+												var w = this.parseIntegerOrReference();
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-												var spacerH = this.parseIntegerOrReference();
+												var h = this.parseIntegerOrReference();
 												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-												node = this.createNode(bh_multianim_NodeType.SPACER(spacerW,spacerH),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+												node = this.createNode(bh_multianim_NodeType.MASK(w,h),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 											} else {
 												var s = _g1;
-												if(bh_multianim_MacroManimParser.isKeyword(s,"slot")) {
+												if(bh_multianim_MacroManimParser.isKeyword(s,"spacer")) {
 													this.advance();
-													if(updatableName._hx_index == 0 && updatableName.name == null) {
-														this.error("slot requires a #name prefix");
-													}
-													if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen)) {
-														var parsed = this.parseDefines();
-														slotSavedCurrentDefs = currentDefs;
-														slotSavedActiveDefs = this.activeDefs;
-														slotSavedScopeVars = this.scopeVars;
-														slotSavedActiveFinals = this.activeFinals;
-														slotSavedActiveFinalNames = this.activeFinalNames;
-														slotSavedNamedElements = this.namedElements;
-														slotScopeSaved = true;
-														currentDefs = parsed.defs;
-														this.activeDefs = parsed.defs;
-														this.scopeVars = slotSavedActiveFinalNames != null ? slotSavedActiveFinalNames.slice() : [];
-														this.activeFinals = new haxe_ds_StringMap();
-														if(slotSavedActiveFinals != null) {
-															var h = slotSavedActiveFinals.h;
-															var _g_h = h;
-															var _g_keys = Object.keys(h);
-															var _g_length = _g_keys.length;
-															var _g_current = 0;
-															while(_g_current < _g_length) {
-																var key = _g_keys[_g_current++];
-																var _g_key = key;
-																var _g_value = _g_h[key];
-																var k = _g_key;
-																var v = _g_value;
-																this.activeFinals.h[k] = v;
-															}
-														}
-														this.activeFinalNames = slotSavedActiveFinalNames != null ? slotSavedActiveFinalNames.slice() : [];
-														this.namedElements = [];
-														node = this.createNode(bh_multianim_NodeType.SLOT(parsed.defs,parsed.order),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-													} else {
-														node = this.createNode(bh_multianim_NodeType.SLOT(null,null),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-													}
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+													var spacerW = this.parseIntegerOrReference();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+													var spacerH = this.parseIntegerOrReference();
+													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+													node = this.createNode(bh_multianim_NodeType.SPACER(spacerW,spacerH),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 												} else {
 													var s = _g1;
-													if(bh_multianim_MacroManimParser.isKeyword(s,"slotContent") || bh_multianim_MacroManimParser.isKeyword(s,"slotcontent")) {
+													if(bh_multianim_MacroManimParser.isKeyword(s,"slot")) {
 														this.advance();
-														var insideSlot = false;
-														var checkNode = parent;
-														while(checkNode != null) {
-															var _g = checkNode.type;
-															if(_g._hx_index == 38) {
-																var _g2 = _g.parameters;
-																var _g3 = _g.paramOrder;
-																insideSlot = true;
-																break;
+														if(updatableName._hx_index == 0 && updatableName.name == null) {
+															this.error("slot requires a #name prefix");
+														}
+														if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TOpen)) {
+															var parsed = this.parseDefines();
+															slotSavedCurrentDefs = currentDefs;
+															slotSavedActiveDefs = this.activeDefs;
+															slotSavedScopeVars = this.scopeVars;
+															slotSavedActiveFinals = this.activeFinals;
+															slotSavedActiveFinalNames = this.activeFinalNames;
+															slotSavedNamedElements = this.namedElements;
+															slotScopeSaved = true;
+															currentDefs = parsed.defs;
+															this.activeDefs = parsed.defs;
+															this.scopeVars = slotSavedActiveFinalNames != null ? slotSavedActiveFinalNames.slice() : [];
+															this.activeFinals = new haxe_ds_StringMap();
+															if(slotSavedActiveFinals != null) {
+																var h = slotSavedActiveFinals.h;
+																var _g_h = h;
+																var _g_keys = Object.keys(h);
+																var _g_length = _g_keys.length;
+																var _g_current = 0;
+																while(_g_current < _g_length) {
+																	var key = _g_keys[_g_current++];
+																	var _g_key = key;
+																	var _g_value = _g_h[key];
+																	var k = _g_key;
+																	var v = _g_value;
+																	this.activeFinals.h[k] = v;
+																}
 															}
-															checkNode = checkNode.parent;
+															this.activeFinalNames = slotSavedActiveFinalNames != null ? slotSavedActiveFinalNames.slice() : [];
+															this.namedElements = [];
+															node = this.createNode(bh_multianim_NodeType.SLOT(parsed.defs,parsed.order),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+														} else {
+															node = this.createNode(bh_multianim_NodeType.SLOT(null,null),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 														}
-														if(!insideSlot) {
-															this.error("slotContent can only be used inside a slot body");
-														}
-														node = this.createNode(bh_multianim_NodeType.SLOT_CONTENT,parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 													} else {
 														var s = _g1;
-														if(bh_multianim_MacroManimParser.isKeyword(s,"interactive")) {
+														if(bh_multianim_MacroManimParser.isKeyword(s,"slotContent") || bh_multianim_MacroManimParser.isKeyword(s,"slotcontent")) {
 															this.advance();
-															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-															var w = this.parseIntegerOrReference();
-															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-															var h = this.parseIntegerOrReference();
-															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-															var id = this.parseStringOrReference();
-															var debug = false;
-															var metadata = null;
-															if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																var _g = this.tokens[this.tpos].type;
-																if(_g._hx_index == 32) {
-																	var d = _g.s;
-																	if(bh_multianim_MacroManimParser.isKeyword(d,"debug")) {
-																		this.advance();
-																		debug = true;
-																		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+															var insideSlot = false;
+															var checkNode = parent;
+															while(checkNode != null) {
+																var _g = checkNode.type;
+																if(_g._hx_index == 38) {
+																	var _g2 = _g.parameters;
+																	var _g3 = _g.paramOrder;
+																	insideSlot = true;
+																	break;
+																}
+																checkNode = checkNode.parent;
+															}
+															if(!insideSlot) {
+																this.error("slotContent can only be used inside a slot body");
+															}
+															node = this.createNode(bh_multianim_NodeType.SLOT_CONTENT,parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+														} else {
+															var s = _g1;
+															if(bh_multianim_MacroManimParser.isKeyword(s,"interactive")) {
+																this.advance();
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																var w = this.parseIntegerOrReference();
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																var h = this.parseIntegerOrReference();
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																var id = this.parseStringOrReference();
+																var debug = false;
+																var metadata = null;
+																if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																	var _g = this.tokens[this.tpos].type;
+																	if(_g._hx_index == 32) {
+																		var d = _g.s;
+																		if(bh_multianim_MacroManimParser.isKeyword(d,"debug")) {
+																			this.advance();
+																			debug = true;
+																			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																				metadata = this.parseInteractiveMetadata();
+																			}
+																		} else {
 																			metadata = this.parseInteractiveMetadata();
 																		}
 																	} else {
 																		metadata = this.parseInteractiveMetadata();
 																	}
-																} else {
-																	metadata = this.parseInteractiveMetadata();
 																}
-															}
-															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-															node = this.createNode(bh_multianim_NodeType.INTERACTIVE(w,h,id,debug,metadata),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-														} else {
-															var s = _g1;
-															if(bh_multianim_MacroManimParser.isKeyword(s,"flow")) {
-																this.advance();
-																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																var maxWidth = null;
-																var maxHeight = null;
-																var minWidth = null;
-																var minHeight = null;
-																var lineHeight = null;
-																var colWidth = null;
-																var layout = null;
-																var paddingLeft = null;
-																var paddingRight = null;
-																var paddingTop = null;
-																var paddingBottom = null;
-																var hSpacing = null;
-																var vSpacing = null;
-																var debug = false;
-																var multiline = false;
-																var bgSheet = null;
-																var bgTile = null;
-																var bgMode = null;
-																var overflow = null;
-																var fillWidth = false;
-																var fillHeight = false;
-																var reverse = false;
-																var hAlign = null;
-																var vAlign = null;
-																while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
-																	this.eatComma();
-																	if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
-																		break;
-																	}
-																	if(!this.isNamedParamNext()) {
-																		if(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																			this.error("unexpected token in flow parameters: " + Std.string(this.tokens[this.tpos].type));
-																		}
-																		continue;
-																	}
-																	var pname = this.expectIdentifierOrString();
-																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																	switch(pname.toLowerCase()) {
-																	case "background":
-																		this.expectKeyword("ninepatch");
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																		bgSheet = this.parseStringOrReference();
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																		bgTile = this.parseStringOrReference();
-																		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																			var _g = this.tokens[this.tpos].type;
-																			if(_g._hx_index == 32) {
-																				var _g2 = _g.s;
-																				var w = _g2;
-																				if(bh_multianim_MacroManimParser.isKeyword(w,"stretch")) {
-																					this.advance();
-																					bgMode = bh_multianim_NinePatchMode.NPStretch;
-																				} else {
-																					var w1 = _g2;
-																					if(bh_multianim_MacroManimParser.isKeyword(w1,"tile")) {
-																						this.advance();
-																						bgMode = bh_multianim_NinePatchMode.NPTile;
-																					} else {
-																						this.error("flow background: expected stretch or tile, got " + Std.string(this.tokens[this.tpos].type));
-																					}
-																				}
-																			} else {
-																				this.error("flow background: expected stretch or tile, got " + Std.string(this.tokens[this.tpos].type));
-																			}
-																		}
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																		break;
-																	case "colwidth":
-																		colWidth = this.parseIntegerOrReference();
-																		break;
-																	case "debug":
-																		debug = this.parseBool();
-																		break;
-																	case "fillheight":
-																		fillHeight = this.parseBool();
-																		break;
-																	case "fillwidth":
-																		fillWidth = this.parseBool();
-																		break;
-																	case "horizontalalign":
-																		hAlign = this.parseFlowAlign();
-																		break;
-																	case "horizontalspacing":
-																		hSpacing = this.parseIntegerOrReference();
-																		break;
-																	case "layout":
-																		layout = this.parseFlowOrientation();
-																		break;
-																	case "lineheight":
-																		lineHeight = this.parseIntegerOrReference();
-																		break;
-																	case "maxheight":
-																		maxHeight = this.parseIntegerOrReference();
-																		break;
-																	case "maxwidth":
-																		maxWidth = this.parseIntegerOrReference();
-																		break;
-																	case "minheight":
-																		minHeight = this.parseIntegerOrReference();
-																		break;
-																	case "minwidth":
-																		minWidth = this.parseIntegerOrReference();
-																		break;
-																	case "multiline":
-																		multiline = this.parseBool();
-																		break;
-																	case "overflow":
-																		overflow = this.parseFlowOverflow();
-																		break;
-																	case "padding":
-																		var p = this.parseIntegerOrReference();
-																		paddingLeft = p;
-																		paddingRight = p;
-																		paddingTop = p;
-																		paddingBottom = p;
-																		break;
-																	case "paddingbottom":
-																		paddingBottom = this.parseIntegerOrReference();
-																		break;
-																	case "paddingleft":
-																		paddingLeft = this.parseIntegerOrReference();
-																		break;
-																	case "paddingright":
-																		paddingRight = this.parseIntegerOrReference();
-																		break;
-																	case "paddingtop":
-																		paddingTop = this.parseIntegerOrReference();
-																		break;
-																	case "reverse":
-																		reverse = this.parseBool();
-																		break;
-																	case "verticalalign":
-																		vAlign = this.parseFlowAlign();
-																		break;
-																	case "verticalspacing":
-																		vSpacing = this.parseIntegerOrReference();
-																		break;
-																	default:
-																		this.error("unknown flow param: " + pname);
-																	}
-																}
-																node = this.createNode(bh_multianim_NodeType.FLOW(maxWidth,maxHeight,minWidth,minHeight,lineHeight,colWidth,layout,paddingTop,paddingBottom,paddingLeft,paddingRight,hSpacing,vSpacing,debug,multiline,bgSheet,bgTile,overflow,fillWidth,fillHeight,reverse,hAlign,vAlign,bgMode),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																node = this.createNode(bh_multianim_NodeType.INTERACTIVE(w,h,id,debug,metadata),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 															} else {
 																var s = _g1;
-																if(bh_multianim_MacroManimParser.isKeyword(s,"programmable")) {
+																if(bh_multianim_MacroManimParser.isKeyword(s,"flow")) {
 																	this.advance();
-																	if(parent != null) {
-																		this.error("programmable must be a root node — programmables cannot be nested; embed one via staticRef/dynamicRef instead");
-																	}
-																	var isTileGroup = false;
-																	var _g = this.tokens[this.tpos].type;
-																	if(_g._hx_index == 32) {
-																		var s2 = _g.s;
-																		if(bh_multianim_MacroManimParser.isKeyword(s2,"tilegroup")) {
-																			this.advance();
-																			isTileGroup = true;
-																		}
-																	}
-																	if(updatableName._hx_index == 0 && updatableName.name == null) {
-																		this.error("programmable requires a #name prefix");
-																	}
 																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																	var parsed = this.parseDefines();
-																	currentDefs = parsed.defs;
-																	this.activeDefs = parsed.defs;
-																	this.scopeVars = [];
-																	this.activeFinals = new haxe_ds_StringMap();
-																	this.activeFinalNames = [];
-																	this.namedElements = [];
-																	node = this.createNode(bh_multianim_NodeType.PROGRAMMABLE(isTileGroup,parsed.defs,parsed.order),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																} else {
-																	var s = _g1;
-																	if(bh_multianim_MacroManimParser.isKeyword(s,"layouts")) {
-																		this.advance();
-																		this.refuseBlockName("layouts",updatableName);
-																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																		var layoutsDef = this.parseLayouts();
-																		var n = bh_multianim_NodeType.RELATIVE_LAYOUTS(layoutsDef);
-																		var n1;
-																		switch(updatableName._hx_index) {
-																		case 0:
-																			var _g = updatableName.name;
-																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
-																			break;
-																		case 1:
-																			var _g = updatableName.name;
-																			n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultLayoutNodeName);
-																			break;
-																		case 2:
-																			var _g = updatableName.name;
-																			var _g = updatableName.index;
-																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
-																			break;
-																		case 3:
-																			var _g = updatableName.name;
-																			var _g = updatableName.indexX;
-																			var _g = updatableName.indexY;
-																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
+																	var maxWidth = null;
+																	var maxHeight = null;
+																	var minWidth = null;
+																	var minHeight = null;
+																	var lineHeight = null;
+																	var colWidth = null;
+																	var layout = null;
+																	var paddingLeft = null;
+																	var paddingRight = null;
+																	var paddingTop = null;
+																	var paddingBottom = null;
+																	var hSpacing = null;
+																	var vSpacing = null;
+																	var debug = false;
+																	var multiline = false;
+																	var bgSheet = null;
+																	var bgTile = null;
+																	var bgMode = null;
+																	var overflow = null;
+																	var fillWidth = false;
+																	var fillHeight = false;
+																	var reverse = false;
+																	var hAlign = null;
+																	var vAlign = null;
+																	while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
+																		this.eatComma();
+																		if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
 																			break;
 																		}
-																		var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
-																		return n2;
-																	} else {
-																		var s = _g1;
-																		if(bh_multianim_MacroManimParser.isKeyword(s,"particles")) {
-																			this.advance();
-																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																			var p = this.parseParticles();
-																			var n = this.createNode(bh_multianim_NodeType.PARTICLES(p),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																			return n;
-																		} else {
-																			var s = _g1;
-																			if(bh_multianim_MacroManimParser.isKeyword(s,"staticRef")) {
-																				this.advance();
-																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																				var extRef = null;
+																		if(!this.isNamedParamNext()) {
+																			if(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																				this.error("unexpected token in flow parameters: " + Std.string(this.tokens[this.tpos].type));
+																			}
+																			continue;
+																		}
+																		var pname = this.expectIdentifierOrString();
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																		switch(pname.toLowerCase()) {
+																		case "background":
+																			this.expectKeyword("ninepatch");
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																			bgSheet = this.parseStringOrReference();
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																			bgTile = this.parseStringOrReference();
+																			if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 																				var _g = this.tokens[this.tpos].type;
 																				if(_g._hx_index == 32) {
-																					var s2 = _g.s;
-																					if(bh_multianim_MacroManimParser.isKeyword(s2,"external")) {
+																					var _g2 = _g.s;
+																					var w = _g2;
+																					if(bh_multianim_MacroManimParser.isKeyword(w,"stretch")) {
 																						this.advance();
-																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																						extRef = this.externalAlias();
-																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																						bgMode = bh_multianim_NinePatchMode.NPStretch;
+																					} else {
+																						var w1 = _g2;
+																						if(bh_multianim_MacroManimParser.isKeyword(w1,"tile")) {
+																							this.advance();
+																							bgMode = bh_multianim_NinePatchMode.NPTile;
+																						} else {
+																							this.error("flow background: expected stretch or tile, got " + Std.string(this.tokens[this.tpos].type));
+																						}
 																					}
+																				} else {
+																					this.error("flow background: expected stretch or tile, got " + Std.string(this.tokens[this.tpos].type));
 																				}
-																				var refToken = this.tokens[this.tpos];
-																				var progRef = this.expectReferenceOrIdentifierAsRV();
-																				this.validateRefTargetParam("staticRef",extRef,progRef,refToken,currentDefs);
-																				var params = new haxe_ds_StringMap();
-																				var hidden = null;
-																				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																					var args = this.parseReferenceParams("staticRef");
-																					params = args.params;
-																					hidden = args.hidden;
-																				}
-																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																				var refNode = this.createNode(bh_multianim_NodeType.STATIC_REF(extRef,progRef,params),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																				if(hidden != null) {
-																					refNode.hiddenLayers = hidden;
-																				}
-																				node = refNode;
+																			}
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																			break;
+																		case "colwidth":
+																			colWidth = this.parseIntegerOrReference();
+																			break;
+																		case "debug":
+																			debug = this.parseBool();
+																			break;
+																		case "fillheight":
+																			fillHeight = this.parseBool();
+																			break;
+																		case "fillwidth":
+																			fillWidth = this.parseBool();
+																			break;
+																		case "horizontalalign":
+																			hAlign = this.parseFlowAlign();
+																			break;
+																		case "horizontalspacing":
+																			hSpacing = this.parseIntegerOrReference();
+																			break;
+																		case "layout":
+																			layout = this.parseFlowOrientation();
+																			break;
+																		case "lineheight":
+																			lineHeight = this.parseIntegerOrReference();
+																			break;
+																		case "maxheight":
+																			maxHeight = this.parseIntegerOrReference();
+																			break;
+																		case "maxwidth":
+																			maxWidth = this.parseIntegerOrReference();
+																			break;
+																		case "minheight":
+																			minHeight = this.parseIntegerOrReference();
+																			break;
+																		case "minwidth":
+																			minWidth = this.parseIntegerOrReference();
+																			break;
+																		case "multiline":
+																			multiline = this.parseBool();
+																			break;
+																		case "overflow":
+																			overflow = this.parseFlowOverflow();
+																			break;
+																		case "padding":
+																			var p = this.parseIntegerOrReference();
+																			paddingLeft = p;
+																			paddingRight = p;
+																			paddingTop = p;
+																			paddingBottom = p;
+																			break;
+																		case "paddingbottom":
+																			paddingBottom = this.parseIntegerOrReference();
+																			break;
+																		case "paddingleft":
+																			paddingLeft = this.parseIntegerOrReference();
+																			break;
+																		case "paddingright":
+																			paddingRight = this.parseIntegerOrReference();
+																			break;
+																		case "paddingtop":
+																			paddingTop = this.parseIntegerOrReference();
+																			break;
+																		case "reverse":
+																			reverse = this.parseBool();
+																			break;
+																		case "verticalalign":
+																			vAlign = this.parseFlowAlign();
+																			break;
+																		case "verticalspacing":
+																			vSpacing = this.parseIntegerOrReference();
+																			break;
+																		default:
+																			this.error("unknown flow param: " + pname);
+																		}
+																	}
+																	node = this.createNode(bh_multianim_NodeType.FLOW(maxWidth,maxHeight,minWidth,minHeight,lineHeight,colWidth,layout,paddingTop,paddingBottom,paddingLeft,paddingRight,hSpacing,vSpacing,debug,multiline,bgSheet,bgTile,overflow,fillWidth,fillHeight,reverse,hAlign,vAlign,bgMode),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																} else {
+																	var s = _g1;
+																	if(bh_multianim_MacroManimParser.isKeyword(s,"programmable")) {
+																		this.advance();
+																		if(parent != null) {
+																			this.error("programmable must be a root node — programmables cannot be nested; embed one via staticRef/dynamicRef instead");
+																		}
+																		var isTileGroup = false;
+																		var _g = this.tokens[this.tpos].type;
+																		if(_g._hx_index == 32) {
+																			var s2 = _g.s;
+																			if(bh_multianim_MacroManimParser.isKeyword(s2,"tilegroup")) {
+																				this.advance();
+																				isTileGroup = true;
+																			}
+																		}
+																		if(updatableName._hx_index == 0 && updatableName.name == null) {
+																			this.error("programmable requires a #name prefix");
+																		}
+																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																		var parsed = this.parseDefines();
+																		currentDefs = parsed.defs;
+																		this.activeDefs = parsed.defs;
+																		this.scopeVars = [];
+																		this.activeFinals = new haxe_ds_StringMap();
+																		this.activeFinalNames = [];
+																		this.namedElements = [];
+																		node = this.createNode(bh_multianim_NodeType.PROGRAMMABLE(isTileGroup,parsed.defs,parsed.order),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																	} else {
+																		var s = _g1;
+																		if(bh_multianim_MacroManimParser.isKeyword(s,"layouts")) {
+																			this.advance();
+																			this.refuseBlockName("layouts",updatableName);
+																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																			var layoutsDef = this.parseLayouts();
+																			var n = bh_multianim_NodeType.RELATIVE_LAYOUTS(layoutsDef);
+																			var n1;
+																			switch(updatableName._hx_index) {
+																			case 0:
+																				var _g = updatableName.name;
+																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
+																				break;
+																			case 1:
+																				var _g = updatableName.name;
+																				n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultLayoutNodeName);
+																				break;
+																			case 2:
+																				var _g = updatableName.name;
+																				var _g = updatableName.index;
+																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
+																				break;
+																			case 3:
+																				var _g = updatableName.name;
+																				var _g = updatableName.indexX;
+																				var _g = updatableName.indexY;
+																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultLayoutNodeName);
+																				break;
+																			}
+																			var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
+																			return n2;
+																		} else {
+																			var s = _g1;
+																			if(bh_multianim_MacroManimParser.isKeyword(s,"particles")) {
+																				this.advance();
+																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																				var p = this.parseParticles();
+																				var n = this.createNode(bh_multianim_NodeType.PARTICLES(p),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																				return n;
 																			} else {
 																				var s = _g1;
-																				if(bh_multianim_MacroManimParser.isKeyword(s,"dynamicRef")) {
+																				if(bh_multianim_MacroManimParser.isKeyword(s,"staticRef")) {
 																					this.advance();
 																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 																					var extRef = null;
@@ -8472,176 +8906,249 @@ bh_multianim_MacroManimParser.prototype = {
 																					}
 																					var refToken = this.tokens[this.tpos];
 																					var progRef = this.expectReferenceOrIdentifierAsRV();
-																					this.validateRefTargetParam("dynamicRef",extRef,progRef,refToken,currentDefs);
+																					this.validateRefTargetParam("staticRef",extRef,progRef,refToken,currentDefs);
 																					var params = new haxe_ds_StringMap();
 																					var hidden = null;
 																					if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																						var args = this.parseReferenceParams("dynamicRef");
+																						var args = this.parseReferenceParams("staticRef");
 																						params = args.params;
 																						hidden = args.hidden;
 																					}
 																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																					var refNode = this.createNode(bh_multianim_NodeType.DYNAMIC_REF(extRef,progRef,params),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																					var refNode = this.createNode(bh_multianim_NodeType.STATIC_REF(extRef,progRef,params),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																					if(hidden != null) {
 																						refNode.hiddenLayers = hidden;
 																					}
 																					node = refNode;
 																				} else {
 																					var s = _g1;
-																					if(bh_multianim_MacroManimParser.isKeyword(s,"placeholder")) {
+																					if(bh_multianim_MacroManimParser.isKeyword(s,"dynamicRef")) {
 																						this.advance();
 																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																						var type;
+																						var extRef = null;
 																						var _g = this.tokens[this.tpos].type;
 																						if(_g._hx_index == 32) {
-																							var _g2 = _g.s;
-																							var s2 = _g2;
-																							if(bh_multianim_MacroManimParser.isKeyword(s2,"error")) {
-																								this.advance();
-																								type = bh_multianim_PlaceholderTypes.PHError;
-																							} else {
-																								var s2 = _g2;
-																								if(bh_multianim_MacroManimParser.isKeyword(s2,"nothing")) {
-																									this.advance();
-																									type = bh_multianim_PlaceholderTypes.PHNothing;
-																								} else {
-																									type = bh_multianim_PlaceholderTypes.PHTileSource(this.parseTileSource());
-																								}
-																							}
-																						} else {
-																							type = bh_multianim_PlaceholderTypes.PHTileSource(this.parseTileSource());
-																						}
-																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																						var source = null;
-																						var _g = this.tokens[this.tpos].type;
-																						if(_g._hx_index == 32) {
-																							var _g2 = _g.s;
-																							var s2 = _g2;
-																							if(bh_multianim_MacroManimParser.isKeyword(s2,"callback")) {
+																							var s2 = _g.s;
+																							if(bh_multianim_MacroManimParser.isKeyword(s2,"external")) {
 																								this.advance();
 																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																								var name = this.parseStringOrReference();
-																								if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																									var idx = this.parseIntegerOrReference();
-																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																									source = bh_multianim_PlaceholderReplacementSource.PRSCallbackWithIndex(name,idx);
+																								extRef = this.externalAlias();
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																							}
+																						}
+																						var refToken = this.tokens[this.tpos];
+																						var progRef = this.expectReferenceOrIdentifierAsRV();
+																						this.validateRefTargetParam("dynamicRef",extRef,progRef,refToken,currentDefs);
+																						var params = new haxe_ds_StringMap();
+																						var hidden = null;
+																						if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																							var args = this.parseReferenceParams("dynamicRef");
+																							params = args.params;
+																							hidden = args.hidden;
+																						}
+																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																						var refNode = this.createNode(bh_multianim_NodeType.DYNAMIC_REF(extRef,progRef,params),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																						if(hidden != null) {
+																							refNode.hiddenLayers = hidden;
+																						}
+																						node = refNode;
+																					} else {
+																						var s = _g1;
+																						if(bh_multianim_MacroManimParser.isKeyword(s,"placeholder")) {
+																							this.advance();
+																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																							var type;
+																							var _g = this.tokens[this.tpos].type;
+																							if(_g._hx_index == 32) {
+																								var _g2 = _g.s;
+																								var s2 = _g2;
+																								if(bh_multianim_MacroManimParser.isKeyword(s2,"error")) {
+																									this.advance();
+																									type = bh_multianim_PlaceholderTypes.PHError;
 																								} else {
-																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																									source = bh_multianim_PlaceholderReplacementSource.PRSCallback(name);
+																									var s2 = _g2;
+																									if(bh_multianim_MacroManimParser.isKeyword(s2,"nothing")) {
+																										this.advance();
+																										type = bh_multianim_PlaceholderTypes.PHNothing;
+																									} else {
+																										type = bh_multianim_PlaceholderTypes.PHTileSource(this.parseTileSource());
+																									}
 																								}
 																							} else {
+																								type = bh_multianim_PlaceholderTypes.PHTileSource(this.parseTileSource());
+																							}
+																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																							var source = null;
+																							var _g = this.tokens[this.tpos].type;
+																							if(_g._hx_index == 32) {
+																								var _g2 = _g.s;
 																								var s2 = _g2;
-																								if(bh_multianim_MacroManimParser.isKeyword(s2,"builderparameter")) {
+																								if(bh_multianim_MacroManimParser.isKeyword(s2,"callback")) {
 																									this.advance();
 																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 																									var name = this.parseStringOrReference();
-																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																									source = bh_multianim_PlaceholderReplacementSource.PRSBuilderParameterSource(name);
+																									if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																										var idx = this.parseIntegerOrReference();
+																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																										source = bh_multianim_PlaceholderReplacementSource.PRSCallbackWithIndex(name,idx);
+																									} else {
+																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																										source = bh_multianim_PlaceholderReplacementSource.PRSCallback(name);
+																									}
 																								} else {
-																									this.error("expected callback or builderParameter");
-																								}
-																							}
-																						} else {
-																							this.error("expected callback or builderParameter");
-																						}
-																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																						node = this.createNode(bh_multianim_NodeType.PLACEHOLDER(type,source),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																					} else {
-																						var s = _g1;
-																						if(bh_multianim_MacroManimParser.isKeyword(s,"repeatable2d")) {
-																							this.advance();
-																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																							var varNameX = this.expectReferenceOrIdentifier();
-																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																							var varNameY = this.expectReferenceOrIdentifier();
-																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																							var repeatTypeX = this.parseRepeatIterator(currentDefs);
-																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																							var repeatTypeY = this.parseRepeatIterator(currentDefs);
-																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																							this.validateLoopVarName(varNameX,currentDefs,"repeatable2d");
-																							this.validateLoopVarName(varNameY,currentDefs,"repeatable2d");
-																							if(varNameX == varNameY) {
-																								this.error("repeatable2d loop variables must be distinct, got $" + varNameX + " twice");
-																							}
-																							var iterVarsX = this.iteratorOutputVars(repeatTypeX);
-																							var iterVarsY = this.iteratorOutputVars(repeatTypeY);
-																							var _g = 0;
-																							while(_g < iterVarsX.length) {
-																								var v = iterVarsX[_g];
-																								++_g;
-																								this.validateLoopVarName(v,currentDefs,"repeatable2d iterator");
-																								if(v == varNameX || v == varNameY) {
-																									this.error("repeatable2d iterator output $" + v + " collides with loop variable $" + v);
-																								}
-																							}
-																							var _g = 0;
-																							while(_g < iterVarsY.length) {
-																								var v = iterVarsY[_g];
-																								++_g;
-																								this.validateLoopVarName(v,currentDefs,"repeatable2d iterator");
-																								if(v == varNameX || v == varNameY) {
-																									this.error("repeatable2d iterator output $" + v + " collides with loop variable $" + v);
-																								}
-																								if(iterVarsX.indexOf(v) >= 0) {
-																									this.error("repeatable2d iterator outputs collide on $" + v);
-																								}
-																							}
-																							if(iterVarsX.length == 2 && iterVarsX[0] == iterVarsX[1]) {
-																								this.error("repeatable2d X iterator outputs collide on $" + iterVarsX[0]);
-																							}
-																							if(iterVarsY.length == 2 && iterVarsY[0] == iterVarsY[1]) {
-																								this.error("repeatable2d Y iterator outputs collide on $" + iterVarsY[0]);
-																							}
-																							node = this.createNode(bh_multianim_NodeType.REPEAT2D(varNameX,varNameY,repeatTypeX,repeatTypeY),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																						} else {
-																							var s = _g1;
-																							if(bh_multianim_MacroManimParser.isKeyword(s,"repeatable")) {
-																								this.advance();
-																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																								var varName = this.expectReferenceOrIdentifier();
-																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																								var repeatType = this.parseRepeatIterator(currentDefs);
-																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																								this.validateLoopVarName(varName,currentDefs,"repeatable");
-																								var iterVars = this.iteratorOutputVars(repeatType);
-																								var _g = 0;
-																								while(_g < iterVars.length) {
-																									var v = iterVars[_g];
-																									++_g;
-																									this.validateLoopVarName(v,currentDefs,"repeatable iterator");
-																									if(v == varName) {
-																										this.error("repeatable iterator output $" + v + " collides with loop variable $" + varName);
+																									var s2 = _g2;
+																									if(bh_multianim_MacroManimParser.isKeyword(s2,"builderparameter")) {
+																										this.advance();
+																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																										var name = this.parseStringOrReference();
+																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																										source = bh_multianim_PlaceholderReplacementSource.PRSBuilderParameterSource(name);
+																									} else {
+																										this.error("expected callback or builderParameter");
 																									}
 																								}
-																								if(iterVars.length == 2 && iterVars[0] == iterVars[1]) {
-																									this.error("repeatable iterator outputs collide on $" + iterVars[0]);
+																							} else {
+																								this.error("expected callback or builderParameter");
+																							}
+																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																							node = this.createNode(bh_multianim_NodeType.PLACEHOLDER(type,source),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																						} else {
+																							var s = _g1;
+																							if(bh_multianim_MacroManimParser.isKeyword(s,"repeatable2d")) {
+																								this.advance();
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																								var varNameX = this.expectReferenceOrIdentifier();
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																								var varNameY = this.expectReferenceOrIdentifier();
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																								var repeatTypeX = this.parseRepeatIterator(currentDefs);
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																								var repeatTypeY = this.parseRepeatIterator(currentDefs);
+																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																								this.validateLoopVarName(varNameX,currentDefs,"repeatable2d");
+																								this.validateLoopVarName(varNameY,currentDefs,"repeatable2d");
+																								if(varNameX == varNameY) {
+																									this.error("repeatable2d loop variables must be distinct, got $" + varNameX + " twice");
 																								}
-																								node = this.createNode(bh_multianim_NodeType.REPEAT(varName,repeatType),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																								var iterVarsX = this.iteratorOutputVars(repeatTypeX);
+																								var iterVarsY = this.iteratorOutputVars(repeatTypeY);
+																								var _g = 0;
+																								while(_g < iterVarsX.length) {
+																									var v = iterVarsX[_g];
+																									++_g;
+																									this.validateLoopVarName(v,currentDefs,"repeatable2d iterator");
+																									if(v == varNameX || v == varNameY) {
+																										this.error("repeatable2d iterator output $" + v + " collides with loop variable $" + v);
+																									}
+																								}
+																								var _g = 0;
+																								while(_g < iterVarsY.length) {
+																									var v = iterVarsY[_g];
+																									++_g;
+																									this.validateLoopVarName(v,currentDefs,"repeatable2d iterator");
+																									if(v == varNameX || v == varNameY) {
+																										this.error("repeatable2d iterator output $" + v + " collides with loop variable $" + v);
+																									}
+																									if(iterVarsX.indexOf(v) >= 0) {
+																										this.error("repeatable2d iterator outputs collide on $" + v);
+																									}
+																								}
+																								if(iterVarsX.length == 2 && iterVarsX[0] == iterVarsX[1]) {
+																									this.error("repeatable2d X iterator outputs collide on $" + iterVarsX[0]);
+																								}
+																								if(iterVarsY.length == 2 && iterVarsY[0] == iterVarsY[1]) {
+																									this.error("repeatable2d Y iterator outputs collide on $" + iterVarsY[0]);
+																								}
+																								node = this.createNode(bh_multianim_NodeType.REPEAT2D(varNameX,varNameY,repeatTypeX,repeatTypeY),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																							} else {
 																								var s = _g1;
-																								if(bh_multianim_MacroManimParser.isKeyword(s,"stateanim")) {
+																								if(bh_multianim_MacroManimParser.isKeyword(s,"repeatable")) {
 																									this.advance();
-																									var _g = this.tokens[this.tpos].type;
-																									if(_g._hx_index == 32) {
-																										var s2 = _g.s;
-																										if(bh_multianim_MacroManimParser.isKeyword(s2,"construct")) {
-																											this.advance();
-																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																											var initialState = this.parseStringOrReference();
-																											this.eatComma();
-																											var externallyDriven = false;
-																											var _g = this.tokens[this.tpos].type;
-																											if(_g._hx_index == 32) {
-																												var s3 = _g.s;
-																												if(bh_multianim_MacroManimParser.isKeyword(s3,"externallydriven")) {
-																													this.advance();
-																													externallyDriven = true;
-																													this.eatComma();
+																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																									var varName = this.expectReferenceOrIdentifier();
+																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																									var repeatType = this.parseRepeatIterator(currentDefs);
+																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																									this.validateLoopVarName(varName,currentDefs,"repeatable");
+																									var iterVars = this.iteratorOutputVars(repeatType);
+																									var _g = 0;
+																									while(_g < iterVars.length) {
+																										var v = iterVars[_g];
+																										++_g;
+																										this.validateLoopVarName(v,currentDefs,"repeatable iterator");
+																										if(v == varName) {
+																											this.error("repeatable iterator output $" + v + " collides with loop variable $" + varName);
+																										}
+																									}
+																									if(iterVars.length == 2 && iterVars[0] == iterVars[1]) {
+																										this.error("repeatable iterator outputs collide on $" + iterVars[0]);
+																									}
+																									node = this.createNode(bh_multianim_NodeType.REPEAT(varName,repeatType),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																								} else {
+																									var s = _g1;
+																									if(bh_multianim_MacroManimParser.isKeyword(s,"stateanim")) {
+																										this.advance();
+																										var _g = this.tokens[this.tpos].type;
+																										if(_g._hx_index == 32) {
+																											var s2 = _g.s;
+																											if(bh_multianim_MacroManimParser.isKeyword(s2,"construct")) {
+																												this.advance();
+																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																												var initialState = this.parseStringOrReference();
+																												this.eatComma();
+																												var externallyDriven = false;
+																												var _g = this.tokens[this.tpos].type;
+																												if(_g._hx_index == 32) {
+																													var s3 = _g.s;
+																													if(bh_multianim_MacroManimParser.isKeyword(s3,"externallydriven")) {
+																														this.advance();
+																														externallyDriven = true;
+																														this.eatComma();
+																													}
 																												}
+																												var constructs = this.parseStateAnimConstruct();
+																												node = this.createNode(bh_multianim_NodeType.STATEANIM_CONSTRUCT(initialState,constructs,externallyDriven),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																											} else {
+																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																												var filename = this.parseStringOrReference();
+																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																												var initialState = this.parseStringOrReference();
+																												var selector = new haxe_ds_StringMap();
+																												var seek = null;
+																												var hidden = null;
+																												while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																													var keyLine = this.tokens[this.tpos].line;
+																													var key = this.expectIdentifierOrString();
+																													if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
+																														var isFrame = bh_multianim_MacroManimParser.isKeyword(key,"frame");
+																														if(!isFrame && !bh_multianim_MacroManimParser.isKeyword(key,"progress")) {
+																															this.error("stateanim: unknown argument \"" + key + ":\" (frame: $" + "k or progress: $" + "t hold it at a frame); a state of the .anim is selected with " + key + " => value");
+																														}
+																														if(seek != null) {
+																															this.error("stateanim: frame: and progress: say where it is held: give one of them, once");
+																														}
+																														seek = isFrame ? bh_multianim_StateAnimSeek.SAFrame(this.parseIntegerOrReference()) : bh_multianim_StateAnimSeek.SAProgress(this.parseFloatOrReference());
+																														continue;
+																													}
+																													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TArrow);
+																													if(bh_multianim_MacroManimParser.isKeyword(key,"hide") && this.tokens[this.tpos].type._hx_index == 3) {
+																														if(hidden != null) {
+																															this.error("stateanim: hide => [...] given twice: name every layer in one list");
+																														}
+																														hidden = this.parseHiddenLayers("stateanim",keyLine);
+																														continue;
+																													}
+																													var val = this.parseStringOrReference();
+																													selector.h[key] = val;
+																												}
+																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																												var animNode = this.createNode(bh_multianim_NodeType.STATEANIM(filename,initialState,selector,seek),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																												if(hidden != null) {
+																													animNode.hiddenLayers = hidden;
+																												}
+																												node = animNode;
 																											}
-																											var constructs = this.parseStateAnimConstruct();
-																											node = this.createNode(bh_multianim_NodeType.STATEANIM_CONSTRUCT(initialState,constructs,externallyDriven),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																										} else {
 																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 																											var filename = this.parseStringOrReference();
@@ -8683,573 +9190,534 @@ bh_multianim_MacroManimParser.prototype = {
 																											node = animNode;
 																										}
 																									} else {
-																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																										var filename = this.parseStringOrReference();
-																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																										var initialState = this.parseStringOrReference();
-																										var selector = new haxe_ds_StringMap();
-																										var seek = null;
-																										var hidden = null;
-																										while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																											var keyLine = this.tokens[this.tpos].line;
-																											var key = this.expectIdentifierOrString();
-																											if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
-																												var isFrame = bh_multianim_MacroManimParser.isKeyword(key,"frame");
-																												if(!isFrame && !bh_multianim_MacroManimParser.isKeyword(key,"progress")) {
-																													this.error("stateanim: unknown argument \"" + key + ":\" (frame: $" + "k or progress: $" + "t hold it at a frame); a state of the .anim is selected with " + key + " => value");
-																												}
-																												if(seek != null) {
-																													this.error("stateanim: frame: and progress: say where it is held: give one of them, once");
-																												}
-																												seek = isFrame ? bh_multianim_StateAnimSeek.SAFrame(this.parseIntegerOrReference()) : bh_multianim_StateAnimSeek.SAProgress(this.parseFloatOrReference());
-																												continue;
-																											}
-																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TArrow);
-																											if(bh_multianim_MacroManimParser.isKeyword(key,"hide") && this.tokens[this.tpos].type._hx_index == 3) {
-																												if(hidden != null) {
-																													this.error("stateanim: hide => [...] given twice: name every layer in one list");
-																												}
-																												hidden = this.parseHiddenLayers("stateanim",keyLine);
-																												continue;
-																											}
-																											var val = this.parseStringOrReference();
-																											selector.h[key] = val;
-																										}
-																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																										var animNode = this.createNode(bh_multianim_NodeType.STATEANIM(filename,initialState,selector,seek),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																										if(hidden != null) {
-																											animNode.hiddenLayers = hidden;
-																										}
-																										node = animNode;
-																									}
-																								} else {
-																									var s = _g1;
-																									if(bh_multianim_MacroManimParser.isKeyword(s,"tilegroup")) {
-																										this.advance();
-																										node = this.createNode(bh_multianim_NodeType.TILEGROUP,parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																									} else {
 																										var s = _g1;
-																										if(bh_multianim_MacroManimParser.isKeyword(s,"graphics")) {
+																										if(bh_multianim_MacroManimParser.isKeyword(s,"tilegroup")) {
 																											this.advance();
-																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																											var elements = this.parseGraphicsElements();
-																											node = this.createNode(bh_multianim_NodeType.GRAPHICS(elements),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																											node = this.createNode(bh_multianim_NodeType.TILEGROUP,parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																										} else {
 																											var s = _g1;
-																											if(bh_multianim_MacroManimParser.isKeyword(s,"cursor")) {
+																											if(bh_multianim_MacroManimParser.isKeyword(s,"graphics")) {
 																												this.advance();
-																												if(this.currentName == null) {
-																													this.error("cursor requires a #name");
-																												}
-																												if(parent != null) {
-																													this.error("cursor must be a root node");
-																												}
-																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																												var cursors = [];
-																												while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-																													var entryLine = this.tokens[this.tpos].line;
-																													var cursorName = this.expectIdentifierOrString();
-																													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																													var cursorTile = this.parseTileSource();
-																													var hotX = 0;
-																													var hotY = 0;
-																													if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-																														this.expectKeyword("hot");
-																														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																														hotX = this.parseInteger();
-																														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-																														hotY = this.parseInteger();
-																													}
-																													if(hotX < 0 || hotY < 0) {
-																														this.error("cursor \"" + cursorName + "\": hot: x, y must not be negative");
-																													}
-																													var _g = 0;
-																													while(_g < cursors.length) {
-																														var c = cursors[_g];
-																														++_g;
-																														if(c.name.toLowerCase() == cursorName.toLowerCase()) {
-																															this.error("cursor \"" + cursorName + "\" is defined twice");
-																														}
-																													}
-																													cursors.push({ name : cursorName, tile : cursorTile, hotX : hotX, hotY : hotY, line : entryLine});
-																													this.match(bh_multianim__$MacroManimParser_MacroTokenType.TSemiColon);
-																												}
-																												if(cursors.length == 0) {
-																													this.error("cursor block has no cursors (name: tileSource[, hot: x, y])");
-																												}
-																												var cursorNode = this.createNode(bh_multianim_NodeType.CURSORS(cursors),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																												return cursorNode;
+																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																												var elements = this.parseGraphicsElements();
+																												node = this.createNode(bh_multianim_NodeType.GRAPHICS(elements),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																											} else {
 																												var s = _g1;
-																												if(bh_multianim_MacroManimParser.isKeyword(s,"sounds")) {
+																												if(bh_multianim_MacroManimParser.isKeyword(s,"cursor")) {
 																													this.advance();
 																													if(this.currentName == null) {
-																														this.error("sounds requires a #name");
+																														this.error("cursor requires a #name");
 																													}
 																													if(parent != null) {
-																														this.error("sounds must be a root node");
+																														this.error("cursor must be a root node");
 																													}
 																													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																													var soundsDef = this.parseSounds(this.currentName);
-																													return this.createNode(bh_multianim_NodeType.SOUNDS(soundsDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																													var cursors = [];
+																													while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+																														var entryLine = this.tokens[this.tpos].line;
+																														var cursorName = this.expectIdentifierOrString();
+																														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																														var cursorTile = this.parseTileSource();
+																														var hotX = 0;
+																														var hotY = 0;
+																														if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
+																															this.expectKeyword("hot");
+																															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																															hotX = this.parseInteger();
+																															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																															hotY = this.parseInteger();
+																														}
+																														if(hotX < 0 || hotY < 0) {
+																															this.error("cursor \"" + cursorName + "\": hot: x, y must not be negative");
+																														}
+																														var _g = 0;
+																														while(_g < cursors.length) {
+																															var c = cursors[_g];
+																															++_g;
+																															if(c.name.toLowerCase() == cursorName.toLowerCase()) {
+																																this.error("cursor \"" + cursorName + "\" is defined twice");
+																															}
+																														}
+																														cursors.push({ name : cursorName, tile : cursorTile, hotX : hotX, hotY : hotY, line : entryLine});
+																														this.match(bh_multianim__$MacroManimParser_MacroTokenType.TSemiColon);
+																													}
+																													if(cursors.length == 0) {
+																														this.error("cursor block has no cursors (name: tileSource[, hot: x, y])");
+																													}
+																													var cursorNode = this.createNode(bh_multianim_NodeType.CURSORS(cursors),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																													return cursorNode;
 																												} else {
 																													var s = _g1;
-																													if(bh_multianim_MacroManimParser.isKeyword(s,"mix")) {
+																													if(bh_multianim_MacroManimParser.isKeyword(s,"sounds")) {
 																														this.advance();
 																														if(this.currentName == null) {
-																															this.error("mix requires a #name");
+																															this.error("sounds requires a #name");
 																														}
 																														if(parent != null) {
-																															this.error("mix must be a root node");
+																															this.error("sounds must be a root node");
 																														}
 																														this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																														var mixDef = this.parseMix(this.currentName);
-																														return this.createNode(bh_multianim_NodeType.MIX(mixDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																														var soundsDef = this.parseSounds(this.currentName);
+																														return this.createNode(bh_multianim_NodeType.SOUNDS(soundsDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																													} else {
 																														var s = _g1;
-																														if(bh_multianim_MacroManimParser.isKeyword(s,"music")) {
+																														if(bh_multianim_MacroManimParser.isKeyword(s,"mix")) {
 																															this.advance();
 																															if(this.currentName == null) {
-																																this.error("music requires a #name");
+																																this.error("mix requires a #name");
 																															}
 																															if(parent != null) {
-																																this.error("music must be a root node");
+																																this.error("mix must be a root node");
 																															}
 																															this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																															var musicDef = this.parseMusic(this.currentName);
-																															return this.createNode(bh_multianim_NodeType.MUSIC(musicDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																															var mixDef = this.parseMix(this.currentName);
+																															return this.createNode(bh_multianim_NodeType.MIX(mixDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																														} else {
 																															var s = _g1;
-																															if(bh_multianim_MacroManimParser.isKeyword(s,"palette")) {
+																															if(bh_multianim_MacroManimParser.isKeyword(s,"music")) {
 																																this.advance();
 																																if(this.currentName == null) {
-																																	this.error("palette requires a #name");
+																																	this.error("music requires a #name");
 																																}
 																																if(parent != null) {
-																																	this.error("palette must be a root node");
+																																	this.error("music must be a root node");
 																																}
-																																var paletteNode;
-																																switch(this.tokens[this.tpos].type._hx_index) {
-																																case 1:
+																																this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																var musicDef = this.parseMusic(this.currentName);
+																																return this.createNode(bh_multianim_NodeType.MUSIC(musicDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																															} else {
+																																var s = _g1;
+																																if(bh_multianim_MacroManimParser.isKeyword(s,"palette")) {
 																																	this.advance();
-																																	var _g = this.tokens[this.tpos].type;
-																																	switch(_g._hx_index) {
-																																	case 29:
-																																		if(_g.s == "2") {
-																																			this.advance();
-																																			var _g2 = this.tokens[this.tpos].type;
-																																			if(_g2._hx_index == 32) {
-																																				var d = _g2.s;
-																																				if(d.toLowerCase() == "d") {
-																																					this.advance();
+																																	if(this.currentName == null) {
+																																		this.error("palette requires a #name");
+																																	}
+																																	if(parent != null) {
+																																		this.error("palette must be a root node");
+																																	}
+																																	var paletteNode;
+																																	switch(this.tokens[this.tpos].type._hx_index) {
+																																	case 1:
+																																		this.advance();
+																																		var _g = this.tokens[this.tpos].type;
+																																		switch(_g._hx_index) {
+																																		case 29:
+																																			if(_g.s == "2") {
+																																				this.advance();
+																																				var _g2 = this.tokens[this.tpos].type;
+																																				if(_g2._hx_index == 32) {
+																																					var d = _g2.s;
+																																					if(d.toLowerCase() == "d") {
+																																						this.advance();
+																																					} else {
+																																						this.error("expected 2d or file in palette()");
+																																					}
 																																				} else {
 																																					this.error("expected 2d or file in palette()");
 																																				}
+																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																																				var width = this.parseInteger();
+																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																				var colors = this.parseColorsList(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed);
+																																				paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteColors2D(colors,width)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																			} else {
-																																				this.error("expected 2d or file in palette()");
+																																				paletteNode = this.error("expected 2d or file in palette()");
 																																			}
-																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																																			var width = this.parseInteger();
-																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																			var colors = this.parseColorsList(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed);
-																																			paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteColors2D(colors,width)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																		} else {
+																																			break;
+																																		case 32:
+																																			var s2 = _g.s;
+																																			if(bh_multianim_MacroManimParser.isKeyword(s2,"file")) {
+																																				this.advance();
+																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																																				var filename = this.parseStringOrReference();
+																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																																				paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteImageFile(filename)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																			} else {
+																																				paletteNode = this.error("expected 2d or file in palette()");
+																																			}
+																																			break;
+																																		default:
 																																			paletteNode = this.error("expected 2d or file in palette()");
 																																		}
 																																		break;
-																																	case 32:
-																																		var s2 = _g.s;
-																																		if(bh_multianim_MacroManimParser.isKeyword(s2,"file")) {
-																																			this.advance();
-																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																																			var filename = this.parseStringOrReference();
-																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																																			paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteImageFile(filename)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																		} else {
-																																			paletteNode = this.error("expected 2d or file in palette()");
-																																		}
+																																	case 5:
+																																		this.advance();
+																																		var colors = this.parseColorsList(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed);
+																																		paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteColors(colors)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																		break;
 																																	default:
-																																		paletteNode = this.error("expected 2d or file in palette()");
+																																		paletteNode = this.error("expected { or ( after palette");
 																																	}
-																																	break;
-																																case 5:
-																																	this.advance();
-																																	var colors = this.parseColorsList(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed);
-																																	paletteNode = this.createNode(bh_multianim_NodeType.PALETTE(bh_multianim_PaletteType.PaletteColors(colors)),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																	break;
-																																default:
-																																	paletteNode = this.error("expected { or ( after palette");
-																																}
-																																return paletteNode;
-																															} else {
-																																var s = _g1;
-																																if(bh_multianim_MacroManimParser.isKeyword(s,"pixels")) {
-																																	this.advance();
-																																	this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																																	var shapes = this.parsePixelShapes();
-																																	node = this.createNode(bh_multianim_NodeType.PIXELS(shapes),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																	return paletteNode;
 																																} else {
 																																	var s = _g1;
-																																	if(bh_multianim_MacroManimParser.isKeyword(s,"paths")) {
+																																	if(bh_multianim_MacroManimParser.isKeyword(s,"pixels")) {
 																																		this.advance();
-																																		this.refuseBlockName("paths",updatableName);
-																																		if(this.currentName == null) {
-																																			this.currentName = "paths";
-																																		}
-																																		if(parent != null) {
-																																			this.error("paths must be a root node");
-																																		}
-																																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																		var pathsDef = this.parsePaths();
-																																		var n = bh_multianim_NodeType.PATHS(pathsDef);
-																																		var n1;
-																																		switch(updatableName._hx_index) {
-																																		case 0:
-																																			var _g = updatableName.name;
-																																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
-																																			break;
-																																		case 1:
-																																			var _g = updatableName.name;
-																																			n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultPathNodeName);
-																																			break;
-																																		case 2:
-																																			var _g = updatableName.name;
-																																			var _g = updatableName.index;
-																																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
-																																			break;
-																																		case 3:
-																																			var _g = updatableName.name;
-																																			var _g = updatableName.indexX;
-																																			var _g = updatableName.indexY;
-																																			n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
-																																			break;
-																																		}
-																																		var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
-																																		return n2;
+																																		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																																		var shapes = this.parsePixelShapes();
+																																		node = this.createNode(bh_multianim_NodeType.PIXELS(shapes),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																	} else {
 																																		var s = _g1;
-																																		if(bh_multianim_MacroManimParser.isKeyword(s,"animated_path") || bh_multianim_MacroManimParser.isKeyword(s,"animatedPath") || bh_multianim_MacroManimParser.isKeyword(s,"animatedpath")) {
+																																		if(bh_multianim_MacroManimParser.isKeyword(s,"paths")) {
 																																			this.advance();
+																																			this.refuseBlockName("paths",updatableName);
 																																			if(this.currentName == null) {
-																																				this.error("animated_path requires a #name");
+																																				this.currentName = "paths";
 																																			}
 																																			if(parent != null) {
-																																				this.error("animated_path must be a root node");
+																																				this.error("paths must be a root node");
 																																			}
 																																			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																			var apDef = this.parseAnimatedPath();
-																																			var n = this.createNode(bh_multianim_NodeType.ANIMATED_PATH(apDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																			return n;
+																																			var pathsDef = this.parsePaths();
+																																			var n = bh_multianim_NodeType.PATHS(pathsDef);
+																																			var n1;
+																																			switch(updatableName._hx_index) {
+																																			case 0:
+																																				var _g = updatableName.name;
+																																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
+																																				break;
+																																			case 1:
+																																				var _g = updatableName.name;
+																																				n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultPathNodeName);
+																																				break;
+																																			case 2:
+																																				var _g = updatableName.name;
+																																				var _g = updatableName.index;
+																																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
+																																				break;
+																																			case 3:
+																																				var _g = updatableName.name;
+																																				var _g = updatableName.indexX;
+																																				var _g = updatableName.indexY;
+																																				n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultPathNodeName);
+																																				break;
+																																			}
+																																			var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
+																																			return n2;
 																																		} else {
 																																			var s = _g1;
-																																			if(bh_multianim_MacroManimParser.isKeyword(s,"curves")) {
+																																			if(bh_multianim_MacroManimParser.isKeyword(s,"animated_path") || bh_multianim_MacroManimParser.isKeyword(s,"animatedPath") || bh_multianim_MacroManimParser.isKeyword(s,"animatedpath")) {
 																																				this.advance();
-																																				this.refuseBlockName("curves",updatableName);
 																																				if(this.currentName == null) {
-																																					this.currentName = "curves";
+																																					this.error("animated_path requires a #name");
 																																				}
 																																				if(parent != null) {
-																																					this.error("curves must be a root node");
+																																					this.error("animated_path must be a root node");
 																																				}
 																																				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																				var curvesDef = this.parseCurves();
-																																				var n = bh_multianim_NodeType.CURVES(curvesDef);
-																																				var n1;
-																																				switch(updatableName._hx_index) {
-																																				case 0:
-																																					var _g = updatableName.name;
-																																					n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
-																																					break;
-																																				case 1:
-																																					var _g = updatableName.name;
-																																					n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultCurveNodeName);
-																																					break;
-																																				case 2:
-																																					var _g = updatableName.name;
-																																					var _g = updatableName.index;
-																																					n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
-																																					break;
-																																				case 3:
-																																					var _g = updatableName.name;
-																																					var _g = updatableName.indexX;
-																																					var _g = updatableName.indexY;
-																																					n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
-																																					break;
-																																				}
-																																				var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
-																																				return n2;
+																																				var apDef = this.parseAnimatedPath();
+																																				var n = this.createNode(bh_multianim_NodeType.ANIMATED_PATH(apDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																				return n;
 																																			} else {
 																																				var s = _g1;
-																																				if(bh_multianim_MacroManimParser.isKeyword(s,"tileset")) {
+																																				if(bh_multianim_MacroManimParser.isKeyword(s,"curves")) {
 																																					this.advance();
+																																					this.refuseBlockName("curves",updatableName);
 																																					if(this.currentName == null) {
-																																						this.error("tileset requires a #name");
+																																						this.currentName = "curves";
 																																					}
 																																					if(parent != null) {
-																																						this.error("tileset must be a root node");
+																																						this.error("curves must be a root node");
 																																					}
 																																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																					var n = this.createNode(bh_multianim_NodeType.TILESET(this.parseTileset()),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																					return n;
+																																					var curvesDef = this.parseCurves();
+																																					var n = bh_multianim_NodeType.CURVES(curvesDef);
+																																					var n1;
+																																					switch(updatableName._hx_index) {
+																																					case 0:
+																																						var _g = updatableName.name;
+																																						n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
+																																						break;
+																																					case 1:
+																																						var _g = updatableName.name;
+																																						n1 = bh_multianim_UpdatableNameType.UNTUpdatable(bh_multianim_MacroManimParser.defaultCurveNodeName);
+																																						break;
+																																					case 2:
+																																						var _g = updatableName.name;
+																																						var _g = updatableName.index;
+																																						n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
+																																						break;
+																																					case 3:
+																																						var _g = updatableName.name;
+																																						var _g = updatableName.indexX;
+																																						var _g = updatableName.indexY;
+																																						n1 = bh_multianim_UpdatableNameType.UNTObject(bh_multianim_MacroManimParser.defaultCurveNodeName);
+																																						break;
+																																					}
+																																					var n2 = this.createNode(n,parent,conditional,scale,rotation,alpha,tint,layerIndex,n1);
+																																					return n2;
 																																				} else {
 																																					var s = _g1;
-																																					if(bh_multianim_MacroManimParser.isKeyword(s,"tilemap")) {
+																																					if(bh_multianim_MacroManimParser.isKeyword(s,"tileset")) {
 																																						this.advance();
-																																						if(this.tokens[this.tpos].type._hx_index == 5) {
-																																							if(this.currentName == null) {
-																																								this.error("tilemap requires a #name");
-																																							}
-																																							if(parent != null) {
-																																								this.error("a tilemap { } definition must be a root node; place it with tilemap(name)");
-																																							}
-																																							var tilemapLine = this.tokens[this.tpos].line;
+																																						if(this.currentName == null) {
+																																							this.error("tileset requires a #name");
+																																						}
+																																						if(parent != null) {
+																																							this.error("tileset must be a root node");
+																																						}
+																																						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																						var n = this.createNode(bh_multianim_NodeType.TILESET(this.parseTileset()),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																						return n;
+																																					} else {
+																																						var s = _g1;
+																																						if(bh_multianim_MacroManimParser.isKeyword(s,"tilemap")) {
 																																							this.advance();
-																																							var tmDef = { tileset : "", width : 0, height : 0, legend : new haxe_ds_StringMap(), terrain : [], levels : [], levelLegend : new haxe_ds_StringMap(), levelPlatforms : new haxe_ds_StringMap(), layers : [], marks : [], line : tilemapLine};
-																																							var n = this.createNode(bh_multianim_NodeType.TILEMAP(tmDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																							this.parseTilemap(tmDef,n,currentDefs);
-																																							return n;
-																																						} else {
-																																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																																							var isFill;
-																																							var _g = this.tokens[this.tpos].type;
-																																							if(_g._hx_index == 32) {
-																																								if((this.tpos + 1 < this.tokens.length ? this.tokens[this.tpos + 1].type : bh_multianim__$MacroManimParser_MacroTokenType.TEof)._hx_index == 1) {
-																																									var f = _g.s;
-																																									isFill = bh_multianim_MacroManimParser.isKeyword(f,"fill");
+																																							if(this.tokens[this.tpos].type._hx_index == 5) {
+																																								if(this.currentName == null) {
+																																									this.error("tilemap requires a #name");
+																																								}
+																																								if(parent != null) {
+																																									this.error("a tilemap { } definition must be a root node; place it with tilemap(name)");
+																																								}
+																																								var tilemapLine = this.tokens[this.tpos].line;
+																																								this.advance();
+																																								var tmDef = { tileset : "", width : 0, height : 0, legend : new haxe_ds_StringMap(), terrain : [], levels : [], levelLegend : new haxe_ds_StringMap(), levelPlatforms : new haxe_ds_StringMap(), layers : [], marks : [], line : tilemapLine};
+																																								var n = this.createNode(bh_multianim_NodeType.TILEMAP(tmDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																								this.parseTilemap(tmDef,n,currentDefs);
+																																								return n;
+																																							} else {
+																																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																																								var isFill;
+																																								var _g = this.tokens[this.tpos].type;
+																																								if(_g._hx_index == 32) {
+																																									if((this.tpos + 1 < this.tokens.length ? this.tokens[this.tpos + 1].type : bh_multianim__$MacroManimParser_MacroTokenType.TEof)._hx_index == 1) {
+																																										var f = _g.s;
+																																										isFill = bh_multianim_MacroManimParser.isKeyword(f,"fill");
+																																									} else {
+																																										isFill = false;
+																																									}
 																																								} else {
 																																									isFill = false;
 																																								}
-																																							} else {
-																																								isFill = false;
-																																							}
-																																							if(isFill) {
-																																								this.advance();
-																																								var fill = this.parseTilemapFill();
-																																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																																								node = this.createNode(bh_multianim_NodeType.TILEMAP_FILL(fill.extRef,fill.tileset,fill.terrain,fill.cols,fill.rows),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																							} else {
-																																								var extRef = null;
-																																								var _g = this.tokens[this.tpos].type;
-																																								if(_g._hx_index == 32) {
-																																									var s2 = _g.s;
-																																									if(bh_multianim_MacroManimParser.isKeyword(s2,"external")) {
-																																										this.advance();
-																																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-																																										extRef = this.externalAlias();
-																																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																																								if(isFill) {
+																																									this.advance();
+																																									var fill = this.parseTilemapFill();
+																																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																																									node = this.createNode(bh_multianim_NodeType.TILEMAP_FILL(fill.extRef,fill.tileset,fill.terrain,fill.cols,fill.rows),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																								} else {
+																																									var extRef = null;
+																																									var _g = this.tokens[this.tpos].type;
+																																									if(_g._hx_index == 32) {
+																																										var s2 = _g.s;
+																																										if(bh_multianim_MacroManimParser.isKeyword(s2,"external")) {
+																																											this.advance();
+																																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+																																											extRef = this.externalAlias();
+																																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+																																										}
 																																									}
+																																									var mapName = this.expectIdentifierOrString();
+																																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+																																									node = this.createNode(bh_multianim_NodeType.TILEMAP_REF(extRef,mapName),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																								}
-																																								var mapName = this.expectIdentifierOrString();
-																																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-																																								node = this.createNode(bh_multianim_NodeType.TILEMAP_REF(extRef,mapName),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																							}
-																																						}
-																																					} else {
-																																						var s = _g1;
-																																						if(bh_multianim_MacroManimParser.isKeyword(s,"autotile")) {
-																																							this.advance();
-																																							if(this.currentName == null) {
-																																								this.error("autotile requires a #name");
-																																							}
-																																							if(parent != null) {
-																																								this.error("autotile must be a root node");
-																																							}
-																																							this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																							var atDef = this.parseAutotile();
-																																							var n = this.createNode(bh_multianim_NodeType.AUTOTILE(atDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																							return n;
 																																						} else {
 																																							var s = _g1;
-																																							if(bh_multianim_MacroManimParser.isKeyword(s,"atlas2")) {
+																																							if(bh_multianim_MacroManimParser.isKeyword(s,"autotile")) {
 																																								this.advance();
 																																								if(this.currentName == null) {
-																																									this.error("atlas2 requires a #name");
+																																									this.error("autotile requires a #name");
 																																								}
 																																								if(parent != null) {
-																																									this.error("atlas2 must be a root node");
+																																									this.error("autotile must be a root node");
 																																								}
-																																								var a2Def = this.parseAtlas2();
-																																								var n = this.createNode(bh_multianim_NodeType.ATLAS2(a2Def),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																								this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																								var atDef = this.parseAutotile();
+																																								var n = this.createNode(bh_multianim_NodeType.AUTOTILE(atDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																								return n;
 																																							} else {
 																																								var s = _g1;
-																																								if(bh_multianim_MacroManimParser.isKeyword(s,"data")) {
+																																								if(bh_multianim_MacroManimParser.isKeyword(s,"atlas2")) {
 																																									this.advance();
 																																									if(this.currentName == null) {
-																																										this.error("data requires a #name");
+																																										this.error("atlas2 requires a #name");
 																																									}
 																																									if(parent != null) {
-																																										this.error("data must be a root node");
+																																										this.error("atlas2 must be a root node");
 																																									}
-																																									this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																									var dataDef = this.parseData();
-																																									var n = this.createNode(bh_multianim_NodeType.DATA(dataDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																									var a2Def = this.parseAtlas2();
+																																									var n = this.createNode(bh_multianim_NodeType.ATLAS2(a2Def),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																									return n;
 																																								} else {
 																																									var s = _g1;
-																																									if(bh_multianim_MacroManimParser.isKeyword(s,"rect") || bh_multianim_MacroManimParser.isKeyword(s,"circle") || bh_multianim_MacroManimParser.isKeyword(s,"line") || bh_multianim_MacroManimParser.isKeyword(s,"polygon") || bh_multianim_MacroManimParser.isKeyword(s,"ellipse") || bh_multianim_MacroManimParser.isKeyword(s,"roundrect") || bh_multianim_MacroManimParser.isKeyword(s,"arc")) {
+																																									if(bh_multianim_MacroManimParser.isKeyword(s,"data")) {
 																																										this.advance();
-																																										var element;
-																																										switch(s.toLowerCase()) {
-																																										case "arc":
-																																											element = this.parseGraphicsArc();
-																																											break;
-																																										case "circle":
-																																											element = this.parseGraphicsCircle();
-																																											break;
-																																										case "ellipse":
-																																											element = this.parseGraphicsEllipse();
-																																											break;
-																																										case "line":
-																																											element = this.parseGraphicsLine();
-																																											break;
-																																										case "polygon":
-																																											element = this.parseGraphicsPolygon();
-																																											break;
-																																										case "rect":
-																																											element = this.parseGraphicsRect();
-																																											break;
-																																										case "roundrect":
-																																											element = this.parseGraphicsRoundRect();
-																																											break;
-																																										default:
-																																											this.error("unexpected graphics shorthand: " + s);
-																																											element = null;
+																																										if(this.currentName == null) {
+																																											this.error("data requires a #name");
 																																										}
-																																										var nodePos = element.pos;
-																																										element.pos = bh_multianim_Coordinates.ZERO;
-																																										var n = this.createNode(bh_multianim_NodeType.GRAPHICS([element]),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
-																																										n.pos = nodePos;
-																																										this.eatSemicolon();
+																																										if(parent != null) {
+																																											this.error("data must be a root node");
+																																										}
+																																										this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																										var dataDef = this.parseData();
+																																										var n = this.createNode(bh_multianim_NodeType.DATA(dataDef),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
 																																										return n;
 																																									} else {
 																																										var s = _g1;
-																																										if(bh_multianim_MacroManimParser.isKeyword(s,"transition")) {
+																																										if(bh_multianim_MacroManimParser.isKeyword(s,"rect") || bh_multianim_MacroManimParser.isKeyword(s,"circle") || bh_multianim_MacroManimParser.isKeyword(s,"line") || bh_multianim_MacroManimParser.isKeyword(s,"polygon") || bh_multianim_MacroManimParser.isKeyword(s,"ellipse") || bh_multianim_MacroManimParser.isKeyword(s,"roundrect") || bh_multianim_MacroManimParser.isKeyword(s,"arc")) {
 																																											this.advance();
-																																											if(conditional._hx_index != 3 || alpha != null || scale != null || rotation != null || tint != null || layerIndex != -1 || hasFlowProps) {
-																																												this.error("@ modifiers are not supported on transition {} — transition declarations are unconditional");
+																																											var element;
+																																											switch(s.toLowerCase()) {
+																																											case "arc":
+																																												element = this.parseGraphicsArc();
+																																												break;
+																																											case "circle":
+																																												element = this.parseGraphicsCircle();
+																																												break;
+																																											case "ellipse":
+																																												element = this.parseGraphicsEllipse();
+																																												break;
+																																											case "line":
+																																												element = this.parseGraphicsLine();
+																																												break;
+																																											case "polygon":
+																																												element = this.parseGraphicsPolygon();
+																																												break;
+																																											case "rect":
+																																												element = this.parseGraphicsRect();
+																																												break;
+																																											case "roundrect":
+																																												element = this.parseGraphicsRoundRect();
+																																												break;
+																																											default:
+																																												this.error("unexpected graphics shorthand: " + s);
+																																												element = null;
 																																											}
-																																											this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
-																																											if(parent == null) {
-																																												this.error("transition must be inside a programmable");
-																																											}
-																																											var transParamDefs;
-																																											var _g = parent.type;
-																																											if(_g._hx_index == 9) {
-																																												var _g2 = _g.isTileGroup;
-																																												var _g2 = _g.paramOrder;
-																																												var defs = _g.parameters;
-																																												transParamDefs = defs;
-																																											} else {
-																																												this.error("transition block only valid inside programmable");
-																																												transParamDefs = null;
-																																											}
-																																											if(parent.transitions == null) {
-																																												parent.transitions = new haxe_ds_StringMap();
-																																											}
-																																											while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-																																												var paramName = this.expectIdentifierOrString();
-																																												if(transParamDefs != null && !Object.prototype.hasOwnProperty.call(transParamDefs.h,paramName)) {
-																																													this.error("transition references unknown parameter \"" + paramName + "\"");
-																																												}
-																																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-																																												var transType = this.parseTransitionType();
-																																												if(Object.prototype.hasOwnProperty.call(parent.transitions.h,paramName)) {
-																																													this.error("duplicate transition for parameter \"" + paramName + "\"");
-																																												}
-																																												parent.transitions.h[paramName] = transType;
-																																												if(transType._hx_index == 5) {
-																																													var _g = transType.direction;
-																																													var _g2 = transType.duration;
-																																													var _g3 = transType.distance;
-																																													var _g4 = transType.easing;
-																																													var p = parent.parent;
-																																													while(p != null) {
-																																														var _g5 = p.type;
-																																														if(_g5._hx_index == 0) {
-																																															var _g6 = _g5.maxWidth;
-																																															var _g7 = _g5.maxHeight;
-																																															var _g8 = _g5.minWidth;
-																																															var _g9 = _g5.minHeight;
-																																															var _g10 = _g5.lineHeight;
-																																															var _g11 = _g5.colWidth;
-																																															var _g12 = _g5.layout;
-																																															var _g13 = _g5.paddingTop;
-																																															var _g14 = _g5.paddingBottom;
-																																															var _g15 = _g5.paddingLeft;
-																																															var _g16 = _g5.paddingRight;
-																																															var _g17 = _g5.horizontalSpacing;
-																																															var _g18 = _g5.verticalSpacing;
-																																															var _g19 = _g5.debug;
-																																															var _g20 = _g5.multiline;
-																																															var _g21 = _g5.bgSheet;
-																																															var _g22 = _g5.bgTile;
-																																															var _g23 = _g5.overflow;
-																																															var _g24 = _g5.fillWidth;
-																																															var _g25 = _g5.fillHeight;
-																																															var _g26 = _g5.reverse;
-																																															var _g27 = _g5.hAlign;
-																																															var _g28 = _g5.vAlign;
-																																															var _g29 = _g5.bgMode;
-																																															break;
-																																														}
-																																														p = p.parent;
-																																													}
-																																												}
-																																												this.eatComma();
-																																											}
-																																											return null;
+																																											var nodePos = element.pos;
+																																											element.pos = bh_multianim_Coordinates.ZERO;
+																																											var n = this.createNode(bh_multianim_NodeType.GRAPHICS([element]),parent,conditional,scale,rotation,alpha,tint,layerIndex,updatableName);
+																																											n.pos = nodePos;
+																																											this.eatSemicolon();
+																																											return n;
 																																										} else {
 																																											var s = _g1;
-																																											if(bh_multianim_MacroManimParser.isKeyword(s,"settings")) {
+																																											if(bh_multianim_MacroManimParser.isKeyword(s,"transition")) {
 																																												this.advance();
 																																												if(conditional._hx_index != 3 || alpha != null || scale != null || rotation != null || tint != null || layerIndex != -1 || hasFlowProps) {
-																																													this.error("@ modifiers are not supported on settings {} — settings are static and unconditional");
+																																													this.error("@ modifiers are not supported on transition {} — transition declarations are unconditional");
 																																												}
 																																												this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 																																												if(parent == null) {
-																																													this.error("settings must have a parent");
+																																													this.error("transition must be inside a programmable");
 																																												}
-																																												if(parent.settings == null) {
-																																													parent.settings = new haxe_ds_StringMap();
+																																												var transParamDefs;
+																																												var _g = parent.type;
+																																												if(_g._hx_index == 9) {
+																																													var _g2 = _g.isTileGroup;
+																																													var _g2 = _g.paramOrder;
+																																													var defs = _g.parameters;
+																																													transParamDefs = defs;
+																																												} else {
+																																													this.error("transition block only valid inside programmable");
+																																													transParamDefs = null;
+																																												}
+																																												if(parent.transitions == null) {
+																																													parent.transitions = new haxe_ds_StringMap();
 																																												}
 																																												while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
-																																													var key = this.expectIdentifierOrString();
-																																													if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
-																																														var suffix = this.expectIdentifierOrString();
-																																														key = key + "." + suffix;
+																																													var paramName = this.expectIdentifierOrString();
+																																													if(transParamDefs != null && !Object.prototype.hasOwnProperty.call(transParamDefs.h,paramName)) {
+																																														this.error("transition references unknown parameter \"" + paramName + "\"");
 																																													}
-																																													switch(this.tokens[this.tpos].type._hx_index) {
-																																													case 11:
-																																														this.advance();
-																																														var tv = this.parseTypedSettingValue();
-																																														if(Object.prototype.hasOwnProperty.call(parent.settings.h,key)) {
-																																															this.error("setting " + key + " already defined");
+																																													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+																																													var transType = this.parseTransitionType();
+																																													if(Object.prototype.hasOwnProperty.call(parent.transitions.h,paramName)) {
+																																														this.error("duplicate transition for parameter \"" + paramName + "\"");
+																																													}
+																																													parent.transitions.h[paramName] = transType;
+																																													if(transType._hx_index == 5) {
+																																														var _g = transType.direction;
+																																														var _g2 = transType.duration;
+																																														var _g3 = transType.distance;
+																																														var _g4 = transType.easing;
+																																														var p = parent.parent;
+																																														while(p != null) {
+																																															var _g5 = p.type;
+																																															if(_g5._hx_index == 0) {
+																																																var _g6 = _g5.maxWidth;
+																																																var _g7 = _g5.maxHeight;
+																																																var _g8 = _g5.minWidth;
+																																																var _g9 = _g5.minHeight;
+																																																var _g10 = _g5.lineHeight;
+																																																var _g11 = _g5.colWidth;
+																																																var _g12 = _g5.layout;
+																																																var _g13 = _g5.paddingTop;
+																																																var _g14 = _g5.paddingBottom;
+																																																var _g15 = _g5.paddingLeft;
+																																																var _g16 = _g5.paddingRight;
+																																																var _g17 = _g5.horizontalSpacing;
+																																																var _g18 = _g5.verticalSpacing;
+																																																var _g19 = _g5.debug;
+																																																var _g20 = _g5.multiline;
+																																																var _g21 = _g5.bgSheet;
+																																																var _g22 = _g5.bgTile;
+																																																var _g23 = _g5.overflow;
+																																																var _g24 = _g5.fillWidth;
+																																																var _g25 = _g5.fillHeight;
+																																																var _g26 = _g5.reverse;
+																																																var _g27 = _g5.hAlign;
+																																																var _g28 = _g5.vAlign;
+																																																var _g29 = _g5.bgMode;
+																																																break;
+																																															}
+																																															p = p.parent;
 																																														}
-																																														parent.settings.h[key] = { type : tv.type, value : tv.value};
-																																														break;
-																																													case 15:
-																																														this.advance();
-																																														var value = this.parseAnything();
-																																														if(Object.prototype.hasOwnProperty.call(parent.settings.h,key)) {
-																																															this.error("setting " + key + " already defined");
-																																														}
-																																														var this1 = parent.settings;
-																																														var value1 = { type : this.inferSettingType(value), value : value};
-																																														this1.h[key] = value1;
-																																														break;
-																																													default:
-																																														this.error("expected :type=> or => after setting key");
 																																													}
 																																													this.eatComma();
 																																												}
 																																												return null;
 																																											} else {
 																																												var s = _g1;
-																																												node = bh_multianim_MacroManimParser.isKeyword(s,"export") ? this.error(parent == null ? "export goes right after a root block's #name, before its kind: #name export programmable(...)" : "only a root block can be exported — export goes between a root block's #name and its kind: #name export programmable(...)") : this.error("expected valid node type, got " + Std.string(this.tokens[this.tpos].type));
+																																												if(bh_multianim_MacroManimParser.isKeyword(s,"settings")) {
+																																													this.advance();
+																																													if(conditional._hx_index != 3 || alpha != null || scale != null || rotation != null || tint != null || layerIndex != -1 || hasFlowProps) {
+																																														this.error("@ modifiers are not supported on settings {} — settings are static and unconditional");
+																																													}
+																																													this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
+																																													if(parent == null) {
+																																														this.error("settings must have a parent");
+																																													}
+																																													if(parent.settings == null) {
+																																														parent.settings = new haxe_ds_StringMap();
+																																													}
+																																													while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+																																														var key = this.expectIdentifierOrString();
+																																														if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TDot)) {
+																																															var suffix = this.expectIdentifierOrString();
+																																															key = key + "." + suffix;
+																																														}
+																																														switch(this.tokens[this.tpos].type._hx_index) {
+																																														case 11:
+																																															this.advance();
+																																															var tv = this.parseTypedSettingValue();
+																																															if(Object.prototype.hasOwnProperty.call(parent.settings.h,key)) {
+																																																this.error("setting " + key + " already defined");
+																																															}
+																																															parent.settings.h[key] = { type : tv.type, value : tv.value};
+																																															break;
+																																														case 15:
+																																															this.advance();
+																																															var value = this.parseAnything();
+																																															if(Object.prototype.hasOwnProperty.call(parent.settings.h,key)) {
+																																																this.error("setting " + key + " already defined");
+																																															}
+																																															var this1 = parent.settings;
+																																															var value1 = { type : this.inferSettingType(value), value : value};
+																																															this1.h[key] = value1;
+																																															break;
+																																														default:
+																																															this.error("expected :type=> or => after setting key");
+																																														}
+																																														this.eatComma();
+																																													}
+																																													return null;
+																																												} else {
+																																													var s = _g1;
+																																													node = bh_multianim_MacroManimParser.isKeyword(s,"export") ? this.error(parent == null ? "export goes right after a root block's #name, before its kind: #name export programmable(...)" : "only a root block can be exported — export goes between a root block's #name and its kind: #name export programmable(...)") : this.error("expected valid node type, got " + Std.string(this.tokens[this.tpos].type));
+																																												}
 																																											}
 																																										}
 																																									}
@@ -19260,6 +19728,19 @@ bh_multianim_ReferenceableValueTools.hasFloatLiteral = function(v) {
 		case 5:
 			var _g = v.f;
 			return true;
+		case 8:
+			var _g = v.args;
+			if(v.method == "out") {
+				var ref = v.ref;
+				if(ref != "ctx") {
+					return true;
+				} else {
+					return false;
+				}
+			} else {
+				return false;
+			}
+			break;
 		case 10:
 			var e = v.e;
 			return bh_multianim_ReferenceableValueTools.hasFloatLiteral(e);
@@ -19594,8 +20075,9 @@ var bh_multianim_NodeType = $hxEnums["bh.multianim.NodeType"] = { __ename__:true
 	,DYNAMIC_REF: ($_=function(externalReference,programmableReference,parameters) { return {_hx_index:40,externalReference:externalReference,programmableReference:programmableReference,parameters:parameters,__enum__:"bh.multianim.NodeType",toString:$estr}; },$_._hx_name="DYNAMIC_REF",$_.__params__ = ["externalReference","programmableReference","parameters"],$_)
 	,FINAL_VAR: ($_=function(name,value) { return {_hx_index:41,name:name,value:value,__enum__:"bh.multianim.NodeType",toString:$estr}; },$_._hx_name="FINAL_VAR",$_.__params__ = ["name","value"],$_)
 	,SWITCH: ($_=function(paramName,arms) { return {_hx_index:42,paramName:paramName,arms:arms,__enum__:"bh.multianim.NodeType",toString:$estr}; },$_._hx_name="SWITCH",$_.__params__ = ["paramName","arms"],$_)
+	,EXTENSION: ($_=function(name,args,line) { return {_hx_index:43,name:name,args:args,line:line,__enum__:"bh.multianim.NodeType",toString:$estr}; },$_._hx_name="EXTENSION",$_.__params__ = ["name","args","line"],$_)
 };
-bh_multianim_NodeType.__constructs__ = [bh_multianim_NodeType.FLOW,bh_multianim_NodeType.SPACER,bh_multianim_NodeType.BITMAP,bh_multianim_NodeType.POINT,bh_multianim_NodeType.STATEANIM,bh_multianim_NodeType.STATEANIM_CONSTRUCT,bh_multianim_NodeType.PIXELS,bh_multianim_NodeType.TEXT,bh_multianim_NodeType.RICHTEXT,bh_multianim_NodeType.PROGRAMMABLE,bh_multianim_NodeType.TILEGROUP,bh_multianim_NodeType.RELATIVE_LAYOUTS,bh_multianim_NodeType.PATHS,bh_multianim_NodeType.ANIMATED_PATH,bh_multianim_NodeType.CURVES,bh_multianim_NodeType.PARTICLES,bh_multianim_NodeType.APPLY,bh_multianim_NodeType.LAYERS,bh_multianim_NodeType.MASK,bh_multianim_NodeType.REPEAT,bh_multianim_NodeType.REPEAT2D,bh_multianim_NodeType.STATIC_REF,bh_multianim_NodeType.PLACEHOLDER,bh_multianim_NodeType.NINEPATCH,bh_multianim_NodeType.INTERACTIVE,bh_multianim_NodeType.PALETTE,bh_multianim_NodeType.CURSORS,bh_multianim_NodeType.SOUNDS,bh_multianim_NodeType.MIX,bh_multianim_NodeType.MUSIC,bh_multianim_NodeType.GRAPHICS,bh_multianim_NodeType.AUTOTILE,bh_multianim_NodeType.TILESET,bh_multianim_NodeType.TILEMAP,bh_multianim_NodeType.TILEMAP_REF,bh_multianim_NodeType.TILEMAP_FILL,bh_multianim_NodeType.ATLAS2,bh_multianim_NodeType.DATA,bh_multianim_NodeType.SLOT,bh_multianim_NodeType.SLOT_CONTENT,bh_multianim_NodeType.DYNAMIC_REF,bh_multianim_NodeType.FINAL_VAR,bh_multianim_NodeType.SWITCH];
+bh_multianim_NodeType.__constructs__ = [bh_multianim_NodeType.FLOW,bh_multianim_NodeType.SPACER,bh_multianim_NodeType.BITMAP,bh_multianim_NodeType.POINT,bh_multianim_NodeType.STATEANIM,bh_multianim_NodeType.STATEANIM_CONSTRUCT,bh_multianim_NodeType.PIXELS,bh_multianim_NodeType.TEXT,bh_multianim_NodeType.RICHTEXT,bh_multianim_NodeType.PROGRAMMABLE,bh_multianim_NodeType.TILEGROUP,bh_multianim_NodeType.RELATIVE_LAYOUTS,bh_multianim_NodeType.PATHS,bh_multianim_NodeType.ANIMATED_PATH,bh_multianim_NodeType.CURVES,bh_multianim_NodeType.PARTICLES,bh_multianim_NodeType.APPLY,bh_multianim_NodeType.LAYERS,bh_multianim_NodeType.MASK,bh_multianim_NodeType.REPEAT,bh_multianim_NodeType.REPEAT2D,bh_multianim_NodeType.STATIC_REF,bh_multianim_NodeType.PLACEHOLDER,bh_multianim_NodeType.NINEPATCH,bh_multianim_NodeType.INTERACTIVE,bh_multianim_NodeType.PALETTE,bh_multianim_NodeType.CURSORS,bh_multianim_NodeType.SOUNDS,bh_multianim_NodeType.MIX,bh_multianim_NodeType.MUSIC,bh_multianim_NodeType.GRAPHICS,bh_multianim_NodeType.AUTOTILE,bh_multianim_NodeType.TILESET,bh_multianim_NodeType.TILEMAP,bh_multianim_NodeType.TILEMAP_REF,bh_multianim_NodeType.TILEMAP_FILL,bh_multianim_NodeType.ATLAS2,bh_multianim_NodeType.DATA,bh_multianim_NodeType.SLOT,bh_multianim_NodeType.SLOT_CONTENT,bh_multianim_NodeType.DYNAMIC_REF,bh_multianim_NodeType.FINAL_VAR,bh_multianim_NodeType.SWITCH,bh_multianim_NodeType.EXTENSION];
 var bh_multianim_NodeConditionalValues = $hxEnums["bh.multianim.NodeConditionalValues"] = { __ename__:true,__constructs__:null
 	,Conditional: ($_=function(values,anyMode) { return {_hx_index:0,values:values,anyMode:anyMode,__enum__:"bh.multianim.NodeConditionalValues",toString:$estr}; },$_._hx_name="Conditional",$_.__params__ = ["values","anyMode"],$_)
 	,ConditionalElse: ($_=function(values) { return {_hx_index:1,values:values,__enum__:"bh.multianim.NodeConditionalValues",toString:$estr}; },$_._hx_name="ConditionalElse",$_.__params__ = ["values"],$_)
@@ -19610,8 +20092,11 @@ var bh_multianim_CustomFilterArgType = $hxEnums["bh.multianim.CustomFilterArgTyp
 	,CFInt: {_hx_name:"CFInt",_hx_index:3,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
 	,CFWord: {_hx_name:"CFWord",_hx_index:4,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
 	,CFPalette: {_hx_name:"CFPalette",_hx_index:5,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
+	,CFString: {_hx_name:"CFString",_hx_index:6,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
+	,CFList: {_hx_name:"CFList",_hx_index:7,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
+	,CFMap: {_hx_name:"CFMap",_hx_index:8,__enum__:"bh.multianim.CustomFilterArgType",toString:$estr}
 };
-bh_multianim_CustomFilterArgType.__constructs__ = [bh_multianim_CustomFilterArgType.CFFloat,bh_multianim_CustomFilterArgType.CFColor,bh_multianim_CustomFilterArgType.CFBool,bh_multianim_CustomFilterArgType.CFInt,bh_multianim_CustomFilterArgType.CFWord,bh_multianim_CustomFilterArgType.CFPalette];
+bh_multianim_CustomFilterArgType.__constructs__ = [bh_multianim_CustomFilterArgType.CFFloat,bh_multianim_CustomFilterArgType.CFColor,bh_multianim_CustomFilterArgType.CFBool,bh_multianim_CustomFilterArgType.CFInt,bh_multianim_CustomFilterArgType.CFWord,bh_multianim_CustomFilterArgType.CFPalette,bh_multianim_CustomFilterArgType.CFString,bh_multianim_CustomFilterArgType.CFList,bh_multianim_CustomFilterArgType.CFMap];
 var bh_multianim_PixelOutlineModeDef = $hxEnums["bh.multianim.PixelOutlineModeDef"] = { __ename__:true,__constructs__:null
 	,POKnockout: ($_=function(color,knockout) { return {_hx_index:0,color:color,knockout:knockout,__enum__:"bh.multianim.PixelOutlineModeDef",toString:$estr}; },$_._hx_name="POKnockout",$_.__params__ = ["color","knockout"],$_)
 	,POInlineColor: ($_=function(color,inlineColor) { return {_hx_index:1,color:color,inlineColor:inlineColor,__enum__:"bh.multianim.PixelOutlineModeDef",toString:$estr}; },$_._hx_name="POInlineColor",$_.__params__ = ["color","inlineColor"],$_)
@@ -20340,6 +20825,12 @@ bh_multianim_ShaderCatalog.typeName = function(type) {
 		return "word";
 	case 5:
 		return "palette";
+	case 6:
+		return "string";
+	case 7:
+		return "list";
+	case 8:
+		return "map";
 	}
 };
 var bh_multianim__$TextMarkupConverter_MarkupPieceKind = $hxEnums["bh.multianim._TextMarkupConverter.MarkupPieceKind"] = { __ename__:true,__constructs__:null
@@ -25093,6 +25584,9 @@ js_Boot.__downcastCheck = function(o,cl) {
 		return true;
 	}
 };
+js_Boot.__implements = function(o,iface) {
+	return js_Boot.__interfLoop(js_Boot.getClass(o),iface);
+};
 js_Boot.__cast = function(o,t) {
 	if(o == null || js_Boot.__instanceof(o,t)) {
 		return o;
@@ -27154,6 +27648,11 @@ manim_lsp_ManimAnalyzer.nodeTypeName = function(type) {
 		var _g = type.name;
 		var _g = type.value;
 		return "@final";
+	case 43:
+		var _g = type.name;
+		var _g = type.args;
+		var _g = type.line;
+		return "ext";
 	default:
 		return "";
 	}
@@ -27566,6 +28065,7 @@ bh_multianim_ManimKeywordInfo.elementNames = (function($this) {
 	_g.h["SOUNDS"] = "sounds";
 	_g.h["MIX"] = "mix";
 	_g.h["MUSIC"] = "music";
+	_g.h["EXTENSION"] = "ext";
 	$r = _g;
 	return $r;
 }(this));
@@ -27614,6 +28114,7 @@ bh_multianim_ManimKeywordInfo.elementDescriptions = (function($this) {
 	_g.h["CURSORS"] = "Bitmap cursors from atlas cells: #name cursor { pointer: sheet(\"ui\", \"hand\"), hot: 3, 1 }";
 	_g.h["SOUNDS"] = "A bank of sounds played by name (block.sound): #ui sounds { bus: ui  click { file: \"sound/click.wav\", volume: -3db, voices: 4 } }";
 	_g.h["MIX"] = "The game's buses, VCAs and snapshots: #main mix { bus sfx { voices: 24 }  vca Effects: sfx, ui  snapshot paused { sfx: pause, music: -6db lowpass 0.3, fade: 200ms } }";
+	_g.h["EXTENSION"] = "An integration point a library installs (a skeletal animation, a video): ext name(file, input: value, …, size: w, h) — its inputs set in place when a $param changes, its settled outputs read as $name.out(\"output\") and $name.point(\"name\")";
 	_g.h["MUSIC"] = "Tracks of music played one at a time, by a screen's music => or from code: #music music { track title { file: \"music/title.mp3\", loop: yes } }";
 	$r = _g;
 	return $r;
@@ -27648,12 +28149,12 @@ bh_multianim_ManimKeywordInfo.elementSnippets = (function($this) {
 	return $r;
 }(this));
 bh_multianim_ManimKeywordInfo.topLevelElements = ["PROGRAMMABLE","DATA","CURVES","PATHS","ANIMATED_PATH","ATLAS2","PALETTE","FINAL_VAR","RELATIVE_LAYOUTS","TILESET","TILEMAP","CURSORS","SOUNDS","MIX","MUSIC"];
-bh_multianim_ManimKeywordInfo.childElements = ["BITMAP","TEXT","RICHTEXT","NINEPATCH","FLOW","LAYERS","MASK","TILEGROUP","INTERACTIVE","SLOT","SLOT_CONTENT","SPACER","POINT","APPLY","GRAPHICS","PIXELS","PARTICLES","REPEAT","REPEAT2D","STATIC_REF","DYNAMIC_REF","PLACEHOLDER","STATEANIM","STATEANIM_CONSTRUCT","AUTOTILE","FINAL_VAR","SWITCH","TILEMAP_REF","TILEMAP_FILL"];
+bh_multianim_ManimKeywordInfo.childElements = ["BITMAP","TEXT","RICHTEXT","NINEPATCH","FLOW","LAYERS","MASK","TILEGROUP","INTERACTIVE","SLOT","SLOT_CONTENT","SPACER","POINT","APPLY","GRAPHICS","PIXELS","PARTICLES","REPEAT","REPEAT2D","STATIC_REF","DYNAMIC_REF","PLACEHOLDER","STATEANIM","STATEANIM_CONSTRUCT","AUTOTILE","FINAL_VAR","SWITCH","TILEMAP_REF","TILEMAP_FILL","EXTENSION"];
 bh_multianim_ManimKeywordInfo.stateAnimArguments = [{ name : "frame", usage : "stateanim(\"hero.anim\", \"walk\", frame: $k)", description : "Holds the stateanim at frame k of the animation playing (0 the first, only frames counted, clamped), off its own clock; setParameter moves it (AnimationSM.seekFrame)"},{ name : "progress", usage : "stateanim(\"hero.anim\", \"walk\", progress: $t)", description : "Holds the stateanim t of the way through the animation playing (0 the first frame, 1 the last, frames weighed by their durations), off its own clock; setParameter moves it (AnimationSM.seekProgress)"},{ name : "hide", usage : "stateanim(\"hero.anim\", \"slash\", hide => [weapon_front, weapon_back])", description : "Leaves those layers of the layered .anim out (its layers:), as sm.layer(name).visible = false; on a staticRef or dynamicRef, of every stateanim it draws. A name the .anim has not is an error naming it"}];
 bh_multianim_ManimKeywordInfo.exportKeyword = "export";
 bh_multianim_ManimKeywordInfo.exportDescription = "Marks a root block as exported: #name export programmable(...), any kind of root block. The file's exported names are MultiAnimResult.exports (in the order written); an import still reaches every block";
 bh_multianim_ManimKeywordInfo.docCommentDescription = "Doc comment: the /// lines directly above a root block, a parameter, an enum choice, a sound of a sounds block or a track of a music block, or one trailing a parameter, a choice, a sound or a track on its line, are kept as its doc (MultiAnimResultTools.docOf, soundDocOf); several lines join with newlines. Any other /// is a plain comment";
-bh_multianim_ManimKeywordInfo.allElementCtors = ["FLOW","SPACER","BITMAP","POINT","STATEANIM","STATEANIM_CONSTRUCT","PIXELS","TEXT","RICHTEXT","PROGRAMMABLE","TILEGROUP","RELATIVE_LAYOUTS","PATHS","ANIMATED_PATH","CURVES","PARTICLES","APPLY","LAYERS","MASK","REPEAT","REPEAT2D","STATIC_REF","PLACEHOLDER","DYNAMIC_REF","SLOT","SLOT_CONTENT","INTERACTIVE","GRAPHICS","DATA","AUTOTILE","ATLAS2","PALETTE","FINAL_VAR","NINEPATCH","SWITCH","TILESET","TILEMAP","TILEMAP_REF","TILEMAP_FILL","CURSORS","SOUNDS","MIX","MUSIC"];
+bh_multianim_ManimKeywordInfo.allElementCtors = ["FLOW","SPACER","BITMAP","POINT","STATEANIM","STATEANIM_CONSTRUCT","PIXELS","TEXT","RICHTEXT","PROGRAMMABLE","TILEGROUP","RELATIVE_LAYOUTS","PATHS","ANIMATED_PATH","CURVES","PARTICLES","APPLY","LAYERS","MASK","REPEAT","REPEAT2D","STATIC_REF","PLACEHOLDER","DYNAMIC_REF","SLOT","SLOT_CONTENT","INTERACTIVE","GRAPHICS","DATA","AUTOTILE","ATLAS2","PALETTE","FINAL_VAR","NINEPATCH","SWITCH","TILESET","TILEMAP","TILEMAP_REF","TILEMAP_FILL","CURSORS","SOUNDS","MIX","MUSIC","EXTENSION"];
 bh_multianim_ManimKeywordInfo.simpleParamTypes = [bh_multianim_DefinitionType.PPTInt,bh_multianim_DefinitionType.PPTUnsignedInt,bh_multianim_DefinitionType.PPTFloat,bh_multianim_DefinitionType.PPTBool,bh_multianim_DefinitionType.PPTString,bh_multianim_DefinitionType.PPTColor,bh_multianim_DefinitionType.PPTTile,bh_multianim_DefinitionType.PPTArray,bh_multianim_DefinitionType.PPTHexDirection,bh_multianim_DefinitionType.PPTGridDirection];
 bh_multianim_ManimKeywordInfo.completableFilters = [bh_multianim_FilterType.FilterOutline(null,null),bh_multianim_FilterType.FilterGlow(null,null,null,null,null,false,false),bh_multianim_FilterType.FilterBlur(null,null,null,null),bh_multianim_FilterType.FilterSaturate(null),bh_multianim_FilterType.FilterBrightness(null),bh_multianim_FilterType.FilterGrayscale(null),bh_multianim_FilterType.FilterHue(null),bh_multianim_FilterType.FilterDropShadow(null,null,null,null,null,null,null,false),bh_multianim_FilterType.FilterPixelOutline(null,false),bh_multianim_FilterType.FilterPaletteReplace(null,"",null,null),bh_multianim_FilterType.FilterColorListReplace(null,null),bh_multianim_FilterType.FilterGroup(null),bh_multianim_FilterType.FilterNone];
 bh_multianim_ManimKeywordInfo.allTransitions = [bh_multianim_TransitionType.TransNone,bh_multianim_TransitionType.TransFade(0,null),bh_multianim_TransitionType.TransCrossfade(0,null),bh_multianim_TransitionType.TransFlipX(0,null),bh_multianim_TransitionType.TransFlipY(0,null),bh_multianim_TransitionType.TransSlide(bh_multianim_TransitionDirection.TDLeft,0,null,null)];

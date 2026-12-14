@@ -103,6 +103,9 @@ enum Coordinates {
 	EXTRA_POINT_REF(elementName:String, pointName:String, fallback:Null<Coordinates>);
 	EXTRA_POINT_ANIM(filename:String, animName:String, pointName:String, selector:Map<String, ReferenceableValue>,
 		fallback:Null<Coordinates>);
+	/** `$hero.point("hand_r")`: a settled output of the integration point named `hero` (`ext`), where it draws the
+	 *  point; worked out when it is built and again when an input of it changes. */
+	EXT_POINT(elementName:String, pointName:String);
 }
 
 @:using(bh.multianim.CoordinateSystems.HexCoordinateSystemHelper)

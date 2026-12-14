@@ -28,6 +28,12 @@ class HtmlReportGenerator {
 	private static var reportPath:String = "test/screenshots/index.html";
 	private static var unitAggregator:Null<utest.ui.common.ResultAggregator> = null;
 	private static var includeUnitTests:Bool = false;
+
+	/**
+		Visual tests marked as expected to fail, each `name | reason`: printed as `visual_expected_failure:` lines so a
+		run says so every time. A test marks itself only while the fault is there, and fails once it is gone.
+	**/
+	public static var expectedFailures:Array<String> = [];
 	private static var unitSeconds:Null<Float> = null;
 	private static var visualSeconds:Null<Float> = null;
 	private static var nextOrderIndex:Int = 0;
@@ -889,6 +895,8 @@ class HtmlReportGenerator {
 		buf.add('visual_total: ' + results.length + '\n');
 		buf.add('visual_passed: $visualPassed\n');
 		buf.add('visual_failed: $visualFailed\n');
+		for (e in expectedFailures)
+			buf.add('visual_expected_failure: ' + e + '\n');
 		if (visualFailed > 0) {
 			var failedNames = results.filter(r -> !r.passed).map(r -> r.testName);
 			buf.add('visual_failures: [' + failedNames.join(", ") + ']\n');

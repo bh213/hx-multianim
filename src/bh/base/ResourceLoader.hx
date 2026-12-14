@@ -33,6 +33,10 @@ interface ResourceLoader {
     function loadAnimParser(filename:String):AnimParserResult;
     function createAnimSM(filename:String, selector:AnimationStateSelector):AnimationSM;
     function getOrCreatePlaceholder(key: ResolvedGeneratedTileType, builder:ResolvedGeneratedTileType->h2d.Tile):h2d.Tile;
+    /** A library's own cache on this loader, by the library's `name`: made by `make` the first time it is asked for,
+     *  and dropped by `clearCache` (the next ask makes a new one). For a library that loads a kind of file of its own
+     *  through the loader (an integration point's library, its files). */
+    function libraryCache<T>(name:String, make:() -> T):T;
 }
 
 
@@ -75,7 +79,16 @@ class CachingResourceLoader implements ResourceLoader {
     var atlasCache:Map<String, Atlas> = [];
     var fontCache:Map<String, h2d.Font> = [];
     var multiAnimCycleDetection = [];
+    var libraryCaches:Map<String, Dynamic> = [];
     public function new() {
+    }
+
+    public function libraryCache<T>(name:String, make:() -> T):T {
+        if (libraryCaches.exists(name))
+            return libraryCaches.get(name);
+        final made = make();
+        libraryCaches.set(name, made);
+        return made;
     }
 
 	
@@ -171,6 +184,8 @@ class CachingResourceLoader implements ResourceLoader {
         placeholderCache.clear();
         multiAnimCache.clear();
         multiAnimCycleDetection = [];
+        // Dropped, not disposed: an object built before the reload may still draw from what they hold
+        libraryCaches.clear();
     }
 
 	public function getOrCreatePlaceholder(key:ResolvedGeneratedTileType, builderFunction:ResolvedGeneratedTileType -> Tile):Tile {

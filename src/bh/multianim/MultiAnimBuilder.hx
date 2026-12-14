@@ -34,6 +34,9 @@ import bh.multianim.data.DataPick;
 import bh.multianim.data.DataSchema;
 import bh.multianim.data.DataTable;
 import bh.multianim.BuilderError;
+import bh.multianim.Extensions;
+import bh.multianim.ExtCatalog;
+import bh.multianim.ShaderCatalog.ShaderParamInfo;
 import bh.base.ResourceLoader;
 import bh.base.TweenManager;
 import bh.base.TweenManager.Tween;
@@ -499,6 +502,9 @@ private class TrackedExpression {
 	// object) instead of the reverse index's grouped-by-param order. Survives
 	// cleanupDestroyedSubtree splices — relative order of survivors is preserved.
 	public var declOrder:Int = 0;
+	// The sequence it was tracked at, whatever its declOrder: one tracked during an applyUpdates
+	// cycle is not fired by that cycle's sweep.
+	public var born:Int = 0;
 	// A structural rebuild (repeat, @switch arm, staticRef) or a restart (a stateanim's play): it
 	// throws away what it holds or where it is, so showing a hidden ancestor again replays it only
 	// when it is `stale` — skipped by applyUpdates while its object was detached — not to re-draw
@@ -569,6 +575,9 @@ class IncrementalUpdateContext {
 	// reset across the context's life (splices in cleanupDestroyedSubtree must not reorder
 	// survivors), so it stably encodes build/declaration order.
 	var trackedSeq:Int = 0;
+	// Added to the declOrder of an expression that reads a named element (an ext's outputs, a stateanim's extra
+	// point): after every other, in their own order, so the element's own updates of the cycle are in.
+	static inline final READER_ORDER = 0x40000000;
 	// Reusable scratch holding the relevant trackeds collected from the reverse index in an
 	// applyUpdates cycle. Sorted by declOrder before firing so a batched multi-param update
 	// composes in declaration order rather than grouped-by-param. Resized to 0 per cycle;
@@ -894,9 +903,56 @@ class IncrementalUpdateContext {
 	 *  enclosing constant-count repeatable, a nested @final) is gone by the time the expression
 	 *  runs again — on a param it also uses, or the replay when a hidden ancestor is shown. The
 	 *  build-time params are kept as its scope then, the live params laid over them when it runs. */
+	/** Each `ext` or stateanim named in this context to the params that decide what is read of it (an ext's settled
+	 *  outputs and points, a stateanim's extra points): those of its own values and its place, of the `@()` arms it
+	 *  sits in, of the `@switch` or repeat it is built in (MultiAnimBuilder.collectExtFeeds, from the parse alone, so
+	 *  an arm not built yet counts); another element's name among them when it stands on that one's point. An
+	 *  expression reading it (`$hero.out(…)`, `$hero.point(…)`, `$player.extraPoint(…)`, whose refs name the
+	 *  element) is worked out again when one of them changes, after every expression that reads none (the
+	 *  element's own among them). */
+	public final extFeeds:Map<String, Array<String>> = new Map();
+	/** The blocks whose elements' feeds are in `extFeeds` (MultiAnimBuilder.noteNamedFeeds). */
+	public final extFeedBlocks:Array<Node> = [];
+	/** Each `ext` named in this context to its hosts built now (one an `@()` arm, a `@switch` arm's, one an
+	 *  iteration): what such an expression reads when it is worked out again, after the build. */
+	public final extHosts:Map<String, Array<ExtHost>> = new Map();
+	var hasExtHosts = false;
+	// What this context's build registered (its names): an expression worked out again after the build finds a
+	// named element through it (`$player.extraPoint(…)` in a position that also uses a param)
+	var ownResults:Null<InternalBuilderResults> = null;
+
+	public function addExtHost(name:String, host:ExtHost):Void {
+		final hosts = extHosts.get(name);
+		if (hosts != null)
+			hosts.push(host);
+		else
+			extHosts.set(name, [host]);
+		hasExtHosts = true;
+	}
+
+	function expandExtFeeds(refs:Array<String>):Array<String> {
+		var out = refs;
+		// (`out` grows as it is walked: an element among an element's feeds is followed too)
+		var i = 0;
+		while (i < out.length) {
+			final feeds = extFeeds.get(out[i++]);
+			if (feeds == null)
+				continue;
+			if (out == refs)
+				out = refs.copy();
+			// a @final among them is followed to its params
+			for (f in builder.expandFinalAliases(feeds))
+				if (out.indexOf(f) < 0)
+					out.push(f);
+		}
+		return out;
+	}
+
 	public function trackExpression(updateFn:Void->Void, paramRefs:Array<String>, ?object:h2d.Object, replayOnlyWhenStale:Bool = false):Void {
-		// A @final fires on the params it uses
-		paramRefs = builder.expandFinalAliases(paramRefs);
+		if (ownResults == null)
+			ownResults = builder.currentInternalResults;
+		// A @final fires on the params it uses, an ext's settled output ($hero.out(…)) on those feeding its inputs
+		paramRefs = expandExtFeeds(builder.expandFinalAliases(paramRefs));
 		var fn = updateFn;
 		final building = builder.indexedParams;
 		var needsScope = false;
@@ -917,9 +973,20 @@ class IncrementalUpdateContext {
 			final scope = building.copy();
 			fn = () -> builder.runInScope(scope, updateFn);
 		}
+		var reads = false;
+		for (ref in paramRefs)
+			if (extFeeds.exists(ref) || extHosts.exists(ref)) {
+				final inner = fn;
+				fn = () -> builder.withExtHosts(this, inner);
+				reads = true;
+				break;
+			}
 		final tracked = new TrackedExpression(fn, paramRefs, object);
 		tracked.replayOnlyWhenStale = replayOnlyWhenStale;
-		tracked.declOrder = trackedSeq++;
+		tracked.born = trackedSeq++;
+		// What reads a named element follows every expression that reads none: the element's own updates
+		// (its inputs, its state, its place), wherever it was built (an arm hidden when its reader was)
+		tracked.declOrder = reads ? tracked.born + READER_ORDER : tracked.born;
 		trackedExpressions.push(tracked);
 		for (ref in paramRefs) {
 			var arr = trackedByParam.get(ref);
@@ -1094,6 +1161,10 @@ class IncrementalUpdateContext {
 	 *  what is registered on it itself — its own conditional, apply, name, transition — is kept and
 	 *  only its descendants' bookkeeping goes. */
 	public function cleanupDestroyedSubtree(ir:InternalBuilderResults, container:h2d.Object, keepContainer:Bool = false):Void {
+		// 0. An ext under the subtree is gone for good: its element is disposed (one in a hidden arm
+		//    under it in step 6), and no expression reads it again
+		Extensions.disposeUnder(container);
+
 		// 1. Reap discarded dynamicRef children (transition tweens, DEV reload handles,
 		//    forwarding bindings) — must precede the IR cleanup below.
 		pruneDiscardedDynamicRefChildren(ir, container);
@@ -1142,10 +1213,21 @@ class IncrementalUpdateContext {
 				&& (isDescendantOf(obj, container) || isDescendantOf(sentinel, container));
 			else obj == container || isDescendantOf(obj, container)
 				|| sentinel == container || isDescendantOf(sentinel, container);
-			if (isUnder) { conditionalEntries.splice(ci, 1); entriesChanged = true; }
+			if (isUnder) {
+				// a hidden arm is out of the scene graph: the walk in step 0 did not reach its exts
+				if (obj.parent == null) Extensions.disposeUnder(obj);
+				conditionalEntries.splice(ci, 1);
+				entriesChanged = true;
+			}
 			else ci++;
 		}
 		if (entriesChanged) cachedEntryMap = null;
+		if (hasExtHosts)
+			for (hosts in extHosts) {
+				var hi = hosts.length;
+				while (hi-- > 0)
+					if (hosts[hi].disposed) hosts.remove(hosts[hi]);
+			}
 
 		// 7. Drop conditionalApplyEntries whose parent is under container, and drop
 		//    the matching baseline entries (parent object is gone, map key dangles).
@@ -2352,9 +2434,13 @@ class IncrementalUpdateContext {
 		// Tracked expressions registered from here on (a hidden arm this cycle shows, built with the
 		// current values) are not fired again by this cycle's sweep
 		final seqAtStart = trackedSeq;
+		final savedUpdateRoot = builder.updateRoot;
 		try {
 			builder.indexedParams = indexedParams;
 			builder.builderParams = builderParams;
+			if (ownResults != null)
+				builder.currentInternalResults = ownResults;
+			builder.updateRoot = rootObject;
 
 			// Re-evaluate presence for all conditional elements, including @else/@default
 			// chain semantics. applyConditionalChains walks the full tree from rootNode
@@ -2400,7 +2486,7 @@ class IncrementalUpdateContext {
 					for (tracked in arr) {
 						if (tracked.gen == gen) continue;
 						tracked.gen = gen;
-						if (tracked.declOrder >= seqAtStart) continue;
+						if (tracked.born >= seqAtStart) continue;
 						trackedFireScratch.push(tracked);
 					}
 				}
@@ -2424,7 +2510,7 @@ class IncrementalUpdateContext {
 			} else {
 				for (tracked in trackedExpressions) {
 					final obj = tracked.object;
-					if (tracked.declOrder >= seqAtStart) continue;
+					if (tracked.born >= seqAtStart) continue;
 					// Detached skip only — see the fast-path loop above
 					if (obj != null && isDetached(obj)) {
 						tracked.stale = true;
@@ -2520,6 +2606,7 @@ class IncrementalUpdateContext {
 			caught = e;
 		}
 
+		builder.updateRoot = savedUpdateRoot;
 		builder.popBuilderState();
 		// A throw leaves the values set: remember them, so the same values set again are applied
 		// again (and throw again while the cause stands). A clean apply forgets them.
@@ -3286,6 +3373,29 @@ class BuilderResult implements bh.multianim.LiveProgrammable {
 		return getUpdatable('$name $index');
 	}
 
+	/** The integration point's element of `#name ext …` (of several `@()` arms the one drawn): its `handle` is the
+	 *  library's own object, for game code. Null when its point is not installed (a marked box). Throws when the name
+	 *  is unknown or is no `ext`. */
+	public function getExt(name:String):Null<ExtElement> {
+		return extNamed(name);
+	}
+
+	/** `getExt` of `#name[$i] ext …`, the element of iteration `index`; of `#name[$x, $y] ext …` that of `index`,
+	 *  `indexY`. */
+	public function getExtByIndex(name:String, index:Int, ?indexY:Null<Int>):Null<ExtElement> {
+		return extNamed(bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY));
+	}
+
+	function extNamed(key:String):Null<ExtElement> {
+		final items = names.get(key);
+		if (items == null || items.length == 0)
+			throw BuilderError.of('Name "$key" not found in BuilderResult', "ext");
+		final host = Extensions.hostOf([for (i in items) i.getBuiltHeapsObject().toh2dObject()], object);
+		if (host == null)
+			throw BuilderError.of('"$key" is no ext element', "ext");
+		return host.element;
+	}
+
 	/** Existence check companion to `getSlot`. Returns false (never throws) when no slots
 	 *  block exists, when the name is unknown, or when the requested kind/index doesn't
 	 *  match a present slot. Lets callers query indexed slots whose iteration may have
@@ -3476,9 +3586,22 @@ private typedef InternalBuilderResults = {
  *  was built as, and the parameters its values use (set by armInPlaceOf). */
 private typedef ArmShader = {node:Node, object:h2d.Object, refs:Null<Array<String>>};
 
+/** An `ext` of a built `@switch` arm: its host, where it is written, the inputs bound to parameters that are no
+ *  file (written in place: `ExtHost.write`), and the parameters they use (set by armInPlaceOf). */
+private typedef ArmExt = {
+	node:Node,
+	host:ExtHost,
+	ctx:ExtContext,
+	inputs:Array<{def:ShaderParamInfo, arg:ExtArg}>,
+	refs:Null<Array<String>>
+};
+
+/** What is noted while a `@switch` arm is built, for armInPlaceOf. */
+private typedef ArmRecorded = {shaders:Array<ArmShader>, exts:Array<ArmExt>};
+
 /** What of a built `@switch` arm a parameter change sets in place instead of building the arm again:
- *  its shaders, and the parameters nothing else in the arm uses. */
-private typedef ArmInPlace = {shaders:Array<ArmShader>, params:Array<String>};
+ *  its shaders and its exts' inputs, and the parameters nothing else in the arm uses. */
+private typedef ArmInPlace = {shaders:Array<ArmShader>, exts:Array<ArmExt>, params:Array<String>};
 
 /** Persistent sink for results produced inside a lazily/runtime-built subtree — a @switch arm
  *  (one instance per switch ordinal) or a param-dependent repeatable body (one instance per
@@ -3697,8 +3820,11 @@ class MultiAnimBuilder {
 		return incrementalContext != null ? incrementalContext : hostContext;
 	}
 	/** While a `@switch` arm is built for a result that changes later: every node built with a shader
-	 *  (a `filter:`, a ground), what armInPlaceOf picks the arm's own from. Null otherwise. */
-	var armShaderSink:Null<Array<ArmShader>> = null;
+	 *  (a `filter:`, a ground) and every ext with an input bound to parameters, what armInPlaceOf
+	 *  picks the arm's own from. Null otherwise. */
+	var armShaderSink:Null<ArmRecorded> = null;
+	/** Each block (a programmable) to its named exts' feeds, worked out once from the parse (collectExtFeeds). */
+	final extFeedsOfBlock:haxe.ds.ObjectMap<Node, Map<String, Array<String>>> = new haxe.ds.ObjectMap();
 	/** Set by rebuildDeferredContent immediately before build() on the conditional node of an
 	 *  arm that was hidden at build time and is shown now. Its conditional entry (the deferred
 	 *  wrapper) is already tracked, so that one build must neither defer it again nor give it a
@@ -4193,6 +4319,11 @@ class MultiAnimBuilder {
 					default: throw builderError('$ref.$method() is not a known context method');
 				}
 			default:
+				// $hero.out("duration"): a settled output of the ext named hero
+				if (method == "out") {
+					if (args.length != 1) throw builderError('$$$ref.out() takes the output\'s name');
+					return Extensions.outNumber(extHostNamed(ref), resolveAsString(args[0]));
+				}
 				throw builderError('unknown reference $ref for method call .$method()');
 		}
 	}
@@ -4202,6 +4333,10 @@ class MultiAnimBuilder {
 		final node = currentNode;
 		if (node == null) throw builderError('currentNode is null in resolveRVMethodCallToPoint');
 		// $ref.extraPoint("pointName" [, fallbackX, fallbackY]) — resolve extra point from named stateanim element
+		if (method == "point" && ref != "grid" && ref != "hex" && ref != "ctx") {
+			if (args.length != 1) throw builderError('$$$ref.point() takes the point\'s name');
+			return resolveExtPoint(ref, resolveAsString(args[0]));
+		}
 		if (method == "extraPoint") {
 			if (args.length < 1) throw builderError('$$$ref.extraPoint() requires at least 1 argument (pointName)');
 			final pointName = resolveAsString(args[0]);
@@ -4840,6 +4975,7 @@ class MultiAnimBuilder {
 					if (err.code == "not_a_number") return resolveAsString(e);
 					throw err;
 				}
+			case RVMethodCall(ref, "out", args) if (ref != "ctx" && args.length == 1): Extensions.outText(extHostNamed(ref), resolveAsString(args[0]));
 			case RVPropertyAccess(_, _) | RVMethodCall(_, _, _): '' + resolveAsNumber(v);
 			case RVChainedMethodCall(base, property, _): '' + resolveRVChainedMethodCall(base, property);
 			case RVCallbacks(name, defaultValue):
@@ -5593,6 +5729,11 @@ class MultiAnimBuilder {
 			case EUnaryOp(_, e): collectParamRefs(e, result);
 			// arrayRef may name an array-valued param; non-param names are dormant triggers.
 			case RVElementOfArray(arrayRef, idx): result.push(arrayRef); collectParamRefs(idx, result);
+			// $hero.out(…), $player.extraPoint(…): the element's name, which a context expands to the params that
+			// decide what is read of it (extFeeds)
+			case RVMethodCall(ref, "out" | "point" | "extraPoint", args):
+				result.push(ref);
+				for (a in args) collectParamRefs(a, result);
 			case RVMethodCall(_, _, args): for (a in args) collectParamRefs(a, result);
 			case RVChainedMethodCall(base, _, args):
 				collectParamRefs(base, result);
@@ -5675,11 +5816,16 @@ class MultiAnimBuilder {
 			case NAMED_COORD(_, coord): collectCoordinateParamRefs(coord, result);
 			case WITH_OFFSET(base, offsetX, offsetY):
 				collectCoordinateParamRefs(base, result); collectParamRefs(offsetX, result); collectParamRefs(offsetY, result);
-			case EXTRA_POINT_REF(_, _, fallback):
+			// the element's name, expanded by a context to the params that decide its point (extFeeds)
+			case EXTRA_POINT_REF(elementName, _, fallback):
+				result.push(elementName);
 				if (fallback != null) collectCoordinateParamRefs(fallback, result);
 			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
 				if (selector != null) for (_ => v in selector) collectParamRefs(v, result);
 				if (fallback != null) collectCoordinateParamRefs(fallback, result);
+			// the ext's name, expanded likewise
+			case EXT_POINT(elementName, _):
+				result.push(elementName);
 		}
 	}
 
@@ -6374,8 +6520,9 @@ class MultiAnimBuilder {
 	 *  NodeType, so a new kind must say what it reads. For what is built whole and so must be built
 	 *  again on a change (a `@switch` arm, a gated constant repeat's body; collectSubtreeParamRefs): a
 	 *  loop variable or a slot's own param may be among them, never changed by the context.
-	 *  `inPlace`: nodes whose shader values are left out (a `@switch` arm's shaders set in place). */
-	static function collectNodeParamRefs(node:Node, ?inPlace:Array<Node>):Array<String> {
+	 *  `inPlace`: nodes whose shader values are left out (a `@switch` arm's shaders set in place);
+	 *  `extInPlace`: exts whose inputs are (all but a file, of a point that is installed). */
+	static function collectNodeParamRefs(node:Node, ?inPlace:Array<Node>, ?extInPlace:Array<Node>):Array<String> {
 		final shaderSetInPlace = inPlace != null && inPlace.indexOf(node) >= 0;
 		final refs:Array<String> = [];
 		inline function addRef(ref:String) {
@@ -6509,7 +6656,22 @@ class MultiAnimBuilder {
 						collectConditionalValueParamRefs(pattern, refs);
 					collectChildConditionalParamRefs(arm.children, refs);
 					for (child in arm.children)
-						addRefs(collectNodeParamRefs(child, inPlace));
+						addRefs(collectNodeParamRefs(child, inPlace, extInPlace));
+				}
+				true;
+			case EXTENSION(pointName, args, _):
+				final info = extInPlace != null && extInPlace.indexOf(node) >= 0 ? Extensions.infoOf(pointName) : null;
+				final defs = info == null ? null : ExtCatalog.inputsOfArgs(info, [for (a in args) a.name]);
+				for (n in 0...args.length) {
+					final def = defs == null ? null : defs[n];
+					if (info != null && def != null && !ExtCatalog.isFile(info, def.name))
+						continue;
+					final a = args[n];
+					value(a.value);
+					final keys = a.keys;
+					if (keys != null)
+						for (k in keys)
+							value(k);
 				}
 				true;
 			case POINT | LAYERS | APPLY | TILEGROUP | SLOT(_, _) | SLOT_CONTENT | TILEMAP_REF(_, _):
@@ -6545,19 +6707,124 @@ class MultiAnimBuilder {
 		// Recurse into children
 		if (node.children != null) {
 			for (child in node.children)
-				addRefs(collectNodeParamRefs(child, inPlace));
+				addRefs(collectNodeParamRefs(child, inPlace, extInPlace));
 		}
 		return refs;
 	}
 
 	/** Every param a subtree built whole uses (a `@switch` arm, a gated constant repeat's body): a change
 	 *  of one must build it again. Its conditions and every value of every node (collectNodeParamRefs).
-	 *  `inPlace`: nodes whose shader values are left out. */
-	static function collectSubtreeParamRefs(nodes:Array<Node>, out:Array<String>, ?inPlace:Array<Node>):Void {
+	 *  `inPlace`: nodes whose shader values are left out; `extInPlace`: exts whose inputs are. */
+	static function collectSubtreeParamRefs(nodes:Array<Node>, out:Array<String>, ?inPlace:Array<Node>, ?extInPlace:Array<Node>):Void {
 		collectChildConditionalParamRefs(nodes, out);
 		for (node in nodes)
-			for (r in collectNodeParamRefs(node, inPlace))
+			for (r in collectNodeParamRefs(node, inPlace, extInPlace))
 				if (out.indexOf(r) < 0) out.push(r);
+	}
+
+	/** The name of an `ext` as written (`#hero`, `#hero[$i]`), or null. */
+	static function extNameOf(node:Node):Null<String> {
+		return switch node.updatableName {
+			case UNTObject(n) | UNTUpdatable(n): n;
+			case UNTIndexed(n, _) | UNTIndexed2D(n, _, _): n;
+		};
+	}
+
+	/** Each named `ext` or stateanim under `nodes` to the params that decide what is read of it (an ext's settled
+	 *  outputs and points, a stateanim's extra points), added to `out`: those of its own values and its place, of the
+	 *  `@()` arms it and the elements around it sit in, and every param of a `@switch` or a repeat it is built in
+	 *  (built again, or its inputs set in place, on any of them); the name of an element it reads itself (it stands
+	 *  on that one's point). From the parse alone, so an arm not built yet counts. `around`: those of the elements
+	 *  around `nodes`. More than strictly needed is harmless: an expression worked out again gives what it gave. */
+	static function collectExtFeeds(nodes:Array<Node>, around:Array<String>, out:Map<String, Array<String>>):Void {
+		final here = around.copy();
+		collectChildConditionalParamRefs(nodes, here);
+		for (node in nodes)
+			switch node.type {
+				case EXTENSION(_, _, _) | STATEANIM(_, _, _, _) | STATEANIM_CONSTRUCT(_, _, _):
+					final name = extNameOf(node);
+					if (name == null)
+						continue;
+					var feeds = out.get(name);
+					if (feeds == null) {
+						feeds = [];
+						out.set(name, feeds);
+					}
+					for (r in here)
+						if (feeds.indexOf(r) < 0) feeds.push(r);
+					for (r in collectNodeParamRefs(node))
+						if (r != name && feeds.indexOf(r) < 0) feeds.push(r);
+				case SWITCH(paramName, arms):
+					final unit = here.copy();
+					if (unit.indexOf(paramName) < 0) unit.push(paramName);
+					for (arm in arms) {
+						final pattern = arm.pattern;
+						if (pattern != null)
+							collectConditionalValueParamRefs(pattern, unit);
+						collectSubtreeParamRefs(arm.children, unit);
+					}
+					for (arm in arms)
+						collectExtFeeds(arm.children, unit, out);
+				case REPEAT(_, _) | REPEAT2D(_, _, _, _):
+					final children = node.children;
+					if (children != null) {
+						final unit = here.copy();
+						for (r in collectNodeParamRefs(node))
+							if (unit.indexOf(r) < 0) unit.push(r);
+						collectExtFeeds(children, unit, out);
+					}
+				default:
+					final children = node.children;
+					if (children != null)
+						collectExtFeeds(children, here, out);
+			}
+	}
+
+	/** A named `ext` built for `ctx` (in it, or in a `@switch` arm or an iteration built again for it): what an
+	 *  expression that reads its settled outputs finds, and the params it is worked out again on. */
+	function noteExtHost(ctx:IncrementalUpdateContext, node:Node, name:String, host:ExtHost):Void {
+		noteNamedFeeds(ctx, node);
+		ctx.addExtHost(name, host);
+	}
+
+	/** A named `ext` or stateanim built for `ctx`: the feeds of every one named in its block are `ctx`'s from here
+	 *  on (worked out once a block), so what reads one is worked out again on them. */
+	function noteNamedFeeds(ctx:IncrementalUpdateContext, node:Node):Void {
+		var block = node;
+		while (true) {
+			final p = block.parent;
+			if (p == null)
+				break;
+			block = p;
+		}
+		if (ctx.extFeedBlocks.indexOf(block) < 0) {
+			ctx.extFeedBlocks.push(block);
+			var feeds = extFeedsOfBlock.get(block);
+			if (feeds == null) {
+				feeds = new Map();
+				final children = block.children;
+				if (children != null)
+					collectExtFeeds(children, [], feeds);
+				extFeedsOfBlock.set(block, feeds);
+			}
+			for (n => f in feeds) {
+				final known = ctx.extFeeds.get(n);
+				if (known == null)
+					ctx.extFeeds.set(n, f.copy());
+				else
+					for (r in f)
+						if (known.indexOf(r) < 0) known.push(r);
+			}
+		}
+	}
+
+	/** A stateanim built: named, what reads its extra points (`$name.extraPoint(…)`) follows it from here on. */
+	inline function noteNamedStateAnim(node:Node):Void {
+		if (extNameOf(node) != null) {
+			final link = linkContext();
+			if (link != null)
+				noteNamedFeeds(link, node);
+		}
 	}
 
 	static function isShaderGround(node:Node):Bool {
@@ -6585,22 +6852,29 @@ class MultiAnimBuilder {
 	 *  again: the shaders of the arm's own nodes (`recorded` while it was built), and the parameters
 	 *  they use that nothing else in the arm does (a position, a condition, another node's text…).
 	 *  Null when there is none. Called with the arm's parameters in place (its @finals followed). */
-	function armInPlaceOf(arm:SwitchArm, recorded:Array<ArmShader>):Null<ArmInPlace> {
-		if (recorded.length == 0)
+	function armInPlaceOf(arm:SwitchArm, recorded:ArmRecorded):Null<ArmInPlace> {
+		if (recorded.shaders.length == 0 && recorded.exts.length == 0)
 			return null;
 		final own:Array<Node> = [];
 		collectArmOwnNodes(arm.children, own);
 		final shaders:Array<ArmShader> = [];
 		final nodes:Array<Node> = [];
-		for (s in recorded)
+		for (s in recorded.shaders)
 			if (own.indexOf(s.node) >= 0 && nodes.indexOf(s.node) < 0) {
 				nodes.push(s.node);
 				shaders.push(s);
 			}
-		if (shaders.length == 0)
+		final exts:Array<ArmExt> = [];
+		final extNodes:Array<Node> = [];
+		for (e in recorded.exts)
+			if (own.indexOf(e.node) >= 0 && extNodes.indexOf(e.node) < 0) {
+				extNodes.push(e.node);
+				exts.push(e);
+			}
+		if (shaders.length == 0 && exts.length == 0)
 			return null;
 		final other:Array<String> = [];
-		collectSubtreeParamRefs(arm.children, other, nodes);
+		collectSubtreeParamRefs(arm.children, other, nodes, extNodes);
 		final otherAll = expandFinalAliases(other);
 		final params:Array<String> = [];
 		for (s in shaders) {
@@ -6617,13 +6891,48 @@ class MultiAnimBuilder {
 			for (r in all)
 				if (otherAll.indexOf(r) < 0 && params.indexOf(r) < 0) params.push(r);
 		}
-		return params.length == 0 ? null : {shaders: shaders, params: params};
+		for (e in exts) {
+			final refs:Array<String> = [];
+			for (i in e.inputs)
+				collectExtArgRefs(i.arg, refs);
+			final all = expandFinalAliases(refs);
+			e.refs = all;
+			for (r in all)
+				if (otherAll.indexOf(r) < 0 && params.indexOf(r) < 0) params.push(r);
+		}
+		return params.length == 0 ? null : {shaders: shaders, exts: exts, params: params};
+	}
+
+	/** The params an `ext` argument's value (and a list of pairs' keys) uses, added to `refs`. */
+	static function collectExtArgRefs(arg:ExtArg, refs:Array<String>):Void {
+		collectParamRefs(arg.value, refs);
+		final keys = arg.keys;
+		if (keys != null)
+			for (k in keys)
+				collectParamRefs(k, refs);
 	}
 
 	/** A change of only the arm's in-place parameters: each shader that uses one is set in place
-	 *  (buildFilterIn, groundFilter), the arm's objects, stateanims and particles kept as they are. */
+	 *  (buildFilterIn, groundFilter), each ext that uses one has its bound inputs written (`ExtHost.write`:
+	 *  given to the element only where the value changed), the arm's objects, stateanims and particles
+	 *  kept as they are. */
 	function setArmShadersInPlace(inPlace:ArmInPlace, changed:(String) -> Bool):Void {
 		final savedNode = currentNode;
+		for (e in inPlace.exts) {
+			final refs = e.refs;
+			var uses = false;
+			if (refs != null)
+				for (r in refs)
+					if (changed(r)) {
+						uses = true;
+						break;
+					}
+			if (!uses)
+				continue;
+			currentNode = e.node;
+			for (i in e.inputs)
+				e.host.write(i.def.name, extValueOf(i.def, i.arg), e.ctx);
+		}
 		for (s in inPlace.shaders) {
 			final refs = s.refs;
 			var uses = false;
@@ -6739,8 +7048,172 @@ class MultiAnimBuilder {
 				resolveExtraPointRef(elementName, pointName, fallback, gridCoordinateSystem, hexCoordinateSystem);
 			case EXTRA_POINT_ANIM(filename, animName, pointName, selectorRefs, fallback):
 				resolveExtraPointAnim(filename, animName, pointName, selectorRefs, fallback, gridCoordinateSystem, hexCoordinateSystem);
+			case EXT_POINT(elementName, pointName):
+				resolveExtPoint(elementName, pointName);
 		}
 		return pos;
+	}
+
+	// ---- Integration points (`ext`) ----
+
+	/** Each written argument with the input it goes to (by name, or by its place among those by position); `size`
+	 *  left out. An unknown name, more by position than inputs, or an input given twice is an error
+	 *  (`ExtCatalog.inputsOfArgs`, as the parser checks where the point is described). */
+	static function extInputsOf(info:ExtPointInfo, args:Array<ExtArg>, ctx:ExtContext):Array<{def:ShaderParamInfo, arg:ExtArg}> {
+		final defs = ExtCatalog.inputsOfArgs(info, [for (a in args) a.name], (_, what) -> throw ctx.error(what, "ext_input"));
+		final out:Array<{def:ShaderParamInfo, arg:ExtArg}> = [];
+		for (n in 0...args.length) {
+			final def = defs[n];
+			if (def != null)
+				out.push({def: def, arg: args[n]});
+		}
+		return out;
+	}
+
+	/** A written argument's value, worked out as its input's type takes it (codegen: ProgrammableCodeGen.extValueExpr). */
+	function extValueOf(def:ShaderParamInfo, arg:ExtArg):Dynamic {
+		return switch def.type {
+			case CFFloat: resolveAsNumber(arg.value);
+			case CFInt: resolveAsInteger(arg.value);
+			case CFBool: resolveAsBool(arg.value);
+			case CFColor: resolveAsColorInteger(arg.value);
+			case CFWord | CFString | CFPalette: resolveAsString(arg.value);
+			case CFList:
+				switch arg.value {
+					case RVArray(items): [for (i in items) resolveAsString(i)];
+					default: resolveAsString(arg.value);
+				}
+			case CFMap:
+				final m = new Map<String, String>();
+				final keys = arg.keys;
+				switch arg.value {
+					case RVArray(items) if (keys != null):
+						for (i in 0...items.length)
+							m.set(resolveAsString(keys[i]), resolveAsString(items[i]));
+					case RVArray([]):
+					default:
+						// a word, a text or a list of names: not taken as an empty map
+						throw builderError('ext input "' + def.name + '" is a list of pairs ([a => b])', "ext_input");
+				}
+				m;
+		};
+	}
+
+	/** `ext name(…)`: the point's element made from its written arguments, in an `ExtHost`; a marked box, or an error
+	 *  naming the library, when the point is not installed. In an incremental build each input bound to a param is
+	 *  written in place when the param changes, only when its value does (never rebuilt); a file input is fixed. */
+	function buildExtension(node:Node, pointName:String, args:Array<ExtArg>, line:Int):ExtHost {
+		final ctx = new ExtContext(resourceLoader, pointName, sourceName, line, node);
+		final name = extNameOf(node);
+		// the context it is built in, or the one a @switch arm or an iteration is built again for
+		final link = linkContext();
+		var box:Null<ExtBox> = null;
+		for (a in args)
+			if (a.name == "size")
+				switch a.value {
+					case RVArray([w, h]): box = {x: 0., y: 0., width: resolveAsNumber(w), height: resolveAsNumber(h)};
+					default:
+				}
+		final info = Extensions.infoOf(pointName);
+		if (info == null) {
+			final missing = Extensions.create(pointName, new Map(), ctx, box);
+			if (name != null && link != null)
+				noteExtHost(link, node, name, missing);
+			return missing;
+		}
+		final inputs = extInputsOf(info, args, ctx);
+		final values = new Map<String, Dynamic>();
+		for (i in inputs)
+			values.set(i.def.name, Extensions.typed(i.def, extValueOf(i.def, i.arg), ctx));
+		final host = Extensions.create(pointName, values, ctx, box);
+		// Tracked: each input bound to params is written in place when one changes. In a @switch arm (built
+		// whole): noted, so a change of its inputs alone sets them in place too (armInPlaceOf)
+		final inc:Null<IncrementalUpdateContext> = incrementalMode ? incrementalContext : null;
+		final armSink = inc != null ? null : armShaderSink;
+		if (inc != null || armSink != null) {
+			final bound:Array<{def:ShaderParamInfo, arg:ExtArg}> = [];
+			for (i in inputs) {
+				final refs:Array<String> = [];
+				collectExtArgRefs(i.arg, refs);
+				if (refs.length == 0)
+					continue;
+				if (ExtCatalog.isFile(info, i.def.name)) {
+					if (inc != null)
+						for (r in refs)
+							inc.markParamUntracked(r, 'ext $pointName file "' + i.def.name + '"');
+					continue;
+				}
+				if (inc != null) {
+					final def = i.def;
+					final arg = i.arg;
+					inc.trackExpression(() -> host.write(def.name, extValueOf(def, arg), ctx), refs, host);
+				} else
+					bound.push(i);
+			}
+			if (inc != null)
+				for (a in args)
+					if (a.name == "size") {
+						final refs:Array<String> = [];
+						collectParamRefs(a.value, refs);
+						for (r in refs)
+							inc.markParamUntracked(r, 'ext $pointName size');
+					}
+			if (armSink != null && bound.length > 0)
+				armSink.exts.push({node: node, host: host, ctx: ctx, inputs: bound, refs: null});
+		}
+		// What reads its settled outputs ($name.out(…), $name.point(…)) finds it, and is worked out again on the
+		// params that decide them (collectExtFeeds)
+		if (name != null && link != null)
+			noteExtHost(link, node, name, host);
+		return host;
+	}
+
+	// The context whose expression is worked out again (IncrementalUpdateContext.trackExpression): its exts
+	var extContextInUpdate:Null<IncrementalUpdateContext> = null;
+	// The root of the result whose update cycle runs (IncrementalUpdateContext.applyUpdates): under it a name's
+	// drawn element is looked for, after the build
+	var updateRoot:Null<h2d.Object> = null;
+
+	function withExtHosts(ctx:IncrementalUpdateContext, fn:Void -> Void):Void {
+		final saved = extContextInUpdate;
+		extContextInUpdate = ctx;
+		try {
+			fn();
+		} catch (e:Dynamic) {
+			extContextInUpdate = saved;
+			throw e;
+		}
+		extContextInUpdate = saved;
+	}
+
+	/** The `ext` named `name` built so far (of several `@()` arms the one drawn), for `$name.out(…)` / `$name.point(…)`. */
+	function extHostNamed(name:String):ExtHost {
+		final updating = extContextInUpdate;
+		if (updating != null) {
+			final hosts = updating.extHosts.get(name);
+			if (hosts != null) {
+				final h = Extensions.hostOf(cast hosts, updating.rootObject);
+				if (h != null) return h;
+			}
+		}
+		final ir = currentInternalResults;
+		if (ir == null)
+			throw builderError(updating != null ? '$$$name: no ext element "$name" is built now' : '$$$name: no build context available', "ext_output");
+		final named = ir.names.get(name);
+		if (named == null || named.length == 0)
+			throw builderError('$$$name: element "$name" not found. Ensure it is defined before this element', "ext_output");
+		final host = Extensions.hostOf([for (n in named) toh2dObject(n.object)], linkContext()?.rootObject);
+		if (host == null)
+			throw builderError('$$$name is not an ext element: only an ext has out() and point()', "ext_output");
+		return host;
+	}
+
+	/** `$name.point(p)` as a position: where the `ext` draws it. */
+	function resolveExtPoint(elementName:String, pointName:String):FPoint {
+		final pt = Extensions.pointWhereDrawn(extHostNamed(elementName), pointName);
+		if (pt == null)
+			throw builderError('$$$elementName.point("$pointName"): the ext has no point "$pointName"', "ext_output");
+		return pt;
 	}
 
 	function resolveExtraPointRef(elementName:String, pointName:String, fallback:Null<Coordinates>,
@@ -6751,13 +7224,11 @@ class MultiAnimBuilder {
 		if (named == null || named.length == 0)
 			throw builderError('extraPoint reference $$$elementName.extraPoint("$pointName"): element "$elementName" not found. '
 				+ 'Ensure it is defined before this element');
-		// Of a name in several @() arms, the one drawn (in the scene graph); the first when none is yet
-		var entry = named[0];
-		for (n in named)
-			if (toh2dObject(n.object).parent != null) {
-				entry = n;
-				break;
-			}
+		// Of a name in several @() arms, the one drawn (an arm may be a container: its element has a parent while
+		// the container is out of the tree); the first when none is yet
+		final entry = named.length == 1 ? named[0]
+			: named[bh.multianim.LiveProgrammable.LiveProgrammableTools.drawnIndexOf([for (n in named) toh2dObject(n.object)],
+				linkContext()?.rootObject ?? updateRoot)];
 		final animSM = switch entry.object {
 			case StateAnim(a): a;
 			default: throw builderError('extraPoint reference $$$elementName.extraPoint("$pointName"): "$elementName" is not a stateanim element');
@@ -8048,6 +8519,8 @@ class MultiAnimBuilder {
 
 			case POINT:
 				HeapsObject(new h2d.Object());
+			case EXTENSION(pointName, args, line):
+				HeapsObject(buildExtension(node, pointName, args, line));
 			case SWITCH(paramName, arms):
 				final container = new h2d.Object();
 				final matchedArm = resolveMatchedSwitchArm(paramName, arms);
@@ -8061,7 +8534,7 @@ class MultiAnimBuilder {
 				// chains resolve here, as in any other full build. A result that changes later keeps the
 				// arm's shaders, to set in place a change only they see (armInPlaceOf)
 				final savedShaderSink = armShaderSink;
-				final recordedShaders:Null<Array<ArmShader>> = savedIncMode ? [] : null;
+				final recordedShaders:Null<ArmRecorded> = savedIncMode ? {shaders: [], exts: []} : null;
 				armShaderSink = recordedShaders;
 				if (matchedArm != null) {
 					try {
@@ -8143,7 +8616,7 @@ class MultiAnimBuilder {
 							final savedMode = incrementalMode;
 							final savedCtx = incrementalContext;
 							final savedSink = armShaderSink;
-							final recorded:Array<ArmShader> = [];
+							final recorded:ArmRecorded = {shaders: [], exts: []};
 							final savedHost = hostContext;
 							incrementalMode = false;
 							incrementalContext = null;
@@ -8186,6 +8659,7 @@ class MultiAnimBuilder {
 					if (error != null)
 						throw builderErrorAt(node, error, "hide_layer");
 				}
+				noteNamedStateAnim(node);
 
 				StateAnim(animSM);
 			case STATEANIM_CONSTRUCT(initialState, construct, externallyDriven):
@@ -8213,6 +8687,7 @@ class MultiAnimBuilder {
 
 				animSM.play(initialStateResolved);
 				if (externallyDriven) animSM.externallyDriven = true;
+				noteNamedStateAnim(node);
 
 				StateAnim(animSM);
 			case REPEAT(varName, repeatType):
@@ -9078,7 +9553,7 @@ class MultiAnimBuilder {
 			bh.base.Smooth.SmoothTools.apply(object, smooth);
 		final shaderSink = armShaderSink;
 		if (shaderSink != null && (node.filter != null || isShaderGround(node)))
-			shaderSink.push({node: node, object: object, refs: null});
+			shaderSink.shaders.push({node: node, object: object, refs: null});
 
 		// Track expressions for incremental updates
 		if (incrementalMode && incrementalContext != null) {
@@ -9423,6 +9898,7 @@ class MultiAnimBuilder {
 				case CFFloat | CFInt | CFBool: resolveAsNumber(args[i].value);
 				case CFColor: resolveAsColorInteger(args[i].value);
 				case CFWord | CFPalette: resolveAsString(args[i].value);
+				case CFString | CFList | CFMap: throw builderError('a filter takes no ' + ShaderCatalog.typeName(def.type));
 			};
 			given.push({value: value, name: def.name});
 		}
@@ -12409,6 +12885,8 @@ class MultiAnimBuilder {
 			MultiAnimBuilder.removeRegistrationsUnder(sink.ir, container);
 			sink.inPlace = null;
 		}
+		// the exts of the arm taken away are gone for good
+		Extensions.disposeUnder(container);
 		container.removeChildren();
 		if (armIndex >= 0 && armIndex < arms.length) {
 			final arm = arms[armIndex];
@@ -12416,7 +12894,7 @@ class MultiAnimBuilder {
 			final gridCS = MultiAnimParser.getGridCoordinateSystem(switchNode);
 			final hexCS = MultiAnimParser.getHexCoordinateSystem(switchNode);
 			final savedSink = armShaderSink;
-			final recorded:Null<Array<ArmShader>> = sink != null ? [] : null;
+			final recorded:Null<ArmRecorded> = sink != null ? {shaders: [], exts: []} : null;
 			// Captured before pushBuilderState resets builderParams
 			final parentBP = this.builderParams;
 			final savedUnlinked = unlinkedRebuilt;
@@ -12767,6 +13245,8 @@ class MultiAnimBuilder {
 	 *  disposed — before the body is rebuilt into the same sink. */
 	public function resetRepeatSink(sink:SwitchArmResults, container:h2d.Object):Void {
 		MultiAnimBuilder.removeRegistrationsUnder(sink.ir, container);
+		// the exts of the iterations built again are gone for good
+		Extensions.disposeUnder(container);
 	}
 
 	function loadTileImpl(sheetName:String, tilename:String, ?index:Int) {

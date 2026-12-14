@@ -11,6 +11,8 @@
 -D resourcesPath=test/res
 # What every game gets through extraParams.hxml: the .atlas2 extension, highp fragment shaders
 --macro bh.base.AtlasMacroInit.init()
+# The test integration point `stub` described at compile time, as a library's extraParams.hxml describes its own
+--macro bh.test.ext.StubInfo.describe()
 -D windowSize=1280x720
 # Enables hot-path allocation watchdog counters (FPoint.creationCount,
 # CardLayoutPosition.creationCount, UICardHandLayout.scratchArrayAllocationCount).

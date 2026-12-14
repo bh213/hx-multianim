@@ -44,8 +44,8 @@ class VisualTestBase extends utest.Test {
 			sys.FileSystem.createDirectory(screenshotDir);
 		}
 
-		if (appInstance != null && Std.isOfType(appInstance, TestApp)) {
-			cast(appInstance, TestApp).subscribeToUpdate(onAppUpdate);
+		if (appInstance != null && Std.isOfType(appInstance, VisualTestApp)) {
+			cast(appInstance, VisualTestApp).subscribeToUpdate(onAppUpdate);
 		}
 	}
 
@@ -741,7 +741,7 @@ class VisualTestBase extends utest.Test {
 	/**
 	 * Enqueue builder-only screenshot to the image processing pool.
 	 */
-	public function enqueueBuilder(builderRaw:Null<ImageProcessingPool.RawPixels>, ?threshold:Float, ?orderIndex:Int):Void {
+	public function enqueueBuilder(builderRaw:Null<ImageProcessingPool.RawPixels>, ?threshold:Float, ?orderIndex:Int, ?note:String):Void {
 		if (threshold == null) threshold = 1.0;
 
 		var actualPath = getActualImagePath();
@@ -756,12 +756,13 @@ class VisualTestBase extends utest.Test {
 				actualPath: actualPath,
 				actualRaw: builderRaw,
 				threshold: threshold,
+				note: note,
 			});
 		} else {
 			var builderPng = builderRaw != null ? ImageProcessingPool.encodePng(builderRaw) : null;
 			if (builderPng != null) sys.io.File.saveBytes(actualPath, builderPng);
 			var sim = builderPng != null ? ImageProcessingPool.computeSimilarityFromBytes(builderPng, loadFileBytes(referencePath)) : 0.0;
-			HtmlReportGenerator.addResult(displayName, referencePath, actualPath, sim >= threshold, sim, null, threshold, orderIndex);
+			HtmlReportGenerator.addResult(displayName, referencePath, actualPath, sim >= threshold, sim, note, threshold, orderIndex);
 		}
 	}
 

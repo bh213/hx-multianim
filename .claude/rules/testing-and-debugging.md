@@ -41,7 +41,11 @@ To add a new visual test:
 - **Visual test scale**: Default scale is 4.0x. Pass explicit `1.0` for `.manim` files designed at native resolution (e.g., 1280x720).
 - **Custom test macro phase**: When using custom `waitForUpdate` logic instead of `builderAndMacroScreenshotAndCompare`, must call `addTitleOverlay()` after `clearScene()` + adding macro root to scene. Otherwise macro screenshot lacks the title.
 - **Macro mismatch vs visual pass**: test output reports `macro_mismatches` for tests where builder OR macro similarity != 1.0 exactly. Both can individually "pass" their threshold but still be flagged as a mismatch.
-- **When the run ends**: no frame count. `TestApp` runs the tests on the first frame, waits until `VisualTestBase.pendingVisualTests` reaches 0, processes the captured images, and exits a few frames later. A 60 s wall-clock timeout (`WALL_CLOCK_TIMEOUT_SEC`) ends the run with `TIMEOUT`, reporting what was captured; raise it if the visual tests outgrow it.
+- **When the run ends**: no frame count. `TestApp` runs the tests on the first frame, waits until `VisualTestBase.pendingVisualTests` reaches 0, processes the captured images, and exits a few frames later. A 60 s wall-clock timeout (`VisualTestApp.wallClockTimeoutSec`, which a suite sets in its constructor or `setUp()`) ends the run with `TIMEOUT`, reporting what was captured; raise it if the visual tests outgrow it.
+
+## The Harness Is Shared by Path
+
+`TestApp` is hx-multianim's suite on `VisualTestApp` (the run loop: tests on the first frame, the image pool, the report, `build/test_result.txt`, exit), which a suite extends with `setUp()` and `addCases(runner)`. hx-multianim-spine (`../hx-multianim-spine`) compiles its own suite against `test/src` by path (`-cp ../hx-multianim/test/src`): `VisualTestApp`, `VisualTestBase`, `ImageProcessingPool`, `HtmlReportGenerator`, `TestResourceLoader`, `BuilderTestBase`. A change to those runs that suite too (`.\test.ps1 run` there). Expected failures (`HtmlReportGenerator.expectedFailures`, `visual_expected_failure:` in the result, an `EXPECTED FAILURE` line from test.ps1) are its #208.
 
 ## Tile Maps Against 3D (`test.bat 3d`)
 

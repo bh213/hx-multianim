@@ -78,6 +78,7 @@ Every root element has a `#name` but `curves`, `paths` and `layouts`, which take
 | `#name dynamicRef(target, params)` | Named dynamic embed — `BuilderResult.getDynamicRef("name")` returns this specific site |
 | `#name[$i] dynamicRef(target, params)` | Indexed dynamic embed inside a `repeatable` — keys each iteration under `"name idx"` (e.g. `"name 0"`, `"name 1"`); the index can be an expression of loop variables (`#card[$row * 3 + $c]`, see Named Elements), and `#name[$x, $y]` keys `"name x y"` (codegen too) |
 | `dynamicRef(external("importName"), name, params)` | Dynamic embed from imported .manim file |
+| `#name ext point(file, input: value, …)` | An element an installed library draws (an integration point): inputs bound to `$params` set in place, settled outputs read as `$name.out("…")` / `$name.point("…")` — see Integration Points |
 | `dynamicRef($paramName, params)` | Dynamic embed where `$paramName` is a parameter naming the target programmable. Full rebuild on template change. Only a `string` or enum parameter names one: `dynamicRef($x)` / `staticRef($x)` with `x` a parameter of another type (`bool`, a number, `color`, `tile`, …) is a parse error. A programmable named like such a parameter (`panel:bool` beside `#panel`) is placed by its bare name, `dynamicRef(panel, …)`. A `$x` that is no parameter, loop variable or `@final` here is a parse error (as for `staticRef`). An `@final` places what its value names; one that uses a parameter swaps the template when that parameter changes, as `dynamicRef($param)` does. A target that is not there is reported at the site: `dynamicRef($template): $template is "nope", and there is no programmable "nope"` (`BuilderError`, code `missing_ref`) |
 
 **Arguments** — a ref gives every parameter of its target that has no default (a `tile` apart, which has none and may be left out) and none the target has not: `staticRef(card)` to `#card programmable(n:int)` is a `BuilderError` at the ref, `card's parameter "n" has no default and is not given`, and `n => 1, x => 2` is `card has no parameter "x" (its parameters: n)` (code `ref_argument`, builder and codegen alike). Each argument is worked out by the target parameter's type, at the build and on every forwarded change: a string or an enum (by its value's name) as text, a number, a color (`c => #FFF4D6`, or a palette's as every other colour: `c => palette(look, 5)`, `c => palette(external(pal), look, 5)`), a bool (`on => ?($n > 2) true : false`), flags, an array (`items => $items`) and a tile (`icon => $icon`, the tile the parameter holds) as what they are. Codegen reads the type at compile time for a target of the file named literally, and asks the target's file at runtime for an imported one or one a parameter names.
@@ -644,7 +645,7 @@ bitmap(...): $player.extraPoint("bulletSpawn", fallback: 50, 50)
 bitmap(...): $player.extraPoint("bulletSpawn").offset(10, 0)
 ```
 
-The point is where the element draws it: in the space the element is placed in, moved by its position and scaled and turned as it is (`bulletSpawn` at 3, -8 of a player at 100, 100 is 103, 92) — so do not add the element's position again. Of a name in several `@()` arms, the arm drawn is used.
+The point is where the element draws it: in the space the element is placed in, moved by its position and scaled and turned as it is (`bulletSpawn` at 3, -8 of a player at 100, 100 is 103, 92) — so do not add the element's position again. Of a name in several `@()` arms, the arm drawn is used (an arm that is a container too: `@(dir=>l) layers() { #player stateanim(…) }`). The position (or a value, `.x` / `.y`) follows its element: it is worked out again when a parameter changes that the element's state (`direction => $dir`), its own position, scale or rotation, or the `@()` arm it is drawn in uses, after the element's own change, and when a parameter it uses itself changes (`.offset($dx, 0)`, a fallback); through another element too (`#gun stateanim(…): $player.extraPoint("hand")`, then `$gun.extraPoint("muzzle")`). A stateanim moved from code (`setPosition`, `play`) is not followed.
 
 **Directly from a .anim file:**
 ```manim
@@ -912,6 +913,53 @@ filter: group(perlinNoise(42.0, 12.0, 0.8), outline(1, #000000))
 **Parameter types:** `CFFloat`, `CFColor` (hex colors), `CFBool` (true/false), `CFInt`, `CFWord`, `CFPalette` (see Shaders). Parameters support `$param` references. Arguments go by position or by name (`perlinNoise(scale: 8)`); more than the schema has is an error; missing args use defaults (or throw if no default). Filter names are case-insensitive and cannot shadow built-in filter names or the engine's shaders. A factory that returns an `EngineShaderFilter` is set in place when a `$param` changes.
 
 **Validation:** `FilterManager.validateCustomFilters(parseResult.customFilterRefs)` checks all custom filter references against the registry. Called automatically by `MultiAnimBuilder` and `DevBridge.eval_manim`.
+
+---
+
+## Integration Points (`ext`)
+
+An integration point is an element a library draws: a skeletal animation, a video, a 3D view. The library registers it under a name; a `.manim` file places it with `ext name(...)`, like any other element. It works like a custom filter: the point describes its inputs and outputs, the file sets the inputs and reads the outputs. Two ways of driving one:
+
+- **By itself** (idle animations and the like): every input the point needs is bound to a parameter or written as a value, and `setParameter` drives it.
+- **By game logic**: game code takes the element (`getExt`) and calls it through its handle (play this once, aim this bone). The file binds only what it owns.
+
+```manim
+#hero programmable(anim:[idle, walk, attack]=idle, hat:[none, hat, cape]=none, fast:bool=false) {
+    #hero ext rig("chars/hero", animation: $anim, skins: ["base", $hat], speed: ?($fast) 2.0 : 1.0): 40, 80
+    text(dd, $hero.out("duration"), #FFFFFF): 0, 0
+    #sword bitmap(sheet("items", "sword")): $hero.point("hand_r")
+}
+```
+
+**Syntax:** `ext <point>(<positional>, …, <input>: <value>, …, size: w, h)`. Positional arguments fill inputs in the point's order (the first is usually its file); none may follow one by name. A list is `[a, b]`, a map `[slot => "sword", head => "helmet"]` (all pairs or none). `size: w, h` is the box the element takes in a flow (`getSize`; from the element's own top-left when it has a box, else from its origin); it is not an input, and is written once. Without `size:` the element's own box (`ExtElement.size`) is used. Its bounds (`getBounds`: clicks, culling) are those of what it draws, not the box.
+
+**As an element:** `#name`, `#name[$i]` in a `repeatable`, `@()`/`@else` arms, a `flow` item, and the element properties (`pos:`, `scale:`, `alpha:`, `filter:`, `tint:`, `blendMode:`). A `tint:` is given to what the element draws when that is an `h2d.Drawable`.
+
+**Inputs:** each has a type (`float`, `int`, `bool`, `color`, `word` with its choices, `string`, `list`, `map`), as a shader's parameters do (`ShaderParamInfo`). An input with `namesOf: <output>` takes names that output lists (an animation of `animationNames`); a name the loaded file does not have is a `BuilderError` listing those it has (`ext_name`). An input bound to a `$param` is set on the element in place when the parameter changes, never rebuilt, and only when its value changed. An input the file does not bind is never written by the programmable, so game code may set it; the last write stands. A file input (one the point reads a file through) and `size:` are fixed when built: a `$param` in them is untracked. A colour input takes a colour by name too (`color: red`). In a `@switch` arm the inputs are set in place as well, the arm not built again, when the parameter is used by nothing else in the arm. An iteration of a `repeatable` whose count comes from a parameter is built again when a parameter its body uses changes, the element with it (the old one's `dispose()` called).
+
+**Outputs:** a settled output (one that changes only when an input does: the animation names, the duration, a point on the first frame) can be read in an expression: `$hero.out("duration")` (a number or text), `$hero.point("hand_r")` as a position (where the element draws it, its position, scale and rotation applied). Expressions that read one are worked out again when an input bound to a parameter changes, when another arm of the element (`@()`, `@switch`) is shown, or when a parameter moves it (its `pos:`, `scale:`, `rotate:`: a point is where it draws it), after the element's own inputs were written; of several arms the one drawn is read, of `#hero[$i]` the first iteration. A number output in arithmetic follows the place it is written in: where a whole number is wanted (`text(f, $hero.out("duration") * $k, …)`) the result is worked out as a float and truncated once; in `'${…}'` it stays a float. A size output as text is `w x h`. An output that is no number (a list of names, a size, text that is no number) where a number is wanted is a `BuilderError` (`not_a_number`), never 0; in `'${…}'` its text is taken, as text beside a number is. A live output (it changes on its own as the element plays) is game code's, read through the handle; in an expression it is an error (`ext_output`).
+
+**Errors:** an unknown input, too many positional arguments, an input given twice (by position and by name), a value of the wrong shape or type (a map input takes pairs, or `[]`), or a word not among its choices is a parse error when the point is described at compile time, and a `BuilderError` (`ext_input`) at build otherwise; `size:` twice is a parse error always. A file parses with no library installed. An element's own error (`ExtContext.error`) carries the `ext` it is written at, so a dev build reports file, line and column as for any `BuilderError`.
+
+**Not installed:** by default building an `ext` whose point is not installed throws a `BuilderError` (`ext_not_installed`) naming its library and the `install()` to call. With `Extensions.whenMissing = Box` (or `-D multianim_ext_box`: a playground, a check build) it draws a marked box of its `size:` (32x32 without one).
+
+**Haxe side:**
+
+| API | Description |
+|-----|-------------|
+| `Extensions.register({info, create})` | Installs a point: `info` its `ExtPointInfo`, `create(args, ctx)` makes its `ExtElement`. A library's `install()` calls it |
+| `ExtCatalog.describe(info)` | Describes a point without Heaps, for the parser's checks: a library's `--macro …describe()` in its `extraParams.hxml`. An input named `size` (every `ext` has `size: w, h`) and a palette input are refused |
+| `ExtPointInfo` | `name`, `says`, `library`, `install`, `handle` (its handle's type), `files`, `inputs`, `outputs` (`name`, `type`: an `ExtOutputType`, `OutFloat`/`OutInt`/`OutBool`/`OutString`/`OutNames`/`OutSize`/`OutPoint`; `settled`, `says`), `events`, `licence` |
+| `ExtElement` | `object`, `handle`, `size`, `set(input, value)`, `out(name)`, `point(name)`, `advance(dt)`, `dispose()` |
+| `ExtContext` | What `create` gets: `loader` (its `libraryCache`), `pointName`, `file`, `line`, `node` (the builder's; null from generated code), `seconds()`, `error(msg)` |
+| `result.getExt(name)` / `getExtByIndex(name, i, ?j)` | The element of `#name` / `#name[$i]` / `#name[$x, $y]` (builder and codegen); of several arms the one drawn, in a `@switch` arm or an iteration built at run time too, and of a name with sites of both kinds |
+| `instance.extHandle_<name>()` | Codegen: the handle, typed as the point's `handle` |
+| `Extensions.advance(dt)` | Advances every element in a scene, once, whatever another does meanwhile (one that leaves the scene or is disposed during it is skipped). Every `ScreenManager.update` calls it, for all elements and not its own screens' alone: a game with no `ScreenManager` calls it each frame, and two managers updated in one frame advance every element twice |
+| `Extensions.disposeUnder(object)` | `dispose()` for every element under `object`: for game code that throws a built result away for good |
+
+**When `dispose()` is called:** the engine calls it, once, where it knows the element will not be shown again: a `@switch` arm or an iteration built again, and an element refused right after it was made (`ext_name`). A result that is only dropped (removed from the scene and forgotten) is not walked, so an element frees what the GPU holds for it when its object leaves the scene (`onRemove`) and makes it again when it comes back, as Heaps objects do; `dispose()` is for the rest (listeners, caches). A write to a disposed element does nothing. A `set` that throws is not remembered as written: the same value is given again on the next change.
+
+Codegen (`@:manim`) needs the point described at compile time. `ManimNeeds` lists the points a file places (`exts`) and the files their file inputs name (`extFiles`).
 
 ---
 

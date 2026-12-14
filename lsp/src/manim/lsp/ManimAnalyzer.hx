@@ -247,6 +247,7 @@ class ManimAnalyzer {
 			case TEXT(_): "text";
 			case RICHTEXT(_): "richText";
 			case NINEPATCH(_, _, _, _, _, _, _): "ninepatch";
+			case EXTENSION(_, _, _): "ext";
 			case FLOW(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): "flow";
 			case LAYERS: "layers";
 			case MASK(_, _): "mask";

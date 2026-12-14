@@ -1316,6 +1316,8 @@ class MacroManimParser {
 					expect(TBracketClosed);
 					return RVElementOfArray(s, idx);
 				}
+				// $hero.out("duration"), $ctx.width: a property or method of a reference, as in a number
+				if (match(TDot)) return parsePropertyOrMethodChain(s);
 				return RVReference(s);
 			case TOpen:
 				advance();
@@ -1785,6 +1787,14 @@ class MacroManimParser {
 			}
 			expect(TClosed);
 			return EXTRA_POINT_REF(ref, pointName, fallback);
+		}
+
+		// An integration point's settled point — $hero.point("hand_r"): where the `ext` named hero draws it
+		if (method == "point" && namedElements != null && namedElements.indexOf(ref) >= 0) {
+			expect(TOpen);
+			final pointName = expectIdentifierOrString();
+			expect(TClosed);
+			return EXT_POINT(ref, pointName);
 		}
 
 		expect(TOpen);
@@ -3207,6 +3217,105 @@ class MacroManimParser {
 		}
 	}
 
+	// ===================== Integration Points =====================
+
+	/**
+		An `ext`'s arguments up to the closing bracket: by name (`animation: "idle"`) or by position, a name after
+		positions; each any value (a `$param`, an expression, a ternary, a quoted or built text), a list `[a, b]` or a
+		list of pairs `[hand => "sword"]`; `size: w, h` the box it takes. Checked against the point's description when
+		one is known (`ExtCatalog`, described by its library at compile time or registered at run time); with none,
+		building checks them.
+	**/
+	function parseExtArgs(pointName:String):Array<ExtArg> {
+		expect(TOpen);
+		final args:Array<ExtArg> = [];
+		while (!match(TClosed)) {
+			if (args.length > 0) expect(TComma);
+			if (match(TClosed)) break;
+			final at = peekToken();
+			var argName:Null<String> = null;
+			if (isNamedParamNext()) {
+				argName = expectIdentifierOrString();
+				expect(TColon);
+			} else if (Lambda.exists(args, a -> a.name != null))
+				errorAtLine(at.line, at.col, 'ext $pointName: an argument by position after one by name');
+			if (argName == "size") {
+				if (Lambda.exists(args, a -> a.name == "size"))
+					errorAtLine(at.line, at.col, 'ext $pointName: "size" given twice');
+				final w = parseFloatOrReference();
+				expect(TComma);
+				final h = parseFloatOrReference();
+				args.push({name: "size", value: RVArray([w, h]), line: at.line});
+				continue;
+			}
+			if (argName != null && Lambda.exists(args, a -> a.name == argName))
+				errorAtLine(at.line, at.col, 'ext $pointName: "$argName" given twice');
+			final arg:ExtArg = switch peek() {
+				case TBracketOpen: parseExtList(pointName, at.line);
+				default: {value: parseAnything(), line: at.line};
+			};
+			if (argName != null) arg.name = argName;
+			args.push(arg);
+		}
+		checkExtArgs(pointName, args);
+		return args;
+	}
+
+	/** `[a, b]`, or a list of pairs `[hand => "sword", hat => none]` (all pairs or none). **/
+	function parseExtList(pointName:String, line:Int):ExtArg {
+		expect(TBracketOpen);
+		final values:Array<ReferenceableValue> = [];
+		final keys:Array<ReferenceableValue> = [];
+		while (!match(TBracketClosed)) {
+			if (values.length > 0) expect(TComma);
+			if (match(TBracketClosed)) break;
+			final first = parseAnything();
+			if (match(TArrow)) {
+				if (values.length > keys.length) error('ext $pointName: a list of pairs (a => b) is all pairs');
+				keys.push(first);
+				values.push(parseAnything());
+			} else {
+				if (keys.length > 0) error('ext $pointName: a list of pairs (a => b) is all pairs');
+				values.push(first);
+			}
+		}
+		return keys.length > 0 ? {value: RVArray(values), keys: keys, line: line} : {value: RVArray(values), line: line};
+	}
+
+	/** The arguments against the point's description, when one is known here: every name an input, no more by
+		position than it has, a written word one of its choices, a written text where a number is wanted refused. **/
+	function checkExtArgs(pointName:String, args:Array<ExtArg>):Void {
+		final info = ExtCatalog.find(pointName);
+		if (info == null) return;
+		// an unknown name, more by position than inputs, an input given twice (by position and by name too)
+		final defs = ExtCatalog.inputsOfArgs(info, [for (a in args) a.name], (i, what) -> errorAtLine(args[i].line, 1, 'ext $pointName $what'));
+		for (n in 0...args.length) {
+			final a = args[n];
+			final def = defs[n];
+			if (def == null) continue;
+			final isList = a.value.match(RVArray(_));
+			switch def.type {
+				case CFList:
+					if (a.keys != null) errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is a list of names, not of pairs');
+				case CFMap:
+					// pairs, or the empty list; a word, a text or a $param is no list of pairs
+					if (a.keys == null && !a.value.match(RVArray([])))
+						errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is a list of pairs ([a => b])');
+				default:
+					if (isList) errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is one ' + ShaderCatalog.typeName(def.type) + ', not a list');
+			}
+			switch [def.type, a.value] {
+				case [CFFloat | CFInt, RVString(s)] if (Std.parseFloat(s) != Std.parseFloat(s)):
+					errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is a number, not "$s"');
+				case [CFBool, RVString(s)] if (["true", "false", "yes", "no"].indexOf(s.toLowerCase()) < 0):
+					errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is yes or no, not "$s"');
+				case [CFWord, RVString(s)] if (def.choices != null && def.choices.indexOf(s) < 0):
+					errorAtLine(a.line, 1, 'ext $pointName input "' + def.name + '" is one of ' + def.choices.join(", ") + ', not "$s"');
+				default:
+			}
+		}
+	}
+
 	// ===================== Layout Content =====================
 
 	function parseLayoutContent():Null<LayoutContent> {
@@ -4072,6 +4181,13 @@ class MacroManimParser {
 				advance();
 				if (match(TOpen)) expect(TClosed);
 				createNode(LAYERS, parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (isKeyword(s, "ext")):
+				final extLine = peekToken().line;
+				advance();
+				final pointName = expectIdentifierOrString();
+				final extArgs = parseExtArgs(pointName);
+				createNode(EXTENSION(pointName, extArgs, extLine), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
 			case TIdentifier(s) if (isKeyword(s, "mask")):
 				advance();
