@@ -8141,6 +8141,12 @@ class MacroManimParser {
 						if (target < 0)
 							error('autotile mapping $key: a source index must be >= 0, got $target');
 		}
+		// a hex64 autotile is laid on hexes, which a quarter turn does not keep (a half turn does)
+		if (fmt == Hex64 && transforms != null)
+			for (key => turns in transforms)
+				for (turn in turns)
+					if ((bh.base.Autotile.rotationOf(turn) & 1) != 0)
+						error('autotile mapping $key: a hex64 piece is laid on a hex, which a quarter turn (rot90, rot270) does not keep; flipX, flipY and rot180 do');
 
 		if (sides != null || facingOther) {
 			// the sheet's numbering made ours: mapping, alternates and transforms are keyed by the sheet's

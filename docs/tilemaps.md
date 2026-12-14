@@ -202,7 +202,8 @@ its edge along the top and left: `blob47` or `cross`.
    every source tile with its index.
 3. For each engine index, find the source tile that draws it and write `index: source` in
    `mapping:`. One index may take several (`15: 7 | 8 | 9`, drawn by position), each turned
-   (`1: 4 flipX rot90`).
+   (`1: 4 flipX rot90`). A quarter turn is for square frames on the square grid; flips and `rot180`
+   go on any.
 4. Missing pieces: `allowPartialMapping: true` draws the closest piece the pack has (a cross set's
    missing inner corners take the middle). Nothing is drawn that the art does not have.
 5. Paint a test map with lone cells, strips, rings and diagonal touches, and look.

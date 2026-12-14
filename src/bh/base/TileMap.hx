@@ -42,11 +42,25 @@ typedef TileMapTiles = {
 
 	/**
 		The tile an autotile draws for an index at map cell (x, y) (the one of several its position
-		picks), flipped as its mapping says and unturned, with the size of the frame it was cut from;
-		null where it draws nothing. A map off the square grid draws its ground tile by tile with it,
-		back to front, and lifted autotiles (a level's edge, a platform's top) on its raised cells.
+		picks), flipped and half turned (`rot180`) in its frame as its mapping says, a quarter turn not
+		in it (`autotileTurn`), with the size of the frame it was cut from; null where it draws nothing.
+		A map off the square grid draws its ground tile by tile with it, back to front, and lifted
+		autotiles (a level's edge, a platform's top) on its raised cells; any map, its cells and corners
+		drawn by an autotile.
 	**/
 	var ?autotileTile:(name:String, index:Int, x:Int, y:Int) -> Null<MapFrame>;
+
+	/**
+		The quarter turn clockwise (1 or 3; 0 none) the piece `autotileTile` gives for the same index
+		and cell is drawn with, its frame square. Taken as 0 when not given.
+	**/
+	var ?autotileTurn:(name:String, index:Int, x:Int, y:Int) -> Int;
+
+	/**
+		Whether an autotile turns any piece a quarter (`rot90`, `rot270`), which a map off the square
+		grid cannot draw (`tilemap_grid`). Taken as false when not given.
+	**/
+	var ?autotileTurnsAQuarter:(name:String) -> Bool;
 
 	/** An autotile's format, which says what its positions are; throws for a name the file has not. **/
 	var autotileFormat:(name:String) -> AutotileFormat;
@@ -869,6 +883,8 @@ class TileMap extends h2d.Object {
 		grid = TileGrid.of(tileset.grid, tileset.tileSize, tileset.tileOffsetX, tileset.tileOffsetY);
 		tileSize = grid.tileWidth;
 		lift = grid.kind == Orthogonal ? 0 : (tileset.lift != null ? tileset.lift : grid.tileHeight / 2);
+		if (grid.kind != Orthogonal)
+			checkNoQuarterTurns(tileset, tiles);
 		width = def.width;
 		height = def.height;
 		terrainMetadata = [for (t in tileset.terrains) tiles.metadata(t.metadata)];
@@ -1198,6 +1214,41 @@ class TileMap extends h2d.Object {
 		final h = cell != null && cell.height != null ? cell.height : 1;
 		if (w != h)
 			throw BuilderError.of(where + 'cell $name is turned a quarter, and it covers $w x $h cells: an object turned a quarter covers as many cells each way', "tilemap_cell_turn");
+	}
+
+	/**
+		Off the square grid, no autotile of the tileset turns a piece a quarter (`tilemap_grid`): a
+		diamond or a hex turned a quarter is not one. Every autotile it draws with: its terrains', its
+		transitions', its edges', its platforms' tops and its cells'.
+	**/
+	function checkNoQuarterTurns(tileset:TilesetDef, tiles:TileMapTiles):Void {
+		final turns = tiles.autotileTurnsAQuarter;
+		if (turns == null)
+			return;
+		final names:Array<String> = [];
+		for (t in tileset.terrains)
+			for (a in t.autotiles) names.push(a);
+		for (t in tileset.transitions)
+			for (a in t.autotiles) names.push(a);
+		final edge = tileset.edge;
+		if (edge != null)
+			names.push(edge);
+		for (e in tileset.edges)
+			names.push(e);
+		for (p in tileset.platforms) {
+			final top = p.edge;
+			if (top != null)
+				names.push(top);
+		}
+		for (c in tileset.cells) {
+			final a = c.autotile;
+			if (a != null)
+				names.push(a);
+		}
+		for (name in names)
+			if (turns(name))
+				throw BuilderError.of('tilemap $mapName: autotile $name turns a piece a quarter (rot90, rot270), which is on the square grid; its tileset '
+					+ 'lays its tiles on the ' + grid.kind + ' grid, where flipX, flipY and rot180 are', "tilemap_grid");
 	}
 
 	/** A frame flipped in place: a trimmed picture to the other side of its frame, as an autotile's mapping flips one. **/
@@ -6552,8 +6603,10 @@ class TileMap extends h2d.Object {
 							continue;
 						final frame = autotiled != null ? autotiled : clock >= 0 ? frames[k] : frames[Autotile.variantAt(cx, cy, frames.length)];
 						final tile = frame.tile;
-						// a quarter turn is drawn turned about the frame's corner, moved back onto its square
-						final turns = entry.turns;
+						// a quarter turn is drawn turned about the frame's corner, moved back onto its square: the
+						// legend's, or the one an autotile's mapping gives its piece (a cell drawn by an autotile
+						// has no legend turn)
+						final turns = autotiled != null ? pieceTurns : entry.turns;
 						final angle = turns * Math.PI / 2;
 						inline function put(sink:TileSink, x:Float, y:Float, tile:h2d.Tile)
 							if (turns == 0) {
@@ -6718,7 +6771,11 @@ class TileMap extends h2d.Object {
 		return pieces;
 	}
 
-	/** The piece a layer cell drawn by an autotile draws at (cx, cy): joined to the same cell on each side that has it, N 1, E 2, S 4, W 8; null for none. **/
+	/**
+		The piece a layer cell drawn by an autotile draws at (cx, cy): joined to the same cell on each
+		side that has it, N 1, E 2, S 4, W 8; null for none. The quarter turn its mapping gives it in
+		`pieceTurns` (0 for none), until the next piece is looked up.
+	**/
 	function autotileCellPiece(at:Array<Int>, entries:Array<LayerEntry>, entry:LayerEntry, cx:Int, cy:Int):Null<MapFrame> {
 		final name = entry.name;
 		inline function same(x:Int, y:Int):Bool {
@@ -6726,8 +6783,19 @@ class TileMap extends h2d.Object {
 			return e >= 0 && entries[e].name == name;
 		}
 		final index = (same(cx, cy - 1) ? 1 : 0) | (same(cx + 1, cy) ? 2 : 0) | (same(cx, cy + 1) ? 4 : 0) | (same(cx - 1, cy) ? 8 : 0);
+		return autotilePiece(entry.autotile ?? "", index, cx, cy);
+	}
+
+	// The quarter turn (0, 1 or 3) of the piece `autotilePiece` last gave
+	var pieceTurns = 0;
+
+	/** An autotile's piece for an index at (x, y) (`TileMapTiles.autotileTile`), its quarter turn in `pieceTurns`; null for none. **/
+	function autotilePiece(name:String, index:Int, x:Int, y:Int):Null<MapFrame> {
 		final tileAt = tiles.autotileTile;
-		return tileAt == null ? null : tileAt(entry.autotile ?? "", index, cx, cy);
+		final f = tileAt == null ? null : tileAt(name, index, x, y);
+		final turnAt = tiles.autotileTurn;
+		pieceTurns = f == null || turnAt == null ? 0 : turnAt(name, index, x, y);
+		return f;
 	}
 
 	/**
@@ -6760,7 +6828,7 @@ class TileMap extends h2d.Object {
 					return n >= 0 && entries[n].name == name;
 				}
 				final index = (same(x, y - 1) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x - 1, y) ? 8 : 0);
-				final f = tileAt(entry.autotile ?? "", index, x, y);
+				final f = autotilePiece(entry.autotile ?? "", index, x, y);
 				if (f == null)
 					continue;
 				if (grid.kind != Orthogonal) {
@@ -6769,10 +6837,26 @@ class TileMap extends h2d.Object {
 				}
 				final px = x * tileSize - Std.int(f.width / 2) + grid.offsetX + entry.offsetX;
 				final py = y * tileSize + half - f.height + grid.offsetY + entry.offsetY;
+				// a piece its mapping turns a quarter (its frame square): turned about the frame's corner,
+				// moved back onto its box
+				final turns = pieceTurns;
+				final angle = turns * Math.PI / 2;
+				final tx = turns == 1 ? px + f.width : px;
+				final ty = turns == 3 ? py + f.width : py;
 				switch entry.draw {
 					case "actors":
-						final t = f.tile.clone();
 						final feet = y * tileSize + grid.offsetY;
+						if (turns != 0) {
+							// a group of its one tile, turned, its y its feet
+							final g = new h2d.TileGroup(f.tile);
+							g.y = feet;
+							g.addTransform(tx, ty - feet, 1, 1, angle, f.tile);
+							g.visible = c.shown;
+							actors.add(g, 0);
+							c.objects.push(g);
+							continue;
+						}
+						final t = f.tile.clone();
 						t.dy += py - feet;
 						final sprite = new h2d.Bitmap(t);
 						sprite.x = px;
@@ -6780,9 +6864,9 @@ class TileMap extends h2d.Object {
 						sprite.visible = c.shown;
 						actors.add(sprite, 0);
 						c.objects.push(sprite);
-					case "over": over.add(px, py, f.tile);
-					case "top": top.add(px, py, f.tile);
-					default: under.add(px, py, f.tile);
+					case "over": if (turns != 0) over.addTurned(tx, ty, f.tile, angle) else over.add(px, py, f.tile);
+					case "top": if (turns != 0) top.addTurned(tx, ty, f.tile, angle) else top.add(px, py, f.tile);
+					default: if (turns != 0) under.addTurned(tx, ty, f.tile, angle) else under.add(px, py, f.tile);
 				}
 			}
 	}

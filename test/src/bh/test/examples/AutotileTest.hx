@@ -657,7 +657,117 @@ class AutotileTest extends BuilderTestBase {
 		Assert.floatEquals(plain.dy, halfTurned.dy);
 		Assert.isTrue(halfTurned == builder.getAutotileTile("t", 0), "made once");
 		Assert.equals(2, builder.getAutotileRotation("t", 0), "the turn buildAutotile gives its own tile");
-		Assert.floatEquals(@:privateAccess plain.u, @:privateAccess builder.autotileTileAt("t", 0, 0, 0).tile.u, "which stays unturned");
+		Assert.isTrue(halfTurned == builder.autotileTileAt("t", 0, 0, 0).tile, "a tile map's piece is the half-turned tile: its turn is in it");
+		Assert.equals(0, builder.autotileTurnAt("t", 0, 0, 0), "and no quarter turn is left to draw it with");
+	}
+
+	/** Every orientation a mapping turns a piece a quarter to: rot90 and rot270, after each of the flips. **/
+	static final QUARTER_TURNS = ["rot90", "rot270", "flipX rot90", "flipY rot90", "flipX flipY rot90", "flipX rot270", "flipY rot270", "flipX flipY rot270"];
+
+	@Test
+	public function testAGeneratedAutotileTileIsQuarterTurnedAsATileMapTurnsIt():Void {
+		// a quarter turn cannot be in an h2d.Tile: generated(autotile(t, i)) gets its source drawn turned
+		// once on the autotile's page, flipped for every other quarter turn: the same pixels buildAutotile
+		// draws for that index. The sheet's tile at 40, 8: opaque, and not the same turned or mirrored
+		// (its first tiles are blank)
+		for (turn in QUARTER_TURNS) {
+			final builder = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [40, 8, 8, 8]
+				mapping: [' + [for (_ in 0...13) "0 " + turn].join(", ") + '] }');
+			final turned = builder.getAutotileTile("t", 0);
+			Assert.isTrue(turned == builder.getAutotileTile("t", 0), turn + ": made once");
+			Assert.equals(8, Std.int(turned.width), turn + ": the turned frame's size");
+			final alone = drawnPixels(new h2d.Bitmap(turned), 8, 8);
+			final mapped = drawnPixels(builder.buildAutotile("t", [[1]]), 8, 8);
+			final unturned = drawnPixels(new h2d.Bitmap(builder.autotileTileAt("t", 0, 0, 0).tile), 8, 8);
+			Assert.equals(0, pixelsDiffering(alone, mapped, 8, 8), turn + ": drawn alone as the autotile draws it");
+			Assert.isTrue(pixelsDiffering(alone, unturned, 8, 8) > 0, turn + ": and not as the source sits (a tile the same turned would prove nothing)");
+		}
+	}
+
+	@Test
+	public function testQuarterTurnedTilesShareOnePageOfTheirSourcesTurnedOnce():Void {
+		// two sources, each turned a quarter several ways: each drawn turned once, on one texture
+		final builder = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [40, 8, 16, 8]
+			mapping: [0 rot90, 0 rot270, 0 flipX rot90, 1 rot90, 1 flipY rot270, 0, 0, 0, 0, 0, 0, 0, 0] }');
+		final page = builder.getAutotileTile("t", 0).getTexture();
+		for (i in 1...5)
+			Assert.isTrue(builder.getAutotileTile("t", i).getTexture() == page, "index " + i + ": on the same page");
+		Assert.isTrue(builder.getAutotileTile("t", 5).getTexture() != page, "an unturned tile is the sheet's own");
+		Assert.equals(2, Lambda.count(@:privateAccess builder.autotileTurnPage("t")), "each source turned once");
+		Assert.isTrue(page.width * page.height <= 2 * 9 * 9, "the page as small as its two sources and the pixel between them: "
+			+ page.width + "x" + page.height);
+		Assert.isTrue(builder.autotileTurnsAQuarter("t"), "the autotile says it turns a piece a quarter");
+	}
+
+	@Test
+	public function testAQuarterTurnedTrimmedFrameKeepsItsPlace():Void {
+		// a packer's trimmed picture (6x5 at 1, 2 in an 8x8 frame) turned on the page: still where
+		// buildAutotile turns it in its frame, every orientation
+		for (turn in QUARTER_TURNS) {
+			final builder = builderFromSource('
+				#fp atlas2("$TILESET") { p: 41, 9, 6, 5, offset: 1, 2, orig: 8, 8, index: 0 }
+				#t autotile { format: cross tileSize: 8 sheet: "fp", name: "p" mapping: [' + [for (_ in 0...13) "0 " + turn].join(", ") + '] }');
+			final alone = drawnPixels(new h2d.Bitmap(builder.getAutotileTile("t", 0)), 8, 8);
+			final mapped = drawnPixels(builder.buildAutotile("t", [[1]]), 8, 8);
+			Assert.equals(0, pixelsDiffering(alone, mapped, 8, 8), turn + ": drawn alone where the autotile draws it");
+		}
+	}
+
+	@Test
+	public function testAQuarterTurnOfAFrameThatIsNotSquareIsAnError():Void {
+		// turned a quarter, a 8x6 frame would stand 6x8: not where it was
+		final builder = builderFromSource('
+			#fp atlas2("$TILESET") { p: 40, 8, 8, 6, index: 0 }
+			#t autotile { format: cross tileSize: 8 sheet: "fp", name: "p" mapping: [' + [for (_ in 0...13) "0 rot90"].join(", ") + '] }
+			#h autotile { format: cross tileSize: 8 sheet: "fp", name: "p" mapping: [' + [for (_ in 0...13) "0 flipX rot180"].join(", ") + '] }');
+		assertBuilderError(() -> builder.getAutotileTile("t", 0), "autotile_turn");
+		Assert.notNull(builder.getAutotileTile("h", 0), "a half turn keeps any frame's box");
+	}
+
+	@Test
+	public function testAHex64AutotileCannotTurnAPieceAQuarter():Void {
+		assertParseError('#h autotile { format: hex64 tileSize: 8 file: "$TILESET" mapping: [0: 0 rot90] allowPartialMapping: true }', "a quarter turn");
+		Assert.isTrue(parseExpectingSuccess('#h autotile { format: hex64 tileSize: 8 file: "$TILESET" mapping: [0: 0 rot180, 1: 0 flipX] allowPartialMapping: true }'),
+			"a half turn and the flips keep a hex");
+	}
+
+	@Test
+	public function testAHalfTurnIsDrawnOffTheSquareGrid():Void {
+		// a hex64 autotile built alone is laid on hexes: its rot180 drawn (it was dropped there), as both
+		// flips draw it
+		final builder = builderFromSource('
+			#h autotile { format: hex64 tileSize: 8 file: "$TILESET" region: [40, 8, 8, 8] mapping: [0: 0 rot180] allowPartialMapping: true }
+			#f autotile { format: hex64 tileSize: 8 file: "$TILESET" region: [40, 8, 8, 8] mapping: [0: 0 flipX flipY] allowPartialMapping: true }
+			#u autotile { format: hex64 tileSize: 8 file: "$TILESET" region: [40, 8, 8, 8] mapping: [0: 0] allowPartialMapping: true }');
+		final turned = drawnPixels(builder.buildAutotile("h", [[1]]), 16, 16);
+		Assert.equals(0, pixelsDiffering(turned, drawnPixels(builder.buildAutotile("f", [[1]]), 16, 16), 16, 16), "half round is both flips");
+		Assert.isTrue(pixelsDiffering(turned, drawnPixels(builder.buildAutotile("u", [[1]]), 16, 16), 16, 16) > 0, "not the source as it sits");
+	}
+
+	@Test
+	public function testAGeneratedAutotileTileInATileGroupIsTurnedInItsVertices():Void {
+		// in a tile group the source is drawn turned (and flipped) in the group's vertices, from the
+		// sheet's own texture: the same pixels as the tile alone, no page
+		for (turn in QUARTER_TURNS.concat(["flipX", "rot180", "flipY rot180"])) {
+			final builder = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [40, 8, 8, 8]
+				mapping: [' + [for (_ in 0...13) "0 " + turn].join(", ") + '] }
+				#p programmable() { tileGroup { bitmap(generated(autotile("t", 0))): 0, 0 } }');
+			final result = builder.buildWithParameters("p", new Map());
+			final inGroup = drawnPixels(result.object, 8, 8);
+			Assert.isNull(@:privateAccess builder.autotileTurnPages.get("t"), turn + ": no page made for it");
+			final alone = drawnPixels(new h2d.Bitmap(builder.getAutotileTile("t", 0)), 8, 8);
+			Assert.equals(0, pixelsDiffering(alone, inGroup, 8, 8), turn + ": in a tile group as alone");
+		}
+	}
+
+	/** How many pixels of two `w` by `h` pictures differ. **/
+	static function pixelsDiffering(a:hxd.Pixels, b:hxd.Pixels, w:Int, h:Int):Int {
+		var n = 0;
+		for (y in 0...h)
+			for (x in 0...w)
+				if (a.getPixel(x, y) != b.getPixel(x, y))
+					n++;
+		return n;
 	}
 
 	@Test

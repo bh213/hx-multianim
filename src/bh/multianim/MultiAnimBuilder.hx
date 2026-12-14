@@ -63,9 +63,19 @@ typedef AutotileTile = {
 	/** The frame's size: the tile's own, or an atlas frame's untrimmed one (`orig:`). **/
 	final width:Int;
 	final height:Int;
-	/** The tile turned half round in its frame (both flips), made the first time `getAutotileTile` gives it for a `rot180`. **/
-	var ?halfTurned:h2d.Tile;
+	/** The source's tile as it was cut, before any flip, and the source index it is (`mapping: [2: 5 rot90]`'s 5). **/
+	final source:h2d.Tile;
+	final sourceIndex:Int;
+	/** How the mapping turns it: `Autotile.transform`'s bits, the flips and the quarter turns. **/
+	final transform:Int;
+	/** The tile turned as `rotation` says, made the first time it is asked for: half round in its frame (both flips), a quarter turn a tile of the autotile's page of turned sources (`autotileTurnPage`), flipped. **/
+	var ?turned:h2d.Tile;
+	/** The piece a tile map is given (`autotileTileAt`), made the first time: half round in its frame for `rot180`; this tile itself otherwise. **/
+	var ?piece:bh.base.TileMap.MapFrame;
 }
+
+/** An autotile's sources it turns a quarter, each drawn once turned clockwise on one page: by source index, its tile on the page, placed in its turned frame. **/
+private typedef AutotileTurnPage = Map<Int, h2d.Tile>;
 
 // Place this after imports, before any class definitions
 @:nullSafety
@@ -7659,6 +7669,9 @@ class MultiAnimBuilder {
 				addNinePatchToTileGroup(node, resolveAsString(sheet), resolveAsString(tilename), width, height, currentPos, tileGroup,
 					index == null ? 0 : resolveAsInteger(index), ninePatchTiled(mode, false));
 				null;
+			case BITMAP(TSGenerated(AutotileRef(autotileName, index)), hAlign, vAlign):
+				addAutotileToTileGroup(node, resolveAsString(autotileName), resolveAsInteger(index), hAlign, vAlign, currentPos, tileGroup);
+				null;
 			case BITMAP(tileSource, hAlign, vAlign):
 				var tile = loadTileSource(tileSource);
 				// a picture whose atlas entry says `origin: frame`: where it sat in its frame
@@ -7798,18 +7811,75 @@ class MultiAnimBuilder {
 
 	function addToTileGroup(node:Node, currentPos:Point, tileGroupTile:h2d.Tile, tileGroup:h2d.TileGroup) {
 		if (tileGroupTile != null) {
+			tileGroupDrawChecks(node, tileGroup);
 			final scale = node.scale == null ? 1.0 : resolveAsNumber(node.scale);
 			final scaleYRV = node.scaleY;
 			final scaleY = scaleYRV == null ? scale : resolveAsNumber(scaleYRV);
-			tileGroup.setDefaultColor(0xFFFFFF, node.alpha != null ? resolveAsNumber(node.alpha) : 1.0);
-			if (node.filter != null && node.filter != FilterNone)
-				throw builderErrorAt(node, 'tileGroup does not support filters for ' + node.type);
-			if (node.blendMode != null && node.blendMode != MBAlpha)
-				throw builderErrorAt(node, 'tileGroup does not support blendMode other than Alpha for ' + node.type);
 			// a bitmap's `flipX:` / `flipY:`: its picture mirrored where it is drawn, as outside a tile group
 			final drawn = node.flipX == true || node.flipY == true ? bh.base.FramedBitmap.mirrored(tileGroupTile, node.flipX == true,
 				node.flipY == true) : tileGroupTile;
 			tileGroup.addTransform(currentPos.x, currentPos.y, scale, scaleY, 0, drawn);
+		}
+	}
+
+	/** What a tile group draws an element with: its alpha; no filter, no blend mode but alpha. **/
+	function tileGroupDrawChecks(node:Node, tileGroup:h2d.TileGroup):Void {
+		tileGroup.setDefaultColor(0xFFFFFF, node.alpha != null ? resolveAsNumber(node.alpha) : 1.0);
+		if (node.filter != null && node.filter != FilterNone)
+			throw builderErrorAt(node, 'tileGroup does not support filters for ' + node.type);
+		if (node.blendMode != null && node.blendMode != MBAlpha)
+			throw builderErrorAt(node, 'tileGroup does not support blendMode other than Alpha for ' + node.type);
+	}
+
+	/**
+	 * `bitmap(generated(autotile(name, index)))` in a tile group: the source's own picture, flipped and
+	 * turned in the group's vertices as its mapping says (then mirrored as the bitmap's `flipX:` /
+	 * `flipY:` say), so it is drawn from the source's texture with the rest of the group: no turned copy.
+	 * Aligned and scaled as any bitmap in a tile group is: the turned picture's box at the position, moved
+	 * by the alignment, its offset in its frame not kept.
+	 */
+	function addAutotileToTileGroup(node:Node, name:String, index:Int, hAlign:HorizontalAlign, vAlign:VerticalAlign, currentPos:Point,
+			tileGroup:h2d.TileGroup):Void {
+		final placed = autotilePlacement(name, getAutotileDef(name), index, 0, 0);
+		if (placed == null)
+			return; // a corner format's 0: nothing drawn
+		tileGroupDrawChecks(node, tileGroup);
+		final scale = node.scale == null ? 1.0 : resolveAsNumber(node.scale);
+		final scaleYRV = node.scaleY;
+		final scaleY = scaleYRV == null ? scale : resolveAsNumber(scaleYRV);
+		final r = placed.rotation;
+		final odd = (r & 1) != 0;
+		// the bitmap's mirror is after the turn: past a quarter turn a mirror across is one down the
+		// source, so it joins the mapping's flips on the other axis
+		final mirrorX = node.flipX == true, mirrorY = node.flipY == true;
+		final flipX = ((placed.transform & bh.base.Autotile.FLIP_X) != 0) != (odd ? mirrorY : mirrorX);
+		final flipY = ((placed.transform & bh.base.Autotile.FLIP_Y) != 0) != (odd ? mirrorX : mirrorY);
+		final source = placed.source;
+		final tile = source.clone();
+		if (flipX) tile.flipX();
+		if (flipY) tile.flipY();
+		tile.dx = 0;
+		tile.dy = 0;
+		final tw = source.width, th = source.height;
+		// the turned picture's box, aligned as a bitmap's
+		final pw = odd ? th : tw, ph = odd ? tw : th;
+		final wh = switch hAlign {
+			case Left: 0.;
+			case Right: -pw;
+			case Center: -(pw * .5);
+		}
+		final dh = switch vAlign {
+			case Top: 0.;
+			case Center: -(ph * .5);
+			case Bottom: -ph;
+		}
+		final px = currentPos.x + wh * scale, py = currentPos.y + dh * scaleY;
+		// turned about its origin: clockwise the picture's x goes down the screen, so it takes the y scale
+		switch r {
+			case 0: tileGroup.addTransform(px, py, scale, scaleY, 0, tile);
+			case 1: tileGroup.addTransform(px + th * scale, py, scaleY, scale, Math.PI / 2, tile);
+			case 2: tileGroup.addTransform(px + tw * scale, py + th * scaleY, scale, scaleY, Math.PI, tile);
+			default: tileGroup.addTransform(px, py + tw * scaleY, scaleY, scale, -Math.PI / 2, tile);
 		}
 	}
 
@@ -10892,31 +10962,36 @@ class MultiAnimBuilder {
 		final tileSize = resolveAsInteger(at.def.tileSize);
 		final tileGroup = new h2d.TileGroup();
 		// Off the square grid (`on`, a map's isometric or hex grid) a tile is put on its cell's or
-		// corner's box as the grid puts a frame, and drawn unturned: a quarter turn of a diamond or
-		// a hex is not one
+		// corner's box as the grid puts a frame, half turned in its frame (`rot180`) as its mapping
+		// says; a quarter turn of a diamond or a hex is not one, so a piece turned a quarter is an error
+		// there (a hex64 mapping cannot say one; a tile map checks its autotiles before it draws)
 		// a hex64 autotile built alone (no map) is laid on pointy hexes of its tileSize, odd rows pushed
 		final cell:bh.base.TileGrid = on != null ? on : (at.def.format == AutotileFormat.Hex64 ? new bh.base.TileGrid(bh.base.TileGrid.TileGridKind.Hex, tileSize, tileSize) : bh.base.TileGrid.square(tileSize));
 		final offGrid = cell.kind != bh.base.TileGrid.TileGridKind.Orthogonal;
-		// A tile at (x, y), turned as its mapping says: a quarter turn is drawn about the tile's
-		// centre, so its origin moves to the corner that ends up at the top left
+		// A tile at (x, y), turned as its mapping says: turned about its frame's corner, so its origin
+		// moves to the corner that ends up at the top left and the frame keeps its box
 		function place(index:Int, px:Int, py:Int, x:Float, y:Float):Void {
 			final variants = tiles[index];
 			if (variants == null)
 				return;
 			final v = variants[bh.base.Autotile.variantAt(px, py, variants.length)];
 			if (offGrid) {
+				if ((v.rotation & 1) != 0)
+					throw builderErrorAt(at.node, 'autotile "$name": index $index turns a piece a quarter (rot90, rot270), which is on the square grid; it is laid on the '
+						+ cell.kind + ' grid, where flipX, flipY and rot180 are', "autotile_turn");
+				final drawn = turnedTile(name, v);
 				if (at.def.format == AutotileFormat.Corner)
 					tileGroup.add(cell.frameLeft(cell.cornerX(px, py), v.width, cell.tileWidth), cell.frameTop(cell.cornerY(px, py), v.height, cell.tileHeight),
-						v.tile);
+						drawn);
 				else
-					tileGroup.add(cell.frameX(px, py, v.width), cell.frameY(px, py, v.height), v.tile);
+					tileGroup.add(cell.frameX(px, py, v.width), cell.frameY(px, py, v.height), drawn);
 				return;
 			}
 			switch v.rotation {
 				case 0: tileGroup.add(x, y, v.tile);
-				case 1: tileGroup.addTransform(x + tileSize, y, 1, 1, Math.PI / 2, v.tile);
-				case 2: tileGroup.addTransform(x + tileSize, y + tileSize, 1, 1, Math.PI, v.tile);
-				default: tileGroup.addTransform(x, y + tileSize, 1, 1, -Math.PI / 2, v.tile);
+				case 1: tileGroup.addTransform(x + v.height, y, 1, 1, Math.PI / 2, v.tile);
+				case 2: tileGroup.addTransform(x + v.width, y + v.height, 1, 1, Math.PI, v.tile);
+				default: tileGroup.addTransform(x, y + v.width, 1, 1, -Math.PI / 2, v.tile);
 			}
 		}
 		// With a `where`, only its extent is walked: it may be sparse (empty rows, rows that stop
@@ -10975,37 +11050,213 @@ class MultiAnimBuilder {
 	/**
 	 * Resolved tile for one autotile index (after mapping and blob47 fallback) — the same tile
 	 * `buildAutotile` places at position (x, y), or the first of several when no position is given,
-	 * flipped as its mapping says, and turned half round (`rot180`: both flips, in its frame), as
-	 * `generated(autotile(name, index))` draws it. A quarter turn (`rot90`, `rot270`) is not in the
-	 * tile: `getAutotileRotation` says it, and `generated(autotile(…))` shows such a tile unturned.
+	 * flipped and turned as its mapping says, as `generated(autotile(name, index))` draws it: half
+	 * round (`rot180`) by both flips, in its frame; a quarter turn (`rot90`, `rot270`) a tile of the
+	 * autotile's page of turned sources, flipped (a tile cannot turn its picture a quarter; the page
+	 * holds each source turned a quarter clockwise once, and every other quarter turn is that copy
+	 * flipped). `getAutotileRotation` says the turn `buildAutotile` gives the tile.
 	 * Corner index 0 (no filled cell) returns a transparent tile unless the source provides one.
 	 */
 	public function getAutotileTile(name:String, index:Int, x = 0, y = 0):h2d.Tile {
 		final at = getAutotileDef(name);
 		final placed = autotilePlacement(name, at, index, x, y);
-		if (placed != null && placed.rotation == 2) {
-			final made = placed.halfTurned;
-			if (made != null)
-				return made;
-			final tile = placed.tile;
-			final turned = tile.clone();
-			turned.flipX();
-			turned.flipY();
-			// Heaps' flips mirror about the tile's origin; the tile stays in its frame, mirrored in it
-			turned.dx = placed.width - tile.dx - tile.width;
-			turned.dy = placed.height - tile.dy - tile.height;
-			placed.halfTurned = turned;
-			return turned;
-		}
 		if (placed != null)
-			return placed.tile;
+			return turnedTile(name, placed);
 		final tileSize = resolveAsInteger(at.def.tileSize);
 		return h2d.Tile.fromColor(0, tileSize, tileSize, 0.0);
 	}
 
-	/** The tile `buildAutotile` draws for an index at position (x, y), flipped and unturned, with its frame's size; null where it draws none (a corner format's 0). */
+	/**
+	 * A placed tile as its mapping turns it, in its frame: as it is placed (its flips in it) when not
+	 * turned; half round by both flips of its source; a quarter turn its source's tile on the
+	 * autotile's page, flipped. Made the first time and kept.
+	 */
+	function turnedTile(name:String, placed:AutotileTile):h2d.Tile {
+		final rotation = placed.rotation;
+		if (rotation == 0)
+			return placed.tile;
+		final made = placed.turned;
+		if (made != null)
+			return made;
+		final flipX = (placed.transform & bh.base.Autotile.FLIP_X) != 0;
+		final flipY = (placed.transform & bh.base.Autotile.FLIP_Y) != 0;
+		final turned = if (rotation == 2) {
+			// half round is both flips: the source flipped the other way on each axis
+			mirroredInFrame(placed.source, !flipX, !flipY, placed.width, placed.height);
+		} else {
+			// turned clockwise once on the page (C); the mapping's flips, then its turn, are C flipped:
+			// rot90 after flipX is C flipped vertically, after flipY C flipped across; rot270 is C
+			// flipped both ways, so after flipX C flipped across, after flipY C flipped vertically
+			final quarter = autotileTurnPage(name).get(placed.sourceIndex);
+			if (quarter == null)
+				throw builderError('autotile "$name": source tile ' + placed.sourceIndex + ' is not on its page of turned tiles', "autotile_turn");
+			final clockwise = rotation == 1;
+			mirroredInFrame(quarter, clockwise ? flipY : !flipY, clockwise ? flipX : !flipX, placed.height, placed.width);
+		}
+		placed.turned = turned;
+		return turned;
+	}
+
+	/**
+	 * A tile mirrored in its frame (`fw` by `fh`): flipped, its place in the frame mirrored, so a
+	 * trimmed frame's picture goes to the other side of it and a whole one stays where it is (Heaps'
+	 * flips mirror a tile about its origin, moving `dx`/`dy` a tile back). A clone; the tile itself
+	 * when neither flip is asked for.
+	 */
+	static function mirroredInFrame(tile:h2d.Tile, flipX:Bool, flipY:Bool, fw:Float, fh:Float):h2d.Tile {
+		if (!flipX && !flipY)
+			return tile;
+		final placed = tile.clone();
+		if (flipX) placed.flipX();
+		if (flipY) placed.flipY();
+		placed.dx = flipX ? fw - tile.dx - tile.width : tile.dx;
+		placed.dy = flipY ? fh - tile.dy - tile.height : tile.dy;
+		return placed;
+	}
+
+	// An autotile's page of turned sources (`autotileTurnPage`), made the first time a tile it turns
+	// a quarter is asked for
+	var autotileTurnPages:Map<String, AutotileTurnPage> = [];
+
+	/** The widest and highest a page of turned sources is; more sources go on another page. **/
+	static inline final TURN_PAGE_MAX = 2048;
+
+	/**
+	 * Every source an autotile turns a quarter (`rot90`, `rot270`, with or without flips), each drawn
+	 * once turned a quarter clockwise, on one texture shared by them (more when they do not fit in
+	 * `TURN_PAGE_MAX`): their trimmed pictures in rows a pixel apart, the texture's size worked out
+	 * from them. A source's tile on it is placed in its turned frame (the frame square, so its size
+	 * stays). Drawn again if the GPU loses it (`realloc`).
+	 */
+	function autotileTurnPage(name:String):AutotileTurnPage {
+		final made = autotileTurnPages.get(name);
+		if (made != null)
+			return made;
+		final at = getAutotileDef(name);
+		final tiles = getAutotileTiles(name, at.node, at.def);
+		final sources:Array<AutotileTile> = [];
+		final seen:Map<Int, Bool> = [];
+		for (variants in tiles)
+			if (variants != null)
+				for (v in variants)
+					if ((v.rotation & 1) != 0 && !seen.exists(v.sourceIndex)) {
+						seen.set(v.sourceIndex, true);
+						sources.push(v);
+					}
+		final page:AutotileTurnPage = [];
+		autotileTurnPages.set(name, page);
+		if (sources.length == 0)
+			return page;
+		// a slot is the source's picture turned: its height across, its width down
+		final gap = 1;
+		final slotW = [for (s in sources) Math.ceil(s.source.height)];
+		final slotH = [for (s in sources) Math.ceil(s.source.width)];
+		var widest = 0;
+		for (w in slotW)
+			if (w > widest) widest = w;
+		// as many columns of the widest slot as rows, near enough: a square of them when they are alike
+		final columns = Math.ceil(Math.sqrt(sources.length));
+		final pageW = Std.int(Math.min(TURN_PAGE_MAX, columns * (widest + gap) - gap));
+		// laid in rows, left to right; a row too low for the page starts the next page
+		final slotPage:Array<Int> = [];
+		final slotX:Array<Int> = [];
+		final slotY:Array<Int> = [];
+		final pageH:Array<Int> = [];
+		var x = 0, y = 0, rowH = 0;
+		for (k in 0...sources.length) {
+			if (x > 0 && x + slotW[k] > pageW) {
+				x = 0;
+				y += rowH + gap;
+				rowH = 0;
+			}
+			if (y > 0 && y + slotH[k] > TURN_PAGE_MAX) {
+				pageH.push(y - gap);
+				x = 0;
+				y = 0;
+				rowH = 0;
+			}
+			slotPage.push(pageH.length);
+			slotX.push(x);
+			slotY.push(y);
+			x += slotW[k] + gap;
+			if (slotH[k] > rowH) rowH = slotH[k];
+		}
+		pageH.push(y + rowH);
+		for (p in 0...pageH.length) {
+			final texture = new h3d.mat.Texture(pageW, pageH[p], [Target]);
+			texture.filter = sources[slotPage.indexOf(p)].source.getTexture().filter;
+			// a group a source texture: the sources may come from several files
+			function paint():Void {
+				texture.clear(0, 0);
+				final groups:Array<h2d.TileGroup> = [];
+				for (k in 0...sources.length) {
+					if (slotPage[k] != p)
+						continue;
+					final s = sources[k].source;
+					var group:Null<h2d.TileGroup> = null;
+					for (g in groups)
+						if (g.tile.getTexture() == s.getTexture()) group = g;
+					if (group == null) {
+						group = new h2d.TileGroup(s);
+						groups.push(group);
+					}
+					// turned clockwise about (ox, oy): the picture's (a, b) goes to (ox - dy - b, oy + dx + a),
+					// which puts it in its slot
+					group.addTransform(slotX[k] + s.dy + s.height, slotY[k] - s.dx, 1, 1, Math.PI / 2, s);
+				}
+				for (g in groups) {
+					g.drawTo(texture);
+					g.clear();
+				}
+			}
+			paint();
+			texture.realloc = paint;
+			final whole = h2d.Tile.fromTexture(texture);
+			for (k in 0...sources.length)
+				if (slotPage[k] == p) {
+					final v = sources[k];
+					final s = v.source;
+					// in the turned frame (square, as wide as the frame): a point (px, py) of the frame goes to
+					// (w - py, px), so the picture's corner (dx, dy) to (w - dy - height, dx)
+					page.set(v.sourceIndex, whole.sub(slotX[k], slotY[k], slotW[k], slotH[k], v.width - s.dy - s.height, s.dx));
+				}
+		}
+		return page;
+	}
+
+	/**
+	 * The piece `buildAutotile` draws for an index at position (x, y), flipped and half turned
+	 * (`rot180`) in its frame as its mapping says, a quarter turn not in it (`autotileTurnAt` says
+	 * it), with its frame's size; null where it draws none (a corner format's 0). What a tile map draws
+	 * tile by tile: off the square grid, and its cells and corners drawn by an autotile.
+	 */
 	public function autotileTileAt(name:String, index:Int, x:Int, y:Int):Null<bh.base.TileMap.MapFrame> {
-		return autotilePlacement(name, getAutotileDef(name), index, x, y);
+		final placed = autotilePlacement(name, getAutotileDef(name), index, x, y);
+		if (placed == null || placed.rotation != 2)
+			return placed;
+		final made = placed.piece;
+		if (made != null)
+			return made;
+		final piece:bh.base.TileMap.MapFrame = {tile: turnedTile(name, placed), width: placed.width, height: placed.height};
+		placed.piece = piece;
+		return piece;
+	}
+
+	/** The quarter turn clockwise the piece `autotileTileAt` gives is to be drawn with: 1 or 3, or 0 for none (a half turn is in the piece). */
+	public function autotileTurnAt(name:String, index:Int, x:Int, y:Int):Int {
+		final placed = autotilePlacement(name, getAutotileDef(name), index, x, y);
+		return placed == null || (placed.rotation & 1) == 0 ? 0 : placed.rotation;
+	}
+
+	/** Whether an autotile turns any piece a quarter (`rot90`, `rot270`): one drawn on the square grid only. */
+	public function autotileTurnsAQuarter(name:String):Bool {
+		final at = getAutotileDef(name);
+		for (variants in getAutotileTiles(name, at.node, at.def))
+			if (variants != null)
+				for (v in variants)
+					if ((v.rotation & 1) != 0)
+						return true;
+		return false;
 	}
 
 	/** Quarter turns clockwise `buildAutotile` gives the tile at position (x, y) of an index: 0 to 3. */
@@ -11403,6 +11654,14 @@ class MultiAnimBuilder {
 			autotileTile: (autotileName, index, x, y) -> {
 				final r = routeOf(autotileName);
 				r.builder.autotileTileAt(r.name, index, x, y);
+			},
+			autotileTurn: (autotileName, index, x, y) -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileTurnAt(r.name, index, x, y);
+			},
+			autotileTurnsAQuarter: autotileName -> {
+				final r = routeOf(autotileName);
+				r.builder.autotileTurnsAQuarter(r.name);
 			},
 			autotileFormat: autotileName -> {
 				final r = routeOf(autotileName);
@@ -11951,25 +12210,22 @@ class MultiAnimBuilder {
 				}
 				final turned = found.turned[k];
 				final tile = frame.tile;
-				var placed:h2d.Tile = tile;
-				if ((turned & (bh.base.Autotile.FLIP_X | bh.base.Autotile.FLIP_Y)) != 0) {
-					// a flip is in the tile's own coordinates: a clone, the source's tile untouched.
-					// Heaps' flipX/flipY mirror the tile about its origin, moving dx/dy a tile
-					// back; the tile is to stay in its frame, mirrored in it (a trimmed frame's tile
-					// to the other side of it; a whole one where it is)
-					placed = placed.clone();
-					final flipX = (turned & bh.base.Autotile.FLIP_X) != 0;
-					final flipY = (turned & bh.base.Autotile.FLIP_Y) != 0;
-					if (flipX) placed.flipX();
-					if (flipY) placed.flipY();
-					placed.dx = flipX ? frame.width - tile.dx - tile.width : tile.dx;
-					placed.dy = flipY ? frame.height - tile.dy - tile.height : tile.dy;
-				}
+				final rotation = bh.base.Autotile.rotationOf(turned);
+				// a quarter turn keeps the frame's place only when the frame is square
+				if ((rotation & 1) != 0 && frame.width != frame.height)
+					throw builderErrorAt(node, 'autotile "$name": $formatName index $i turns source tile $j a quarter (rot90, rot270), and its frame is '
+						+ frame.width + 'x' + frame.height + ': a frame turned a quarter is square, to stand where it did', "autotile_turn");
+				// a flip is in the tile's own coordinates: a clone, the source's tile untouched
+				final placed = mirroredInFrame(tile, (turned & bh.base.Autotile.FLIP_X) != 0, (turned & bh.base.Autotile.FLIP_Y) != 0, frame.width,
+					frame.height);
 				variants.push({
 					tile: placed,
-					rotation: bh.base.Autotile.rotationOf(turned),
+					rotation: rotation,
 					width: frame.width,
-					height: frame.height
+					height: frame.height,
+					source: tile,
+					sourceIndex: j,
+					transform: turned
 				});
 			}
 			tiles.push(missing ? null : variants);

@@ -4960,6 +4960,80 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isFalse(cellIsTurned(pixels, 1, false, false, 3, 16), "not the other way");
 	}
 
+	/** A connect16 autotile whose every piece is the flower (as `petal`), turned as `turn` says. **/
+	static function turningFlowers(turn:String):String {
+		return '#flowers autotile { format: connect16 tileSize: 8 sheet: "fp", name: "petal" mapping: [' + [for (_ in 0...16) "0 " + turn].join(", ") + '] }';
+	}
+
+	static inline var PETAL = 'petal: 16, 8, 8, 8, index: 0';
+
+	@Test
+	public function testACellDrawnByAnAutotileIsTurnedAsItsMappingSays() {
+		// the piece a mapping turns is drawn turned in its cell, as a legend turns a plain cell (the
+		// flower in cell 0); it was drawn as the source sits
+		for (turn in [
+			{words: "rot90", flipX: false, quarters: 1},
+			{words: "rot270", flipX: false, quarters: 3},
+			{words: "flipX rot90", flipX: true, quarters: 1},
+			{words: "rot180", flipX: false, quarters: 2}
+		]) {
+			final map = builderFromSource(source(turningFlowers(turn.words) + ' #m tilemap { tileset: plains size: 3, 1 legend { ".": stone } terrain: ["..."]
+				layer marks { legend { "f": flower, "b": bloom } rows: ["fbb"] } }', 'terrain stone { cells: "roof" } cell bloom { autotile: flowers }', PETAL))
+				.buildTilemap("m");
+			final pixels = pixelsOf(map);
+			Assert.isTrue(cellIsTurned(pixels, 1, turn.flipX, false, turn.quarters, 8), turn.words + ": the end piece");
+			Assert.isTrue(cellIsTurned(pixels, 2, turn.flipX, false, turn.quarters, 8), turn.words + ": the piece joined to it");
+			Assert.isFalse(cellIsTurned(pixels, 1, turn.flipX, false, 0, 8), turn.words + ": not as the source sits");
+		}
+	}
+
+	/** Whether the `size` square at (ox, oy) of `turned` is that of `plain` turned `quarters` quarter turns clockwise. **/
+	static function squareIsTurned(turned:hxd.Pixels, plain:hxd.Pixels, ox:Int, oy:Int, size:Int, quarters:Int):Bool {
+		for (y in 0...size)
+			for (x in 0...size) {
+				var sx = x, sy = y;
+				for (_ in 0...quarters) {
+					final t = sx;
+					sx = sy;
+					sy = size - 1 - t;
+				}
+				if (turned.getPixel(ox + x, oy + y) != plain.getPixel(ox + sx, oy + sy)) return false;
+			}
+		return true;
+	}
+
+	@Test
+	public function testAPostOnACornerIsTurnedAsItsAutotilesMappingSays() {
+		// a post at corner (1, 1) is drawn in the 8x8 square at (4, 4); turned by its mapping in it, under
+		// the actors or among them
+		for (draw in ["", "draw: sorted"]) {
+			function drawn(turn:String):hxd.Pixels {
+				return pixelsOf(builderFromSource(source(turningFlowers(turn) + ' #m tilemap { tileset: plains size: 3, 3 legend { ".": stone } terrain: ["...", "...", "..."]
+					layer fences { on: corners ' + draw + ' legend { "+": post } rows: ["    ", " +  ", "    ", "    "] } }',
+					'terrain stone { cells: "roof" } cell post { autotile: flowers }', PETAL)).buildTilemap("m"));
+			}
+			final plain = drawn("");
+			final what = draw == "" ? "under the actors" : "among them";
+			Assert.isTrue(squareIsTurned(drawn("rot90"), plain, 4, 4, 8, 1), what + ": rot90");
+			Assert.isTrue(squareIsTurned(drawn("rot270"), plain, 4, 4, 8, 3), what + ": rot270");
+			Assert.isFalse(squareIsTurned(drawn("rot90"), plain, 4, 4, 8, 3), what + ": the one way, not the other");
+		}
+	}
+
+	@Test
+	public function testAnAutotileThatTurnsAPieceAQuarterIsRefusedOffTheSquareGrid() {
+		// a diamond turned a quarter is not one: an isometric map refuses the autotile before it draws
+		function isoMap(turn:String):String {
+			return '
+				#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8  $PETAL }
+				#flowers autotile { format: corner tileSize: 8 sheet: "fp", name: "petal" mapping: [' + [for (_ in 0...16) "0 " + turn].join(", ") + '] }
+				#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  terrain bed { autotile: flowers } }
+				#m tilemap { tileset: iso size: 2, 2 legend { ".": grass, "b": bed } terrain: [".b", ".."] }';
+		}
+		Assert.equals("tilemap_grid", builderErrorCode(() -> builderFromSource(isoMap("rot90")).buildTilemap("m")));
+		Assert.isNull(builderErrorCode(() -> builderFromSource(isoMap("rot180")).buildTilemap("m").redraw()), "a half turn keeps a diamond");
+	}
+
 	@Test
 	public function testATurnedCellsShapeIsTurnedWithIt() {
 		final map = builderFromSource(source('#m tilemap { tileset: plains size: 11, 1 legend { ".": grass } terrain: ["..........."]

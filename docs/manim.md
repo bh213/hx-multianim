@@ -1937,9 +1937,19 @@ mapping: [0:4, 1:7, 5:1, 13:5, 15: 9 | 10 | 11 | 11]
 ```
 mapping: [0: 4, 1: 4 flipX, 2: 4 rot90, 3: 4 flipX rot90, 15: 9 | 9 flipX | 9 flipY]
 ```
-A flip is in the tile (`getAutotileTile` gives it flipped); a rotation is drawn, and
-`getAutotileRotation(name, index, x, y)` says it, so `generated(autotile(name, index))` shows a
-rotated tile unturned.
+A tile map and `buildAutotile` draw the tile turned (a tile map's cells and corner posts drawn by an
+autotile too); `getAutotileRotation(name, index, x, y)` says the turn. `generated(autotile(name,
+index))` and `getAutotileTile` give the tile already turned, so one turned tile can be placed alone at
+a pixel position: a flip or a half turn in the tile itself; a quarter turn a tile of the autotile's
+page of turned sources, made the first time one is asked for: each source the mapping turns a quarter
+drawn on it once, turned clockwise, every other quarter turn of it that copy flipped, so all of an
+autotile's quarter-turned tiles are on one texture. In a `tileGroup` the tile is drawn from its source,
+flipped and turned in the group's vertices: no page, one texture with the rest.
+
+A quarter turn keeps a frame's place only when the frame is square: one of a frame that is not is an
+error (`autotile_turn`). It is for the square grid: a `hex64` mapping cannot say one (a parse error),
+and a tile map off the square grid refuses an autotile that turns a piece a quarter (`tilemap_grid`);
+flips and `rot180` are drawn on every grid.
 
 **Margin and spacing** of a `file:` source: `margin: 1` pixels from the region's edge (or the image's)
 to its first tile, `spacing: 2` between tiles, as sheets exported with gutters have. The region must
@@ -2911,9 +2921,9 @@ and faces, a platform, animated water and a long building among people.
   by row from the back, each cell's terrains bottom first, so a frame taller than its cell (a block's
   side, a hex's edge) is covered by the cells in front of it. Under a cell of a `cells:` terrain no
   terrain below it is drawn. An animated terrain is drawn in its place in that order too (water in
-  front of a block covers the block's side, whichever frame shows). A
-  `rot90`/`rot180`/`rot270` in an autotile's mapping is not drawn there (a diamond or a hex turned a
-  quarter is not one); flips are.
+  front of a block covers the block's side, whichever frame shows). An autotile's mapping flips and
+  half turns (`rot180`) are drawn there; one that turns a piece a quarter (`rot90`, `rot270`) is
+  refused (`tilemap_grid`: a diamond or a hex turned a quarter is not one).
 - **Autotiles**: `blob47`, `cross` and `corner` read the 8 neighbours in cells on the isometric grid as
   on the square one (the art is diamonds); a hex grid takes `hex64` only, everywhere the tileset
   names an autotile (terrains, transitions, edges, platforms, cells): `blob47`, `cross`, `corner` and

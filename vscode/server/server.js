@@ -14145,6 +14145,26 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 			}
 		}
+		if(fmt == bh_multianim_AutotileFormat.Hex64 && transforms != null) {
+			var map = transforms;
+			var _g_map = map;
+			var _g_keys = map.keys();
+			while(_g_keys.hasNext()) {
+				var key = _g_keys.next();
+				var _g_value = _g_map.get(key);
+				var _g_key = key;
+				var key1 = _g_key;
+				var turns = _g_value;
+				var _g = 0;
+				while(_g < turns.length) {
+					var turn = turns[_g];
+					++_g;
+					if((turn >> 2 & 3 & 1) != 0) {
+						this.error("autotile mapping " + key1 + ": a hex64 piece is laid on a hex, which a quarter turn (rot90, rot270) does not keep; flipX, flipY and rot180 do");
+					}
+				}
+			}
+		}
 		if(sides != null || facingOther) {
 			var tmp = sides;
 			var order = tmp != null ? tmp : [0,1,2,3,4,5];
