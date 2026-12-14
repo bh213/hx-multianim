@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-10 13:53:21</div>
+    <div class="timestamp">Generated: 2026-12-14 00:32:46</div>
     <div class="summary">
         <strong>Summary:</strong> 135 tests,         <span style="color: #4CAF50;">135 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.4s, visual 37.8s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.3s, visual 37.5s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>25786 assertions:</strong>             <span style="color: #4CAF50;">25786 passed</span>
+            <strong>26195 assertions:</strong>             <span style="color: #4CAF50;">26195 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -1867,7 +1867,12 @@
                 <div class="unit-method pass">testEllipseIsCentredWithTwoRadii: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testEqualityWithArithmetic_Builder_ComparesTheNumbers: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testEqualityWithArithmetic_Codegen_ComparesTheNumbers: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testExtraPointFollowsAnElementThatStandsOnAPoint: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testExtraPointFollowsTheElementsPlace: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testExtraPointFollowsTheElementsState: OK <span class="dots">..........</span></div>
                 <div class="unit-method pass">testExtraPointIsWhereTheDrawnElementPutsIt_Codegen: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testExtraPointOfAnElementInAnArm: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testExtraPointOfAnElementInAnArmThatIsAContainer: OK <span class="dots">..........</span></div>
                 <div class="unit-method pass">testFailedTemplateSwapInABatchSetAgain_Builder_IsAppliedAgain: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testFailedTemplateSwapInABatchSetAgain_Codegen_IsAppliedAgain: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testFailedTemplateSwapSetAgain_Builder_IsAppliedAgain: OK <span class="dots">....</span></div>
@@ -2268,6 +2273,48 @@
                 <div class="unit-method pass">testExportedNamesAreInTheOrderWritten: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testOnlyARootBlockCanBeExported: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testPackDocsFromTheParseAndTheBuilder: OK <span class="dots">..................</span></div>
+            </div>
+            <div class="unit-class">
+                <div class="unit-class-name">ExtensionTest</div>
+                <div class="unit-method pass">testAColourByItsName: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testAFloatOutputInArithmetic: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAFloatOutputWhereAWholeNumberIsWanted: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAMapThatIsNoPairsAtBuild: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testANameWithASiteGeneratedAndOthersBuiltAtRunTime: OK <span class="dots">........................</span></div>
+                <div class="unit-method pass">testAPointFollowsAnExtAParameterMoves: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testARefusedWriteIsGivenAgain: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAdvancedInTheSceneOnly: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAdvancedOnceWhenAnotherLeavesTheScene: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testAnArmHiddenWhenBuiltWithABoundInput: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testAnArmThatIsAContainer: OK <span class="dots">..................</span></div>
+                <div class="unit-method pass">testAnErrorCarriesWhereTheExtIs: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testAnOutputThatIsNoNumber: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testBoundsAreWhatIsDrawn: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testBoxInAFlow: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testBuiltWithItsInputs: OK <span class="dots">............................</span></div>
+                <div class="unit-method pass">testCodegenTypedHandle: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testDescribeRefusesWhatAFileCannotGive: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testElementDisposedWhenItsBuildIsRefused: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testInASwitchArmOutputsFollowTheArm: OK <span class="dots">..............</span></div>
+                <div class="unit-method pass">testInASwitchArmSetInPlace: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testInputSetInPlaceOutputsAgain: OK <span class="dots">......................</span></div>
+                <div class="unit-method pass">testLastWriteStands: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testLiveOutputNotInAnExpression: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testLivePointNotInAnExpression: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testNeeds: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testNotInstalledBox: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testNotInstalledFails: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testOneACellOfAGridOfIterations: OK <span class="dots">............................</span></div>
+                <div class="unit-method pass">testOneAnArm: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testOneAnIteration: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testOneAnIterationOfACountFromAParam: OK <span class="dots">..............</span></div>
+                <div class="unit-method pass">testParseChecks: OK <span class="dots">..........................</span></div>
+                <div class="unit-method pass">testTintedAndScaled: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testTypedHandleOfOneInASwitchArm: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testUnboundInputLeftAlone: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testUnknownInputAtBuild: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testUnknownNameListsTheNames: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testUnrelatedParamWritesNothing: OK <span class="dots">......</span></div>
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">FilterContentTest</div>
