@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-14 11:57:30</div>
+    <div class="timestamp">Generated: 2026-12-14 16:05:52</div>
     <div class="summary">
         <strong>Summary:</strong> 137 tests,         <span style="color: #4CAF50;">137 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.1s, visual 24.2s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 1.4s, visual 38.3s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>26310 assertions:</strong>             <span style="color: #4CAF50;">26310 passed</span>
+            <strong>26408 assertions:</strong>             <span style="color: #4CAF50;">26408 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -853,7 +853,13 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">AutotileTest</div>
-                <div class="unit-method pass">testAGeneratedAutotileTileIsHalfTurnedAsItsMappingSays: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAGeneratedAutotileTileInATileGroupIsTurnedInItsVertices: OK <span class="dots">......................</span></div>
+                <div class="unit-method pass">testAGeneratedAutotileTileIsHalfTurnedAsItsMappingSays: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAGeneratedAutotileTileIsQuarterTurnedAsATileMapTurnsIt: OK <span class="dots">................................</span></div>
+                <div class="unit-method pass">testAHalfTurnIsDrawnOffTheSquareGrid: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAHex64AutotileCannotTurnAPieceAQuarter: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAQuarterTurnOfAFrameThatIsNotSquareIsAnError: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAQuarterTurnedTrimmedFrameKeepsItsPlace: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAnRpgMakerFloorBlockIsAssembledIntoTheBlobTiles: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testAnRpgMakerFloorFromAnAtlasPicture: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnRpgMakerWallBlockUsesTheSidesOnly: OK <span class="dots">.......</span></div>
@@ -903,6 +909,7 @@
                 <div class="unit-method pass">testPartialConnect16AndCornerSetsBuild: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testPartialCornerAndConnect16NeedTheFlag: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testPartialCrossSetBuilds: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testQuarterTurnedTilesShareOnePageOfTheirSourcesTurnedOnce: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testRegionNotWholeTiles: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testRegionOutsideImage: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testRpgMakerBlocksAreTheFramesOfAnAnimatedTerrain: OK <span class="dots">..</span></div>
@@ -3951,6 +3958,7 @@
                 <div class="unit-method pass">testABridgesShapeIsForWhatIsOnItsDeck: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testACellCannotCountAsAnOverlay: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testACellCollidesByItsTerrainItsPieceItsSideAndItsLayersCellsTheLastWinning: OK <span class="dots">................................</span></div>
+                <div class="unit-method pass">testACellDrawnByAnAutotileIsTurnedAsItsMappingSays: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testACellDrawnByAnAutotileOnCellsJoinsTheSameCellBesideIt: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testACellDrawnInPlaceOfTheSideHidesThePiecesItCovers: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testACellThatJoinsATerrainAboveItsOwnHidesTheTerrainsBetween: OK <span class="dots">.....</span></div>
@@ -3997,6 +4005,7 @@
                 <div class="unit-method pass">testAParallaxLayerTakesAFactorForEachWay: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAPieceDrawnInAnothersPlaceHasThatPiecesShape: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testAPlatformIsDrawnOverTheGroundWithItsOwnSides: OK <span class="dots">................</span></div>
+                <div class="unit-method pass">testAPostOnACornerIsTurnedAsItsAutotilesMappingSays: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testARampIsDrawnInPlaceOfTheSide: OK <span class="dots">................</span></div>
                 <div class="unit-method pass">testARampMustStandWhereASideFalls: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testARampsOverlaysAreDrawnBesideLowerGroundAndOnTheLevelBesideIt: OK <span class="dots">......</span></div>
@@ -4053,6 +4062,7 @@
                 <div class="unit-method pass">testAWallOneCellThickIsItsLevelsEdgeAndItsFaceTheSide: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testAWedgeOfSeveralPiecesGoesOnOutwardAlongTheRunsLine: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testAnAnimatedSortedTerrainShowsItsFramesInItsRow: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testAnAutotileThatTurnsAPieceAQuarterIsRefusedOffTheSquareGrid: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testAnEdgeIsDrawnAlongTheRimOnly: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAnEndOfSeveralPiecesIsDrawnOnTheRunsFirstAndLastCells: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAnIgnoringTransitionOfTheCornerFormat: OK <span class="dots">.....</span></div>
