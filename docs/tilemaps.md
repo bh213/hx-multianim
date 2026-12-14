@@ -241,7 +241,8 @@ legend { ".": grass, "d": dirt, "r": grass + road,
 - **Animated terrain**: several autotiles, one a frame, `duration:` ms a frame.
 - **Transition** `a, b`: where `b` meets `a`, `b` is drawn with another autotile (a sandy shore
   where water meets grass, a muddy one where it meets dirt). It is drawn on `b`'s side of the line.
-  `ignore: c` counts `c` as `b`, for a band one cell wide between two terrains.
+  `ignore: c` counts `c` as `b`, for a band one cell wide between two terrains; `ignore: none`
+  counts the map's edge (and cells of no terrain) as `b`, so the edge runs on to the border.
 - **Overlay** (`over: true`): a road or boardwalk lying on a ground that shows round it. The legend
   puts it after the ground with `+`. Its autotile reads its own cells and those of the overlays it
   `joins:`.
@@ -296,6 +297,10 @@ rise 1 {
 
 An end is inner where the face ends against something nearer than itself: a raised top beside the
 cell past the end, or a higher cell's face past it.
+
+A slope wider than a cell names several pieces, in reading order: `left: "a", "b"` on the run's first
+two cells, `right: "y", "z"` on its last two, `outerLeft: "w1", "w2"` a wedge two cells across (`w2`
+beside the run).
 
 ![A side's ends, wedges and inner corners](../test/examples/192-tilemapRiseCorners/reference.png)
 
@@ -622,7 +627,9 @@ the change (an empty list), and change nothing.
 
 **A map made in code.** `tilemap(fill(plains, terrain: $t, cols: $c, rows: $r))` in a programmable
 (or `builder.buildTilemapFill(...)`) makes a map of one terrain inside a ring of `none`; paint it
-with `setTerrain` in `load()` for a random map.
+with `setTerrain` in `load()` for a random map. A world the game works out whole (a 4X map, a dungeon
+floor) is one call: `builder.buildTilemapRows("plains", ["." => "grass", "~" => "water", " " => "none"],
+rows)`, the rows and legend as a written map's.
 
 ### Collision
 

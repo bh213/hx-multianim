@@ -1738,6 +1738,49 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		simpleMacroTest(204, "tilemapSideRules", () -> createMp().tilemapSideRules.create(), async, "tilemapSideRules", null, 2.0);
 	}
 
+	/** Conditions on an expression of loop variables (`@($b % 2 == 0)`), in a fixed repeat and one a parameter counts. **/
+	@Test
+	public function test216_LoopConditionExpr(async:utest.Async):Void {
+		simpleMacroTest(216, "loopConditionExpr", () -> createMp().loopConditionExpr.create(), async, "loopConditionExpr", null, 4.0);
+	}
+
+	/** `flipX:`/`flipY:` and `@flipX`/`@flipY` (a bitmap mirrored where it is drawn, a group about its origin) and `scale: sx, sy`. **/
+	@Test
+	public function test217_FlipAndScaleXY(async:utest.Async):Void {
+		simpleMacroTest(217, "flipAndScaleXY", () -> createMp().flipAndScaleXY.create(), async, "flipAndScaleXY", null, 4.0);
+	}
+
+	/** A flip on a scale a parameter gives follows the parameter, in both backends; a mirrored bitmap keeps its box. **/
+	@Test
+	public function testFlipFollowsAParameterScaleInBothBackends():Void {
+		final builder = BuilderTestBase.builderFromFile("test/examples/217-flipAndScaleXY/flipAndScaleXY.manim");
+		final built = builder.buildWithParameters("flipAndScaleXY", new Map(), null, null, true);
+		built.setParameter("s", 2.0);
+		final codegen = createMp().flipAndScaleXY.create();
+		codegen.setParameter("s", 2.0);
+		for (pair in [{name: "builder", root: built.object}, {name: "codegen", root: codegen.getRoot()}]) {
+			final scaled:Array<h2d.Object> = [];
+			final mirrored:Array<bh.base.FramedBitmap> = [];
+			walkObjects(pair.root, o -> {
+				if (o.scaleX == 2.0 && o.scaleY == -2.0) scaled.push(o);
+				final fb = Std.downcast(o, bh.base.FramedBitmap);
+				if (fb != null && @:privateAccess (fb.mirrorX || fb.mirrorY)) mirrored.push(fb);
+			});
+			Assert.equals(1, scaled.length, pair.name + ": the group flipped top to bottom on scale $s");
+			Assert.equals(6, mirrored.length, pair.name + ": every flipped bitmap mirrors its picture (3 written, 3 in the repeat)");
+			for (fb in mirrored) {
+				Assert.equals(1.0, fb.scaleX, pair.name + ": a mirrored bitmap is not scaled");
+				final b = fb.getBounds(fb);
+				Assert.equals(fb.tile.dx, b.xMin, pair.name + ": a mirrored bitmap keeps its box");
+			}
+		}
+	}
+
+	static function walkObjects(o:h2d.Object, f:h2d.Object -> Void):Void {
+		f(o);
+		for (c in o) walkObjects(c, f);
+	}
+
 	// ==================== NinePatchModes: the same cell tiled beside stretched; frames ====================
 
 	@Test

@@ -1137,6 +1137,11 @@ class DevBridge implements IDevBridgeHost {
 				var push = new hxd.Event(EPush, x, y);
 				push.button = button;
 				window.event(push);
+				// The engine's UI hears each event as the window sends it, Heaps' scene at its next
+				// checkEvents. A real click is a frame or more long, so the scene takes the push before
+				// the release; sent in one go, a click handler would run before the scene saw the push,
+				// and an h2d.Interactive it makes under the pointer would take push and release both
+				screenManager.app.sevents.checkEvents();
 				var release = new hxd.Event(ERelease, x, y);
 				release.button = button;
 				window.event(release);

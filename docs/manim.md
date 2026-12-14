@@ -1234,6 +1234,18 @@ repeatable($i, step(5, dx: 40)) {
 
 All conditional operators work with loop variables: `=>`, `!=`, `>=`, `<=`, `>`, `<`, ranges (`start..end`), and multi-value (`[v1, v2]`).
 
+A condition can also be a comparison of loop variables and numbers, worked out as each iteration is built: every other piece, every third, past a point.
+
+```
+repeatable($b, range(0, $bays)) {
+    @($b % 2 == 0) bitmap(sheet("walls", "window")): $b * 32, 0
+    @else bitmap(sheet("walls", "window_broken")): $b * 32, 0
+    @($b * 2 + 1 > 9) bitmap(sheet("walls", "vine")): $b * 32, 0
+}
+```
+
+It takes `+ - * / % div` and parentheses, and `==`, `!=`, `<`, `>`, `<=` or `>=` between its two sides. A parameter in it is a parse error: the condition is fixed when the iteration is built, and a parameter can change after (a repeat counted by a parameter is built again when that parameter changes, so `$bays` counting it is fine). Test a parameter in the same condition on its own: `@($b % 2 == 0, style => worn)`.
+
 ### Conditional Chains: @else and @default
 
 Elements can use `@else` and `@default` to form conditional chains, similar to if/else-if/else:
@@ -1340,13 +1352,15 @@ In addition to `alpha()`, `scale()`, and `rotate()` prefixes (documented above),
 
 * `@layer(index)` — set z-layer index (integer), for children of `layers` or `programmable`
 * `@alpha(value)` — set opacity (float or `$reference`)
-* `@scale(value)` — set scale multiplier (float or `$reference`)
+* `@scale(value)` — set scale multiplier (float or `$reference`); `@scale(sx, sy)` one per axis (the block form `scale: sx, sy`)
+* `@flipX` / `@flipY` — mirror it (the block form `flipX: yes` / `flipY: yes`). A `bitmap` is mirrored where it is drawn, its picture keeping its box (a picture drawn in its frame within the frame), so a mirrored house or vehicle stays where it was placed; anything else is mirrored about its origin, as a negative scale on that axis
 * `@rotate(angle)` — set rotation angle (supports `deg`, `rad`, `turn` suffixes, direction constants, or `$reference`)
 * `@tint(color)` — set color tint (hex color or `$reference`)
 
 Multiple inline properties can be combined:
 ```
 @layer(2) @alpha(0.8) @rotate(45deg) @tint(#FF0000) bitmap("sprite.png"): 10, 20
+@flipX bitmap(sheet("units", "tank")): 120, 20
 ```
 
 ---
@@ -2128,7 +2142,7 @@ which way a level's side is drawn and what a cell means to the game are all writ
 | `edge <terrain>: autotile` | The outline where that terrain is on top, in place of `edge`: for a tileset whose cliff rim is drawn with the ground it holds (a rim of stone round grass, another round dirt) |
 | `terrain name { … }` | A terrain, drawn in the order written, bottom first; each is drawn under every terrain after it (its autotile covers their cells too, so what is drawn over it has something under it), an overlay (`over: true`, below) apart. A tileset of things to place only (trees, houses, furniture) has none: its maps are all `none` (`legend { " ": none }`), its cells in layers, laid over a map of another tileset's ground |
 | `transition a, b { autotile: … }` | Where terrain `b` meets terrain `a` (or `none`, the map's edge included) and nothing else, this autotile is drawn over `b`'s own there: for a tileset whose edge between those two is its own tile set (grass to water, not grass to anything). `a` is below `b`; one autotile a frame when `b` is animated. It is drawn on `b`'s cells, by which of their neighbours are `b` (or above): an edge a sheet draws on the ground around a terrain (a sunken floor's rim on the dirt beside it) is the ground's transition from that terrain, the floor declared under the dirt. When `b` is drawn from `cells:` (a whole tile a cell, still) it takes one autotile, drawn over its own cells' frames where they meet `a`: a shore on whole-hex land tiles, an autotile with `facing: other` numbering it by the sides that face the water |
-| `transition a, b { autotile: …  ignore: c, d }` | The terrains named count as `b` for this transition: a cell of `b` that touches `a` and one of them still meets `a`, and the edge faces `a` alone. For a third terrain below `b` that `b` also touches: shallows one cell wide between land and the deep sea (`transition land, shallows { autotile: coast  ignore: sea }`), a dirt yard round a sunken floor that also meets grass. Each a terrain below `b`, neither `a` nor `b` (nor `none`: the map's edge is never ignored) |
+| `transition a, b { autotile: …  ignore: c, d }` | The terrains named count as `b` for this transition: a cell of `b` that touches `a` and one of them still meets `a`, and the edge faces `a` alone. For a third terrain below `b` that `b` also touches: shallows one cell wide between land and the deep sea (`transition land, shallows { autotile: coast  ignore: sea }`), a dirt yard round a sunken floor that also meets grass. Each a terrain below `b`, neither `a` nor `b`; or `none`: the map's edge and its cells of no terrain count as `b`, so a cell beside `a` and the edge keeps its edge toward `a` (`transition water, marsh { autotile: shore  ignore: grass, none }`) |
 | `rise n { … }` | How a cell `n` levels above its neighbour is drawn (below) |
 | `rise any { … }` | The same for every number of levels that has no rise of its own: a fence behind a plateau is the same however high it is |
 | `rise n <terrain> { … }` | The same where the higher cell is of that terrain. A terrain with rises of its own toward a side uses only those there |
@@ -2220,7 +2234,9 @@ sorting by feet stays right.
 | `side: "name"` | The side's middle: `span` frames of the name, from the edge outward |
 | `side: "a", "b", "c"` | Several middles, taken in turn along the run (after its first end): a wall drawn as columns that differ |
 | `left:`, `right:`, `single:` | Optional: the side's run's first end (left, or top), its last end, and a side one cell wide |
+| `left: "a", "b"`, `right: "y", "z"` | Square grid: an end of several pieces, in reading order (left to right, top to bottom): `a` on the run's first cell and `b` on its second, `y` on its last but one and `z` on its last; the middles come after them. A run too short for both ends gives a cell the nearer end's piece (the left one's when as near) |
 | `outerLeft:`, `outerRight:` | Optional, square grid: a wedge on the `span` cells just past the run's first / last end, where the cell beside that end stands lower than the top (the face slanting round an outer corner). Not drawn on a cell another side covers, or one as high as the top; `sideAt` and the rise's metadata cover it as the side's own |
+| `outerLeft: "a", "b"`, `outerRight: "c", "d"` | Square grid: a wedge several cells across, in reading order, each piece `span` frames: `b` and `c` beside the run, `a` and `d` a cell farther out along its line, as far as the ground there stands lower than the top (a slope whose top is a diagonal two rows tall, past a `toward: left` run's top end) |
 | `innerLeft:`, `innerRight:` | Optional, square grid: the run's first / last end where it stops against ground as high as its top (an inner corner), in place of `left:`/`right:` |
 | `singleInnerLeft:`, `singleInnerRight:`, `singleInner:` | Optional, square grid: a side one cell wide whose left / right / both ends stop so, in place of `single:` |
 | `span: n` | How many cells the side covers |
@@ -2245,6 +2261,16 @@ given). Off the square grid a raised cell is lifted and shows its own faces, so 
 ```manim
 rise 1 { side: "face" left: "faceL" right: "faceR" span: 2
          outerLeft: "wedgeL" outerRight: "wedgeR" innerLeft: "cornerL" innerRight: "cornerR" }
+```
+
+A hill whose slanted side is wider than a cell names several pieces, in reading order: its ends on the
+run's first and last cells, its wedges outward along the run's line. At an inner corner `innerLeft:`
+takes the run's first cell alone and the cells after it are middles.
+
+```manim
+// the hill's left face; its top end slants over two rows above the run
+rise 2 { side: "hillW" left: "hillW_top", "hillW_top2" toward: left span: 1
+         outerLeft: "hillW_slope2", "hillW_slope1" }
 ```
 
 **Stairs and ramps** between levels (square grid). A tileset's `ramp` names the pieces; a map puts
@@ -2602,6 +2628,8 @@ a meaning: the game says what `wall`, `swim` or `cost` are for.
   number of rows, levels as digits or characters of their legend. The builder checks the rest, since the tileset may be in another
   file: every terrain, cell and side piece is there (`tilemap_terrain`, `tilemap_missing_cell`), and
   every rise the map has in a direction the tileset draws sides toward has its `rise` (`tilemap_rise`).
+  The ground and each platform are checked apart: only toward the directions a rise of their own faces
+  (a platform's rise toward the left asks nothing of the ground; a cell with no rise its way has no side).
 - A layer's cells come from its `sheet:` (the tileset's `atlas` when not given) and are drawn `under`
   the actors (the default), `over` them, at the `top`, above everything, `sorted` (or `actors`): each
   among them, sorted by its feet, or in place of a rise's `side` they cover; a `cell` with its own `draw:`

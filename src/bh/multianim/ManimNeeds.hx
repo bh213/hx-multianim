@@ -792,6 +792,7 @@ class ManimNeedsTools {
 		scopes.push(frame);
 		coord(node.pos);
 		rv(node.scale);
+		rv(node.scaleY);
 		rv(node.rotation);
 		rv(node.alpha);
 		rv(node.tint);
@@ -949,6 +950,11 @@ class ManimNeedsTools {
 					if (r.single != null) addSheet(def.atlas, r.single);
 					for (corner in [r.outerLeft, r.outerRight, r.innerLeft, r.innerRight, r.singleInnerLeft, r.singleInnerRight, r.singleInner])
 						if (corner != null) addSheet(def.atlas, corner);
+					// ends and wedges of several pieces
+					for (list in [r.lefts, r.rights, r.outerLefts, r.outerRights])
+						if (list != null)
+							for (piece in list)
+								addSheet(def.atlas, piece);
 					any = true;
 				}
 				final ramps = def.ramps;

@@ -2554,6 +2554,70 @@ class MacroManimParser {
 		}
 	}
 
+	// A condition that is an expression of loop variables and numbers (`@($b % 2 == 0)`,
+	// `@($c * 2 + 1 > 9)`, `@($i == 2)`): one starting with a number, or with a `$name` followed by
+	// arithmetic or `==`. `$x != v`, `$x > v` and the rest stay the plain tests they were.
+	function conditionIsExpression():Bool {
+		return switch (peek()) {
+			case TInteger(_) | TFloat(_): true;
+			case TReference(_) if (tpos + 1 < tokens.length):
+				switch (tokens[tpos + 1].type) {
+					case TStar | TSlash | TPercent | TPlus | TMinus | TDoubleEquals: true;
+					case TIdentifier(s) if (isKeyword(s, "div")): true;
+					default: false;
+				}
+			default: false;
+		}
+	}
+
+	static function testedTwice(key:String):String {
+		return 'loop variable "$key" is tested twice in one condition: a condition takes one expression per loop variable (@($$$key % 6 == 0) for "every second and every third")';
+	}
+
+	static final conditionExpressionUses = 'A condition that is an expression compares loop variables and numbers, with + - * / % div and parentheses, and is worked out once as each iteration is built: @($$b % 2 == 0), @($$c * 2 + 1 > 9)';
+
+	// The expression of a condition: a comparison at the top, loop variables and numbers on each side.
+	// Its key is its first loop variable. A parameter is refused: the condition is worked out as the
+	// iteration is built, and a parameter can change after.
+	function checkConditionExpression(expr:ReferenceableValue, at:Token, defs:ParametersDefinitions):String {
+		final shown = '@(' + indexText(expr) + ')';
+		final sides = switch expr {
+			case EBinop(OpEq | OpNotEq | OpLess | OpGreater | OpLessEq | OpGreaterEq, a, b): [a, b];
+			default:
+				errorAtLine(at.line, at.col, '$shown: a condition that is an expression compares two sides with ==, !=, <, >, <= or >=. ' + conditionExpressionUses);
+				[];
+		};
+		final vars:Array<String> = [];
+		for (side in sides)
+			walkConditionExpression(side, shown, at, defs, vars);
+		if (vars.length == 0)
+			errorAtLine(at.line, at.col, '$shown uses no loop variable, so it is the same for every element. ' + conditionExpressionUses);
+		return vars[0];
+	}
+
+	// A method, not a local function: one that calls itself fails null safety on a compilation
+	// server's second compile (test/compile-server/twice.sh).
+	function walkConditionExpression(rv:ReferenceableValue, shown:String, at:Token, defs:ParametersDefinitions, vars:Array<String>):Void {
+		switch rv {
+			case RVInteger(_) | RVFloat(_):
+			case RVParenthesis(e) | EUnaryOp(_, e):
+				walkConditionExpression(e, shown, at, defs, vars);
+			case EBinop(OpAdd | OpSub | OpMul | OpDiv | OpIntegerDiv | OpMod, a, b):
+				walkConditionExpression(a, shown, at, defs, vars);
+				walkConditionExpression(b, shown, at, defs, vars);
+			case RVReference(v):
+				if (defs.exists(v))
+					errorAtLine(at.line, at.col, '$shown: $$$v is a parameter, and a condition that is an expression takes only loop variables and numbers: it is worked out as each iteration is built, and a parameter can change after. Test a parameter on its own: @($v >= 3), @($v => [a, b])');
+				if (activeFinalNames != null && activeFinalNames.contains(v))
+					errorAtLine(at.line, at.col, '$shown: $$$v is a @final, and a condition that is an expression takes only loop variables and numbers. ' + conditionExpressionUses);
+				if (scopeVars == null || !scopeVars.contains(v))
+					errorAtLine(at.line, at.col, '$shown: $$$v is no loop variable here. ' + conditionExpressionUses);
+				if (vars.indexOf(v) < 0) vars.push(v);
+			default:
+				errorAtLine(at.line, at.col, '$shown: ' + indexText(rv) + ' cannot be part of it. ' + conditionExpressionUses);
+		}
+	}
+
 	function parseConditionalParameters(defs:ParametersDefinitions):Map<String, ConditionalValues> {
 		var result:Map<String, ConditionalValues> = new Map();
 		while (true) {
@@ -2563,6 +2627,16 @@ class MacroManimParser {
 				return result;
 			}
 			if (result.keys().hasNext()) expect(TComma);
+
+			if (conditionIsExpression()) {
+				final at = peekToken();
+				final expr = parseAnything();
+				final key = checkConditionExpression(expr, at, defs);
+				if (result.exists(key))
+					errorAtLine(at.line, at.col, testedTwice(key));
+				result.set(key, CoTrue(expr));
+				continue;
+			}
 
 			final paramName = switch (peek()) {
 				case TReference(s):
@@ -2580,7 +2654,13 @@ class MacroManimParser {
 			// non-existent field. Reject at parse time with a clear, actionable message.
 			if (activeFinalNames != null && activeFinalNames.contains(paramName))
 				error('conditional key "$paramName" is a @final constant — @final cannot be used as a conditional key (no runtime value slot). Use a programmable parameter instead.');
-			if (result.exists(paramName)) error('conditional parameter "$paramName" already defined');
+			if (result.exists(paramName)) {
+				switch result.get(paramName) {
+					case CoTrue(_): error(testedTwice(paramName));
+					default:
+				}
+				error('conditional parameter "$paramName" already defined');
+			}
 
 			// Check for comparison operators
 			switch (peek()) {
@@ -3648,6 +3728,9 @@ class MacroManimParser {
 		var layerIndex = -1;
 		var alpha:Null<ReferenceableValue> = null;
 		var scale:Null<ReferenceableValue> = null;
+		var scaleY:Null<ReferenceableValue> = null;
+		var flipX = false;
+		var flipY = false;
 		var rotation:Null<ReferenceableValue> = null;
 		var tint:Null<ReferenceableValue> = null;
 		var conditional:NodeConditionalValues = NoConditional;
@@ -3712,7 +3795,17 @@ class MacroManimParser {
 						advance();
 						expect(TOpen);
 						scale = parseFloatOrReference();
+						// `@scale(sx, sy)`: each axis its own
+						if (match(TComma)) scaleY = parseFloatOrReference();
 						expect(TClosed);
+						atCount++;
+					case TIdentifier(s) if (isKeyword(s, "flipX")):
+						advance();
+						flipX = true;
+						atCount++;
+					case TIdentifier(s) if (isKeyword(s, "flipY")):
+						advance();
+						flipY = true;
 						atCount++;
 					case TIdentifier(s) if (isKeyword(s, "rotate")):
 						advance();
@@ -4980,6 +5073,7 @@ class MacroManimParser {
 				advance();
 				final wrapper = createNode(POINT, parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 				parseNodes(wrapper, currentDefs);
+				finishTransform(wrapper, scale, scaleY, flipX, flipY);
 				return wrapper;
 
 			case TIdentifier(s) if (isKeyword(s, "export")):
@@ -5062,7 +5156,43 @@ class MacroManimParser {
 			slotScopeSaved = false;
 		}
 
+		finishTransform(node, scale, scaleY, flipX, flipY);
 		return node;
+	}
+
+	/**
+		A node's scale and flips once it is read: the prefix's (`@scale(sx, sy)`, `@flipX`) with its
+		block's (`scale:`, `flipX:`), the block's winning where both say. A bitmap keeps its flips
+		(`node.flipX`/`flipY`: its picture mirrored where it is drawn); on anything else a flip becomes a
+		negative scale on that axis, about its origin, so each backend's scale handling draws it.
+	**/
+	function finishTransform(node:Node, prefixScale:Null<ReferenceableValue>, prefixScaleY:Null<ReferenceableValue>, prefixFlipX:Bool,
+			prefixFlipY:Bool):Void {
+		// the prefix's y scale while the x scale is still the prefix's (a block's `scale:` sets both)
+		if (prefixScaleY != null && prefixScale != null && node.scale == prefixScale && node.scaleY == null)
+			node.scaleY = prefixScaleY;
+		final fx:Bool = node.flipX ?? prefixFlipX;
+		final fy:Bool = node.flipY ?? prefixFlipY;
+		if (node.type.match(BITMAP(_, _, _))) {
+			node.flipX = fx ? true : null;
+			node.flipY = fy ? true : null;
+			return;
+		}
+		node.flipX = null;
+		node.flipY = null;
+		if (!fx && !fy) return;
+		final sx:ReferenceableValue = node.scale ?? RVFloat(1.0);
+		final sy:ReferenceableValue = node.scaleY ?? sx;
+		node.scale = fx ? negated(sx) : sx;
+		node.scaleY = fy ? negated(sy) : sy;
+	}
+
+	static function negated(v:ReferenceableValue):ReferenceableValue {
+		return switch v {
+			case RVFloat(f): RVFloat(-f);
+			case RVInteger(i): RVInteger(-i);
+			default: EBinop(OpMul, RVFloat(-1.0), RVParenthesis(v));
+		}
 	}
 
 	// ===================== Repeat Iterator =====================
@@ -6289,10 +6419,21 @@ class MacroManimParser {
 						expect(TColon);
 						if (node == null) error("scale not supported on root");
 						node.scale = parseFloatOrReference();
+						// `scale: sx, sy`: each axis its own (a negative one mirrors about the origin)
+						node.scaleY = match(TComma) ? parseFloatOrReference() : null;
 						eatSemicolon();
 					} else {
 						parseChildNode(node, defs);
 					}
+				case TIdentifier(s) if ((isKeyword(s, "flipX") || isKeyword(s, "flipY")) && isPropertyColon()):
+					// `flipX: yes`: a bitmap's picture mirrored where it is drawn, anything else about its
+					// origin (finishTransform, when the node ends)
+					advance();
+					expect(TColon);
+					if (node == null) error('$s not supported on root');
+					final on = parseBool();
+					if (isKeyword(s, "flipX")) node.flipX = on else node.flipY = on;
+					eatSemicolon();
 				case TIdentifier(s) if (isKeyword(s, "rotate")):
 					if (isPropertyColon()) {
 						advance();
@@ -8767,9 +8908,9 @@ class MacroManimParser {
 								do {
 									final at = peekToken();
 									final name = expectIdentifierOrString();
-									if (name == "none")
-										errorAtLine(at.line, at.col,
-											'transition $from, $to: ignore: none - none is no terrain (the map\'s edge and its none cells are not ignored); ignore: names terrains below $to');
+									// `none`: the map's edge and its cells of no terrain count as `to` too
+									if (name == "none" && from == "none")
+										errorAtLine(at.line, at.col, 'transition $from, $to: ignore: none - none is the terrain the edge is drawn toward; leave it out of ignore:');
 									if (name == to)
 										errorAtLine(at.line, at.col, 'transition $from, $to: ignore: $to is the transition\'s own terrain; leave it out (ignore: names terrains below $to that count as $to)');
 									if (name == from)
@@ -8924,6 +9065,8 @@ class MacroManimParser {
 			if (gridKind != "orthogonal" && (r.outerLeft != null || r.outerRight != null || r.innerLeft != null || r.innerRight != null
 				|| r.singleInnerLeft != null || r.singleInnerRight != null || r.singleInner != null))
 				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': outerLeft:, outerRight:, innerLeft:, innerRight:, singleInnerLeft:, singleInnerRight: and singleInner: are for the square grid; off it a raised cell is lifted and shows its own faces');
+			if (gridKind != "orthogonal" && (r.lefts != null || r.rights != null))
+				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': left: and right: of several pieces are for the square grid; off it a raised cell is lifted, a piece a level');
 			if (r.foot == true && gridKind == "orthogonal")
 				error('rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': foot: is for the isometric and hex grids, where a side is a piece a level; on the square grid a rise of that many levels draws its own foot in its span: frames');
 			if (r.span == 0) {
@@ -9043,6 +9186,8 @@ class MacroManimParser {
 			}
 			for (k in 0...t.ignore.length) {
 				final name = t.ignore[k];
+				if (name == "none")
+					continue;
 				final at = transitionIgnoreAt[ti][k];
 				final ignoredIndex = Lambda.findIndex(terrains, x -> x.name == name);
 				if (ignoredIndex < 0)
@@ -9574,12 +9719,15 @@ class MacroManimParser {
 
 	function parseTilesetRise(riseLevels:Int, terrain:Null<String>, rise:String):TilesetRiseDef {
 		final sides:Array<String> = [];
-		var left:Null<String> = null;
-		var right:Null<String> = null;
+		// the ends, one piece or several in reading order (`left: "a", "b"`: the run's first two cells)
+		final lefts:Array<String> = [];
+		final rights:Array<String> = [];
 		var single:Null<String> = null;
-		// the corners: a wedge past a run's end where the ground falls away beside it (outer), the
-		// end piece of a run that stops against ground as high as its top (inner)
+		// the corners: a wedge past a run's end where the ground falls away beside it (outer, one piece
+		// or several across), the end piece of a run that stops against ground as high as its top (inner)
 		final corners:Map<String, String> = [];
+		final outerLefts:Array<String> = [];
+		final outerRights:Array<String> = [];
 		var span:Null<Int> = null;
 		var foot:Null<Bool> = null;
 		var toward = "down";
@@ -9605,19 +9753,18 @@ class MacroManimParser {
 					expect(TColon);
 					if (sides.length > 0) error('rise $rise: side: is given twice (several are one list: side: "a", "b")');
 					parseNameList(sides);
-				case TIdentifier(s) if (isKeyword(s, "left")):
+				case TIdentifier(s) if (isKeyword(s, "left") || isKeyword(s, "right") || isKeyword(s, "outerleft") || isKeyword(s, "outerright")):
+					// one piece, or several in reading order: the run's first (or last) cells, a wedge's cells across
 					advance();
 					expect(TColon);
-					left = expectIdentifierOrString();
-				case TIdentifier(s) if (isKeyword(s, "right")):
-					advance();
-					expect(TColon);
-					right = expectIdentifierOrString();
+					final list = isKeyword(s, "left") ? lefts : isKeyword(s, "right") ? rights : isKeyword(s, "outerleft") ? outerLefts : outerRights;
+					if (list.length > 0) error('rise $rise: $s: is given twice (several are one list: $s: "a", "b")');
+					parseNameList(list);
 				case TIdentifier(s) if (isKeyword(s, "single")):
 					advance();
 					expect(TColon);
 					single = expectIdentifierOrString();
-				case TIdentifier(s) if (isKeyword(s, "outerleft") || isKeyword(s, "outerright") || isKeyword(s, "innerleft")
+				case TIdentifier(s) if (isKeyword(s, "innerleft")
 					|| isKeyword(s, "innerright") || isKeyword(s, "singleinnerleft") || isKeyword(s, "singleinnerright")
 					|| isKeyword(s, "singleinner")):
 					advance();
@@ -9658,9 +9805,11 @@ class MacroManimParser {
 			for (piece in collidePieces.keys()) {
 				final has = switch piece {
 					case "side": true;
-					case "left": left != null;
-					case "right": right != null;
+					case "left": lefts.length > 0;
+					case "right": rights.length > 0;
 					case "single": single != null;
+					case "outerLeft": outerLefts.length > 0;
+					case "outerRight": outerRights.length > 0;
 					default: corners.exists(piece.toLowerCase());
 				};
 				if (!has)
@@ -9671,11 +9820,16 @@ class MacroManimParser {
 			terrain: terrain,
 			side: sides[0],
 			sides: sides,
-			left: left,
-			right: right,
+			// the single fields are the piece at the run's very end, the wedge's beside it
+			left: lefts.length > 0 ? lefts[0] : null,
+			right: rights.length > 0 ? rights[rights.length - 1] : null,
+			lefts: lefts.length > 1 ? lefts : null,
+			rights: rights.length > 1 ? rights : null,
 			single: single,
-			outerLeft: corners.get("outerleft"),
-			outerRight: corners.get("outerright"),
+			outerLeft: outerLefts.length > 0 ? outerLefts[outerLefts.length - 1] : null,
+			outerRight: outerRights.length > 0 ? outerRights[0] : null,
+			outerLefts: outerLefts.length > 1 ? outerLefts : null,
+			outerRights: outerRights.length > 1 ? outerRights : null,
 			innerLeft: corners.get("innerleft"),
 			innerRight: corners.get("innerright"),
 			singleInnerLeft: corners.get("singleinnerleft"),

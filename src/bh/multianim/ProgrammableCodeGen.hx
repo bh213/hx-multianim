@@ -703,13 +703,14 @@ class ProgrammableCodeGen {
 
 			if (rootNode.scale != null) {
 				final scaleExpr = rvToExpr(rootNode.scale);
+				final scaleYExpr = scaleYOf(rootNode, macro s);
 				final scaleUpdateExpr = macro {
 					final s = $scaleExpr;
 					$rootTargetExpr.scaleX = s;
-					$rootTargetExpr.scaleY = s;
+					$rootTargetExpr.scaleY = $scaleYExpr;
 				};
 				constructorExprs.push(scaleUpdateExpr);
-				final scaleRefs = collectParamRefs(rootNode.scale);
+				final scaleRefs = scaleRefsOf(rootNode);
 				if (scaleRefs.length > 0) {
 					expressionUpdates.push({fieldName: rootMetaField, updateExpr: scaleUpdateExpr, paramRefs: scaleRefs});
 				}
@@ -2596,15 +2597,16 @@ class ProgrammableCodeGen {
 		// Scale
 		if (node.scale != null) {
 			final scaleExpr = rvToExpr(node.scale);
+			final scaleYExpr = scaleYOf(node, macro s);
 			final fieldRef = macro $p{["this", fieldName]};
 			final scaleUpdateExpr = macro {
 				final s = $scaleExpr;
 				$fieldRef.scaleX = s;
-				$fieldRef.scaleY = s;
+				$fieldRef.scaleY = $scaleYExpr;
 			};
 			ctorExprs.push(scaleUpdateExpr);
 
-			final scaleRefs = collectParamRefs(node.scale);
+			final scaleRefs = scaleRefsOf(node);
 			if (scaleRefs.length > 0) {
 				expressionUpdates.push({
 					fieldName: fieldName,
@@ -3095,7 +3097,8 @@ class ProgrammableCodeGen {
 		if (posExpr != null) ctorExprs.push(posExpr);
 		if (node.scale != null) {
 			final scaleExpr = rvToExpr(node.scale);
-			ctorExprs.push(macro { final _s = $scaleExpr; $p{["this", switchField]}.scaleX = _s; $p{["this", switchField]}.scaleY = _s; });
+			final scaleYExpr = scaleYOf(node, macro _s);
+			ctorExprs.push(macro { final _s = $scaleExpr; $p{["this", switchField]}.scaleX = _s; $p{["this", switchField]}.scaleY = $scaleYExpr; });
 		}
 		if (node.alpha != null) ctorExprs.push(macro $p{["this", switchField]}.alpha = ${rvToExpr(node.alpha)});
 		if (node.rotation != null) ctorExprs.push(macro $p{["this", switchField]}.rotation = hxd.Math.degToRad(${rvToExpr(node.rotation)}));
@@ -4574,8 +4577,13 @@ class ProgrammableCodeGen {
 					stmts.push(macro final _rt_bmp = new bh.base.FramedBitmap(_rt_frame != null ? bh.base.FramedBitmap.placed(_rt_tile, _rt_frame, $axExpr,
 						$ayExpr) : _rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
 					stmts.push(macro _rt_bmp.setFrame(_rt_frame, $axExpr, $ayExpr));
-				} else
+				} else if (child.flipX == true || child.flipY == true)
+					stmts.push(macro final _rt_bmp = new bh.base.FramedBitmap(_rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
+				else
 					stmts.push(macro final _rt_bmp = new h2d.Bitmap(_rt_tile.sub(0, 0, _rt_tile.width, _rt_tile.height, $dxExpr, $dyExpr)));
+				// `flipX:` / `flipY:`: its picture mirrored where it is drawn, as the builder's
+				if (child.flipX == true || child.flipY == true)
+					stmts.push(macro (cast _rt_bmp : bh.base.FramedBitmap).setMirror($v{child.flipX == true}, $v{child.flipY == true}));
 				stmts.push(macro $containerRef.addChild(_rt_bmp));
 				// A ground drawn by a shader: the bitmap is given it as its filter, as generateBitmapCreate does
 				switch tileSource {
@@ -4597,7 +4605,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_bmp.scaleX = $scaleExpr);
-					stmts.push(macro _rt_bmp.scaleY = $scaleExpr);
+					stmts.push(macro _rt_bmp.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4626,7 +4634,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					ptStmts.push(macro _rt_obj.scaleX = $scaleExpr);
-					ptStmts.push(macro _rt_obj.scaleY = $scaleExpr);
+					ptStmts.push(macro _rt_obj.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4676,11 +4684,11 @@ class ProgrammableCodeGen {
 				{
 					// $param-dependent scale: emit the runtime scale expression as the
 					// divisor instead of silently baking 1.0 (same as generateTextCreate).
-					final staticScale:Null<Float> = child.scale != null ? resolveRVStatic(child.scale) : 1.0;
+					final staticScale:Null<Float> = child.scale != null ? absOrNull(resolveRVStatic(child.scale)) : 1.0;
 					final scaleDivExpr:Expr = if (staticScale != null) {
 						final sv:Float = staticScale;
 						macro $v{sv};
-					} else rvToExpr(child.scale);
+					} else macro Math.abs(${rvToExpr(child.scale)});
 					switch (textDef.textAlignWidth) {
 						case TAWValue(value):
 							final staticVal = resolveRVStatic(value);
@@ -4736,7 +4744,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_txt.scaleX = $scaleExpr);
-					stmts.push(macro _rt_txt.scaleY = $scaleExpr);
+					stmts.push(macro _rt_txt.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4779,7 +4787,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_sg.scaleX = $scaleExpr);
-					stmts.push(macro _rt_sg.scaleY = $scaleExpr);
+					stmts.push(macro _rt_sg.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4813,7 +4821,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_g.scaleX = $scaleExpr);
-					stmts.push(macro _rt_g.scaleY = $scaleExpr);
+					stmts.push(macro _rt_g.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4932,7 +4940,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_mask.scaleX = $scaleExpr);
-					stmts.push(macro _rt_mask.scaleY = $scaleExpr);
+					stmts.push(macro _rt_mask.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -4962,7 +4970,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_layers.scaleX = $scaleExpr);
-					stmts.push(macro _rt_layers.scaleY = $scaleExpr);
+					stmts.push(macro _rt_layers.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -5042,7 +5050,7 @@ class ProgrammableCodeGen {
 				if (child.scale != null) {
 					final scaleExpr = rvToExpr(child.scale);
 					stmts.push(macro _rt_flow.scaleX = $scaleExpr);
-					stmts.push(macro _rt_flow.scaleY = $scaleExpr);
+					stmts.push(macro _rt_flow.scaleY = ${scaleYOf(child, scaleExpr)});
 				}
 				if (child.rotation != null) {
 					final rotExpr = rvToExpr(child.rotation);
@@ -5188,6 +5196,7 @@ class ProgrammableCodeGen {
 			filterAndRecord(posRefs, "param-dep repeat: child position");
 		}
 		if (node.scale != null) filterAndRecord(collectParamRefs(node.scale), "param-dep repeat: child scale");
+		if (node.scaleY != null) filterAndRecord(collectParamRefs(node.scaleY), "param-dep repeat: child scale");
 		if (node.rotation != null) filterAndRecord(collectParamRefs(node.rotation), "param-dep repeat: child rotation");
 		if (node.alpha != null) filterAndRecord(collectParamRefs(node.alpha), "param-dep repeat: child alpha");
 		if (node.tint != null) filterAndRecord(collectParamRefs(node.tint), "param-dep repeat: child tint");
@@ -7564,6 +7573,27 @@ class ProgrammableCodeGen {
 		return node.scale != null ? rvToExpr(node.scale) : macro 1.0;
 	}
 
+	/** A text's width divided by its scale: a mirrored text (a negative x scale) is as wide. **/
+	static function absOrNull(v:Null<Float>):Null<Float> {
+		return v == null ? null : Math.abs(v);
+	}
+
+	/** Its y scale: `scale: sx, sy`'s second, else `sx` (the x scale's expression, given). **/
+	static function scaleYOf(node:Node, sx:Expr):Expr {
+		final sy = node.scaleY;
+		return sy != null ? rvToExpr(sy) : sx;
+	}
+
+	/** The params its scale uses, both axes. **/
+	static function scaleRefsOf(node:Node):Array<String> {
+		final refs = node.scale != null ? collectParamRefs(node.scale) : [];
+		final sy = node.scaleY;
+		if (sy != null)
+			for (r in collectParamRefs(sy))
+				if (refs.indexOf(r) < 0) refs.push(r);
+		return refs;
+	}
+
 	/** A pixels element's position set (`setPosition`, from generatePositionExpr), then past it to
 	 *  where its shapes start, as the builder places it. With no position written the shapes' offset
 	 *  stands as the create put it. */
@@ -7704,11 +7734,12 @@ class ProgrammableCodeGen {
 
 			// where the shapes start, scaled with the element; the position is added past it
 			final shapesScale = pixelsShapesScale(node);
+			final shapesScaleY = scaleYOf(node, macro _s);
 			createExprs.push(macro {
 				final _pl:bh.base.PixelLine.PixelLines = cast $fieldRef;
 				_pl.updateBitmap();
 				final _s:Float = $shapesScale;
-				_pl.moveShapesTo($v{minX} * _s, $v{minY} * _s);
+				_pl.moveShapesTo($v{minX} * _s, $v{minY} * $shapesScaleY);
 			});
 
 			return {
@@ -7817,13 +7848,14 @@ class ProgrammableCodeGen {
 			// where the shapes start, scaled with the element; a redraw moves by its change, keeping
 			// the element's position (and a repeat's offset)
 			final shapesScale = pixelsShapesScale(node);
+			final shapesScaleY = scaleYOf(node, macro _s);
 			redrawBody.push(macro {
 				$fieldRef.tile = _pl.tile;
 				$fieldRef.data = _pl.data;
 				$fieldRef.width = _pl.tile.width;
 				$fieldRef.height = _pl.tile.height;
 				final _s:Float = $shapesScale;
-				$fieldRef.moveShapesTo(_minX * _s, _minY * _s);
+				$fieldRef.moveShapesTo(_minX * _s, _minY * $shapesScaleY);
 			});
 
 			// Ctor body — same draw block, then assigns the fresh _pl to $fieldRef (first-time init).
@@ -8544,13 +8576,14 @@ class ProgrammableCodeGen {
 		// Scale
 		if (node.scale != null) {
 			final scaleExpr = rvToExpr(node.scale);
+			final scaleYExpr = scaleYOf(node, macro s);
 			final scaleUpdateExpr = macro {
 				final s = $scaleExpr;
 				$parentRef.scaleX = s;
-				$parentRef.scaleY = s;
+				$parentRef.scaleY = $scaleYExpr;
 			};
 			ctorExprs.push(scaleUpdateExpr);
-			final scaleRefs = collectParamRefs(node.scale);
+			final scaleRefs = scaleRefsOf(node);
 			if (scaleRefs.length > 0)
 				expressionUpdates.push({fieldName: metaField, updateExpr: scaleUpdateExpr, paramRefs: scaleRefs});
 		}
@@ -8669,16 +8702,20 @@ class ProgrammableCodeGen {
 		if (node.scale != null) {
 			final saveField = "_applyOrigScale_" + applyIdx;
 			fields.push(makeField(saveField, FVar(macro :Float, null), [APrivate], pos));
+			final saveFieldY = "_applyOrigScaleY_" + applyIdx;
+			fields.push(makeField(saveFieldY, FVar(macro :Float, null), [APrivate], pos));
 			ctorExprs.push(macro $p{["this", saveField]} = $parentRef.scaleX);
+			ctorExprs.push(macro $p{["this", saveFieldY]} = $parentRef.scaleY);
 			final scaleExpr = rvToExpr(node.scale);
+			final scaleYExpr = scaleYOf(node, macro s);
 			applyExprs.push(macro {
 				final s = $scaleExpr;
 				$parentRef.scaleX = s;
-				$parentRef.scaleY = s;
+				$parentRef.scaleY = $scaleYExpr;
 			});
 			revertExprs.push(macro {
 				$parentRef.scaleX = $p{["this", saveField]};
-				$parentRef.scaleY = $p{["this", saveField]};
+				$parentRef.scaleY = $p{["this", saveFieldY]};
 			});
 		}
 
@@ -8784,7 +8821,10 @@ class ProgrammableCodeGen {
 					expressionUpdates.push({fieldName: parentField, updateExpr: macro { $saveExpr; this._applyDirty = true; }, paramRefs: refs});
 			}
 			if (node.alpha != null) resaveOn(parentNode.alpha, macro $p{["this", "_applyOrigAlpha_" + applyIdx]} = $parentRef.alpha);
-			if (node.scale != null) resaveOn(parentNode.scale, macro $p{["this", "_applyOrigScale_" + applyIdx]} = $parentRef.scaleX);
+			if (node.scale != null) {
+				resaveOn(parentNode.scale, macro { $p{["this", "_applyOrigScale_" + applyIdx]} = $parentRef.scaleX; $p{["this", "_applyOrigScaleY_" + applyIdx]} = $parentRef.scaleY; });
+				resaveOn(parentNode.scaleY, macro $p{["this", "_applyOrigScaleY_" + applyIdx]} = $parentRef.scaleY);
+			}
 			if (node.rotation != null) resaveOn(parentNode.rotation, macro $p{["this", "_applyOrigRotation_" + applyIdx]} = $parentRef.rotation);
 			if (node.filter != null) {
 				final filterRefs:Array<String> = [];
@@ -8811,6 +8851,7 @@ class ProgrammableCodeGen {
 		final valueRefs:Array<String> = [];
 		if (node.alpha != null) collectParamRefsImpl(node.alpha, valueRefs);
 		if (node.scale != null) collectParamRefsImpl(node.scale, valueRefs);
+		if (node.scaleY != null) collectParamRefsImpl(node.scaleY, valueRefs);
 		if (node.rotation != null) collectParamRefsImpl(node.rotation, valueRefs);
 		if (node.tint != null) collectParamRefsImpl(node.tint, valueRefs);
 		if (node.filter != null) collectFilterParamRefsImpl(node.filter, valueRefs);
@@ -8963,8 +9004,13 @@ class ProgrammableCodeGen {
 					_fb.setFrame(_frame, $axExpr, $ayExpr);
 					$fieldRef = _fb;
 				});
-			} else
+			} else if (node.flipX == true || node.flipY == true)
+				block.push(macro $fieldRef = new bh.base.FramedBitmap(tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr)));
+			else
 				block.push(macro $fieldRef = new h2d.Bitmap(tile.sub(0, 0, tile.width, tile.height, $dxExpr, $dyExpr)));
+			// `flipX:` / `flipY:`: its picture mirrored where it is drawn (tiles set later too), as the builder's
+			if (node.flipX == true || node.flipY == true)
+				block.push(macro (cast $fieldRef : bh.base.FramedBitmap).setMirror($v{node.flipX == true}, $v{node.flipY == true}));
 			if (groundExpr != null) block.push(groundExpr);
 			createExprs.push(macro $b{block});
 		}
@@ -9147,11 +9193,11 @@ class ProgrammableCodeGen {
 		// maxWidth — divide by scale to match builder behavior (alignment is calculated pre-scale).
 		// A $param-dependent scale cannot be resolved statically: emit the runtime scale
 		// expression as the divisor instead of silently baking 1.0.
-		final staticScale:Null<Float> = node.scale != null ? resolveRVStatic(node.scale) : 1.0;
+		final staticScale:Null<Float> = node.scale != null ? absOrNull(resolveRVStatic(node.scale)) : 1.0;
 		final scaleDivExpr:Expr = if (staticScale != null) {
 			final sv:Float = staticScale;
 			macro $v{sv};
-		} else rvToExpr(node.scale);
+		} else macro Math.abs(${rvToExpr(node.scale)});
 		switch (textDef.textAlignWidth) {
 			case TAWValue(value):
 				final staticVal = resolveRVStatic(value);
@@ -9251,12 +9297,19 @@ class ProgrammableCodeGen {
 						final wExpr2 = rvToExpr(w);
 						fitWidthExpr = macro $wExpr2 / $scaleDivExpr;
 					}
-					if (hStatic != null && staticScale != null) {
-						final adj:Float = hStatic / staticScale;
+					// a box's height over the y scale (`scale: sx, sy`), as the builder's
+					final scaleYRV = node.scaleY;
+					final staticScaleY:Null<Float> = scaleYRV != null ? absOrNull(resolveRVStatic(scaleYRV)) : staticScale;
+					final scaleDivYExpr:Expr = scaleYRV == null ? scaleDivExpr : (staticScaleY != null ? {
+						final sv:Float = staticScaleY;
+						macro $v{sv};
+					} : macro Math.abs(${rvToExpr(scaleYRV)}));
+					if (hStatic != null && staticScaleY != null) {
+						final adj:Float = hStatic / staticScaleY;
 						fitHeightExpr = macro $v{adj};
 					} else {
 						final hExpr2 = rvToExpr(h);
-						fitHeightExpr = macro $hExpr2 / $scaleDivExpr;
+						fitHeightExpr = macro $hExpr2 / $scaleDivYExpr;
 					}
 			}
 
@@ -9296,7 +9349,7 @@ class ProgrammableCodeGen {
 			default:
 		}
 		if (node.scale != null && (widthUpdate != null || autoFitCall != null))
-			for (r in collectParamRefs(node.scale)) boxParamRefs.push(r);
+			for (r in scaleRefsOf(node)) boxParamRefs.push(r);
 		if (boxParamRefs.length > 0) {
 			final steps:Array<Expr> = [];
 			if (widthUpdate != null) steps.push(widthUpdate);
@@ -9716,6 +9769,8 @@ class ProgrammableCodeGen {
 				collectConditionValueRefs(inner, refs);
 			case CoAnyOf(inner):
 				for (v in inner) collectConditionValueRefs(v, refs);
+			case CoTrue(expr):
+				collectParamRefsImpl(expr, refs);
 			default:
 		}
 	}
@@ -9841,6 +9896,13 @@ class ProgrammableCodeGen {
 			case CoNot(inner):
 				final innerExpr = condValueToExpr(inner, paramExpr, paramName);
 				macro !($innerExpr);
+
+			case CoTrue(expr):
+				// A comparison of loop variables and numbers: the loop variables are substituted
+				// (unrolled) or the runtime loop's locals, as in any other expression (rvToExpr gives
+				// a comparison as 1 or 0)
+				final e = rvToExpr(expr);
+				macro($e != 0);
 
 			case CoAnyOf(values):
 				if (values.length == 0) {
@@ -11588,6 +11650,8 @@ class ProgrammableCodeGen {
 				collectConditionalValueParamRefs(inner, refs);
 			case CoAnyOf(values):
 				for (v in values) collectConditionalValueParamRefs(v, refs);
+			case CoTrue(expr):
+				collectParamRefsImpl(expr, refs);
 			default:
 		}
 	}
@@ -11765,6 +11829,7 @@ class ProgrammableCodeGen {
 			// Standard properties
 			if (node.pos != null) collectCoordinateParamRefs(node.pos, refs);
 			value(node.scale);
+			value(node.scaleY);
 			value(node.rotation);
 			value(node.alpha);
 			value(node.tint);

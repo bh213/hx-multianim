@@ -288,6 +288,8 @@ private typedef GroundTransition = {
 	final format:AutotileFormat;
 	final where:Array<Array<Int>>;
 	final mask:Array<Array<Int>>;
+	/** The mask starts a position up and left of the pass (`ignore: none`, `transitionMask`). **/
+	final ringed:Bool;
 }
 
 /**
@@ -706,6 +708,15 @@ class TileMap extends h2d.Object {
 	final clipHalf:Array<Float> = [];
 	// the longest `span` of the tileset's rises (`maxSpan`), from `setSource`
 	var riseSpan = 0;
+	// each rise's ends and wedges, every piece in reading order (empty: none), as `tileset.rises`; whether
+	// its cells are numbered along their run (a middle of several, a left end of several); the most
+	// pieces any end or wedge has (how far along a run one cell's piece or wedge reaches)
+	var riseLefts:Array<Array<String>> = [];
+	var riseRights:Array<Array<String>> = [];
+	var riseOuterLefts:Array<Array<String>> = [];
+	var riseOuterRights:Array<Array<String>> = [];
+	var riseNumbered:Array<Bool> = [];
+	var riseEnds = 1;
 	// the cells around one an autotile's piece is worked out from, for its shape
 	final pieceMask:Array<Array<Int>> = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 	// A combination's key: its sources' indices in a mixed radix (terrain, rise, each layer's
@@ -724,7 +735,8 @@ class TileMap extends h2d.Object {
 	var edgeNames:Array<String> = [];
 	// Per transition (as `tileset.transitions`), once a source: the index of the terrain it is drawn
 	// toward (-1 for none), and by terrain index whether it counts as the transition's own (`ignore:`),
-	// null for a transition that ignores none
+	// after them whether `none` does (the map's edge and its cells of no terrain), null for a
+	// transition with no `ignore:`
 	var transitionFrom:Array<Int> = [];
 	var transitionIgnored:Array<Null<Array<Bool>>> = [];
 	// How many cells past its anchor's an object of a layer draws (its footprint and its image),
@@ -871,6 +883,17 @@ class TileMap extends h2d.Object {
 		riseSpan = 0;
 		for (r in tileset.rises)
 			if (r.span > riseSpan) riseSpan = r.span;
+		inline function piecesOf(several:Null<Array<String>>, one:Null<String>):Array<String>
+			return several != null ? several : one != null ? [one] : [];
+		riseLefts = [for (r in tileset.rises) piecesOf(r.lefts, r.left)];
+		riseRights = [for (r in tileset.rises) piecesOf(r.rights, r.right)];
+		riseOuterLefts = [for (r in tileset.rises) piecesOf(r.outerLefts, r.outerLeft)];
+		riseOuterRights = [for (r in tileset.rises) piecesOf(r.outerRights, r.outerRight)];
+		riseNumbered = [for (i in 0...tileset.rises.length) tileset.rises[i].sides.length > 1 || riseLefts[i].length > 1];
+		riseEnds = 1;
+		for (list in [riseLefts, riseRights, riseOuterLefts, riseOuterRights])
+			for (pieces in list)
+				if (pieces.length > riseEnds) riseEnds = pieces.length;
 		for (k in 0...fromCache.length)
 			fromCache[k] = null;
 		// the rises' metadata, then the ramps', a ramp's at `rises.length` + its index (`sideRises`),
@@ -911,7 +934,7 @@ class TileMap extends h2d.Object {
 		transitionFrom = [for (t in tileset.transitions) terrainIndexOf(t.from)];
 		transitionIgnored = [
 			for (t in tileset.transitions)
-				t.ignore == null || t.ignore.length == 0 ? null : [for (terrain in tileset.terrains) t.ignore.contains(terrain.name)]
+				t.ignore == null || t.ignore.length == 0 ? null : [for (terrain in tileset.terrains) t.ignore.contains(terrain.name)].concat([t.ignore.contains("none")])
 		];
 		animClocks = [
 			for (t in tileset.terrains)
@@ -3541,7 +3564,8 @@ class TileMap extends h2d.Object {
 	function touchRises(cx:Int, cy:Int):Void {
 		// a cut reads the cells round its corner, a 2:1 one the cell beside it, and the inner corners
 		// between cuts are drawn as the middle
-		final span = maxSpan();
+		// an end or a wedge of several pieces reaches as many cells along its run
+		final span = maxSpan() > riseEnds ? maxSpan() : riseEnds;
 		final reach = (bridgeSpan > span ? bridgeSpan : span) + (cutDefs.length > 0 ? 3 : 1);
 		touch(cx, cy, reach);
 		for (rise in tileset.rises) {
@@ -4327,12 +4351,31 @@ class TileMap extends h2d.Object {
 		The mask transition `ti`'s autotile is indexed over: its terrain's own (`own`, `autotileMask`),
 		and for a transition with `ignore:` the cells of the terrains it ignores too, so its edge faces
 		the terrain it is drawn toward and none of them. Made once a pass, as the terrains' masks are.
+		With `ignore: none` its cells of no terrain and the map's edge as well, the mask a position wider
+		on every side (`transitionGroup` and `placeAutotileTile` read it so).
 	**/
 	function transitionMask(ti:Int, own:Array<Array<Int>>):Array<Array<Int>> {
 		final ignored = transitionIgnored[ti];
 		if (ignored == null)
 			return own;
 		var mask = passTransitionMasks[ti];
+		if (mask == null && ignoresNone(ti)) {
+			// `ignore: none`: a position more on every side, its [0][0] up and left of the pass's corner, so
+			// the map's edge counts as own too (outside the map, 1; inside it but outside the pass, 0 as
+			// in every pass mask)
+			mask = [];
+			for (cy in passRect.y0 - 1...passRect.y1 + 1) {
+				final row:Array<Int> = [];
+				for (cx in passRect.x0 - 1...passRect.x1 + 1) {
+					final inPass = cx >= passRect.x0 && cx < passRect.x1 && cy >= passRect.y0 && cy < passRect.y1;
+					final t = inPass ? terrainIndex[cy * width + cx] : -1;
+					row.push(!inside(cx, cy)
+						|| (inPass && (Autotile.isFilled(own, cx - passRect.x0, cy - passRect.y0) || t < 0 || ignored[t])) ? 1 : 0);
+				}
+				mask.push(row);
+			}
+			passTransitionMasks[ti] = mask;
+		}
 		if (mask == null) {
 			mask = gridOver(passRect);
 			for (cy in passRect.y0...passRect.y1) {
@@ -4346,6 +4389,27 @@ class TileMap extends h2d.Object {
 			passTransitionMasks[ti] = mask;
 		}
 		return mask;
+	}
+
+	/** Whether transition `ti` says `ignore: none`: its mask then has a ring outside the pass (`transitionMask`). **/
+	inline function ignoresNone(ti:Int):Bool {
+		final ignored = transitionIgnored[ti];
+		return ignored != null && ignored[ignored.length - 1];
+	}
+
+	/**
+		Transition `ti`'s autotile over its mask (`transitionMask` of `own`) at the positions `where` (the
+		pass's corner its `[0][0]`), drawn for terrain `i`.
+	**/
+	function transitionGroup(ti:Int, autotile:String, own:Array<Array<Int>>, where:Array<Array<Int>>, i:Int):h2d.TileGroup {
+		final mask = transitionMask(ti, own);
+		if (!ignoresNone(ti))
+			return autotileGroup(autotile, mask, where, passRect.x0, passRect.y0, i);
+		// the mask starts a position up and left of the pass: the positions are moved with it
+		final ringed:Array<Array<Int>> = [EMPTY_ROW];
+		for (row in where)
+			ringed.push(row.length == 0 ? EMPTY_ROW : [0].concat(row));
+		return autotileGroup(autotile, mask, ringed, passRect.x0 - 1, passRect.y0 - 1, i);
 	}
 
 	/** Terrain `i`'s cells and those of every terrain above it, within the pass. **/
@@ -4528,7 +4592,7 @@ class TileMap extends h2d.Object {
 					final positions = positionsOf(c, format);
 					final where = withoutJoined(meetingPositions(i, transitionFrom[ti], format, positions, transitionIgnored[ti]), i, format, positions);
 					if (where != null)
-						partOf(c, i).addChild(autotileGroup(t.autotiles[0], transitionMask(ti, autotileMask(i, format)), where, passRect.x0, passRect.y0, i));
+						partOf(c, i).addChild(transitionGroup(ti, t.autotiles[0], autotileMask(i, format), where, i));
 				}
 				continue;
 			}
@@ -4570,7 +4634,7 @@ class TileMap extends h2d.Object {
 					}
 					final where = meeting[ti][fi];
 					if (where != null)
-						frame.addChild(autotileGroup(autotile, transitionMask(tIndex, mask), where, passRect.x0, passRect.y0, i));
+						frame.addChild(transitionGroup(tIndex, autotile, mask, where, i));
 				}
 				frameGroups.push(frame);
 			}
@@ -4635,7 +4699,7 @@ class TileMap extends h2d.Object {
 					final meets = where != null ? rowOnly(where, cy) : null;
 					if (meets != null) {
 						final tIndex = transitionIndices[n];
-						frame.addChild(autotileGroup(tileset.transitions[tIndex].autotiles[k], transitionMask(tIndex, mask), meets, passRect.x0, passRect.y0, i));
+						frame.addChild(transitionGroup(tIndex, tileset.transitions[tIndex].autotiles[k], mask, meets, i));
 					}
 				}
 				frameObjects.push(frame);
@@ -4999,7 +5063,7 @@ class TileMap extends h2d.Object {
 			if (!after)
 				after = faceGoesOn(cx, cy, direction, 1, k);
 		}
-		return sidePiece(rise, before, after, along);
+		return sidePiece(rise, riseLefts[index], riseRights[index], before, after, along, after ? 1 : 0);
 	}
 
 	/**
@@ -5246,7 +5310,7 @@ class TileMap extends h2d.Object {
 						final tf = tiles.autotileFormat(t.autotiles[0]);
 						final meeting = withoutJoined(meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]), i, tf, positionsOf(c, tf));
 						if (meeting != null)
-							transitions.push({autotiles: [t.autotiles[0]], format: tf, where: meeting, mask: transitionMask(ti, autotileMask(i, tf))});
+							transitions.push({autotiles: [t.autotiles[0]], format: tf, where: meeting, mask: transitionMask(ti, autotileMask(i, tf)), ringed: ignoresNone(ti)});
 					}
 				}
 				plans.push({terrain: i, frames: frames, autotiles: [], format: Blob47, mask: null, where: null, transitions: transitions});
@@ -5271,7 +5335,7 @@ class TileMap extends h2d.Object {
 					final tf = tiles.autotileFormat(t.autotiles[0]);
 					final meeting = withoutJoined(meetingPositions(i, transitionFrom[ti], tf, positionsOf(c, tf), transitionIgnored[ti]), i, tf, positionsOf(c, tf));
 					if (meeting != null)
-						transitions.push({autotiles: t.autotiles, format: tf, where: meeting, mask: transitionMask(ti, mask)});
+						transitions.push({autotiles: t.autotiles, format: tf, where: meeting, mask: transitionMask(ti, mask), ringed: ignoresNone(ti)});
 				}
 			}
 			plans.push({
@@ -5305,7 +5369,7 @@ class TileMap extends h2d.Object {
 			groups.add(grid.frameX(cx, cy, f.width) + terrainOffsetX[plan.terrain], grid.frameY(cx, cy, f.height) - up + terrainOffsetY[plan.terrain], f.tile);
 			for (t in plan.transitions)
 				if (Autotile.isFilled(t.where, cx - passRect.x0, cy - passRect.y0))
-					placeAutotileTile(t.autotiles[0], t.format, t.mask, cx, cy, groups, up, plan.terrain, -1);
+					placeAutotileTile(t.autotiles[0], t.format, t.mask, cx, cy, groups, up, plan.terrain, -1, 1, 0, t.ringed);
 			return;
 		}
 		final where = plan.where;
@@ -5323,23 +5387,26 @@ class TileMap extends h2d.Object {
 			for (t in plan.transitions)
 				if (Autotile.isFilled(t.where, cx - ox, cy - oy))
 					placeAutotileTile(t.autotiles[k < t.autotiles.length ? k : t.autotiles.length - 1], t.format, t.mask, cx, cy, groups, up, plan.terrain,
-						frame, count);
+						frame, count, 0, t.ringed);
 		}
 	}
 
 	/**
 		The tile an autotile draws at a position over a pass's mask, put on the grid as `buildAutotile`
 		puts it; frame `frame` of `frames` of terrain `terrain`'s animation, or a still tile (`frame` -1).
+		A `ringed` mask starts a position up and left of the pass (`transitionMask` with `ignore: none`).
 	**/
 	function placeAutotileTile(name:String, format:AutotileFormat, mask:Array<Array<Int>>, cx:Int, cy:Int, groups:TileSink, up:Float, terrain:Int, frame:Int,
-			frames = 1, mouth = 0):Void {
-		final lx = cx - passRect.x0;
-		final ly = cy - passRect.y0;
+			frames = 1, mouth = 0, ringed = false):Void {
+		final ox = ringed ? passRect.x0 - 1 : passRect.x0;
+		final oy = ringed ? passRect.y0 - 1 : passRect.y0;
+		final lx = cx - ox;
+		final ly = cy - oy;
 		final index = switch format {
 			case Corner: Autotile.getCornerIndex(mask, lx, ly);
 			case Cross: Autotile.getCrossIndex(Autotile.getNeighborMask8(mask, lx, ly));
 			case Blob47: Autotile.getBlob47Index(Autotile.getNeighborMask8(mask, lx, ly));
-			case Hex64: Autotile.getHexIndex(mask, lx, ly, grid, passRect.x0, passRect.y0) | mouth;
+			case Hex64: Autotile.getHexIndex(mask, lx, ly, grid, ox, oy) | mouth;
 			// on the isometric grid too: N, E, S and W are the grid's, the diamond's four edges
 			case Connect16: Autotile.getConnect16Index(mask, lx, ly);
 		};
@@ -5505,7 +5572,8 @@ class TileMap extends h2d.Object {
 		`none`, which the map's edge counts as). A terrain `ignored` says (by index, a transition's
 		`ignore:`) is neither: it neither stops a position nor makes one, so a cell of `i` that touches
 		`from` and an ignored terrain still meets `from`, and one with no cell of `i` (or above) about
-		it does not. Null when there is no such position.
+		it does not; its last entry says the same of `none` (the map's edge and its cells of no terrain,
+		`ignore: none`). Null when there is no such position.
 	**/
 	function meetingPositions(i:Int, from:Int, format:AutotileFormat, r:CellRect, ?ignored:Array<Bool>):Null<Array<Array<Int>>> {
 		// a cell a layer cell joins a terrain on counts as that terrain, so no edge is drawn facing it
@@ -5533,7 +5601,7 @@ class TileMap extends h2d.Object {
 						insideCount++;
 					else if (t == from)
 						outsideCount++;
-					else if (ignored == null || t < 0 || !ignored[t])
+					else if (ignored == null || !ignored[t < 0 ? ignored.length - 1 : t])
 						other = true;
 				}
 				if (hexGrid && !corner) {
@@ -5733,6 +5801,8 @@ class TileMap extends h2d.Object {
 			return;
 		}
 		final span = maxSpan();
+		// along the run, as far as a wedge of several cells reaches past its end
+		final spanAlong = span > riseEnds ? span : riseEnds;
 		for (ti in 0...towardNames.length) {
 			final step = towardStep(towardNames[ti]);
 			final dx = step.dx;
@@ -5744,8 +5814,8 @@ class TileMap extends h2d.Object {
 			final alongX = px == 1;
 			final a0 = alongX ? c.rect.y0 - span : c.rect.x0 - span;
 			final a1 = alongX ? c.rect.y1 + span : c.rect.x1 + span;
-			final b0 = alongX ? c.rect.x0 - span : c.rect.y0 - span;
-			final b1 = alongX ? c.rect.x1 + span : c.rect.y1 + span;
+			final b0 = alongX ? c.rect.x0 - spanAlong : c.rect.y0 - spanAlong;
+			final b1 = alongX ? c.rect.x1 + spanAlong : c.rect.y1 + spanAlong;
 			final lines = alongX ? height : width;
 			for (a in a0...a1) {
 				if (a < 0 || a >= lines)
@@ -5777,14 +5847,16 @@ class TileMap extends h2d.Object {
 						next = riseIndexAt(cx + px, cy + py, ti, dx, dy);
 					final after = next == index;
 					final before = known ? previous == index : inside(cx - px, cy - py) && riseIndexAt(cx - px, cy - py, ti, dx, dy) == index;
-					// how far along the run the cell is, for a middle of several taken in turn
+					// how far along the run the cell is, for a middle of several taken in turn or a left end
+					// of several pieces (else 1 past its first cell: the left end's piece is on that alone)
+					final numbered = riseNumbered[index];
 					if (!before)
 						along = 0;
 					else if (known)
 						along++;
 					else
-						along = rise.sides.length > 1 ? runAlong(slot, b, index, cx, cy, px, py, ti) : 0;
-					if (rise.sides.length > 1) {
+						along = numbered ? runAlong(slot, b, index, cx, cy, px, py, ti) : 1;
+					if (numbered) {
 						runVersion[slot] = rowsVersion;
 						runIndex[slot] = index;
 						runStart[slot] = b - along;
@@ -5814,6 +5886,20 @@ class TileMap extends h2d.Object {
 							innerLast = corner == INNER_CORNER;
 						}
 					}
+					// ends of several pieces: how many cells of the run come after this one (as far as
+					// either end reaches; 1 for any when neither has several), and whether the run's
+					// first or last cell stops against higher ground, read from a cell near it
+					final lefts = riseLefts[index];
+					final rights = riseRights[index];
+					final ends = lefts.length > rights.length ? lefts.length : rights.length;
+					var ahead = after ? 1 : 0;
+					if (after && ends > 1)
+						while (ahead < ends && riseIndexAt(cx + px * (ahead + 1), cy + py * (ahead + 1), ti, dx, dy) == index)
+							ahead++;
+					if (before && along < lefts.length && rise.innerLeft != null)
+						innerFirst = cornerAt(cx - px * along, cy - py * along, cx - px * (along + 1), cy - py * (along + 1), dx, dy) == INNER_CORNER;
+					if (after && ahead < rights.length && rise.innerRight != null)
+						innerLast = cornerAt(cx + px * ahead, cy + py * ahead, cx + px * (ahead + 1), cy + py * (ahead + 1), dx, dy) == INNER_CORNER;
 					var frames:Null<Array<MapFrame>> = null;
 					// drawn over the piece on each cell of the span: a flight's ends beside lower ground
 					// (`outerLeft`/`outerRight`), a side's cells beside a flight (`besideLeft`/`besideRight`)
@@ -5860,7 +5946,7 @@ class TileMap extends h2d.Object {
 								frames = pieceFramesOf(faces[v % CUT_RUN]);
 						}
 					}
-					final role = risePieceCollide[index] != null ? sideRoleOf(rise, before, after, innerFirst, innerLast) : -1;
+					final role = risePieceCollide[index] != null ? sideRoleOf(rise, lefts.length, rights.length, before, after, along, ahead, innerFirst, innerLast) : -1;
 					for (k in 0...rise.span) {
 						final sx = cx + dx * (k + 1);
 						final sy = cy + dy * (k + 1);
@@ -5890,7 +5976,7 @@ class TileMap extends h2d.Object {
 						// drawn; the cell is, by `drawLayers`, and the run goes on past it as if whole
 						if (groups != null && !(hasSideCells && sideCellOver(sy * width + sx))) {
 							if (frames == null)
-								frames = pieceFramesOf(sidePiece(rise, before, after, along, innerFirst, innerLast));
+								frames = pieceFramesOf(sidePiece(rise, lefts, rights, before, after, along, ahead, innerFirst, innerLast));
 							final f = frames[k < frames.length ? k : frames.length - 1];
 							groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
 							addOverlayFrame(groups, overLeft, k, sx, sy);
@@ -6061,6 +6147,7 @@ class TileMap extends h2d.Object {
 		The wedges a scan noted, over `span` cells from the cell past a run's end, as a side is: on
 		the cells of the chunk that stand lower than the top and that no side covers (another side
 		wins), noted in `sides` and `sideRises` as the side's own, drawn into `groups` when given one.
+		A wedge of several pieces goes on outward along the run's line, a piece a cell.
 	**/
 	function drawWedges(c:Chunk, groups:Null<TileGroups>):Void {
 		for (w in 0...wedgeCount) {
@@ -6072,29 +6159,39 @@ class TileMap extends h2d.Object {
 			final top = wedges[at + 4];
 			final index = wedges[at + 5];
 			final rise = tileset.rises[index];
-			final piece = wedges[at + 6] == 0 ? rise.outerLeft : rise.outerRight;
-			if (piece == null)
-				continue;
-			var frames:Null<Array<MapFrame>> = null;
-			for (k in 0...rise.span) {
-				final sx = bx + dx * (k + 1);
-				final sy = by + dy * (k + 1);
-				if (!inside(sx, sy))
+			final left = wedges[at + 6] == 0;
+			final pieces = left ? riseOuterLefts[index] : riseOuterRights[index];
+			// several pieces across: from the cell beside the run outward along its line (the left
+			// wedge's in reading order, so its last first), while the ground there stands lower than the top
+			final ox = dy != 0 ? (left ? -1 : 1) : 0;
+			final oy = dx != 0 ? (left ? -1 : 1) : 0;
+			for (j in 0...pieces.length) {
+				final baseX = bx + ox * j;
+				final baseY = by + oy * j;
+				if (j > 0 && (!inside(baseX, baseY) || levelIndex[baseY * width + baseX] >= top))
 					break;
-				if (sx < c.rect.x0 || sx >= c.rect.x1 || sy < c.rect.y0 || sy >= c.rect.y1)
-					continue;
-				final i = sy * width + sx;
-				if (seenLevel(i) >= top || sides[i] != 0)
-					continue;
-				if (groups != null && !(hasSideCells && sideCellOver(i))) {
-					if (frames == null)
-						frames = pieceFramesOf(piece);
-					final f = frames[k < frames.length ? k : frames.length - 1];
-					groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
+				final piece = pieces[left ? pieces.length - 1 - j : j];
+				var frames:Null<Array<MapFrame>> = null;
+				for (k in 0...rise.span) {
+					final sx = baseX + dx * (k + 1);
+					final sy = baseY + dy * (k + 1);
+					if (!inside(sx, sy))
+						break;
+					if (sx < c.rect.x0 || sx >= c.rect.x1 || sy < c.rect.y0 || sy >= c.rect.y1)
+						continue;
+					final i = sy * width + sx;
+					if (seenLevel(i) >= top || sides[i] != 0)
+						continue;
+					if (groups != null && !(hasSideCells && sideCellOver(i))) {
+						if (frames == null)
+							frames = pieceFramesOf(piece);
+						final f = frames[k < frames.length ? k : frames.length - 1];
+						groups.add(grid.frameX(sx, sy, f.width), grid.frameY(sx, sy, f.height), f.tile);
+					}
+					sides[i] = wedges[at + 7];
+					sideRises[i] = index;
+					sideRole[i] = left ? 4 : 5;
 				}
-				sides[i] = wedges[at + 7];
-				sideRises[i] = index;
-				sideRole[i] = wedges[at + 6] == 0 ? 4 : 5;
 			}
 		}
 		wedgeCount = 0;
@@ -6253,8 +6350,8 @@ class TileMap extends h2d.Object {
 	}
 
 	/**
-		The piece of a side a cell takes: its ends (`left` the run's first, left or top; `right` its
-		last; `innerLeft`/`innerRight` in their place where that end stops against higher ground,
+		The piece of a side a cell takes: its ends (`left` the run's first, left or top, or its first
+		cells for several pieces; `right` its last, or its last cells; `endOf`; `innerLeft`/`innerRight` in their place where that end stops against higher ground,
 		`innerFirst`/`innerLast`), or a side one cell wide (`singleInnerLeft`/`singleInnerRight`/
 		`singleInner` where one end or both stop so), where the rise names them; else its middle,
 		the one whose turn it is `along` the run when the rise has several.
@@ -6265,9 +6362,7 @@ class TileMap extends h2d.Object {
 	];
 
 	/** Which of `RISE_PIECES` `sidePiece` draws on a cell (a middle of several taken in turn is `side`). **/
-	static function sideRoleOf(rise:TilesetRiseDef, before:Bool, after:Bool, innerFirst:Bool, innerLast:Bool):Int {
-		if (before && after)
-			return 0;
+	static function sideRoleOf(rise:TilesetRiseDef, lefts:Int, rights:Int, before:Bool, after:Bool, along:Int, ahead:Int, innerFirst:Bool, innerLast:Bool):Int {
 		if (!before && !after) {
 			if (innerFirst && innerLast && rise.singleInner != null)
 				return 10;
@@ -6283,22 +6378,63 @@ class TileMap extends h2d.Object {
 				return 7;
 			return 0;
 		}
-		if (before)
-			return innerLast && rise.innerRight != null ? 7 : rise.right != null ? 2 : 0;
-		return innerFirst && rise.innerLeft != null ? 6 : rise.left != null ? 1 : 0;
+		return switch endOf(rise, lefts, rights, along, ahead, innerFirst, innerLast) {
+			case END_INNER_LEFT: 6;
+			case END_LEFT: 1;
+			case END_INNER_RIGHT: 7;
+			case END_RIGHT: 2;
+			default: 0;
+		};
 	}
 
-	function sidePiece(rise:TilesetRiseDef, before:Bool, after:Bool, along:Int, innerFirst = false, innerLast = false):String {
-		final innerLeft:Null<String> = innerFirst ? rise.innerLeft : null;
-		final innerRight:Null<String> = innerLast ? rise.innerRight : null;
-		final piece:Null<String> = if (before && after) null else if (!before && !after) {
+	static inline final END_NONE = 0;
+	static inline final END_LEFT = 1;
+	static inline final END_INNER_LEFT = 2;
+	static inline final END_RIGHT = 3;
+	static inline final END_INNER_RIGHT = 4;
+
+	/**
+		Which end of a run of two cells or more a cell is in, `along` cells from its first and `ahead`
+		from its last: the left end's first `lefts` cells (its first alone, `innerLeft`, where the run
+		starts against higher ground and the rise has that piece), the right end's last `rights` (so
+		at its end); a cell both could take the nearer end's, the left on a tie; else none, a middle.
+	**/
+	static function endOf(rise:TilesetRiseDef, lefts:Int, rights:Int, along:Int, ahead:Int, innerFirst:Bool, innerLast:Bool):Int {
+		final innerLeft = innerFirst && rise.innerLeft != null;
+		final innerRight = innerLast && rise.innerRight != null;
+		final leftZone = innerLeft ? 1 : lefts;
+		final rightZone = innerRight ? 1 : rights;
+		if (along < leftZone && (along <= ahead || ahead >= rightZone))
+			return innerLeft ? END_INNER_LEFT : END_LEFT;
+		if (ahead < rightZone)
+			return innerRight ? END_INNER_RIGHT : END_RIGHT;
+		return END_NONE;
+	}
+
+	function sidePiece(rise:TilesetRiseDef, lefts:Array<String>, rights:Array<String>, before:Bool, after:Bool, along:Int, ahead:Int, innerFirst = false,
+			innerLast = false):String {
+		if (!before && !after) {
+			final innerLeft:Null<String> = innerFirst ? rise.innerLeft : null;
+			final innerRight:Null<String> = innerLast ? rise.innerRight : null;
 			final inner:Null<String> = innerFirst && innerLast ? rise.singleInner : innerFirst ? rise.singleInnerLeft : innerLast ? rise.singleInnerRight : null;
-			inner ?? rise.single ?? innerLeft ?? innerRight;
-		} else if (before) innerRight ?? rise.right else innerLeft ?? rise.left;
-		if (piece != null)
-			return piece;
-		// the run's first cell is its left end, so the first middle is the cell after it
-		final turn = rise.left != null && along > 0 ? along - 1 : along;
+			final piece:Null<String> = inner ?? rise.single ?? innerLeft ?? innerRight;
+			if (piece != null)
+				return piece;
+		} else {
+			// a cell with the run before it is past its first, whether or not it was numbered (`along` 0 off the square grid)
+			final at = before && along == 0 ? 1 : along;
+			final piece:Null<String> = switch endOf(rise, lefts.length, rights.length, at, ahead, innerFirst, innerLast) {
+				case END_INNER_LEFT: rise.innerLeft;
+				case END_LEFT: lefts[at];
+				case END_INNER_RIGHT: rise.innerRight;
+				case END_RIGHT: rights[rights.length - 1 - ahead];
+				default: null;
+			};
+			if (piece != null)
+				return piece;
+		}
+		// the run's first cells are its left end, so the first middle is the cell after them
+		final turn = along >= lefts.length ? along - lefts.length : along;
 		return rise.sides[turn % rise.sides.length];
 	}
 

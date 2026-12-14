@@ -63,6 +63,8 @@ typedef AutotileTile = {
 	/** The frame's size: the tile's own, or an atlas frame's untrimmed one (`orig:`). **/
 	final width:Int;
 	final height:Int;
+	/** The tile turned half round in its frame (both flips), made the first time `getAutotileTile` gives it for a `rot180`. **/
+	var ?halfTurned:h2d.Tile;
 }
 
 // Place this after imports, before any class definitions
@@ -1315,6 +1317,7 @@ class IncrementalUpdateContext {
 		final refs:Array<String> = [];
 		final pos = node.pos; if (pos != null) MultiAnimBuilder.collectCoordinateParamRefs(pos, refs);
 		final scale = node.scale; if (scale != null) MultiAnimBuilder.collectParamRefs(scale, refs);
+		final scaleY = node.scaleY; if (scaleY != null) MultiAnimBuilder.collectParamRefs(scaleY, refs);
 		final rotation = node.rotation; if (rotation != null) MultiAnimBuilder.collectParamRefs(rotation, refs);
 		final alpha = node.alpha; if (alpha != null) MultiAnimBuilder.collectParamRefs(alpha, refs);
 		final tint = node.tint; if (tint != null) MultiAnimBuilder.collectParamRefs(tint, refs);
@@ -5332,7 +5335,8 @@ class MultiAnimBuilder {
 	/** A text's width to align and wrap in (`text(font, s, c, right, $w)`): at build and again when a parameter it reads changes. */
 	function applyTextAlignWidth(t:h2d.Text, textDef:TextDef, node:Node, grid:Null<GridCoordinateSystem>):Void {
 		if (textDef.textAlignWidth == null) return;
-		final scaleAdjust = if (node.scale != null) resolveAsNumber(node.scale) else 1.0;
+		// the width it is drawn at: a mirrored text (a negative x scale) as wide as an unmirrored one
+		final scaleAdjust = if (node.scale != null) Math.abs(resolveAsNumber(node.scale)) else 1.0;
 		switch textDef.textAlignWidth {
 			case TAWValue(value):
 				t.maxWidth = resolveAsNumber(value) / scaleAdjust;
@@ -5363,6 +5367,8 @@ class MultiAnimBuilder {
 		};
 		if (sized && node.scale != null)
 			collectParamRefs(node.scale, refs);
+		if (sized && node.scaleY != null)
+			collectParamRefs(node.scaleY, refs);
 	}
 
 	function applyAutoFit(t:h2d.Text, textDef:TextDef, node:Node):Void {
@@ -5370,7 +5376,10 @@ class MultiAnimBuilder {
 		final autoFitMode = textDef.autoFitMode;
 		if (autoFitFonts == null || autoFitMode == null) return;
 
-		final scaleAdjust = if (node.scale != null) resolveAsNumber(node.scale) else 1.0;
+		// the size it is drawn at on each axis (`scale: sx, sy`; a flip's negative scale as wide)
+		final scaleAdjust = if (node.scale != null) Math.abs(resolveAsNumber(node.scale)) else 1.0;
+		final scaleYRV = node.scaleY;
+		final scaleAdjustY = scaleYRV != null ? Math.abs(resolveAsNumber(scaleYRV)) : scaleAdjust;
 
 		// Determine fit constraints
 		var fitWidth:Null<Float> = null;
@@ -5380,7 +5389,7 @@ class MultiAnimBuilder {
 				fitWidth = if (t.maxWidth != null) t.maxWidth else null;
 			case AFBox(w, h) | AFFillBox(w, h):
 				fitWidth = resolveAsNumber(w) / scaleAdjust;
-				fitHeight = resolveAsNumber(h) / scaleAdjust;
+				fitHeight = resolveAsNumber(h) / scaleAdjustY;
 		}
 		if (fitWidth == null) return;
 
@@ -5439,6 +5448,10 @@ class MultiAnimBuilder {
 			case CoAnyOf(values):
 				for (cv in values) if (matchSingleCondition(cv, currentValue)) return true;
 				return false;
+			case CoTrue(expr):
+				// A comparison of loop variables and numbers (`@($b % 2 == 0)`); the key's value is
+				// in the expression already
+				return resolveAsBool(expr);
 			case CoEnums(a):
 				switch currentValue {
 					case Index(idx, v):
@@ -5762,6 +5775,8 @@ class MultiAnimBuilder {
 				collectConditionalValueParamRefs(inner, result);
 			case CoAnyOf(values):
 				for (v in values) collectConditionalValueParamRefs(v, result);
+			case CoTrue(expr):
+				collectParamRefs(expr, result);
 			default: // CoEnums, CoIndex, CoValue, CoFlag, CoAny, CoStringValue — no RV refs
 		}
 	}
@@ -6210,6 +6225,8 @@ class MultiAnimBuilder {
 						final hexCapture = MultiAnimParser.getHexCoordinateSystem(node);
 						final _nodeScale = node.scale;
 						final pixelScaleCapture:Float = _nodeScale != null ? resolveAsNumber(_nodeScale) : 1.0;
+						final _nodeScaleY = node.scaleY;
+						final pixelScaleYCapture:Float = _nodeScaleY != null ? resolveAsNumber(_nodeScaleY) : pixelScaleCapture;
 						ctx.trackExpression(() -> {
 							final result = drawPixels(shapesCapture, gridCapture, hexCapture);
 							pl.tile = result.pixelLines.tile;
@@ -6219,7 +6236,7 @@ class MultiAnimBuilder {
 							pl.height = result.pixelLines.tile.height;
 							// The shapes may start elsewhere now (a width from a param): moved by that,
 							// keeping the element's position and its repeat offset
-							pl.moveShapesTo(result.minX * pixelScaleCapture, result.minY * pixelScaleCapture);
+							pl.moveShapesTo(result.minX * pixelScaleCapture, result.minY * pixelScaleYCapture);
 						}, pxRefs, object);
 					}
 				}
@@ -6435,6 +6452,7 @@ class MultiAnimBuilder {
 		if (ctx == null) return;
 		final extRefs:Array<String> = [];
 		final _scale = node.scale; if (_scale != null) collectParamRefs(_scale, extRefs);
+		final _scaleY = node.scaleY; if (_scaleY != null) collectParamRefs(_scaleY, extRefs);
 		final _rotation = node.rotation; if (_rotation != null) collectParamRefs(_rotation, extRefs);
 		final _alpha = node.alpha; if (_alpha != null) collectParamRefs(_alpha, extRefs);
 		final _tint = node.tint; if (_tint != null) collectParamRefs(_tint, extRefs);
@@ -6691,6 +6709,7 @@ class MultiAnimBuilder {
 		}
 		// Extended property refs
 		value(node.scale);
+		value(node.scaleY);
 		value(node.rotation);
 		value(node.alpha);
 		value(node.tint);
@@ -7780,12 +7799,17 @@ class MultiAnimBuilder {
 	function addToTileGroup(node:Node, currentPos:Point, tileGroupTile:h2d.Tile, tileGroup:h2d.TileGroup) {
 		if (tileGroupTile != null) {
 			final scale = node.scale == null ? 1.0 : resolveAsNumber(node.scale);
+			final scaleYRV = node.scaleY;
+			final scaleY = scaleYRV == null ? scale : resolveAsNumber(scaleYRV);
 			tileGroup.setDefaultColor(0xFFFFFF, node.alpha != null ? resolveAsNumber(node.alpha) : 1.0);
 			if (node.filter != null && node.filter != FilterNone)
 				throw builderErrorAt(node, 'tileGroup does not support filters for ' + node.type);
 			if (node.blendMode != null && node.blendMode != MBAlpha)
 				throw builderErrorAt(node, 'tileGroup does not support blendMode other than Alpha for ' + node.type);
-			tileGroup.addTransform(currentPos.x, currentPos.y, scale, scale, 0, tileGroupTile);
+			// a bitmap's `flipX:` / `flipY:`: its picture mirrored where it is drawn, as outside a tile group
+			final drawn = node.flipX == true || node.flipY == true ? bh.base.FramedBitmap.mirrored(tileGroupTile, node.flipX == true,
+				node.flipY == true) : tileGroupTile;
+			tileGroup.addTransform(currentPos.x, currentPos.y, scale, scaleY, 0, drawn);
 		}
 	}
 
@@ -7814,6 +7838,8 @@ class MultiAnimBuilder {
 		final targetW:Float = resolveAsNumber(widthRV);
 		final targetH:Float = resolveAsNumber(heightRV);
 		final scale:Float = node.scale == null ? 1.0 : resolveAsNumber(node.scale);
+		final scaleYRV = node.scaleY;
+		final scaleY:Float = scaleYRV == null ? scale : resolveAsNumber(scaleYRV);
 
 		if (node.filter != null && node.filter != FilterNone)
 			throw builderErrorAt(node, 'tileGroup does not support filters for ' + node.type);
@@ -7836,19 +7862,19 @@ class MultiAnimBuilder {
 		// 4 corners (no stretching, rendered at native border sizes)
 		if (bl > 0 && bt > 0) {
 			final t = srcTile.sub(0, 0, bl, bt);
-			tileGroup.addTransform(px, py, scale, scale, 0, t);
+			tileGroup.addTransform(px, py, scale, scaleY, 0, t);
 		}
 		if (br > 0 && bt > 0) {
 			final t = srcTile.sub(srcTile.width - br, 0, br, bt);
-			tileGroup.addTransform(px + (targetW - br) * scale, py, scale, scale, 0, t);
+			tileGroup.addTransform(px + (targetW - br) * scale, py, scale, scaleY, 0, t);
 		}
 		if (bl > 0 && bb > 0) {
 			final t = srcTile.sub(0, srcTile.height - bb, bl, bb);
-			tileGroup.addTransform(px, py + (targetH - bb) * scale, scale, scale, 0, t);
+			tileGroup.addTransform(px, py + (targetH - bb) * scaleY, scale, scaleY, 0, t);
 		}
 		if (br > 0 && bb > 0) {
 			final t = srcTile.sub(srcTile.width - br, srcTile.height - bb, br, bb);
-			tileGroup.addTransform(px + (targetW - br) * scale, py + (targetH - bb) * scale, scale, scale, 0, t);
+			tileGroup.addTransform(px + (targetW - br) * scale, py + (targetH - bb) * scaleY, scale, scaleY, 0, t);
 		}
 
 		// A piece of the source, `sx, sy, sw, sh`, filling `w × h` at `x, y`: stretched, or repeated
@@ -7857,7 +7883,7 @@ class MultiAnimBuilder {
 			if (!tiled) {
 				final t = srcTile.sub(sx, sy, sw, sh);
 				t.scaleToSize(w, h);
-				tileGroup.addTransform(x, y, scale, scale, 0, t);
+				tileGroup.addTransform(x, y, scale, scaleY, 0, t);
 			} else {
 				var dy = 0.;
 				while (dy < h) {
@@ -7865,7 +7891,7 @@ class MultiAnimBuilder {
 					var dx = 0.;
 					while (dx < w) {
 						final pw = Math.min(sw, w - dx);
-						tileGroup.addTransform(x + dx * scale, y + dy * scale, scale, scale, 0, srcTile.sub(sx, sy, pw, ph));
+						tileGroup.addTransform(x + dx * scale, y + dy * scaleY, scale, scaleY, 0, srcTile.sub(sx, sy, pw, ph));
 						dx += sw;
 					}
 					dy += sh;
@@ -7877,15 +7903,15 @@ class MultiAnimBuilder {
 		if (srcInnerW > 0 && bt > 0 && innerW > 0)
 			fill(bl, 0, srcInnerW, bt, px + bl * scale, py, innerW, bt);
 		if (srcInnerW > 0 && bb > 0 && innerW > 0)
-			fill(bl, srcTile.height - bb, srcInnerW, bb, px + bl * scale, py + (targetH - bb) * scale, innerW, bb);
+			fill(bl, srcTile.height - bb, srcInnerW, bb, px + bl * scale, py + (targetH - bb) * scaleY, innerW, bb);
 		if (bl > 0 && srcInnerH > 0 && innerH > 0)
-			fill(0, bt, bl, srcInnerH, px, py + bt * scale, bl, innerH);
+			fill(0, bt, bl, srcInnerH, px, py + bt * scaleY, bl, innerH);
 		if (br > 0 && srcInnerH > 0 && innerH > 0)
-			fill(srcTile.width - br, bt, br, srcInnerH, px + (targetW - br) * scale, py + bt * scale, br, innerH);
+			fill(srcTile.width - br, bt, br, srcInnerH, px + (targetW - br) * scale, py + bt * scaleY, br, innerH);
 
 		// Center (both directions)
 		if (srcInnerW > 0 && srcInnerH > 0 && innerW > 0 && innerH > 0)
-			fill(bl, bt, srcInnerW, srcInnerH, px + bl * scale, py + bt * scale, innerW, innerH);
+			fill(bl, bt, srcInnerW, srcInnerH, px + bl * scale, py + bt * scaleY, innerW, innerH);
 	}
 
 	/** Whether a nine-patch repeats its edges and middle: the element's own word, else the
@@ -8135,9 +8161,12 @@ class MultiAnimBuilder {
 
 					tile = tile.sub(0, 0, width, height, wh, dh);
 				}
-				var b = if (isSheetSource(tileSource)) {
+				final mirror = node.flipX == true || node.flipY == true;
+				var b = if (isSheetSource(tileSource) || mirror) {
 					final fb = new bh.base.FramedBitmap(tile);
 					fb.setFrame(frame, ax, ay);
+					// `flipX:` / `flipY:`: its picture mirrored where it is drawn
+					if (mirror) fb.setMirror(node.flipX == true, node.flipY == true);
 					fb;
 				} else new h2d.Bitmap(tile);
 				switch tileSource {
@@ -9407,7 +9436,9 @@ class MultiAnimBuilder {
 				final pixelsResult = drawPixels(shapes, gridCoordinateSystem, hexCoordinateSystem);
 				// Scale the position offset so pixel content aligns correctly when scale > 1
 				final pixelScale = node.scale != null ? resolveAsNumber(node.scale) : 1.0;
-				pixelsResult.pixelLines.moveShapesTo(pixelsResult.minX * pixelScale, pixelsResult.minY * pixelScale);
+				final pixelScaleYRV = node.scaleY;
+				final pixelScaleY = pixelScaleYRV != null ? resolveAsNumber(pixelScaleYRV) : pixelScale;
+				pixelsResult.pixelLines.moveShapesTo(pixelsResult.minX * pixelScale, pixelsResult.minY * pixelScaleY);
 				Pixels(pixelsResult.pixelLines);
 			case INTERACTIVE(width, height, id, debug, metadata):
 				var resolvedMeta:ResolvedSettings = null;
@@ -9753,8 +9784,12 @@ class MultiAnimBuilder {
 
 	/** A node's scale, rotation, alpha, blend, filter and tint on its object. `inPlace`: a `$param`'s change, where a shader already on the object is set, not made again (never for an apply, whose parent's filter is saved to be put back). */
 	function applyExtendedFormProperties(object:h2d.Object, node:Node, inPlace = false) {
-		if (node.scale != null)
-			object.setScale(resolveAsNumber(node.scale));
+		if (node.scale != null) {
+			final sx = resolveAsNumber(node.scale);
+			object.scaleX = sx;
+			final sy = node.scaleY;
+			object.scaleY = sy != null ? resolveAsNumber(sy) : sx;
+		}
 		if (node.rotation != null)
 			object.rotation = hxd.Math.degToRad(resolveAsNumber(node.rotation));
 		if (node.alpha != null)
@@ -10940,13 +10975,28 @@ class MultiAnimBuilder {
 	/**
 	 * Resolved tile for one autotile index (after mapping and blob47 fallback) — the same tile
 	 * `buildAutotile` places at position (x, y), or the first of several when no position is given,
-	 * flipped as its mapping says. A rotation (`rot90`) is not in the tile: `getAutotileRotation`
-	 * says it, and `generated(autotile(name, index))` shows such a tile unturned. Corner index 0
-	 * (no filled cell) returns a transparent tile unless the source provides one.
+	 * flipped as its mapping says, and turned half round (`rot180`: both flips, in its frame), as
+	 * `generated(autotile(name, index))` draws it. A quarter turn (`rot90`, `rot270`) is not in the
+	 * tile: `getAutotileRotation` says it, and `generated(autotile(…))` shows such a tile unturned.
+	 * Corner index 0 (no filled cell) returns a transparent tile unless the source provides one.
 	 */
 	public function getAutotileTile(name:String, index:Int, x = 0, y = 0):h2d.Tile {
 		final at = getAutotileDef(name);
 		final placed = autotilePlacement(name, at, index, x, y);
+		if (placed != null && placed.rotation == 2) {
+			final made = placed.halfTurned;
+			if (made != null)
+				return made;
+			final tile = placed.tile;
+			final turned = tile.clone();
+			turned.flipX();
+			turned.flipY();
+			// Heaps' flips mirror about the tile's origin; the tile stays in its frame, mirrored in it
+			turned.dx = placed.width - tile.dx - tile.width;
+			turned.dy = placed.height - tile.dy - tile.height;
+			placed.halfTurned = turned;
+			return turned;
+		}
 		if (placed != null)
 			return placed.tile;
 		final tileSize = resolveAsInteger(at.def.tileSize);
@@ -11078,6 +11128,10 @@ class MultiAnimBuilder {
 			refreshTilemapFill(map);
 			return;
 		}
+		if (map.sourceDef.rows == true) {
+			refreshTilemapRows(map);
+			return;
+		}
 		final tm = getTilemapDef(map.mapName);
 		if (map.sourceDef == tm.def)
 			return;
@@ -11121,6 +11175,62 @@ class MultiAnimBuilder {
 		final map = new bh.base.TileMap(name, sourceName, def, parts.tileset, parts.tiles);
 		map.filledBy = this;
 		return map;
+	}
+
+	/**
+	 * A map of a tileset of this file, or of the import `tilesetImport` names, made from rows code works
+	 * out (a generated world): one character a cell, `legend` saying what each stands for, as a written
+	 * map's `legend { }` and `terrain:` rows (`"." => "grass"`, `" " => "none"`, `"=" => "water + boardwalk"`).
+	 * Flat, no layers. Checked as a written map is: rows of one length, at least one (`tilemap_size`), a
+	 * character the legend has not (`tilemap_legend`), a terrain the tileset has not (`tilemap_terrain`).
+	 * A hot reload makes it again of the same rows from the tileset as it is then (`setTerrain` changes
+	 * made since are dropped, as a fill's are).
+	 */
+	public function buildTilemapRows(tileset:String, legend:Map<String, String>, rows:Array<String>, ?tilesetImport:String):bh.base.TileMap {
+		final name = tilesetImport != null ? 'rows(external($tilesetImport), $tileset)' : 'rows($tileset)';
+		if (rows.length == 0 || rows[0].length == 0)
+			throw builderErrorAt(null, 'tilemap $name: no rows, or an empty first row: a map is 1 cell or more a side', "tilemap_size");
+		final width = rows[0].length;
+		final own:Map<String, String> = [];
+		for (c => value in legend)
+			own.set(c, [for (n in value.split("+")) StringTools.trim(n)].join("+"));
+		for (y in 0...rows.length) {
+			final row = rows[y];
+			if (row.length != width)
+				throw builderErrorAt(null, 'tilemap $name: row ' + (y + 1) + ' is ' + row.length + ' cells, the first $width', "tilemap_size");
+			for (x in 0...width)
+				if (!own.exists(row.charAt(x)))
+					throw builderErrorAt(null, 'tilemap $name: "' + row.charAt(x) + '" at column ' + (x + 1) + ', row ' + (y + 1) + ' is not in the legend',
+						"tilemap_legend");
+		}
+		final def:TilemapDef = {
+			tileset: tileset,
+			tilesetImport: tilesetImport,
+			width: width,
+			height: rows.length,
+			legend: own,
+			terrain: rows.copy(),
+			levels: [],
+			levelLegend: new Map(),
+			levelPlatforms: new Map(),
+			layers: [],
+			marks: [],
+			rows: true,
+		};
+		final parts = tilemapParts(name, null, def);
+		final map = new bh.base.TileMap(name, sourceName, def, parts.tileset, parts.tiles);
+		map.filledBy = this;
+		return map;
+	}
+
+	/** A map made from rows code gave (`buildTilemapRows`) read again by a hot reload: the same rows, the tileset as this builder has it. **/
+	function refreshTilemapRows(map:bh.base.TileMap):Void {
+		map.filledBy = this;
+		final current = map.sourceDef;
+		if (importedBuilder(current.tilesetImport).getTilesetDef(current.tileset).def == map.tileset)
+			return;
+		final parts = tilemapParts(map.mapName, null, current);
+		map.setSource(current, parts.tileset, parts.tiles);
 	}
 
 	/**
@@ -11640,7 +11750,7 @@ class MultiAnimBuilder {
 		if (def.levels.length > 0) {
 			for (r in ts.rises)
 				for (piece in (r.sides : Array<Null<String>>).concat([r.left, r.right, r.single, r.outerLeft, r.outerRight, r.innerLeft, r.innerRight, r.singleInnerLeft,
-					r.singleInnerRight, r.singleInner]))
+					r.singleInnerRight, r.singleInner]).concat(r.lefts ?? []).concat(r.rights ?? []).concat(r.outerLefts ?? []).concat(r.outerRights ?? []))
 					if (piece != null && !has(ts.atlas, piece))
 						throw builderErrorAt(node, 'tileset ' + def.tileset + ': rise ' + (r.rise == 0 ? "any" : Std.string(r.rise)) + ': sheet ' + ts.atlas + ' has no cell $piece', "tilemap_missing_cell");
 			// every rise the map has, in a direction the tileset draws sides toward, needs its rise
@@ -11676,7 +11786,8 @@ class MultiAnimBuilder {
 							}
 							final rise = here - lowest;
 							final platform = platformAt(cx, cy);
-							if (platform != null && !Lambda.exists(ts.rises, r -> r.toward == toward && r.platform == platform))
+							// a platform, and the ground, draw sides only where a rise of their own faces
+							if (!Lambda.exists(ts.rises, r -> r.toward == toward && r.platform == platform))
 								continue;
 							if (rise > 0 && bh.base.TileMap.riseFor(ts, rise, toward, terrainAt(cx, cy), platform) < 0)
 								throw builderErrorAt(node, 'tilemap $name: the cell at column ' + (cx + 1) + ', row ' + (cy + 1) + ' is $rise level(s) above its neighbour $toward, and tileset ' + def.tileset + ' has no rise $rise toward $toward' + (platform != null ? ' for platform $platform' : ""),
@@ -11695,8 +11806,9 @@ class MultiAnimBuilder {
 							continue;
 						final rise = level(cx, cy) - level(nx, ny);
 						final platform = platformAt(cx, cy);
-						// a platform draws sides only where it has them: one with none toward a side is drawn without
-						if (platform != null && !Lambda.exists(ts.rises, r -> r.toward == toward && r.platform == platform))
+						// a platform draws sides only where it has them: one with none toward a side is drawn
+						// without; the ground likewise, where only a platform's rises face that way
+						if (!Lambda.exists(ts.rises, r -> r.toward == toward && r.platform == platform))
 							continue;
 						if (rise > 0 && bh.base.TileMap.riseFor(ts, rise, toward, terrainAt(cx, cy), platform) < 0) {
 							final terrain = terrainAt(cx, cy);
@@ -13095,6 +13207,7 @@ class MultiAnimBuilder {
 			markRefList(posRefs, "param-dep repeat: child position");
 		}
 		if (node.scale != null) markRefs(node.scale, "param-dep repeat: child scale");
+		if (node.scaleY != null) markRefs(node.scaleY, "param-dep repeat: child scale");
 		if (node.rotation != null) markRefs(node.rotation, "param-dep repeat: child rotation");
 		if (node.alpha != null) markRefs(node.alpha, "param-dep repeat: child alpha");
 		if (node.tint != null) markRefs(node.tint, "param-dep repeat: child tint");

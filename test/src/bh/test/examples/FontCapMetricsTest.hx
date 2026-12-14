@@ -150,6 +150,37 @@ class FontCapMetricsTest extends BuilderTestBase {
 		Assert.equals(16.0, startOf(multi), "each line by its own ink: HH at 16, H at 18");
 	}
 
+	/**
+		A letter wider than the box: Heaps' wrap puts an empty line before it, a line lower than a narrow
+		one; InkText keeps it on its line (big glyphs, a damage number in a box narrower than it).
+	**/
+	@Test
+	public function testALetterWiderThanMaxWidthStaysOnItsLine():Void {
+		final font = FontManager.getFontByName("o4b03");
+		final oneLine = new bh.base.InkText(font);
+		oneLine.text = "H";
+		final lineHeight = oneLine.textHeight;
+		final plain = new h2d.Text(font);
+		plain.maxWidth = 3;
+		plain.text = "H";
+		Assert.isTrue(plain.textHeight > lineHeight, "precondition: Heaps draws the 5 px H a line down in a 3 px box");
+		for (align in [h2d.Text.Align.Left, h2d.Text.Align.Center, h2d.Text.Align.Right]) {
+			final ink = new bh.base.InkText(font);
+			ink.maxWidth = 3;
+			ink.textAlign = align;
+			ink.text = "H";
+			Assert.equals(lineHeight, ink.textHeight, "one line, " + align);
+		}
+		final two = new bh.base.InkText(font);
+		two.maxWidth = 3;
+		two.text = "HH";
+		Assert.equals(2 * lineHeight, two.textHeight, "two wide letters: a line each, no empty line before the first");
+		final wrapped = new bh.base.InkText(font);
+		wrapped.maxWidth = 12;
+		wrapped.text = "HH HH";
+		Assert.equals(2 * lineHeight, wrapped.textHeight, "a wrap at a space is as Heaps makes it");
+	}
+
 	/** A distance field's boxes carry its blur on every side: measured, a right edge takes it off too. */
 	@Test
 	public function testInkAlignPadding():Void {

@@ -2022,6 +2022,43 @@ class DevBridgeTest extends BuilderTestBase {
 		Assert.equals("builder", child.kind);
 		Assert.equals(3, listed.count);
 	}
+
+	@Test
+	public function testAnInjectedClickIsNotTakenByAnInteractiveMadeOnItsRelease():Void {
+		// The engine's UI hears the window's events at once, Heaps' scene in its next checkEvents. A
+		// click is a push and then a release: an h2d.Interactive a click handler makes under the
+		// pointer did not see the push, and takes no click from the release; but sent in one go, the
+		// scene takes push and release after the handler ran, both on the new interactive (once it is
+		// placed: Heaps skips one never drawn or measured). send_event's click lets the scene take the
+		// push before it sends the release, as a real click a frame or more long.
+		final bridge = createTestBridge();
+		final app = bh.test.VisualTestBase.appInstance;
+		final window = hxd.Window.getInstance();
+		app.sevents.checkEvents();
+		var made:Null<h2d.Interactive> = null;
+		var clicks = 0;
+		// stands for a screen's UIClick handler that builds a room with a door under the pointer
+		final onRelease = (e:hxd.Event) -> if (e.kind == ERelease && made == null) {
+			made = new h2d.Interactive(100000, 100000, app.s2d);
+			made.setPosition(-50000, -50000);
+			made.onClick = _ -> clicks++;
+			// the room's layout measures what it built: Heaps hit-tests an interactive once placed
+			made.getBounds();
+		};
+		window.addEventTarget(onRelease);
+		try {
+			bridge.dispatch("send_event", {type: "click", x: 5, y: 5});
+			app.sevents.checkEvents();
+		} catch (e) {
+			window.removeEventTarget(onRelease);
+			if (made != null) made.remove();
+			throw e;
+		}
+		window.removeEventTarget(onRelease);
+		Assert.notNull(made, "precondition: the release made the interactive");
+		if (made != null) made.remove();
+		Assert.equals(0, clicks, "the interactive made on the release takes no click from it");
+	}
 }
 
 // ---- Private inner class for test screens ----

@@ -448,6 +448,8 @@ Returns: `success`, `type`, echoed parameters.
 
 A `key_down` and `key_up` sent in the same frame are not seen by code that polls `hxd.Key` each frame (`key_press` is exactly that). Use `send_events` with a `{step: 1}` between them.
 
+A `click` is a move, a push and a release. The engine's UI hears each as it is sent, Heaps' scene (`h2d.Interactive`s) at its next `checkEvents`, so `click` lets the scene take the push before it sends the release, as a real click a frame or more long: an `h2d.Interactive` a click handler makes under the pointer takes no click from that release. `mouse_down` and `mouse_up` sent in one go do not: put a `{step: 1}` between them.
+
 #### `send_events`
 Batch: sequence of events with frame steps between them. Enables multi-step interactions (drag-and-drop, slider scrub) in a single call.
 

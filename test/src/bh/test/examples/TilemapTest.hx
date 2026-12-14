@@ -554,6 +554,97 @@ class TilemapTest extends BuilderTestBase {
 		Assert.equals(2, map.sideAt(0, 2));
 	}
 
+	/** The plains with a rise 2 toward down (`rise`, plus any more rises) over these levels, drawn whole in chunks of `chunk` cells. **/
+	static function levelsMap(levels:Array<String>, rise:String, chunk = 32):TileMap {
+		final rows = [for (r in levels) '"$r"'].join(", ");
+		final terrain = [for (r in levels) '"' + StringTools.lpad("", ".", r.length) + '"'].join(", ");
+		final was = TileMap.defaultChunkSize;
+		TileMap.defaultChunkSize = chunk;
+		try {
+			final map = builderFromSource(source('#m tilemap { tileset: plains size: ' + levels[0].length + ', ' + levels.length
+				+ ' legend { ".": grass } terrain: [$terrain] levels: [$rows] }', rise)).buildTilemap("m");
+			map.redraw();
+			TileMap.defaultChunkSize = was;
+			return map;
+		} catch (e:Dynamic) {
+			TileMap.defaultChunkSize = was;
+			throw e;
+		}
+	}
+
+	@Test
+	public function testAnEndOfSeveralPiecesIsDrawnOnTheRunsFirstAndLastCells() {
+		final rise = 'rise 2 { side: "face" left: "faceEnd", "stairs" right: "flower", "roof" span: 1 }';
+		final names = ["face", "faceEnd", "stairs", "flower", "roof"];
+		Assert.same(["faceEnd", "stairs", "face", "face", "face", "face", "flower", "roof"], piecesDrawn(levelsMap(["0222222220", "0000000000"], rise), names),
+			"in reading order: the left end's on the run's first two cells, the right end's on its last two");
+		Assert.same(["faceEnd", "stairs", "roof"], piecesDrawn(levelsMap(["02220", "00000"], rise), names), "a run of three: the middle cell is as far from both ends, the left's");
+		Assert.same(["faceEnd", "roof"], piecesDrawn(levelsMap(["0220", "0000"], rise), names), "a run of two: each end's piece at the very end");
+		// a middle of several pieces is numbered from the cell after the left end
+		Assert.same(["faceEnd", "stairs", "face", "tree", "face", "flower", "roof"],
+			piecesDrawn(levelsMap(["022222220", "000000000"], 'rise 2 { side: "face", "tree" left: "faceEnd", "stairs" right: "flower", "roof" span: 1 }'),
+				names.concat(["tree"])), "the middles taken in turn after the two left pieces");
+		// the same in chunks of every size: a cell's piece is worked out from the cells along its run, in any chunk
+		for (size in [1, 2, 3]) {
+			final drawn = sorted(piecesDrawn(levelsMap(["0222222220", "0000000000"], rise, size), names));
+			Assert.same(["face", "face", "face", "face", "faceEnd", "flower", "roof", "stairs"], drawn, 'chunks of $size: ' + drawn.join(", "));
+		}
+		// an inner corner's piece takes the end's first cell alone: the cells after it are middles
+		Assert.same(["roof", "face", "face", "flower", "roof", "faceEnd", "roof"],
+			piecesDrawn(levelsMap(["00000000", "22222220", "22000000", "00000000"],
+				'rise 2 { side: "face" left: "faceEnd", "stairs" right: "flower", "roof" innerLeft: "roof" span: 1 }'), names),
+			"the upper run starts against the lower one's top: innerLeft, then middles, then its right end; the lower run of two its own ends");
+	}
+
+	static function sorted(pieces:Array<String>):Array<String> {
+		pieces.sort(Reflect.compare);
+		return pieces;
+	}
+
+	@Test
+	public function testAWedgeOfSeveralPiecesGoesOnOutwardAlongTheRunsLine() {
+		final rise = 'rise 2 { side: "face" span: 1 outerLeft: "roof", "stairs" outerRight: "flower", "faceEnd" }';
+		final names = ["face", "roof", "stairs", "flower", "faceEnd"];
+		final map = levelsMap(["00022000", "00000000"], rise);
+		Assert.same(["face", "face", "stairs", "roof", "flower", "faceEnd"], piecesDrawn(map, names),
+			"the sides, then each wedge from the run outward: the left one's pieces in reading order, its last beside the run");
+		for (x in [1, 2, 5, 6])
+			Assert.equals(2, map.sideAt(x, 1), 'the wedge at $x is part of the side');
+		Assert.equals(0, map.sideAt(0, 1), "two pieces across, no more");
+		Assert.equals(0, map.sideAt(7, 1));
+		// it stops at the map's edge
+		Assert.same(["face", "face", "stairs", "flower", "faceEnd"], piecesDrawn(levelsMap(["02200000", "00000000"], rise), names), "one cell left of the run, the map's edge past it");
+		// and where the ground along its line stands as high as the top
+		final stopped = levelsMap(["0202200", "0200000", "0000000"], rise);
+		Assert.equals(2, stopped.sideAt(2, 1), "a raised cell two to the left of the run: the left wedge's piece beside the run");
+		Assert.equals(0, piecesDrawn(stopped, ["roof"]).length, "and not the one past it, where the ground is as high as the top");
+		// it lands in the chunk of the cell it covers, wherever its run is
+		for (size in [1, 2, 3])
+			Assert.same(["face", "face", "faceEnd", "flower", "roof", "stairs"], sorted(piecesDrawn(levelsMap(["00022000", "00000000"], rise, size), names)),
+				'chunks of $size');
+		// toward left the run is a column and the wedge past its top end goes up: a slope's top two rows
+		final column = levelsMap(["00000", "00000", "00200", "00200", "00000"],
+			'rise 2 { side: "face" span: 1 }  rise 2 { side: "flower" span: 1 toward: left  outerLeft: "roof", "stairs" }');
+		Assert.same(["roof", "stairs"], sorted(piecesDrawn(column, ["roof", "stairs"])));
+		Assert.equals(2, column.sideAt(1, 1), "the wedge's piece beside the run, above its top");
+		Assert.equals(2, column.sideAt(1, 0), "and the one past it");
+		Assert.equals(2, column.sideAt(1, 2), "the side itself");
+	}
+
+	@Test
+	public function testEndsAndWedgesOfSeveralPiecesAreCheckedWhenParsed() {
+		final twice = parseExpectingError(source("", 'rise 2 { side: "face" left: "faceEnd" left: "stairs" span: 1 }'));
+		Assert.notNull(twice);
+		if (twice != null) Assert.stringContains('left: is given twice (several are one list: left: "a", "b")', twice);
+		final iso = parseExpectingError('
+			#fp atlas2("$TILESET_PNG") { face: 296, 112, 8, 8 }
+			#iso tileset { grid: isometric, 16, 8  atlas: "fp"  terrain grass { cells: "face" }  rise 1 { side: "face" left: "face", "face" } }');
+		Assert.notNull(iso);
+		if (iso != null) Assert.stringContains("left: and right: of several pieces are for the square grid", iso);
+		Assert.equals("tilemap_missing_cell", builderErrorCode(() -> levelsMap(["0220", "0000"], 'rise 2 { side: "face" span: 1 outerLeft: "stairs", "nothing" }')),
+			"every piece of a wedge is checked against the sheet");
+	}
+
 	static final ENDS_ATLAS = 'topL: 80, 152, 8, 8  topM: 88, 152, 8, 8  topR: 96, 152, 8, 8  topOne: 32, 144, 8, 8';
 
 	/** The plains with one rise 1 (`rise`) and a rise 2 two cells long (`topM`), these levels. **/
@@ -1351,6 +1442,33 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testTheGroundNeedsNoRiseTowardASideOnlyAPlatformDrawsSidesToward() {
+		// The canopy has a side toward the left; the ground's rises face down only. The ground's raised
+		// cells, with a lower cell to their left, are drawn with no side there, as they are where no rise
+		// of the tileset faces that way; the canopy's own rule is the same (a platform with no rise
+		// toward a side is drawn without one)
+		final src = '
+			#top autotile { format: blob47 tileSize: 8 demo: #224422, #446644 }
+			#m tilemap {
+				tileset: plains
+				size: 7, 4
+				legend { ".": grass }
+				terrain: [".......", ".......", ".......", "......."]
+				levels { legend { "c": 1 canopy } rows: ["0000000", "0110cc0", "0000000", "0000000"] }
+			}';
+		final tiles = source(src, 'platform canopy { edge: top  rise 1 { side: "roof" span: 1 toward: left } }');
+		Assert.isNull(builderErrorCode(() -> builderFromSource(tiles).buildTilemap("m")), "the ground's levels need no rise toward the left");
+		final map = builderFromSource(tiles).buildTilemap("m");
+		map.redraw();
+		Assert.equals(0, map.sideAt(0, 1), "no side left of the ground's raised cells");
+		Assert.equals(1, map.sideAt(1, 2), "the ground's own side below them");
+		// a rise of the ground's own toward the left is still needed for every rise that way
+		Assert.equals("tilemap_rise", builderErrorCode(() -> builderFromSource(source(src,
+			'platform canopy { edge: top  rise 1 { side: "roof" span: 1 toward: left } }  rise 2 { side: "face" span: 1 toward: left }'))
+			.buildTilemap("m")), "the ground faces left for a rise of 2, and has none for 1");
+	}
+
+	@Test
 	public function testAPlatformIsDrawnOverTheGroundWithItsOwnSides() {
 		final src = '
 			#top autotile { format: blob47 tileSize: 8 demo: #224422, #446644 }
@@ -1802,6 +1920,51 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testATransitionThatIgnoresNoneMeetsItsOwnAcrossTheMapsEdge() {
+		final drawn = autotilesWithMasksDrawn(coastMap("ignore: water, none"));
+		final coast = drawn.filter(a -> a.name == "coast");
+		Assert.equals(1, coast.length, "the coast is drawn");
+		if (coast.length == 0)
+			return;
+		// its mask a position wider on every side, the map's edge in it as its own
+		Assert.same(["", "000000", "011111", "000000"], rowsOf(coast[0].where), "on every shallow cell beside the grass, the two at the map's edge too");
+		Assert.same(["1111111", "1000001", "1111111", "1111111", "1111111"], rowsOf(coast[0].grid), "indexed over the shallows, the water and the map's edge");
+		final middle = Autotile.getBlob47Index(Autotile.getNeighborMask8(coast[0].grid, 3, 2));
+		Assert.equals(Autotile.E | Autotile.SE | Autotile.S | Autotile.SW | Autotile.W, Autotile.getNeighborMask8(coast[0].grid, 3, 2), "a middle cell's edge faces the grass alone");
+		Assert.equals(middle, Autotile.getBlob47Index(Autotile.getNeighborMask8(coast[0].grid, 1, 2)), "and so does the cell at the map's left edge");
+		Assert.equals(middle, Autotile.getBlob47Index(Autotile.getNeighborMask8(coast[0].grid, 5, 2)), "and at its right edge");
+		// a cell of no terrain inside the map counts as the shallows' own too
+		function holeMap(ignore:String):TileMap
+			return builderFromSource(source('
+				#shallow autotile { format: blob47 tileSize: 8 demo: #6090E0, #80B0F0 }
+				#coast autotile { format: blob47 tileSize: 8 demo: #E0C878, #00000000 }
+				#m tilemap { tileset: plains size: 5, 3 legend { ".": grass, "~": water, "s": shallows, " ": none } terrain: [".....", "ssss ", "~~~~~"] }
+			',
+				'terrain shallows { autotile: shallow }  transition grass, shallows { autotile: coast $ignore }')).buildTilemap("m");
+		final withoutNone = autotilesWithMasksDrawn(holeMap("ignore: water")).filter(a -> a.name == "coast");
+		Assert.equals(1, withoutNone.length);
+		if (withoutNone.length == 1)
+			Assert.same(["00000", "01100", "00000"], rowsOf(withoutNone[0].where), "without none ignored, a cell beside the hole or the edge meets neither");
+		final hole = autotilesWithMasksDrawn(holeMap("ignore: water, none")).filter(a -> a.name == "coast");
+		Assert.equals(1, hole.length);
+		if (hole.length == 1) {
+			Assert.same(["", "000000", "011110", "000000"], rowsOf(hole[0].where), "with it, every shallow cell beside the grass");
+			Assert.same("1111111", rowsOf(hole[0].grid)[2], "the hole counts as the shallows'");
+		}
+	}
+
+	@Test
+	public function testATransitionThatIgnoresNoneOffTheSquareGrid() {
+		// the coast on hexes, ignoring the sea and none: on every shallow cell, indexed over a mask with a ring outside the map
+		final ignoring = coastTilesOffTheSquareGrid("hex, 16, 16, pointy, odd", "hex64", 16, "ignore: sea, none");
+		final coast = ignoring.placed.filter(p -> p.name == "coast");
+		Assert.same(["0,1", "1,1", "2,1", "3,1", "4,1"], [for (p in coast) (p.x + ',' + p.y)], "on every shallow cell, the two at the map's edge too");
+		final ringed = [[1, 1, 1, 1, 1, 1, 1], [1, 0, 0, 0, 0, 0, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]];
+		for (p in coast)
+			Assert.equals(Autotile.getHexIndex(ringed, p.x + 1, p.y + 1, ignoring.map.grid, -1, -1), p.index, 'the coast at ' + p.x + ',' + p.y + ' is indexed over the shallows, the sea and the edge');
+	}
+
+	@Test
 	public function testAnIgnoringTransitionOfTheCornerFormat() {
 		// the corner format: a corner of water, grass and dirt (below the water) meets grass when dirt is ignored;
 		// a corner with no water about it never does, whatever it ignores
@@ -1984,7 +2147,7 @@ class TilemapTest extends BuilderTestBase {
 		expect("ignore: tileset has no terrain lava (it has grass, dirt, water)", 'transition grass, water { autotile: shore, shoreB  ignore: lava }');
 		expect("ignore: water is the transition's own terrain; leave it out", 'transition grass, water { autotile: shore, shoreB  ignore: water }');
 		expect("ignore: grass is the terrain the edge is drawn toward; leave it out of ignore:", 'transition grass, water { autotile: shore, shoreB  ignore: grass }');
-		expect("ignore: none - none is no terrain", 'transition grass, water { autotile: shore, shoreB  ignore: none }');
+		expect("ignore: none - none is the terrain the edge is drawn toward; leave it out of ignore:", 'transition none, water { autotile: shore, shoreB  ignore: none }');
 		expect("ignore: names dirt twice; name it once", 'transition grass, water { autotile: shore, shoreB  ignore: dirt, dirt }');
 		expect("ignore: is given twice; name every terrain in one (ignore: a, b)", 'transition grass, water { autotile: shore, shoreB  ignore: dirt  ignore: dirt }');
 		expect("ignore: water is drawn over dirt, so it counts as dirt already; leave it out of ignore:",
@@ -3216,6 +3379,33 @@ class TilemapTest extends BuilderTestBase {
 		Assert.isTrue(map.tileset == reloaded.getTilesetDef("plains").def, "made again from the reloaded tileset");
 		Assert.equals("dirt", map.terrainAt(1, 1), "of its terrain");
 		Assert.isNull(difference(map, reloaded.buildTilemap("m")), "drawn as the reloaded file's written map");
+	}
+
+	@Test
+	public function testAMapMadeFromRowsCodeGivesIsDrawnAsTheWrittenMap() {
+		// a world worked out by the game: its rows and legend, no fill cleared cell by cell
+		final written = '#m tilemap { tileset: plains size: 4, 3 legend { ".": grass, "d": dirt, "~": water, " ": none } terrain: ["..d ", ".dd~", "~~~~"] }';
+		final builder = builderFromSource(source(written));
+		final legend = ["." => "grass", "d" => "dirt", "~" => "water", " " => "none"];
+		final map = builder.buildTilemapRows("plains", legend, ["..d ", ".dd~", "~~~~"]);
+		Assert.equals(4, map.width);
+		Assert.equals(3, map.height);
+		Assert.equals("dirt", map.terrainAt(2, 0));
+		Assert.isNull(map.terrainAt(3, 0), "none");
+		Assert.isNull(difference(map, builder.buildTilemap("m")), "drawn as the written map of the same rows");
+
+		Assert.equals("tilemap_size", builderErrorCode(() -> builder.buildTilemapRows("plains", ["." => "grass"], ["..", "..."])), "rows of different lengths");
+		Assert.equals("tilemap_size", builderErrorCode(() -> builder.buildTilemapRows("plains", ["." => "grass"], [])), "no rows");
+		Assert.equals("tilemap_legend", builderErrorCode(() -> builder.buildTilemapRows("plains", ["." => "grass"], [".x"])), "a character the legend has not");
+		Assert.equals("tilemap_terrain", builderErrorCode(() -> builder.buildTilemapRows("plains", ["." => "lava"], [".."])), "a terrain the tileset has not");
+
+		// a hot reload reads the same rows against the tileset as it is now
+		final reloaded = builderFromSource(source(written));
+		TileMap.showing.push(map);
+		TileMap.builderReplaced(map.sourceName, reloaded.refreshTilemap);
+		TileMap.showing.remove(map);
+		Assert.isTrue(map.tileset == reloaded.getTilesetDef("plains").def, "made again from the reloaded tileset");
+		Assert.equals("dirt", map.terrainAt(2, 0), "of the same rows");
 	}
 
 	@Test

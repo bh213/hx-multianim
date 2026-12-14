@@ -1433,6 +1433,13 @@ An ignored terrain is one below `b`, neither `a` nor `b`; a terrain above `b` co
 already. Both transitions draw full tiles over `b`'s own: where a cell takes two, the later one
 is on top, so draw edges like these as lines on a transparent tile when both may meet.
 
+The map's edge counts as `none`, so a marsh cell beside the water and the edge gets no shore.
+`ignore: none` counts the edge (and cells of no terrain) as the marsh too:
+
+```manim
+transition water, marsh { autotile: shore  ignore: grass, none }  // the shore runs on to the map's edge
+```
+
 ---
 
 ## Standard Widget Library

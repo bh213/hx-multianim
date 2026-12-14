@@ -574,6 +574,12 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/215-extension/extension.manim", "extRepeatN")
 	public var extRepeatN;
 
+	@:manim("test/examples/216-loopConditionExpr/loopConditionExpr.manim", "loopConditionExpr")
+	public var loopConditionExpr;
+
+	@:manim("test/examples/217-flipAndScaleXY/flipAndScaleXY.manim", "flipAndScaleXY")
+	public var flipAndScaleXY;
+
 	@:manim("test/examples/122-codegenOverlappingApply/codegenOverlappingApply.manim", "codegenOverlappingApply")
 	public var codegenOverlappingApply;
 

@@ -628,8 +628,10 @@ class AutotileTest extends BuilderTestBase {
 		Assert.isTrue(flipped != plain, "a flipped tile is a clone, the source's untouched");
 		Assert.floatEquals(@:privateAccess plain.u2, @:privateAccess flipped.u, "flipX swaps the tile's horizontal texture edges");
 		Assert.floatEquals(plain.dx, flipped.dx, "and the tile stays where its source sits (Heaps' flipX moves dx a tile back)");
+		// index 2 is flipY rot180: a half turn is both flips, so the tile shown alone is flipped in x only
 		final flippedY = builder.getAutotileTile("t", 2);
-		Assert.floatEquals(@:privateAccess plain.v2, @:privateAccess flippedY.v, "flipY swaps the vertical ones");
+		Assert.floatEquals(@:privateAccess plain.v, @:privateAccess flippedY.v, "flipY and a half turn: upright again");
+		Assert.floatEquals(@:privateAccess plain.u2, @:privateAccess flippedY.u, "and mirrored");
 		Assert.floatEquals(plain.dy, flippedY.dy);
 		Assert.equals(0, builder.getAutotileRotation("t", 0));
 		Assert.equals(1, builder.getAutotileRotation("t", 1), "a quarter turn is beside the tile, not in it");
@@ -639,6 +641,23 @@ class AutotileTest extends BuilderTestBase {
 
 		assertParseError('#t autotile { format: cross tileSize: 8 file: "$TILESET" mapping: [1 flipX flipX] }', "flipX given twice");
 		assertParseError('#t autotile { format: cross tileSize: 8 file: "$TILESET" mapping: [1 rot90 rot180] }', "one rotation only");
+	}
+
+	@Test
+	public function testAGeneratedAutotileTileIsHalfTurnedAsItsMappingSays():Void {
+		// generated(autotile(t, 0)) draws getAutotileTile: a half turn is in the tile it gives (both
+		// flips, in its frame), as a tile map draws it; buildAutotile still turns its own tile
+		final builder = builderFromSource('#t autotile { format: cross tileSize: 8 file: "$TILESET" region: [0, 0, 64, 8]
+			mapping: [1 rot180, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }');
+		final plain = builder.getAutotileTile("t", 1);
+		final halfTurned = builder.getAutotileTile("t", 0);
+		Assert.floatEquals(@:privateAccess plain.u2, @:privateAccess halfTurned.u, "mirrored across");
+		Assert.floatEquals(@:privateAccess plain.v2, @:privateAccess halfTurned.v, "and upside down");
+		Assert.floatEquals(plain.dx, halfTurned.dx, "in its frame");
+		Assert.floatEquals(plain.dy, halfTurned.dy);
+		Assert.isTrue(halfTurned == builder.getAutotileTile("t", 0), "made once");
+		Assert.equals(2, builder.getAutotileRotation("t", 0), "the turn buildAutotile gives its own tile");
+		Assert.floatEquals(@:privateAccess plain.u, @:privateAccess builder.autotileTileAt("t", 0, 0, 0).tile.u, "which stays unturned");
 	}
 
 	@Test

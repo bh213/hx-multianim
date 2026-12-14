@@ -4744,6 +4744,55 @@ class ParserErrorTest extends utest.Test {
 	}
 
 	@Test
+	public function testAConditionExpressionUsesLoopVariablesAndCompares() {
+		final ok = parseExpectingError("
+			#test programmable(n:uint=4) {
+				repeatable($b, range(0, $n)) {
+					@($b % 2 == 0) bitmap(generated(color(4, 4, #f00))): 0, 0
+					@($b * 2 + 1 > 3, n => 4) bitmap(generated(color(4, 4, #f00))): 0, 0
+				}
+			}
+		");
+		Assert.isNull(ok, "an expression of a loop variable, beside a parameter's test");
+		final parameter = parseExpectingError("
+			#test programmable(n:uint=4) {
+				repeatable($b, range(0, 3)) {
+					@($n % 2 == 0) bitmap(generated(color(4, 4, #f00))): 0, 0
+				}
+			}
+		");
+		Assert.notNull(parameter);
+		if (parameter != null) Assert.stringContains("loop variables", parameter);
+		final mixed = parseExpectingError("
+			#test programmable(n:uint=4) {
+				repeatable($b, range(0, 3)) {
+					@($b + $n == 3) bitmap(generated(color(4, 4, #f00))): 0, 0
+				}
+			}
+		");
+		Assert.notNull(mixed, "a parameter inside the expression");
+		if (mixed != null) Assert.stringContains("$n is a parameter", mixed);
+		final noCompare = parseExpectingError("
+			#test programmable() {
+				repeatable($b, range(0, 3)) {
+					@($b % 2) bitmap(generated(color(4, 4, #f00))): 0, 0
+				}
+			}
+		");
+		Assert.notNull(noCompare);
+		if (noCompare != null) Assert.stringContains("compares", noCompare);
+		final twice = parseExpectingError("
+			#test programmable() {
+				repeatable($b, range(0, 3)) {
+					@($b % 2 == 0, $b > 1) bitmap(generated(color(4, 4, #f00))): 0, 0
+				}
+			}
+		");
+		Assert.notNull(twice, "two tests of one loop variable in one condition");
+		if (twice != null) Assert.stringContains("one expression", twice);
+	}
+
+	@Test
 	public function testStackedConditionalsThrowsError() {
 		var error = parseExpectingError('
 			#test programmable(paramA:uint=0, paramB:uint=0) {

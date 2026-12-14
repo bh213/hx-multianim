@@ -396,6 +396,9 @@ enum ConditionalValues {
 	// OR of typed inner conditionals — used by @switch pipe arms on non-enum/string params
 	// (color, hex int, bool) where raw-string CoEnums comparison fails against integer-backed values.
 	CoAnyOf(values:Array<ConditionalValues>);
+	// A comparison of loop variables and numbers (`@($b % 2 == 0)`), true or false for an iteration
+	// when it is built. Keyed by its first loop variable; the value under that key is not read.
+	CoTrue(expr:ReferenceableValue);
 
 }
 
@@ -1172,14 +1175,15 @@ class TilemapLegendTools {
 	autotile is drawn over `b`'s own at the meeting positions, for a tileset whose edge between two
 	terrains is drawn for that pair. `a` is below `b` in the tileset; the autotiles are one a frame when
 	`b` is animated. `ignore:` names terrains below `b` (neither `a` nor `b`) that count as `b`: a cell
-	of `b` that also touches them still meets `a`, and no edge is drawn toward them.
+	of `b` that also touches them still meets `a`, and no edge is drawn toward them. `none` among them
+	(`a` not `none`): the map's edge and its cells of no terrain count as `b` so.
 **/
 @:nullSafety
 typedef TilesetTransitionDef = {
 	var from:String;
 	var to:String;
 	var autotiles:Array<String>;
-	/** `ignore:`: terrains that count as `to` for this transition; empty when none. **/
+	/** `ignore:`: terrains (or `none`) that count as `to` for this transition; empty when none. **/
 	var ignore:Array<String>;
 }
 
@@ -1201,9 +1205,19 @@ typedef TilesetRiseDef = {
 	var side:String;
 	/** The side's middle, one name or several taken in turn along the run: `side: "a", "b"`. **/
 	var sides:Array<String>;
-	/** The side's two ends and a side one cell wide, when the tileset draws them apart (else `side`). **/
+	/**
+		The side's two ends and a side one cell wide, when the tileset draws them apart (else `side`):
+		`left` the piece on the run's first cell, `right` on its last.
+	**/
 	var ?left:String;
 	var ?right:String;
+	/**
+		Ends of several pieces, in reading order (left to right, top to bottom), the square grid:
+		`left: "a", "b"` puts a on the run's first cell and b on its second, `right: "y", "z"` y on its
+		last but one and z on its last (a short run's cell takes the nearer end's). Null for one piece.
+	**/
+	var ?lefts:Array<String>;
+	var ?rights:Array<String>;
 	var ?single:String;
 	/**
 		The corners, on the square grid, each `span` frames like a side: `outerLeft`/`outerRight` a
@@ -1212,9 +1226,17 @@ typedef TilesetRiseDef = {
 		covers; `innerLeft`/`innerRight` the run's end piece in place of `left`/`right` where the run
 		stops against ground as high as its top (an inner corner); `singleInnerLeft`/`singleInnerRight`
 		a side one cell wide whose left/right end stops so (the other plain), `singleInner` both.
+		`outerLeft`/`outerRight` are the wedge's piece beside the run.
 	**/
 	var ?outerLeft:String;
 	var ?outerRight:String;
+	/**
+		A wedge several cells across (`outerLeft: "w1", "w2"`), in reading order, each `span` frames:
+		the last of `outerLefts` and the first of `outerRights` beside the run, the others farther out
+		along the run's line, as far as the ground there stands lower than the top. Null for one piece.
+	**/
+	var ?outerLefts:Array<String>;
+	var ?outerRights:Array<String>;
 	var ?innerLeft:String;
 	var ?innerRight:String;
 	var ?singleInnerLeft:String;
@@ -1602,6 +1624,8 @@ typedef TilemapDef = {
 	var ?line:Int;
 	/** Made by `tilemap(fill(…))` where it is placed, not read from a `#name tilemap`: its parameters make it again, a reload never reads it. **/
 	var ?fill:Bool;
+	/** Made by `MultiAnimBuilder.buildTilemapRows` from rows code gave: a reload makes it again of them, never reads a `#name tilemap`. **/
+	var ?rows:Bool;
 }
 
 @:nullSafety
@@ -2175,7 +2199,17 @@ typedef Node = {
 	gridCoordinateSystem:Null<GridCoordinateSystem>,
 	hexCoordinateSystem:Null<HexCoordinateSystem>,
 	namedCoordinateSystems:Null<Map<String, CoordinateSystemDef>>,
+	/** Its scale: both axes, or the x axis when `scaleY` is set (`scale: sx, sy`). A flip of anything
+	 *  but a bitmap is made part of it when the node is read (`flipX:` the x scale negated). **/
 	scale: Null<ReferenceableValue>,
+	/** `scale: sx, sy` (`@scale(sx, sy)`): the y scale; null, `scale` for both. **/
+	?scaleY: Null<ReferenceableValue>,
+	/** `flipX: yes` / `@flipX` on a bitmap: its picture mirrored left to right where it is drawn
+	 *  (within its frame for a picture drawn in its frame, `origin: frame`). Absent on every other
+	 *  node: there a flip is a negative scale about its origin (`scale`, `scaleY`). **/
+	?flipX: Bool,
+	/** `flipY: yes` / `@flipY` on a bitmap: as `flipX`, top to bottom. **/
+	?flipY: Bool,
 	rotation: Null<ReferenceableValue>,
 	alpha: Null<ReferenceableValue>,
 	tint: Null<ReferenceableValue>,
