@@ -1624,8 +1624,17 @@ typedef TilemapDef = {
 	var ?line:Int;
 	/** Made by `tilemap(fill(…))` where it is placed, not read from a `#name tilemap`: its parameters make it again, a reload never reads it. **/
 	var ?fill:Bool;
-	/** Made by `MultiAnimBuilder.buildTilemapRows` from rows code gave: a reload makes it again of them, never reads a `#name tilemap`. **/
+	/**
+		Made by `MultiAnimBuilder.buildTilemapRows` or `buildTilemapAs` from rows code gave: a reload
+		makes it again of them, never reads a `#name tilemap`'s rows.
+	**/
 	var ?rows:Bool;
+	/**
+		With `rows`, made by `MultiAnimBuilder.buildTilemapAs`: the written map (of the map's own name)
+		whose tilesets, legends and layers it has, as the parse it was made from had it. A reload reads
+		that map again where its file's new parse has another.
+	**/
+	var ?madeAs:TilemapDef;
 }
 
 @:nullSafety

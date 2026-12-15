@@ -11445,15 +11445,7 @@ class MultiAnimBuilder {
 		final own:Map<String, String> = [];
 		for (c => value in legend)
 			own.set(c, [for (n in value.split("+")) StringTools.trim(n)].join("+"));
-		for (y in 0...rows.length) {
-			final row = rows[y];
-			if (row.length != width)
-				throw builderErrorAt(null, 'tilemap $name: row ' + (y + 1) + ' is ' + row.length + ' cells, the first $width', "tilemap_size");
-			for (x in 0...width)
-				if (!own.exists(row.charAt(x)))
-					throw builderErrorAt(null, 'tilemap $name: "' + row.charAt(x) + '" at column ' + (x + 1) + ', row ' + (y + 1) + ' is not in the legend',
-						"tilemap_legend");
-		}
+		checkGivenRows(null, 'tilemap $name', "", rows, width, rows.length, c -> own.exists(c), "is not in the legend");
 		final def:TilemapDef = {
 			tileset: tileset,
 			tilesetImport: tilesetImport,
@@ -11474,10 +11466,103 @@ class MultiAnimBuilder {
 		return map;
 	}
 
-	/** A map made from rows code gave (`buildTilemapRows`) read again by a hot reload: the same rows, the tileset as this builder has it. **/
+	/**
+	 * A written map (`#name tilemap`) made again of rows code works out, of any size (a generated
+	 * world that still has the written map's rule layers): its tilesets (all of them), legend, levels
+	 * legend and layers are the written map's, its `terrain:` rows (and `levels`, when given) are
+	 * `rows`. A layer's rows become spaces the new size, so its rules place its cells and a cell
+	 * written in it is not kept; a layer `on: corners` keeps no posts. Its marks and decor are left
+	 * out: they are placed on the written rows. Checked as `buildTilemapRows` is (`tilemap_size`,
+	 * `tilemap_legend`); levels a digit or a character of the levels legend, the size of the rows.
+	 * A hot reload reads the written map again (its tilesets, legends, layers and their rules as the
+	 * file has them then) and makes the map again of the same rows: changes made to its cells since
+	 * are dropped, and a character of the rows the legend has no more fails the reload.
+	 */
+	public function buildTilemapAs(name:String, rows:Array<String>, ?levels:Array<String>):bh.base.TileMap {
+		final tm = getTilemapDef(name);
+		final def = tilemapAsDef(name, tm.node, tm.def, rows, levels ?? []);
+		final parts = tilemapParts(name, tm.node, def);
+		final map = try new bh.base.TileMap(name, sourceName, def, parts.tileset, parts.tiles) catch (e:BuilderError)
+			throw builderErrorAt(tm.node, e.message, e.code);
+		map.filledBy = this;
+		return map;
+	}
+
+	/**
+	 * What `buildTilemapAs` makes its map of: the written map `written` with `rows` for its terrain,
+	 * `levels` for its levels (none: flat), its layers' rows spaces of the new size and no marks. It
+	 * remembers `written` (`madeAs`), so a reload knows the parse it was made from.
+	 */
+	function tilemapAsDef(name:String, node:Node, written:TilemapDef, rows:Array<String>, levels:Array<String>):TilemapDef {
+		final what = 'tilemap $name made of rows';
+		if (rows.length == 0 || rows[0].length == 0)
+			throw builderErrorAt(node, '$what: no rows, or an empty first row: a map is 1 cell or more a side', "tilemap_size");
+		final width = rows[0].length;
+		final height = rows.length;
+		checkGivenRows(node, what, "terrain ", rows, width, height, c -> written.legend.exists(c), "is not in the legend");
+		if (levels.length > 0)
+			checkGivenRows(node, what, "levels ", levels, width, height, c -> (c >= "0" && c <= "9") || written.levelLegend.exists(c),
+				"is not a level (a digit, or a character of the levels legend)");
+		function blank(w:Int, h:Int)
+			return [for (_ in 0...h) StringTools.lpad("", " ", w)];
+		// the written map's fields, whatever they are: one added later comes along
+		final def:TilemapDef = cast Reflect.copy(written);
+		def.width = width;
+		def.height = height;
+		def.terrain = rows.copy();
+		def.levels = levels.copy();
+		def.layers = [
+			for (l in written.layers) {
+				final layer:TilemapLayerDef = cast Reflect.copy(l);
+				layer.rows = l.on == "corners" ? blank(width + 1, height + 1) : blank(width, height);
+				layer;
+			}
+		];
+		def.marks = [];
+		def.rows = true;
+		def.madeAs = written;
+		return def;
+	}
+
+	/**
+	 * Rows code gave, checked as a written map's are: `lines` is `height` rows of `width` characters,
+	 * each one `ok` takes. `kind` names the rows in the message when a map has several ("levels ").
+	 */
+	function checkGivenRows(node:Null<Node>, what:String, kind:String, lines:Array<String>, width:Int, height:Int, ok:String->Bool, says:String):Void {
+		if (lines.length != height)
+			throw builderErrorAt(node, '$what: ' + kind + 'has ' + lines.length + ' rows, the terrain $height', "tilemap_size");
+		for (y in 0...height) {
+			final row = lines[y];
+			if (row.length != width)
+				throw builderErrorAt(node, '$what: ' + kind + 'row ' + (y + 1) + ' is ' + row.length + ' cells, the first $width', "tilemap_size");
+			for (x in 0...width)
+				if (!ok(row.charAt(x)))
+					throw builderErrorAt(node, '$what: ' + kind + '"' + row.charAt(x) + '" at column ' + (x + 1) + ', row ' + (y + 1) + ' $says',
+						"tilemap_legend");
+		}
+	}
+
+	/**
+	 * A map made from rows code gave read again by a hot reload, of the same rows. One made as a
+	 * written map (`buildTilemapAs`) reads that map again from this builder's parse, with everything
+	 * the file changed in it; one already made from this parse (built by this builder: a screen
+	 * loaded again) is left as it is, its changes with it. One of `buildTilemapRows` takes the
+	 * tileset as this builder has it.
+	 */
 	function refreshTilemapRows(map:bh.base.TileMap):Void {
 		map.filledBy = this;
 		final current = map.sourceDef;
+		final madeAs = current.madeAs;
+		if (madeAs != null) {
+			final tm = getTilemapDef(map.mapName);
+			if (tm.def == madeAs)
+				return;
+			final def = tilemapAsDef(map.mapName, tm.node, tm.def, current.terrain, current.levels);
+			final parts = tilemapParts(map.mapName, tm.node, def);
+			try map.setSource(def, parts.tileset, parts.tiles) catch (e:BuilderError)
+				throw builderErrorAt(tm.node, e.message, e.code);
+			return;
+		}
 		if (importedBuilder(current.tilesetImport).getTilesetDef(current.tileset).def == map.tileset)
 			return;
 		final parts = tilemapParts(map.mapName, null, current);

@@ -4707,6 +4707,127 @@ class TilemapTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAWrittenMapMadeAgainOfRowsKeepsItsRuleLayers() {
+		// a world the game works out, of any size, with the written map's tileset, legend and rule layers
+		final builder = builderFromSource(source('#m tilemap { tileset: plains size: 2, 1 legend { ".": grass, "~": water, "d": dirt }
+			terrain: [".."]
+			layer plants {
+				legend { "r": roof }
+				rows: ["r "]
+				rule { on: grass  beside: water  cell: stairs }
+				rule { on: dirt  cell: flower }
+			} }'));
+		final rows = RULE_TERRAIN.split(", ").map(r -> r.substr(1, r.length - 2));
+		final map = builder.buildTilemapAs("m", rows);
+		Assert.equals(8, map.width);
+		Assert.equals(6, map.height);
+		Assert.equals("dirt", map.terrainAt(0, 4));
+		Assert.same([
+			".sssss..",
+			".s...s..",
+			".s...s..",
+			".sssss..",
+			"ffff....",
+			"ffff....",
+		], layerRows(map, "plants"), "the rules place their cells on the new rows; the written roof is not kept");
+		Assert.isNull(difference(map, builderFromSource(source('#w tilemap { tileset: plains size: 8, 6 legend { ".": grass, "~": water, "d": dirt }
+			terrain: [' + RULE_TERRAIN + ']
+			layer plants { legend { "r": roof } rule { on: grass  beside: water  cell: stairs } rule { on: dirt  cell: flower } } }')).buildTilemap("w")),
+			"drawn as the written map of the same rows and rules");
+		// a change made later places the rules' cells again round it
+		map.setTerrain(7, 0, "~");
+		Assert.equals("s", (map.cellAt("plants", 6, 0) ?? ".").charAt(0), "grass beside the new water takes a stair");
+
+		Assert.equals("tilemap_size", builderErrorCode(() -> builder.buildTilemapAs("m", ["..", "..."])), "rows of different lengths");
+		Assert.equals("tilemap_size", builderErrorCode(() -> builder.buildTilemapAs("m", [])), "no rows");
+		Assert.equals("tilemap_legend", builderErrorCode(() -> builder.buildTilemapAs("m", [".x"])), "a character the legend has not");
+		Assert.equals("tilemap_size", builderErrorCode(() -> builder.buildTilemapAs("m", ["..", ".."], ["00"])), "levels not the size of the rows");
+		Assert.equals("tilemap_legend", builderErrorCode(() -> builder.buildTilemapAs("m", [".."], ["0x"])), "a level that is not a digit");
+	}
+
+	@Test
+	public function testAMapMadeOfRowsTakesLevelsCornerLayersAndSeveralTilesets() {
+		// heights of its own, the size of the rows
+		final hill = builderFromSource(source('#m tilemap { tileset: plains size: 1, 1 legend { ".": grass } terrain: ["."] }
+			#w tilemap { tileset: plains size: 3, 3 legend { ".": grass } terrain: ["...", "...", "..."] levels: ["000", "010", "000"] }'));
+		final raised = hill.buildTilemapAs("m", ["...", "...", "..."], ["000", "010", "000"]);
+		Assert.equals(1, raised.levelAt(1, 1));
+		Assert.equals(0, raised.levelAt(0, 0));
+		Assert.isNull(difference(raised, hill.buildTilemap("w")), "drawn as the written map of the same rows and levels");
+		Assert.equals(0, hill.buildTilemapAs("m", ["...", "...", "..."]).levelAt(1, 1), "no levels given: flat");
+
+		// a layer on corners is a row and a column more than the cells; the written posts are not kept
+		final fenced = builderFromSource(source(fenceMap('["+++++", "     ", "     ", "     "]'), 'cell fence { autotile: fence16 }'))
+			.buildTilemapAs("m", ["..", ".."]);
+		Assert.isNull(fenced.cornerCellAt("fences", 0, 0), "no post of the written map");
+		fenced.setCornerCell("fences", 2, 2, "+");
+		Assert.equals("fence", fenced.cornerCellAt("fences", 2, 2), "the last corner of a 2x2 map takes a post");
+
+		// every tileset of the written map: the second's ground, and its cell placed by a rule
+		final both = builderFromSource(source(MARSH + ' #m tilemap { tileset: plains, marsh size: 1, 1 legend { ".": grass "m": mud } terrain: ["."]
+			layer things { legend { "f": flower } rule { on: mud  cell: flower } } }'));
+		final marsh = both.buildTilemapAs("m", ["..m", ".mm"]);
+		Assert.equals("mud", marsh.terrainAt(2, 0));
+		Assert.equals(5, marsh.metadataAt(1, 1).getIntOrDefault("cost", 0), "the second tileset's metadata");
+		Assert.same(["..f", ".ff"], layerRows(marsh, "things"));
+		// a screen loaded again builds its map from the file's new builder, changes it, and the reload
+		// then reads every showing map from that builder: there is nothing new to read
+		marsh.setTerrain(0, 0, "m");
+		both.refreshTilemap(marsh);
+		Assert.equals("mud", marsh.terrainAt(0, 0), "a map of several tilesets read again by its own builder keeps its changes");
+	}
+
+	@Test
+	public function testAMapMadeOfRowsReadsItsWrittenMapAgainOnAReload() {
+		function written(rule:String, legend:String):String {
+			return source('#m tilemap { tileset: plains size: 2, 1 legend { $legend } terrain: [".."]
+				layer plants { legend { "r": roof } rule { $rule } } }');
+		}
+		function reload(map:TileMap, by:bh.multianim.MultiAnimBuilder) {
+			TileMap.showing.push(map);
+			try {
+				TileMap.builderReplaced(map.sourceName, by.refreshTilemap);
+			} catch (e:Dynamic) {
+				TileMap.showing.remove(map);
+				throw e;
+			}
+			TileMap.showing.remove(map);
+		}
+		final all = '".": grass, "~": water, "d": dirt';
+		final builder = builderFromSource(written("on: dirt  cell: flower", all));
+		final rows = RULE_TERRAIN.split(", ").map(r -> r.substr(1, r.length - 2));
+		final map = builder.buildTilemapAs("m", rows);
+		Assert.equals("ffff....", layerRows(map, "plants")[4]);
+
+		// its own builder has nothing new: the map and what the game changed in it stay
+		map.setTerrain(0, 0, "~");
+		reload(map, builder);
+		Assert.equals("water", map.terrainAt(0, 0), "read again by the builder that made it: left as it is");
+
+		// the file's rule changed: the reload places by the new one, on the rows the game gave
+		final edited = builderFromSource(written("on: dirt  cell: stairs", all));
+		reload(map, edited);
+		Assert.equals("ssss....", layerRows(map, "plants")[4], "the reloaded file's rule places its cells");
+		Assert.equals(8, map.width, "the size of the rows, not of the written map");
+		Assert.equals(6, map.height);
+		Assert.equals("grass", map.terrainAt(0, 0), "made again of the rows it was made of");
+		Assert.isTrue(map.tileset == edited.getTilesetDef("plains").def, "from the reloaded tileset");
+		Assert.isNull(difference(map, edited.buildTilemapAs("m", rows)), "drawn as the reloaded builder makes it of the same rows");
+		// and from then on that builder has nothing new
+		map.setTerrain(0, 0, "~");
+		reload(map, edited);
+		Assert.equals("water", map.terrainAt(0, 0), "read once: a second reading by the same builder changes nothing");
+
+		// a character of the rows the reloaded legend has no more fails the reload, the map as it was
+		final narrowed = builderFromSource(written("on: grass  cell: flower", '".": grass, "~": water'));
+		Assert.equals("tilemap_legend", builderErrorCode(() -> reload(map, narrowed)), "the rows have a d the legend has not");
+		Assert.equals("ssss....", layerRows(map, "plants")[4], "left as it was");
+		// the written map gone from the file
+		final gone = builderFromSource(source('#other tilemap { tileset: plains size: 1, 1 legend { ".": grass } terrain: ["."] }'));
+		Assert.equals("missing_ref", builderErrorCode(() -> reload(map, gone)), "no written map to be made as");
+	}
+
+	@Test
 	public function testARulesDrawsAreItsOwnTheSameEveryBuild() {
 		final rows = [for (_ in 0...20) '"' + StringTools.lpad("", ".", 20) + '"'].join(", ");
 		function make(seed:Int):TileMap {

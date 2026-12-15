@@ -630,7 +630,12 @@ the change (an empty list), and change nothing.
 (or `builder.buildTilemapFill(...)`) makes a map of one terrain inside a ring of `none`; paint it
 with `setTerrain` in `load()` for a random map. A world the game works out whole (a 4X map, a dungeon
 floor) is one call: `builder.buildTilemapRows("plains", ["." => "grass", "~" => "water", " " => "none"],
-rows)`, the rows and legend as a written map's.
+rows)`, the rows and legend as a written map's. That map is flat and has no layers; for a world with
+rule layers (decoration strewn by its terrain), several tilesets or heights, write a small map with
+them (`terrain: [".."]` is enough) and make it again of the game's rows:
+`builder.buildTilemapAs("overland", rows, ?levels)`. Its layers' rules place their cells on the new
+rows; a cell written in a layer, a corner layer's posts, marks and decor are not kept. A hot reload
+reads the written map again, so a rule you edit places its cells anew on the game's rows.
 
 ### Collision
 
