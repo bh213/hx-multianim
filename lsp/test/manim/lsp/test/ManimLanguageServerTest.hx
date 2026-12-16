@@ -78,6 +78,10 @@ class ManimLanguageServerTest {
 		// (reads params.position.line). The dispatch must catch it and answer
 		// with a JSON-RPC error — silence hangs the client promise forever.
 		var escaped = false;
+		// The server logs the failure; taken here, so a passing run prints no error of its own.
+		final logged:Array<String> = [];
+		final log = LspTransport.logError;
+		LspTransport.logError = msg -> logged.push(msg);
 		try {
 			s.server.onMessage({
 				id: 42,
@@ -90,6 +94,9 @@ class ManimLanguageServerTest {
 			// nothing. Either way the response below must exist.
 			escaped = true;
 		}
+		LspTransport.logError = log;
+		LspTestRunner.assert(logged.length == 1 && logged[0].indexOf("textDocument/completion handler failed") >= 0,
+			"the failure is written to the server's log once, naming the request (got " + logged.join(" | ") + ")");
 		final response = findResponse(s.transport, 42);
 		LspTestRunner.assert(response != null,
 			"a request whose handler throws must still get a response (JSON-RPC error), got "

@@ -30,7 +30,7 @@ class ManimKeywordInfo {
 		"TILESET" => "tileset", "TILEMAP" => "tilemap", "TILEMAP_REF" => "tilemap", "TILEMAP_FILL" => "tilemap",
 		"PALETTE" => "palette", "FINAL_VAR" => "@final", "NINEPATCH" => "ninepatch",
 		"SWITCH" => "@switch", "CURSORS" => "cursor", "SOUNDS" => "sounds", "MIX" => "mix", "MUSIC" => "music",
-		"EXTENSION" => "ext",
+		"EXTENSION" => "ext", "PROGRAMMABLE3D" => "programmable3d", "PARTICLES3D" => "particles3d", "VIEW3D" => "view3d",
 	];
 
 	static final elementDescriptions:Map<String, String> = [
@@ -77,6 +77,10 @@ class ManimKeywordInfo {
 		"SOUNDS" => "A bank of sounds played by name (block.sound): #ui sounds { bus: ui  click { file: \"sound/click.wav\", volume: -3db, voices: 4 } }",
 		"MIX" => "The game's buses, VCAs and snapshots: #main mix { bus sfx { voices: 24 }  vca Effects: sfx, ui  snapshot paused { sfx: pause, music: -6db lowpass 0.3, fade: 200ms } }",
 		"EXTENSION" => "An integration point a library installs (a skeletal animation, a video): ext name(file, input: value, …, size: w, h) — its inputs set in place when a $param changes, its settled outputs read as $name.out(\"output\") and $name.point(\"name\")",
+		"VIEW3D" => "A 3D scene shown in a 2D screen, an element like any other (bh.ui.View3D): #backdrop view3d(\"menu\", width: 1280, height: 720): 0, 0 — the scene is a scene block of this file, or of an import with view3d(external(alias), \"menu\", …); speed: 0.5 slows its clock and clear: yes shows the 2D behind where nothing is drawn; a $param in any of them changes the view in place; from code result.getView3D(\"backdrop\")",
+		"PROGRAMMABLE3D" => "A 3D thing made of one model, by parameters: #knight programmable3d(anim:[idle, walk]=idle) { model: \"chars/knight.hmd\"  animation walk: \"Walking_A\", loop: yes  play: $anim, blend: 0.15  @(weapon => sword) part \"1H_Sword\"  point hand: joint(\"handslot.r\")  @(weapon => axe) attach hand: model(\"items/axe.hmd\")  shader tint(color: $team)  interactive(mesh, \"knight\", autoStatus => \"status\")  sounds(near: 2, far: 40) { step: \"fx.step\" } } (sounds { } plays an animation's events as a 2D thing's sounds; with (near:, far:) they are heard from where the thing is) — built with builder.buildProgrammable3D(name, params) into a 3D scene",
+		"PARTICLES3D" => "3D pieces that face the camera, born, moved and faded by a recipe: #sparks particles3d { count: 40  loop: no  maxLife: 0.8  size: 0.12  speed: 3  emit: cone(25)  direction: 0, 0, 1  gravity: 0, 0, -9.8  fadeOut: 0.6  colorStops: 0.0 #FFFFFF, 1.0 #FF4020  blendMode: add } — emit is point, sphere(r), cone(degrees[, r]), box(x, y, z) or ring(r); on a thing: @(hit => true) particles hand: sparks; from code builder.buildParticles3D(name)",
+		"BLOCK3D" => "What a 3D scene is lit with, seen through and holds, each a root block with parameters and @() before its lines: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048, soft: 4  ambient: #8C96A8, ground: #4A4438  sky: #3F7FD0, horizon: #C3D9EA  background: #9FC4E0  fog: #C3D9EA, from: 14, to: 46 } (sky: a sky from one colour overhead to another at the horizon, with the sun; ground: the light on what faces down; soft: how far a shadow's edge is blurred); #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye); #menu scene() { look: sky  camera: shot  ground: plane(40, 40): 0, 0, 0, color: #6E8A5C  hero: knight(anim => idle): 0, 0, 0, turn: 30  guard: knight(): 4, 0, 0, along: round, unit: 0.1, face: yes } (along: an animatedPath the thing goes along from its place, unit: the units of the world one unit of the path is, face: yes or climb; a camera takes along:, unit: and face: too) — built by builder.buildLook3D / buildCamera3D / buildScene3D, shown in a 2D screen by view3d(\"menu\", width: 1280, height: 720)",
 		"MUSIC" => "Tracks of music played one at a time, by a screen's music => or from code: #music music { track title { file: \"music/title.mp3\", loop: yes } }",
 	];
 
@@ -101,6 +105,7 @@ class ManimKeywordInfo {
 		"SOUNDS" => "#${1:ui} sounds {\n\t${2:click} { file: \"${3:sound/click.wav}\" }\n\t$0\n}",
 		"MIX" => "#${1:main} mix {\n\tbus ${2:music}\n\tbus ${3:sfx}\n\tsnapshot paused { ${3:sfx}: pause, ${2:music}: -6db, fade: 200ms }\n\t$0\n}",
 		"MUSIC" => "#${1:music} music {\n\ttrack ${2:title} { file: \"${3:music/title.mp3}\", loop: yes }\n\t$0\n}",
+		"VIEW3D" => "view3d(\"${1:scene}\", width: ${2:640}, height: ${3:360}): ${4:0}, ${5:0}",
 		"FINAL_VAR" => "@final ${1:NAME} = $0",
 		"REPEAT" => "repeatable(\\$$1, ${2:iterator}) {\n\t$0\n}",
 		"REPEAT2D" => "repeatable2d(\\$$1, \\$$2, ${3:iterX}, ${4:iterY}) {\n\t$0\n}",
@@ -116,7 +121,7 @@ class ManimKeywordInfo {
 		"LAYERS", "MASK", "TILEGROUP", "INTERACTIVE", "SLOT", "SLOT_CONTENT", "SPACER",
 		"POINT", "APPLY", "GRAPHICS", "PIXELS", "PARTICLES", "REPEAT", "REPEAT2D",
 		"STATIC_REF", "DYNAMIC_REF", "PLACEHOLDER", "STATEANIM", "STATEANIM_CONSTRUCT",
-		"AUTOTILE", "FINAL_VAR", "SWITCH", "TILEMAP_REF", "TILEMAP_FILL", "EXTENSION",
+		"AUTOTILE", "FINAL_VAR", "SWITCH", "TILEMAP_REF", "TILEMAP_FILL", "EXTENSION", "VIEW3D",
 	];
 
 	// ---- stateanim's own arguments (not NodeType variants) ----
@@ -178,7 +183,7 @@ class ManimKeywordInfo {
 		"PATHS", "ANIMATED_PATH", "CURVES", "PARTICLES", "APPLY", "LAYERS", "MASK",
 		"REPEAT", "REPEAT2D", "STATIC_REF", "PLACEHOLDER", "DYNAMIC_REF",
 		"SLOT", "SLOT_CONTENT", "INTERACTIVE", "GRAPHICS", "DATA", "AUTOTILE",
-		"ATLAS2", "PALETTE", "FINAL_VAR", "NINEPATCH", "SWITCH", "TILESET", "TILEMAP", "TILEMAP_REF", "TILEMAP_FILL", "CURSORS", "SOUNDS", "MIX", "MUSIC", "EXTENSION",
+		"ATLAS2", "PALETTE", "FINAL_VAR", "NINEPATCH", "SWITCH", "TILESET", "TILEMAP", "TILEMAP_REF", "TILEMAP_FILL", "CURSORS", "SOUNDS", "MIX", "MUSIC", "EXTENSION", "VIEW3D",
 	];
 
 	// ---- Parameter types (from DefinitionType — exhaustive switch) ----
@@ -361,22 +366,24 @@ class ManimKeywordInfo {
 			case Close: "close";
 			case Spiral(_, _, _): "spiral";
 			case Wave(_, _, _): "wave";
+			case Heights(_, _, _): "z";
 		};
 	}
 
 	public static function pathDescription(type:ParsedPaths):String {
 		return switch (type) {
-			case MoveTo(_, _): "Move to point: moveTo(x, y)";
-			case LineTo(_, _): "Line to point: lineTo(x, y)";
-			case Forward(_): "Move forward: forward(distance)";
+			case MoveTo(_, _): "Move to point: moveTo(x, y) — , z: height sets the height the path is at (for 3D)";
+			case LineTo(_, _): "Line to point: lineTo(x, y) — lineTo(x, y, z: climb) climbs too: a path with a z: has heights, for what moves in 3D";
+			case Forward(_): "Move forward: forward(distance) — forward(distance, z: climb) climbs too";
 			case TurnDegrees(_): "Turn angle: turn(degrees)";
 			case Checkpoint(_): "Named checkpoint: checkpoint(\"name\")";
 			case Bezier2To(_, _, _, _): "Quadratic bezier: bezier(endX, endY, cpX, cpY)";
-			case Bezier3To(_, _, _, _, _): "Bezier curve: bezier(endX, endY, cp1X, cp1Y[, cp2X, cp2Y]) — one control point = quadratic, two = cubic";
-			case Arc(_, _): "Arc segment: arc(radius, angleDelta)";
+			case Bezier3To(_, _, _, _, _): "Bezier curve: bezier(endX, endY, cp1X, cp1Y[, cp2X, cp2Y]) — one control point = quadratic, two = cubic; a z: height after a point gives it a height: bezier(60, 0, z: 0, 30, 0, z: 40)";
+			case Arc(_, _): "Arc segment: arc(radius, angleDelta) — arc(radius, angleDelta, z: climb) climbs as it turns";
 			case Close: "Close path back to start";
 			case Spiral(_, _, _): "Spiral: spiral(radiusStart, radiusEnd, angleDelta)";
 			case Wave(_, _, _): "Wave: wave(amplitude, wavelength, count)";
+			case Heights(_, _, _): "Height of a point of a path, after it: lineTo(x, y, z: height)";
 		};
 	}
 

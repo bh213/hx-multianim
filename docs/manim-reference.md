@@ -1251,6 +1251,374 @@ Runtime (`TileMap`): `actors` (`h2d.Layers`, y-sorted as it is drawn unless `sor
 
 ---
 
+## 3D Things (`programmable3d`)
+
+A root block beside the 2D ones: one 3D model with what it plays, which of its items it shows, where things attach to it and how it is tinted, all worked out from parameters. The parameter list, `$name` expressions and `@(…)` / `@else` / `@default` are a programmable's own; the lines inside are 3D's. A file may hold 2D programmables and 3D ones side by side.
+
+```manim
+#knight programmable3d(anim:[idle, walk, throw]=idle, weapon:[none, sword, axe]=none, carries:bool=false, team:color=#C03030, hit:bool=false) {
+    model: "chars/knight.hmd"
+    clips: "rigs/medium.hmd"              // optional: animations kept in another file, for every model of one rig
+    scale: 0.75
+
+    animation idle:  "Idle", loop: yes
+    animation walk:  "Walking_A", loop: yes, speed: 1.2 { event step: 0.1, 0.6 }
+    animation throw: "Throw" { event release: 0.35 }
+    play: $anim, blend: 0.15
+
+    part "Knight_Helmet"
+    @(weapon => sword) part "1H_Sword"
+
+    point hand: joint("handslot.r")
+    point head: joint("head"), 0, 0.9, 0
+    point back: joint("chest"), -0.3, 0.3, 0.4, rotate: 150, 0, 0
+    point top: 0, 0, 2.2
+
+    @(weapon => axe) attach hand: model("items/axe.hmd")
+    @(carries => true) attach back: pack(team => $team)       // another programmable3d of the file
+
+    shader tint(color: $team)
+    @(hit => true) shader flash(color: #FFFFFF, amount: 0.6)
+
+    interactive(mesh, "knight", tooltip => "A knight")         // the pointer on the model itself, as it is drawn
+    interactive(sphere(0.3), "head", cursor => "pointer"): head  // or on a shape at a point
+
+    sounds { step: "fx.step" }
+    metadata { radius: 0.4, height: 1.8, kind: "hero" }
+}
+```
+
+| Line | What it says |
+|------|--------------|
+| `model: "file"` / `model: shape[, color: c]` | The model's file, given to the loader as written (`ResourceLoader.loadModel`); or a shape with no file: `box(x, y, z)`, `sphere(r)`, `cylinder(r, height)`, `capsule(r, height)`, `plane(x, y)`, plain numbers, in a colour (below). Needed, once, no condition |
+| `clips: "file"` | Another model file whose animations are played on this one. Once, no condition |
+| `scale: n` | The model's size (a number over 0; 1 when no line holds). On the model, not on the points written from the origin |
+| `animation name: "clip"[, loop: yes\|no][, speed: n] [{ event name: seconds[, seconds…] }]` | A game's name for one of the model's clips. `loop` is no unless written; `speed` multiplies the clip's own; an event's seconds are from the clip's start at its own speed |
+| `play: name[, blend: seconds]` | The animation playing now: an `animation` line's name, most often a parameter (`$anim`). `blend` fades the pose from the one before. No `play` line holding: nothing plays |
+| `part "name"[, "name"…]` | An item of the model, shown (below) |
+| `point name: joint("j")[, x, y, z][, rotate: x, y, z]` / `point name: x, y, z[, rotate: x, y, z]` | A place to attach to: on a joint of the model's skeleton (or any object of the model, by name), moved by x, y, z in the joint's own space; or x, y, z from the thing's origin. `rotate:` turns what is on it, in degrees about the point's x, y and z |
+| `point name: ground[, x, y, z][, rotate: x, y, z]` | A place on the game's ground: under x, y of the thing, z off the ground, tilted the way the ground faces (below). With no ground given, x, y, z from the thing's origin, flat |
+| `attach point: model("file")[, scale: n]` | Another model, from a file of its own, on a point (below) |
+| `attach point: name(param => value, …)` | Another `programmable3d` of the file on a point, with the parameters given it (below) |
+| `attach point: shape[, color: c]` | A shape on a point: `attach hand: sphere(0.1), color: #FFD060` |
+| `material ["Name"]: color: c, texture: "file" \| drawn("name", w, h, param => value…), unlit: yes\|no, alpha: 0..1, blend: none\|alpha\|add, shadows: yes\|no` | What the model's own materials are drawn with: every one, or the one of a name (below) |
+| `pin point: name(param => value, …)[, offset: x, y][, near: d]` | A 2D programmable of the file kept over a point, in the 2D layer over the 3D picture: a health bar, a name (below) |
+| `particles point: name` | A `particles3d` of the file on a point, while the line holds ([3D Particles](#3d-particles-particles3d)) |
+| `trail point[: duration: s, width: n, end: n, color: c, alpha: 0..1, blend: …]` | A ribbon left behind a point as it moves (below) |
+| `beam from: to[, width: px, color: c, alpha: 0..1, blend: …, near: d]` | A straight line between two points of the thing, every frame (below) |
+| `beam from: to, texture: "file"[, repeat: n \| every: units][, scroll: n][, width: px, …]` | A picture laid along the line, facing the camera, moving along it (below) |
+| `shader tint(color: c)` / `shader flash(color: c, amount: 0..1)` / `shader outline(color: c, size: n)` | On every material of the model, and of the models attached by file: every pixel multiplied by a colour; every pixel mixed towards one; a line of one colour round the thing, `size` units of the world thick. `Programmable3D.SHADERS` lists them |
+| `interactive(shape, "id"[, debug][, key => value…])[: point]` / `…: x, y, z` | A shape of the thing that takes the pointer, as a 2D `interactive` does (below). `shape` is `mesh` (the model itself), `bounds` (the box round it), `box(x, y, z)` or `sphere(r)` |
+| `sounds { event: "bank.sound" }` | The sound an animation's event plays, through the loader's audio (`ResourceLoader.getAudio`). No condition |
+| `sounds(near: n, far: n) { … }` | The same, heard from where the thing is: full volume within `near` units of the camera (1), nothing past `far` (50), left and right as it is seen ([3D Motion](#a-sound-from-a-place)) |
+| `metadata { key: value }` | Numbers, `"text"` and `#colours` a game reads of the thing; a value may be an expression. No condition |
+
+Every line but `model`, `clips`, `sounds` and `metadata` takes a condition, and the chain rules are those of a 2D element's children. Where two lines that hold say the same thing (`scale`, `play`, an animation or point of one name, a shader of one kind), the later one wins. Every `attach`, `pin`, `particles`, `trail` and `beam` line that holds is on its point, so one point may carry several things; `material` lines that hold are applied in the order written, each setting only what it says.
+
+**Parts.** An item is an object of the model that hangs on a joint (a sword in a hand, a helmet on a head: character packs ship every one of them shown at once), and any object a `part` line names as text. A block with no `part` line shows the model as it is. A block with any shows only the items whose lines hold now; what is no item (the body) is always shown. `part $held` takes its name from a parameter, which must name an item.
+
+**Attached.** `part` shows what the model's own file holds; `attach` puts something from elsewhere on a point of the thing, where it moves with the point's joint. It names a point the block declares (a name with no `point` line is refused when the file is read). What is attached is made when its line starts to hold and taken off when it no longer does; a model's file is read only then (`model($file)` follows its parameter: another name, another model). `model("file")` is drawn as part of the thing, so the thing's `shader` lines cover it. `name(param => value)` builds another `programmable3d` of the same file, which keeps its own lines (its shaders too): its arguments are written as a `dynamicRef`'s are, worked out among the owner's parameters and given again each time one of the owner's is set, so `pack(team => $team)` follows the owner's team. A parameter the other block does not have, a name that is no `programmable3d`, and a block that attaches itself (through others too) are refused when the thing is built. If a pack's item points the wrong way in a hand, turn its point with `rotate:`.
+
+**Taking the pointer.** An `interactive` line is a 2D `interactive` whose area is a shape in the world: the same id (text or a `$parameter`), `debug`, `events: [hover, click, push]` and metadata (`bind`, `autoStatus`, `cursor`, `tooltip`, a game's own keys). `mesh` is the model itself: the ray is tested against the triangles of every mesh shown now (its parts, and what is attached), a skinned mesh in the pose its animation has it in, so the pointer is on the thing exactly where it is drawn, and what is seen past it (between a knight's legs, beside its arm) is not it. `bounds` is the box round the same, pose and all: cheaper, and right for a crate; round a character it takes the pointer well before the pointer reaches the character. Both follow the animation: `UIInteractives3D` takes the box again every frame, and code that asks a ray itself after changing a pose calls `refreshBounds()` first. A `mesh` costs a pass over the model's triangles for each thing whose box the ray goes through, and for a skinned one a pass over its vertices once a frame: nothing for a few dozen characters under one pointer; for a crowd, or a model of many thousands of triangles, a box or a sphere of your own. `box(x, y, z)` and `sphere(r)` are in the thing's own units with their middle on the line's place: nothing written, the thing's origin; `: head`, one of the block's points, moving and turning with its joint; `: x, y, z`, from the origin. `mesh` and `bounds` take no place. `debug` outlines the shape in the scene (for `mesh`, the box round it that is asked first).
+
+The pointer is tested by a ray, through `bh.ui.UIInteractives3D`: an `h2d.Object` laid over the 3D picture, with the picture's camera and size. Each thing added to it is a source a screen registers like a built 2D programmable, so its events arrive in `onScreenEvent` as any interactive's, and `bind => "status"` / `autoStatus => "status"` set the thing's own parameter:
+
+```manim
+#crate programmable3d(status:[normal, hover, pressed]=normal) {
+    model: "props/crate.glb"
+    interactive(bounds, "crate", autoStatus => "status")
+    @(status => hover) shader tint(color: #FFE080)
+    @(status => pressed) shader tint(color: #C0A040)
+}
+```
+
+```haxe
+final picks = new bh.ui.UIInteractives3D(s3d.camera, s2d.width, s2d.height);   // over the picture: its (0, 0) the picture's top left
+addObjectToLayer(picks);
+addInteractives(picks.addThing(crate), "crate.3");      // UIInteractiveEvent(UIClick, "crate.3.crate", meta, pointer)
+picks.allows = (hit, ray, distance) -> distance < 6;    // out of reach, or behind scenery the game knows of
+picks.pick(x, y);                                       // the interactive at a point of the picture, or null; picks.pickedDistance
+```
+
+The ray goes from the camera through the pointer, and of the things it meets the nearest takes the pointer; the others get nothing, as under a 2D element that covers them. Where the ray goes through several shapes of that thing, the one written last takes it, as the later of two 2D elements is on top: write the body's `bounds` first and the head's sphere after it. What is attached by name (`attach back: pack(…)`) is a thing of its own: its interactives are registered by adding it too (`knight.attachments("back")`). A thing takes it while it is in a scene and shown (it and everything over it `visible`; a shape on a point whose line does not hold is hidden with the point). Whatever is drawn over the layer in 2D (a HUD's button) is over the 3D things for the pointer too. Each interactive also has a rectangle in the layer, the one round its shape as drawn, set every frame: a tooltip, a gamepad's highlight and the DevBridge read its place there. A game that holds the pointer to look around replaces `picks.rayAt` with the ray through the picture's middle. `removeThing(thing)` takes a thing out; code that moves a thing or the camera and asks about the pointer before the next frame calls `picks.refresh()`. `thing.interactives()` lists the lines that hold as `Interactive3D` (`id`, `metadata`, `rayDistance(ray)`), for a game that casts its own rays.
+
+**Built from code:**
+
+```haxe
+final knight = builder.buildProgrammable3D("knight", ["team" => 0x3060C0]);   // bh.multianim.Programmable3D, an h3d.scene.Object
+s3d.addChild(knight);
+knight.setParameter("anim", "walk");            // setParameters(map) for several at once
+knight.onEvent = name -> if (name == "step") dust();
+knight.onAnimationEnd = name -> if (name == "throw") knight.setParameter("anim", "idle");
+knight.point("hand").addChild(torch);           // or new h2d.ObjectFollower(knight.point("top"), s2d) for a name plate
+knight.attachments("back");                     // what attach lines hold on a point now: models as objects, things as Programmable3D
+knight.metaNumber("radius");                    // metaString, metaColor, hasMeta
+```
+
+`setParameter` reads the whole block again, so a thing whose parameter was set while shown is the thing built with that value. The animation playing goes on unless `play` now names another (or the same name now plays another clip); `replay()` starts it again, `isFinished()` says an animation that does not loop has ended, `animation()` is its name. `knight.model` is the model's own object. A point whose line does not hold is hidden with what hangs on it.
+
+**Models.** hx-multianim reads no model format itself. `loader.loadModel(file)` gives a `bh.base.Model3D` (an object made as often as asked, and its animations by name), cached by file. By default `CachingResourceLoader.loadModelImpl` reads Heaps' own HMD through `loadHXDResourceImpl`; a game that uses another reader replaces it:
+
+```haxe
+loader.loadModelImpl = file -> {
+    final m = hxd.fmt.gltf.GltfModel.fromBytes(file, hxd.Res.load(file).entry.getBytes());   // heaps-gltf
+    return new bh.base.Model3D(file, () -> m.makeObject(false), name -> m.loadAnimation(name), () -> m.animationNames());
+};
+```
+
+`makeObject` must give materials of its own each call: the shaders of one thing are put on them.
+
+**Shapes.** A thing needs no model file: `model: box(1, 1, 1), color: $tone` makes it of a shape, and `attach hand: sphere(0.1), color: #FFD060` puts one on a point. `box(x, y, z)`, `sphere(r)`, `cylinder(r, height)`, `capsule(r, height)` (its height with both round ends) and `plane(x, y)` (flat on the ground, seen from above, the one shape a texture is laid on whole), each with its middle on its own origin, z up, a unit of the world to a unit. The sizes are plain numbers (the shape is made once); the colour may be a parameter. A shape has no clips, joints or parts, so an `animation`, a `part` or a `joint(…)` point finds nothing on one and is refused; points from the origin, `attach`, `material`, shaders, `interactive` and the rest are as for a file. From code: `bh.multianim.Shapes3D.make("sphere", [0.5], 0xFFD060, parent)`.
+
+```manim
+#crate programmable3d(tone: color = #A87840) {
+    model: box(1, 1, 1), color: $tone
+}
+
+#ghost programmable3d() {
+    model: capsule(0.4, 1.7), color: #80C0FF
+    material: alpha: 0.45, unlit: yes
+}
+```
+
+**Materials.** A `material` line changes what the model's own materials are drawn with (not those of what is attached): all of them, or with `material "Cape": …` the one the model's file names so (an unknown name is refused, with the names it has). `color` is multiplied into the picture; `texture: "file"` is a picture from the loader (`loadTile`; the file's whole picture is used, so a picture of its own, not a piece of an atlas); `texture: drawn("ring", 64, 64, tone => $team)` is a 2D programmable of the file drawn into a picture of that size, again only when a value given it changes. `unlit: yes` takes it out of the lights (and, unless `shadows:` says otherwise, shadows no longer fall on it); `alpha` makes it see-through; `blend` is `none`, `alpha` or `add` (`alpha` by itself when `alpha` is under 1 or the texture is drawn); `shadows: no` stops it casting and taking them. When a `material` line stops holding, the materials go back to the file's own. A colour given from code to something that ends in 2D art (`drawn(…)`, a `pin`) carries its alpha: `0xFFRRGGBB`, since `0xRRGGBB` is a colour not seen.
+
+```manim
+// A mark on the ground under what is selected: a flat piece with a drawn picture.
+#ring programmable(tone: color = #FFD060) {
+    circle($tone, 5, 27): 32, 32
+}
+#mark programmable3d(tone: color = #FFD060) {
+    model: plane(2.3, 2.3)
+    material: texture: drawn("ring", 64, 64, tone => $tone), unlit: yes, shadows: no
+}
+#knight programmable3d(selected: bool = false, team: color = #FFD060) {
+    model: "knight.glb"
+    point ground: 0, 0, 0.03
+    @(selected => true) attach ground: mark(tone => $team)
+    @(selected => true) shader outline(color: $team, size: 0.035)
+}
+```
+
+**On sloped ground.** The mark above lies flat at the height written. `point ground: ground, 0, 0, 0.03` puts the point on the game's ground instead: under x, y of the thing (its origin when none is written), z off the ground along the way the ground faces, its up the ground's and its x the way the thing's is, so what is attached to it (a ring, a shadow, a footprint) lies along a slope and follows it as the thing moves. hx-multianim knows no height map: the game has one, and says what the ground is once:
+
+```haxe
+Programmable3D.worldGround = (x, y, normal) -> {
+    hills.normalAt(x, y, normal);   // given as straight up: flat ground leaves it
+    return hills.heightAt(x, y);    // the ground's height at x, y of the world
+};
+knight.ground = (x, y, normal) -> bridgeHeight;   // one thing's own ground, over the world's
+```
+
+It is asked each frame for each such point of a thing in a scene (`thing.layOnGround()` does it at once, for a thing just moved). With neither set, a `ground` point is where its line writes it, as any point.
+
+The outline is the model drawn once more, a little larger, back faces only, in one colour: it follows the pose, and is on the model and the models attached by file.
+
+**Pins.** `pin head: bar(value => $hp), offset: 0, -4` keeps a 2D programmable of the file where a point is seen, in a 2D layer over the 3D picture, so it stays sharp and one size whatever the camera does. `offset: x, y` moves it by pixels of the layer. With `near: d` it is its own size when the point is `d` units from the camera, smaller farther and larger nearer (from a twentieth to twice); without, one size at any distance. A pin is hidden while its point is behind the camera or its thing is not shown. The pinned programmable is built when its line starts to hold and its parameters are set in place when the thing's change. The layer is `bh.ui.Pins3D` (`new Pins3D(s3d.camera, width, height, s2d)`, `addThing(thing)`), and a `view3d` has one of its own; a thing with pins that is in no layer shows none. `thing.hasPins()` and `thing.pinsNow()` are what a layer reads.
+
+**Trails and beams.** `trail tip: duration: 0.35, width: 0.6, color: #FFE080, alpha: 0.8, blend: add` leaves a ribbon behind a point as it moves: `duration` seconds long, `width` units wide where it starts and `end` where it stops (0 as given, so it narrows to nothing). It is in the world, so it stays where the point was. `beam hand: tip, width: 3, color: #FF5050` draws a straight line between two points of the thing, every frame: `width` is in pixels of the screen, and not lit and not fogged; `near: d` makes it that wide when it is `d` units from the camera, thinner farther and wider nearer (as a pin's). With `texture: "fx/ray.png"` the beam is that picture laid from one point to the other, turned to the camera every frame, `width` pixels across, tinted by `color` and `alpha`: `repeat: n` lays it n times along the beam (1 as given), `every: units` once every so many units of the world however long the beam is (one or the other), and `scroll: n` moves it n pictures a second from the first point to the second (under 0: back). The picture is a file of its own, as a material's texture, not a piece of a sheet: it is repeated along the beam (`Beam3D`, for a beam of a game's own: `texture`, `repeat`, `every`, `scroll`, `near`). Both are there while their lines hold.
+
+**Errors.** When read: a block without `model`, `model` or `clips` given twice, a condition on a whole-thing line, an unknown line, shader or shader input, an `interactive` with an unknown shape, a place for `mesh` or `bounds`, or a point the block has not, a block that is not at the root or has no `#name`. When built or when a parameter is set (`BuilderError`, with the line): a part, clip, joint or animation the model has not (each lists what it has), a `play` naming an animation whose line does not hold, a scale of 0 or less, an `interactive` box or sphere of size 0 or less, a shape of size 0 or less or with the wrong count of numbers, a clip, joint or part asked of a shape, a `material` naming a material the model has not, an `alpha` outside 0 to 1, an unknown `blend`, a `pin`, `drawn(…)` or `particles` naming what the file has not (or a 2D name where a 3D one is needed), a parameter the named programmable has not, a `drawn` size outside 1 to 4096. A value refused by `setParameter` is not kept. `buildWithParameters` and `@:manim` refuse a `programmable3d`.
+
+**Typed classes.** `@:manim("res/units.manim", "knight") public var knight;` in a class built by `ProgrammableCodeGen.buildAll()` works for a `programmable3d`, a `look`, a `camera`, a `scene` and a `particles3d` as for a programmable: the field is a factory with `create(…)` taking the block's parameters typed, in the order written, and its enums' values as constants (`Units_Knight.Walk`); what `create` gives is the runtime class (`Programmable3D`, `Look3D`, `CameraRig3D`, `Scene3D`, `Particles3D`: every method of it, and `built` for the class itself) with a typed setter for each parameter (`knight.setAnim(Units_Knight.Walk)`, `knight.setTeam(0x3060C0)`). A 3D block's lines are not compiled into the class: the builder reads them as `buildProgrammable3D` does, so its errors and its hot reload are the runtime's. A parameter whose setter would hide a method of the runtime class (`scale`: `setScale`) is refused when compiled.
+
+**Hot reload.** What is built of a 3D block follows its file when the file is read again (`ScreenManager.hotReload`, a dev build): a `programmable3d` and a `particles3d` under a Heaps scene that is drawn, a `scene` whose root is, a `look` that lights a scene, a `camera` that is updated. Each is read again in place, the same object with the parameters it was given (one the block no longer has, or an enum's value it no longer has, is left out): a thing's model is made again and its points are kept by name with what the game put on them; a scene makes its things, its look and its camera again; particles begin again. One that cannot be read (its block gone, a line refused) stays as it was and fails the reload's report. `bh.multianim.Live3D.builderReplaced(path, builder)` does the same for a game with a loader of its own, and `reloadFrom(builder)` reads one thing. A thing in no scene is not reached, as a 2D result out of its scene is not.
+
+**Not there yet:** `repeatable`, two animations at once, a game's own shaders.
+
+---
+
+## 3D Scenes (`look`, `camera`, `scene`, `view3d`)
+
+Three more root blocks say what a 3D scene is lit with, what it is seen through and what stands in it; one element shows it inside a 2D screen. Each takes a programmable's parameter list and `@(…)` before its lines, and is built by name: `builder.buildLook3D`, `buildCamera3D`, `buildScene3D`. A built one has `setParameter`, `setParameters`, `getParameter` and `hasParameter`, as a `Programmable3D` does. z is up, angles are degrees.
+
+### `look`: what the scene is lit with
+
+```manim
+#sky look(time: [day, dusk, night] = day, fog: bool = true) {
+    sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0
+    shadows: 2048, color: #707C94, soft: 4
+    ambient: #8C96A8, ground: #5A5448
+    sky: #3F7FD0, horizon: #C3D9EA
+    background: #9FC4E0
+    @(fog => true) fog: #C3D9EA, from: 14, to: 46
+
+    @(time => night) sun: direction(0.4, -0.5, -0.7), color: #5068A8, power: 0.8
+    @(time => night) background: #101828
+    @(time => night, fog => true) fog: #101828, from: 8, to: 30
+}
+```
+
+| Line | What it says |
+|------|--------------|
+| `sun: direction(x, y, z)[, color: c][, power: n]` / `sun: none` | The one light with a direction (the way it shines, so z under 0), its colour and how strong |
+| `shadows: size[, color: c][, power: n][, bias: n][, soft: n]` / `shadows: none` | The sun's shadow: the side of its picture in pixels (larger is sharper), the colour of what is in shadow, how hard its edge is, and how far the edge is blurred (`soft`: 0 for none, to 32; Heaps blurs by 5 when it is not said) |
+| `ambient: c[, ground: c]` | The light from everywhere else. With `ground`, what faces up takes the first colour, what faces down the ground's, a wall half of each: a blue from the sky and a brown from the earth give shape to what the sun does not reach |
+| `background: c` | What is behind everything |
+| `sky: c[, horizon: c][, below: c][, glow: n]` / `sky: none` | A sky behind everything, in place of the one colour: `c` overhead going over to `horizon` with no line between them, `below` under the horizon, and the sun where the `sun` line puts it, `glow` times as strong (1; 0 for no sun in the sky). With no `horizon` it is the fog's colour, so what is far fades into the sky; then the background's; then the top's made paler. With no `below`, the horizon's. `look.skyOf(s3d)` is the `Sky3D` |
+| `fog: c[, from: d][, to: d]` / `fog: none` | What is far is mixed towards a colour: not at all up to `from` units from the camera, wholly at `to` |
+
+A later line that holds sets over an earlier one, argument by argument (`@(time => night) sun: color: #5068A8` keeps the day's direction). A look with no line of a kind leaves what Heaps gives. `look.applyTo(s3d, engine)` puts it on a scene (and the engine's background), `removeFrom(s3d)` takes it off; setting a parameter changes the scene it is on. It is for Heaps' forward renderer. Fog is on what the lights are on: an `unlit` material, a `beam` and particles stay as they are, and so does the sky. The sky is not lit and casts no shadow; under an `ortho` camera it is the one colour of the way the camera looks.
+
+### `camera`: what it is seen through
+
+```manim
+#shot camera(view: [wide, close, top] = wide) {
+    rig: orbit, target: 0, 0, 1, distance: 9.5, tilt: 14, turn: 205, fov: 40, spin: 3
+    @(view => close) distance: 4.6, target: 0, 0, 1.1, tilt: 8
+    @(view => top) distance: 13, tilt: 58
+}
+#chase camera() { rig: follow, distance: 5, tilt: 25, height: 1.2, ease: 0.15 }
+#eye camera(aim: bool = false) {
+    rig: eye, height: 1.6, fov: 70, near: 0.1, far: 300
+    @(aim => true) fov: 40
+}
+```
+
+| Rig | Where the camera is |
+|-----|---------------------|
+| `fixed` | At `position: x, y, z`, looking at `target: x, y, z` |
+| `orbit` | Round the target at `distance`, `tilt` degrees over the ground and `turn` degrees round it; `spin` turns it by itself, degrees a second |
+| `follow` | Behind and above what it follows, by the way that faces: `distance`, `tilt`, and `height` up from the followed thing's origin |
+| `eye` | From what it follows, `height` up, looking where the game says |
+
+A line is settings with commas, in any order, over as many lines as you like; a later one that holds wins, setting by setting. `fov` is degrees top to bottom, `near` and `far` what is drawn between; `ease` the seconds the camera takes to catch up (0: at once); `ortho: n`, over 0, a camera with no perspective that shows `n` units of the world top to bottom.
+
+```haxe
+final rig = builder.buildCamera3D("chase");
+rig.follow(player);              // an h3d.scene.Object; or rig.lookAt(x, y, z)
+rig.facing = heading;            // degrees round z, for follow and eye; rig.pitch for eye
+rig.update(dt, s3d.camera);      // every frame
+rig.turnBy(dx); rig.tiltBy(dy); rig.zoomBy(0.9);   // a player's drag and wheel, on an orbit
+rig.shake(0.3, 0.25);            // strength in units, seconds
+rig.snap();                      // there at once, no ease; reset() undoes turnBy / tiltBy / zoomBy
+rig.keep = (at, looking) -> at.z = Math.max(at.z, ground.heightAt(at.x, at.y) + 1.2);   // the game's last word, every update
+CameraRig3D.screenOf(s3d.camera, x, y, z, width, height);   // where a point of the world is seen, or null behind the camera
+```
+
+The rig reads nothing of a game: the game tells it what to follow and which way that faces.
+
+`along: name[, unit: n][, face: yes]` sends the camera along an `animatedPath` of the file: a `fixed` rig's own place, any other rig's target ([3D Motion](#a-path-with-heights-and-along)).
+
+### `scene`: what stands in it
+
+For what no sim knows of: a menu's backdrop, a character on a selection screen, a prize turning on a card.
+
+```manim
+#menu scene(hero: [knight, mage] = knight, team: color = #FFD060) {
+    look: sky
+    camera: shot
+    ground: plane(120, 120): 0, 0, 0, color: #6E8A5C
+    @(hero => knight) hero: knight(anim => idle, team => $team): 0, 0, 0, turn: 200
+    @(hero => mage)   hero: mage(anim => idle): 0, 0, 0, turn: 200
+    crate(): 2.4, 1.6, 0.5, turn: 20
+    model("props/barrel.glb"): 2, 1, 0, scale: 1.2
+}
+```
+
+`look: name` and `camera: name` are a `look` and a `camera` of the file. Every other line is a thing at a place: `[label:] what: x, y, z[, turn: degrees][, scale: n][, color: c]`, where `what` is a `programmable3d` with its parameters (`crate()` with none), `model("file")` or a shape (`color:` is a shape's). `turn` is round z. `along: name[, unit: n][, face: yes | climb]` after the place sends the thing along an `animatedPath` of the file ([3D Motion](#a-path-with-heights-and-along)). A label is what code finds the thing by. A thing is made when its line starts to hold and removed when it stops; a `programmable3d`'s parameters are given again whenever the scene's are set, in place.
+
+```haxe
+final scene = builder.buildScene3D("menu");
+scene.addTo(s3d, engine);            // its things, and its look on Heaps' scene
+scene.update(dt, s3d.camera);        // every frame: its camera
+scene.programmable("hero");          // a labelled programmable3d; thing("ground") for any labelled object
+scene.look; scene.camera;            // the Look3D and CameraRig3D, with parameters of their own
+scene.remove();
+```
+
+### `view3d`: a 3D scene inside a 2D screen
+
+```manim
+#mainMenu programmable(hero: [knight, mage] = knight) {
+    #backdrop view3d("menu", width: 1280, height: 720): 0, 0
+    text(title, "Crate Yard", #FFFFFF, center, 1280): 0, 80     // 2D over it, as over a bitmap
+}
+```
+
+`view3d` is an element like any other: it takes a `#name`, a position, `@()`, `scale`, `alpha`, a filter, a layer. It shows a `scene` of the file.
+
+| Setting | What it says |
+|---------|--------------|
+| `"name"` (first, with no word) | The scene shown: text or a `$parameter`. `view3d(external(alias), "name", …)` shows a scene of an imported file (`import "scenes.manim" as "alias"`) |
+| `width: w, height: h` | The view's size in pixels of the screen. Both are needed |
+| `speed: n` | How fast the scene's time runs (1 as given; 0 stops it) |
+| `clear: yes` | Nothing is drawn behind a scene whose look has no `background`, so the 2D under the view shows (`no` as given: black) |
+
+Any of them may be a `$parameter` or an expression: `setParameter` then changes the view in place (its size, its speed, another scene shown in the same view); only another scene builds anything.
+
+The scene is drawn into a picture every frame and the picture is a bitmap of the screen, so it slides, layers and clips with the rest, 2D is drawn over and under it, and a screen takes its 3D with it through a transition. Nothing is installed: the view is built with the screen, and its scene with it.
+
+```haxe
+final page = builder.buildWithParameters("mainMenu", []);
+final view = page.getView3D("backdrop");                    // a bh.ui.View3D; hasView3D(name) asks first
+view.scene.setParameter("hero", "mage");
+view.scene.camera.turnBy(dx);
+addInteractives(view.pointer.addThing(view.scene.programmable("hero")));   // its interactive(...) lines, through the screen
+```
+
+A class made by `@:manim` has the same `getView3D(name)`. In a `repeatable` the view of one iteration is `getView3D(name, index)`. The view is freed when what it is in is built again (an `@()` arm that no longer holds, a `@switch` arm, an iteration); a screen dropped whole frees its picture, and `view.dispose()` the scene with it.
+
+From code alone: `new bh.ui.View3D(1280, 720, parent)`, then `view.show(scene)` or `view.add(thing)` for things of the game's own; `view.s3d` is an `h3d.scene.Scene` to add anything to. The scene's things have their `pin` lines kept over the picture (`view.pins`). `sharpness` (2) draws the picture larger than the pixels it covers, up to `maxPicture` (2048), which smooths its edges.
+
+**Errors.** When read: an unknown line or setting of a `look` or `camera`, an unknown rig, a place missing after a scene's thing, a shape with the wrong count of numbers, a block that is not at the root or has no `#name`. When built or when a parameter is set (`BuilderError`, with the line): a `look:`, `camera:` or `programmable3d` name the file has not, a parameter a scene's thing has not, a scale of 0 or less, a sun whose direction is `0, 0, 0` or whose power is under 0, a shadow size outside 16 to 8192 or a `soft` outside 0 to 32, a sky whose `glow` is under 0, a fog whose `to` is not past its `from`, an `fov` outside 0 to 180, a `near` of 0 or less or a `far` not past it, a `distance` of 0 or less, an `ease` or `ortho` under 0, a `view3d` without its width and height.
+
+---
+
+## 3D Particles (`particles3d`)
+
+Pieces that face the camera, born, moved and faded by a recipe: the words of a 2D `particles` wherever they have no dimension, and 3D's own for where the pieces are born, which way they go and what pulls them. A root block with no parameters.
+
+```manim
+#sparks particles3d {
+    count: 50
+    loop: yes
+    maxLife: 0.7, lifeRandom: 0.4
+    size: 0.11, sizeRandom: 0.5, sizeCurve: easeInQuad
+    speed: 3.2, speedRandom: 0.5
+    emit: cone(40)
+    direction: 0, 0, 1
+    gravity: 0, 0, -9
+    fadeOut: 0.5
+    colorStops: 0.0 #FFFFFF, 0.3 #FFE070, 1.0 #FF5020
+    blendMode: add
+}
+
+#knight programmable3d(hit: bool = false) {
+    model: "knight.glb"
+    point hand: joint("handslot.r")
+    @(hit => true) particles hand: sparks
+}
+```
+
+| Line | What it says |
+|------|--------------|
+| `count: n` | How many pieces at most (100 as given) |
+| `loop: yes\|no` | `yes` (as given): a piece is born again when it ends. `no`: each piece lives once, then `onEnd` |
+| `maxLife: s`, `lifeRandom: 0..1` | Seconds a piece lives (1 as given), and the share more or less (0) |
+| `emit: point \| sphere(r) \| cone(degrees[, r]) \| box(x, y, z) \| ring(r)` | Where pieces are born and which way they go: every way; in a ball, away from its middle; within so many degrees of `direction`, from a disc of `r`; in a box, along `direction`; on a circle round `direction`, away from its middle |
+| `direction: x, y, z` | In the space of what the pieces are on (`0, 0, 1` as given) |
+| `emitSync: 0..1`, `emitDelay: s` | 1: all born at once; 0 (as given): spread over a life. Seconds before the first (0) |
+| `speed: n`, `speedRandom: 0..1`, `velocityCurve: curve` | Units a second (1 as given), the share more or less (0), and times the speed over a life |
+| `drag: n`, `gravity: x, y, z` | The share of its speed a piece loses each second (0 as given); a pull in the world (none) |
+| `size: n`, `sizeRandom: 0..1`, `sizeCurve: curve` | Units of the world (0.2 as given), the share more or less (0), and times the size over a life |
+| `fadeIn: 0..1`, `fadeOut: 0..1`, `fadePower: n` | The shares of a life where a piece has come in (0.2 as given) and starts to go (0.8); the fade's curve (1: straight) |
+| `rotationInitial: deg`, `rotationSpeed: deg`, `rotationSpeedRandom: 0..1` | A piece's turn, and its turning a second (all 0 as given) |
+| `colorStops: 0.0 #c, … 1.0 #c` | Its colour over a life (`#RRGGBBAA` for see-through) |
+| `tiles: …` | One picture, or several (each piece takes one by chance); a soft dot when none is written |
+| `blendMode: alpha \| add \| …` | How pieces are laid on the scene: a 2D blend mode's name (`alpha` as given) |
+| `relative: yes\|no` | `yes` (as given): the pieces move with what they are on; `no`: they stay where they were born, a trail behind what moves |
+
+Curves are a curve of the file or an easing's name, as in 2D. From code: `builder.buildParticles3D("sparks")` gives a `bh.multianim.Particles3D` (an `h3d.scene.Object`) to add to a scene or a point; `emitting = false` stops new pieces and lets the living end, `restart()` begins again, `onEnd` is told when a `loop: no` one has no piece left, `alive` counts them. On a thing, a `particles` line makes one when it starts to hold and removes it, with its pieces, when it stops. `thing.particlesOn("hand")` gives what is on a point now.
+
+**Errors.** When read: an unknown line, an unknown `emit` shape or one with the wrong count of numbers, an unknown blend mode. When built: a `count` outside 1 to 20000, a `maxLife` or `size` of 0 or less, a `drag` under 0, a `direction` of `0, 0, 0`, an `emit` number under 0, fewer than 2 colour stops, `tiles` from more than one sheet.
+
+**What is not written** is what a 2D `particles` has (see [its defaults](#defaults)): `count: 100`, `loop: yes`, `relative: yes`, `maxLife: 1`, `fadeIn: 0.2`, `fadeOut: 0.8`, `fadePower: 1`, `emitSync: 0`, `emitDelay: 0`, every `…Random` and rotation 0, no gravity, `blendMode: alpha`, born at a point and going every way. Three are 3D's own: `size: 0.2` and `speed: 1` are in units of the world (2D: `size: 1`, the picture's own size, and `speed: 50` pixels a second), and a recipe with no `tiles` draws a soft dot (a 2D one names its pictures).
+
+A 2D `particles` line that is not in the table (`forceFields`, `bounds`, `subEmitters`, `trail` and the rest) is refused, with the lines 3D pieces have. Pieces are drawn in their own colours: the lights, the shadows and the fog of a look are not on them.
+
+---
+
 ## Atlas2 (Inline Sprite Atlas)
 
 Define inline within .manim file. Source can be image file or existing sheet reference.
@@ -1299,6 +1667,142 @@ Enums generate Haxe `enum` types at compile time (via `@:data`). Runtime builder
 
 ---
 
+## 3D Motion (`along:`, tweens, a sound from a place, many of one thing)
+
+What moves a 2D thing moves a 3D one: a path, an `animatedPath` with its curves and events, a tween. Nothing here is a 3D copy of a 2D block.
+
+### A path with heights, and `along:`
+
+```manim
+paths {
+    round path { arc(30, 360) }                                        // flat, as every path was
+    ramp  path { lineTo(40, 0, z: 12)  lineTo(0, 40)  lineTo(-40, 0, z: -12)  close }
+    lob   path { bezier(90, 0, z: 0, 45, 0, z: 60) }                   // from the ground to the ground, its control 60 up
+}
+#walk animatedPath { path: round  type: distance  speed: 14  loop: true }
+#shot animatedPath {
+    path: lob
+    type: time
+    duration: 1.6
+    0.0: scaleCurve: swell
+    0.5: event("top")
+}
+
+#cam camera(view: [orbit, tour] = orbit) {
+    rig: orbit, target: 0, 0, 1, distance: 15, tilt: 26
+    @(view => tour) rig: eye, target: 0, -3, 0, height: 2.1, along: walk, unit: 0.1, face: yes
+}
+#yard scene(way: [walk, climb] = walk) {
+    camera: cam
+    guard: knight(): 0, -3, 0, along: $way, unit: 0.1, face: yes
+    bolt: bolt(): -5, 3, 0.4, along: shot, unit: 0.1, face: climb
+}
+```
+
+A path's `x, y` are along the ground and its heights are up (see [Paths](#paths) for `z:`). On a scene's line and in a `camera`:
+
+| Setting | What it does |
+|---------|--------------|
+| `along: name` | The thing goes along that `animatedPath` of the file. On a scene's line the name may be a parameter (`along: $way`): the thing starts along the other path when it is set. The line's place is where the path starts |
+| `unit: n` | How large one unit of the path is in the world. Path coordinates are whole numbers, so a path is written large and scaled: `unit: 0.1` makes `lineTo(40, 0)` four units long. An `animatedPath`'s `speed` stays in the path's units. Over 0. Default 1 |
+| `face: yes \| no \| climb` | Whether the path turns the thing: `yes` round z, the way the path heads; `climb` (a scene's line only) its nose up and down with the path's climb as well. Default `no`: the thing keeps the turn its line gives, as a 2D thing is not turned by its path |
+
+`unit` and `face` are refused without `along:`, and an `along:` that names no `animatedPath` of the file is refused when the scene or camera is built. In a `camera`, a `fixed` rig's own place goes along the path (its `position` is where the path starts) and it looks at its target still; every other rig's target goes along it, and `face: yes` turns a `follow` or `eye` rig the way the path heads.
+
+What is applied to the thing is what 2D's helpers apply: the place, the `scaleCurve` over the thing's own size, the `rotationCurve` (radians, round z) over its own turn. An `alphaCurve` and a `colorCurve` are not applied (a 3D object has no alpha or colour of its own): read them from the ride's `path.getState()`. Events come to the scene:
+
+```haxe
+scene.update(dt, s3d.camera);                        // steps the things going along paths, then the camera
+scene.onPathEvent = (thing, event, ride) -> if (thing == "bolt" && event == "pathEnd") boom();
+scene.ride("guard");                                 // the Ride3D of a labelled line: paused, restart(), at, heading, climb, done
+scene.camera.ride;                                   // the camera's, or null
+```
+
+From code, on any `h3d.scene.Object`:
+
+```haxe
+final ride = new bh.multianim.Ride3D(builder.createAnimatedPath("shot"), arrow);
+ride.setOrigin(bow.x, bow.y, bow.z);                 // where the path starts
+ride.unit = 0.1;
+ride.face = Climb;                                   // Keep (default), Heading, Climb
+ride.path.onEvent = (name, _) -> if (name == "pathEnd") arrow.remove();
+ride.update(dt);                                     // every frame
+```
+
+With no target a `Ride3D` moves nothing and is read (`at`, `heading`, `climb`). `rebase()` reads the thing's own turn and size again. `AnimatedPathState` has the `height` and the `pitch` (radians) beside its `position` and `angle`; `Path.getHeight(rate)` / `getPitch(rate)` / `tall`. A hot reload makes the rides again from the file as it is now: they start again from the path's start.
+
+### Tweens on 3D things
+
+```haxe
+tweens.tween3D(coin, 1.0, [Turn(360)], EaseInOutCubic);                    // degrees round z
+tweens.tween3D(crate, 0.3, [PlaceZ(3), Size(1.5)]);                        // several at once
+tweens.tween3D(coin, 0.6, [Size(1)]).setCurve(builder.getCurve("pop"));    // eased by a curve of the file
+tweens.tween3D(knight, 0.5, [ShaderInput("flash", "amount", 0)]);          // a shader line's number, by name
+tweens.tween3D(knight, 0.8, [Parameter("glow", 0.6)]);                     // a number parameter of the thing
+tweens.sequence([tweens.createTween3D(coin, 0.3, [PlaceZ(3)], EaseOutQuad), tweens.createTween3D(coin, 0.5, [PlaceZ(1)], EaseOutBounce)]);
+tweens.cancelAll3D(coin); tweens.hasTweens3D(coin);
+```
+
+`Tween3DProperty`: `PlaceX` / `PlaceY` / `PlaceZ`, `Turn` (round z) / `TurnX` / `TurnY`, `Size` (every direction) / `SizeX` / `SizeY` / `SizeZ`, `ShaderInput(shader, input, to)`, `Parameter(name, to)`, `Custom3D(getter, setter, to)`. The tween is the `Tween` a 2D target gets: the same manager, easings, `setOnComplete`, sequences and groups, `removeTargetOnComplete`. Turns are degrees, as every 3D angle in `.manim` is (2D's `Rotation` is radians); a turn starts from the angle the thing has, read between -180 and 180. `ShaderInput` takes the numbers of a `Programmable3D`'s shader lines (`flash`'s `amount`, `outline`'s `size`) and lasts until the thing's lines are read again (a parameter set); `Parameter` sets the thing's own parameter every frame, so everything its block makes of it follows and it stays. `thing.shaderInput(shader, input)` / `setShaderInput(…)` and `thing.parameterNumber(name)` read and set the same from code. `Tween.setCurve(curve)` eases any tween, 2D or 3D, by a curve in place of an `EasingType`.
+
+### A sound from a place
+
+```manim
+#knight programmable3d(anim: [idle, walk] = idle) {
+    model: "units/knight.glb"
+    animation walk: "Walking_A", loop: yes { event step: 0.1, 0.6 }
+    sounds(near: 3, far: 18) { step: "fx.step" }
+}
+```
+
+With the brackets a thing's sounds are heard from where it is: at full volume within `near` units of the camera, quieter in a straight line to nothing at `far`, and to the left or right as the thing is seen. A sound that would start past `far` is not started; one that plays follows the thing and the camera while it plays. Either may be left out: `near` is 1 and `far` 50. Plain numbers, `near` 0 or more and `far` past it. The camera is the one the thing's scene is drawn with; a game that hears from elsewhere sets `Programmable3D.listener`. With `sounds { … }` alone a thing's sounds play as a 2D thing's do: full volume, the sound's own pan. From code: `audio.playAt("fx.step", pan, gain)`.
+
+### Many of one thing
+
+```haxe
+final trees = builder.buildMany3D("tree");          // a programmable3d of the file, as its block has it
+scene.addChild(trees);
+final i = trees.add(4, 2, 0, 30, 1.2);              // x, y, z, turn in degrees, size: its number
+trees.place(i, 5, 2, 0);                            // moved; its turn and size kept
+trees.tint(i, 0xFF8080);                            // a colour over its own
+trees.removeAt(i); trees.has(i); trees.count; trees.clear();
+trees.thing.setParameter("season", "autumn");       // every one follows the block
+```
+
+`Many3D` draws many of one thing together: each has a place, a turn round z, a size and a tint, and all share the thing's meshes and materials (its `material` and `shader` lines, what it has attached), which the graphics card is given in a few calls. `Many3D.of(object)` takes any object as it stands. What is one thing's own is not there: a playing animation (a model with a skeleton is refused), points, pins, particles, what takes the pointer. A number stays the thing's own when others are removed. It is code only: no `.manim` line makes many.
+
+Measured on 2026-12-16 (an i9-13900K and an RTX 3080, a 0.6 box each under a sun with its shadows, 640 by 360, the mean of 240 frames):
+
+| Things | HashLink, separate | HashLink, `Many3D` | Chrome, separate | Chrome, `Many3D` |
+|-------:|-------------------:|-------------------:|-----------------:|-----------------:|
+| 250 | 0.5 ms | 0.2 ms | 1.0 ms | 0.5 ms |
+| 1000 | 1.8 ms | 0.2 ms | 2.5 ms | 0.7 ms |
+| 4000 | 7.7 ms | 0.3 ms | 8.1 ms | 1.2 ms |
+| 10000 | 24 ms | 0.8 ms | 21 ms | 1.1 ms |
+| 10000, all moved every frame | 28 ms | 1.7 ms | 26 ms | 2.2 ms |
+
+Separate things are `programmable3d`s, a draw call or two each. Under a few hundred the difference is not worth the loss of what a thing of its own has.
+
+### What it has when nothing is written
+
+Where 2D has the same thing, 3D has 2D's default (held by `Motion3DTest.testWhatMotionHasWhenNothingIsWrittenIsWhat2DHas`):
+
+| What | 2D | 3D |
+|------|----|----|
+| A path with no `z:` | flat | flat: the same points, length and rates as before |
+| An `animatedPath`: `loop`, `pingPong`, its curves | off, off, none (scale 1, rotation 0) | the same block, read the same |
+| The path's heading turns the thing | no (no helper applies it) | no: `face` is `no` |
+| `scaleCurve`, `rotationCurve` | over the thing's own scale and rotation | the same, over its own size and turn |
+| `alphaCurve`, `colorCurve` | applied by the helpers | not applied: a 3D object has no alpha or colour of its own. Read from the state |
+| One unit of a path | a pixel | `unit: 1`, a unit of the world |
+| A tween's easing, start, `removeTargetOnComplete` | linear, from the value it has, off | the same |
+| A tween of 0 seconds | there at once, complete on its first step | the same |
+| A tween's angles | radians (`Rotation`) | degrees (`Turn`), as every 3D angle in `.manim` |
+| A thing's `sounds { }` | full volume, the sound's own pan | the same; from its place only with `sounds(near:, far:)` (1 and 50) |
+| `setParameter` of an enum | by name or by index | by name or by index |
+
+---
+
 ## Paths
 
 ### Path Commands
@@ -1320,6 +1824,10 @@ Enums generate Haxe `enum` types at compile time (via `@:data`). Runtime builder
 | `close` | Close path back to start |
 
 Bezier smoothing is the named last argument `smoothing: auto | none | <number or $ref>` (a number is the smoothing distance), e.g. `bezier(100, 0, 50, -60, smoothing: auto)`; leave it out for none.
+
+**Heights.** A path is flat unless a point says a height: `z: n` after the point's numbers, for what moves a 3D thing ([3D Motion](#3d-motion-along-tweens-a-sound-from-a-place-many-of-one-thing)). `lineTo(40, 0, z: 12)`, `forward(30, z: 5)`, `arc(30, 90, z: 8)`, `spiral(10, 30, 720, z: 20)`, `wave(4, 20, 3, z: 6)`, `moveTo(0, 0, z: 4)`, and after each point of a bezier: `bezier(90, 0, z: 0, 45, 0, z: 60)` (its end, then its control). In a relative command the `z:` is how far the path climbs from where it is; in `lineAbs`, `moveAbs` and `bezierAbs` it is the height itself. A point with none written stays at the height the path has; a bezier's control with none is on the straight climb between its ends. `close` goes back to the height the path began at, and a `Stretch` grows the heights with the path. A number or a `$ref`.
+
+A path with no `z:` is the flat path it always was, to the bit. One with heights has its length, and so its `distance` speed and its rates, measured along the climb; `Path.getHeight(rate)` and `getPitch(rate)` read it, and an `AnimatedPathState` has `height` and `pitch`. In 2D a path's heights draw nothing. Code generated for a typed path (`@:manim`) takes a path with heights from the builder at run time.
 
 ---
 
@@ -1430,15 +1938,19 @@ emit: box(w: 100, h: 100, center: true, angle: down, angleSpread: 45deg)
 emit: circle(r: 50, rRand: 10, angle: 0deg, angleSpread: 180deg)
 ```
 
+### Defaults
+
+What a group has when a line is not written (`bh.base.Particles.ParticleGroup`): `count: 100`, `loop: yes`, `relative: yes`, `maxLife: 1`, `size: 1` (the picture's own size), `speed: 50`, `gravity: 0` (`gravityAngle`: down), `fadeIn: 0.2`, `fadeOut: 0.8`, `fadePower: 1`, `emitSync: 0`, `emitDelay: 0`, `blendMode: alpha`, `emit: point(0, 0)`; every `…Random`, `speedIncrease`, rotation, `forwardAngle` 0, `rotateAuto` off, `animationRepeat: 1`. A [`particles3d`](#3d-particles-particles3d) has the same, but its `size` and `speed`.
+
 ### Core Properties
 
 | Property | Aliases | Description |
 |----------|---------|-------------|
-| `count` | | Maximum alive particles |
-| `loop` | | Continuous emission |
-| `maxLife` | | Particle lifetime in seconds |
+| `count` | | Maximum alive particles (100) |
+| `loop` | | Continuous emission (`yes` unless `loop: no`) |
+| `maxLife` | | Particle lifetime in seconds (1) |
 | `lifeRandom` | `lifeRand` | Lifetime variance (0-1) |
-| `relative` | | Particles move with emitter |
+| `relative` | | Particles move with emitter (`yes` unless `relative: no`) |
 | `externallyDriven` | | Disable auto-update; use `advanceTime(dt)` |
 
 ### Movement
@@ -2096,6 +2608,7 @@ final needs:ManimNeeds = ManimNeedsTools.needsOf(result);
 | `anims:Array<String>` | `.anim` files: `stateanim("file.anim", …)`, a particle group's `animFile`, a `stateanim($b, "file.anim", …)` iterator, `extraPoint("file.anim", …)` |
 | `imports:Map<String, String>` | Alias to path of every `import "file" as "alias"` (`MultiAnimResult.importPaths`, kept with or without a loader; `imports` holds the loaded files when there is one) |
 | `importCells:Map<String, Map<String, Array<String>>>` | The cells a map's layer with no `sheet:` takes from an imported tileset's atlas (`tileset: external(world), ts` with `layer props { legend { "s": skull } … }`), by the import's alias, then the tileset's name: `["world" => ["ts" => ["skull"]]]`. The atlas is named in the imported file, so a tool that reads it lists these under that atlas |
+| `models:Array<String>` | The model files the file's `programmable3d` and `scene` blocks name (`model:`, `clips:`, `attach …: model("file")`, a scene's `model("file")` things, and every value a parameter can give `model($file)`), as written, sorted. A shape is no file |
 | `filters:Array<String>` | Custom filters by name (lower case, as parsed), registered in code with `FilterManager` |
 | `cursors:Array<String>` | Cursors an interactive names (`cursor => "sword"`, `cursor.hover`, `cursor.disabled`) that are neither `CursorManager`'s own (`pointer`, `move`, `text`, …: `ManimNeedsTools.BUILT_IN_CURSORS`) nor in the file's `#name cursor { }` blocks; lower case, as `CursorManager` keeps them |
 | `fromParameters:Bool` | A name could not be listed whole: an expression over a parameter that can be given values other than those listed (a string or number parameter), over a loop variable, or worked out in a way the parse does not follow. A cell so is its sheet whole (`null` cells); a sheet whose own name cannot be known is not listed |

@@ -105,7 +105,9 @@ class LspTransport {
 		send({jsonrpc: "2.0", method: method, params: params});
 	}
 
-	public static function logError(msg:String):Void {
+	/** Writes an error to the server's log (stderr). `dynamic`: a test that sends a bad request on
+	 *  purpose takes the line instead of printing it. */
+	public static dynamic function logError(msg:String):Void {
 		final stderr:Dynamic = nodeProcess.stderr;
 		stderr.write('[manim-lsp] $msg\n');
 	}

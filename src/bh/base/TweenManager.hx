@@ -15,6 +15,33 @@ enum TweenProperty {
 	Custom(getter:Void -> Float, setter:Float -> Void, to:Float);
 }
 
+/**
+	What of a 3D thing a tween moves (`TweenManager.tween3D`): a place, a turn, a size, a shader's
+	input, a parameter. Angles are degrees, as every 3D angle in `.manim` is (a 2D `Rotation` is
+	radians, as `h2d.Object.rotation` is). The names are not `TweenProperty`'s, so both can be written
+	in one file.
+**/
+enum Tween3DProperty {
+	PlaceX(to:Float);
+	PlaceY(to:Float);
+	PlaceZ(to:Float);
+	/** Round z, as a scene's `turn:` is. From the angle the thing has, read between -180 and 180. */
+	Turn(to:Float);
+	TurnX(to:Float);
+	TurnY(to:Float);
+	/** Its size in every direction. */
+	Size(to:Float);
+	SizeX(to:Float);
+	SizeY(to:Float);
+	SizeZ(to:Float);
+	/** A number a `shader` line of a `Programmable3D` takes, by the shader's name and the input's:
+	 *  `ShaderInput("flash", "amount", 1)`. What the line says is back when the thing is read again. */
+	ShaderInput(shader:String, input:String, to:Float);
+	/** A number parameter of a `Programmable3D`, set every frame: everything the block makes of it follows. */
+	Parameter(name:String, to:Float);
+	Custom3D(getter:Void -> Float, setter:Float -> Void, to:Float);
+}
+
 enum SlideDirection {
 	Left;
 	Right;
@@ -30,6 +57,18 @@ private enum TweenPropertyKind {
 	KScaleY;
 	KRotation;
 	KCustom(getter:Void -> Float, setter:Float -> Void);
+	// a 3D thing's (Tween.target3D)
+	K3X;
+	K3Y;
+	K3Z;
+	K3TurnX;
+	K3TurnY;
+	K3TurnZ;
+	K3ScaleX;
+	K3ScaleY;
+	K3ScaleZ;
+	K3Shader(shader:String, input:String);
+	K3Parameter(name:String);
 }
 
 // Public so tests can read `TweenPropertyEntry.creationCount`. Otherwise still an
@@ -99,6 +138,12 @@ class Tween {
 	static var _pool:Array<Tween> = [];
 
 	public var target(default, null):h2d.Object;
+	/** The 3D thing a tween made by `tween3D` moves (its `target` is then a 2D object that is nowhere);
+	    null for a 2D tween. */
+	public var target3D(default, null):Null<h3d.scene.Object> = null;
+	/** A curve of the file in place of the easing (`builder.getCurve("name")`): its value at the
+	    tween's time, 0 to 1, is how far the tween is. Null, as given: the easing. */
+	public var curve:Null<bh.paths.Curve.ICurve> = null;
 	public var duration(default, null):Float;
 	public var elapsed(default, null):Float = 0.0;
 	public var onComplete:Null<Void -> Void> = null;
@@ -120,6 +165,9 @@ class Tween {
 	var easing:Null<EasingType>;
 	var entries:Array<TweenPropertyEntry>;
 	var initialized:Bool = false;
+	/** A 3D thing's turn round x, y and z as the tween has it, radians: one is tweened, the others kept. */
+	var euler:Null<h3d.Vector> = null;
+	static var nowhere:Null<h2d.Object> = null;
 	/** When true, the first step() discards its dt to avoid a large initial
 	    jump after expensive frame operations (e.g. adding scene roots). */
 	public var skipFirstDt:Bool = false;
@@ -155,10 +203,55 @@ class Tween {
 			t.skipFirstDt = false;
 			t.removeTargetOnComplete = false;
 			t.pooled = false;
+			t.target3D = null;
+			t.curve = null;
 			t.loadProperties(properties);
 			return t;
 		}
 		return new Tween(target, duration, properties, easing);
+	}
+
+	/** A tween on a 3D thing, not started. */
+	public static function acquire3D(target:h3d.scene.Object, duration:Float, properties:Array<Tween3DProperty>, ?easing:EasingType):Tween {
+		var holder = nowhere;
+		if (holder == null) {
+			holder = new h2d.Object();
+			nowhere = holder;
+		}
+		final t = acquire(holder, duration, [], easing);
+		t.target3D = target;
+		for (prop in properties) {
+			switch prop {
+				case PlaceX(to): t.entries.push(TweenPropertyEntry.acquire(K3X, to));
+				case PlaceY(to): t.entries.push(TweenPropertyEntry.acquire(K3Y, to));
+				case PlaceZ(to): t.entries.push(TweenPropertyEntry.acquire(K3Z, to));
+				case Turn(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnZ, to));
+				case TurnX(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnX, to));
+				case TurnY(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnY, to));
+				case Size(to):
+					t.entries.push(TweenPropertyEntry.acquire(K3ScaleX, to));
+					t.entries.push(TweenPropertyEntry.acquire(K3ScaleY, to));
+					t.entries.push(TweenPropertyEntry.acquire(K3ScaleZ, to));
+				case SizeX(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleX, to));
+				case SizeY(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleY, to));
+				case SizeZ(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleZ, to));
+				case ShaderInput(shader, input, to):
+					thing3D(target, "ShaderInput");
+					t.entries.push(TweenPropertyEntry.acquire(K3Shader(shader, input), to));
+				case Parameter(name, to):
+					thing3D(target, "Parameter");
+					t.entries.push(TweenPropertyEntry.acquire(K3Parameter(name), to));
+				case Custom3D(getter, setter, to): t.entries.push(TweenPropertyEntry.acquire(KCustom(getter, setter), to));
+			}
+		}
+		return t;
+	}
+
+	static function thing3D(target:Null<h3d.scene.Object>, what:String):bh.multianim.Programmable3D {
+		final thing:Null<bh.multianim.Programmable3D> = target != null ? Std.downcast((target : h3d.scene.Object), bh.multianim.Programmable3D) : null;
+		if (thing == null)
+			throw 'tween3D: $what is a Programmable3D\'s, and the target is not one';
+		return thing;
 	}
 
 	/** Release a tween to the shared pool. Recycles owned entries internally
@@ -175,6 +268,8 @@ class Tween {
 		tween.recycleEntries();
 		// Drop callback so a pooled instance does not pin closure-captured state.
 		tween.onComplete = null;
+		tween.target3D = null;
+		tween.curve = null;
 		// `target` intentionally not nulled — type is non-nullable, pool depth
 		// stays small in practice (typically 1-3 instances under steady churn),
 		// and each pooled instance pins exactly one h2d.Object reference.
@@ -220,6 +315,12 @@ class Tween {
 		return this;
 	}
 
+	/** Eases the tween by a curve of the file in place of its easing (null: the easing again). */
+	public function setCurve(curve:Null<bh.paths.Curve.ICurve>):Tween {
+		this.curve = curve;
+		return this;
+	}
+
 	public function cancel():Void {
 		cancelled = true;
 	}
@@ -241,8 +342,13 @@ class Tween {
 		var cb = onComplete;
 		if (cb != null)
 			cb();
-		if (removeTargetOnComplete)
-			target.remove();
+		if (removeTargetOnComplete) {
+			final thing = target3D;
+			if (thing != null)
+				thing.remove();
+			else
+				target.remove();
+		}
 	}
 
 	/** Captures current property values as "from". Called when the tween starts running. */
@@ -250,6 +356,18 @@ class Tween {
 		if (initialized)
 			return;
 		initialized = true;
+		final thing = target3D;
+		if (thing != null) {
+			// its turn as three angles, read once: the ones not tweened stay as they are
+			for (entry in entries) {
+				switch entry.kind {
+					case K3TurnX | K3TurnY | K3TurnZ:
+						euler = thing.getRotationQuat().toEuler();
+						break;
+					default:
+				}
+			}
+		}
 		for (entry in entries) {
 			entry.from = getPropertyValue(entry.kind);
 		}
@@ -290,7 +408,8 @@ class Tween {
 		// we're explicitly here to remove). Linear shortcut keeps the no-easing
 		// path branch-free.
 		final e = easing;
-		var easedT = e == null ? t : FloatTools.applyEasing(e, t);
+		final c = curve;
+		var easedT = c != null ? c.getValue(t) : e == null ? t : FloatTools.applyEasing(e, t);
 
 		for (entry in entries) {
 			var value = FloatTools.lerp(easedT, entry.from, entry.to);
@@ -322,7 +441,65 @@ class Tween {
 			case KScaleY: target.scaleY;
 			case KRotation: target.rotation;
 			case KCustom(getter, _): getter();
+			default: getValue3D(kind);
 		};
+	}
+
+	function getValue3D(kind:TweenPropertyKind):Float {
+		final thing = target3D;
+		if (thing == null)
+			return 0.;
+		final turn = euler;
+		return switch kind {
+			case K3X: thing.x;
+			case K3Y: thing.y;
+			case K3Z: thing.z;
+			case K3TurnX: turn != null ? hxd.Math.radToDeg(turn.x) : 0.;
+			case K3TurnY: turn != null ? hxd.Math.radToDeg(turn.y) : 0.;
+			case K3TurnZ: turn != null ? hxd.Math.radToDeg(turn.z) : 0.;
+			case K3ScaleX: thing.scaleX;
+			case K3ScaleY: thing.scaleY;
+			case K3ScaleZ: thing.scaleZ;
+			case K3Shader(shader, input): thing3D(thing, "ShaderInput").shaderInput(shader, input);
+			case K3Parameter(name): thing3D(thing, "Parameter").parameterNumber(name);
+			default: 0.;
+		};
+	}
+
+	function setValue3D(kind:TweenPropertyKind, value:Float):Void {
+		final thing = target3D;
+		if (thing == null)
+			return;
+		final turn = euler;
+		switch kind {
+			case K3X:
+				thing.x = value;
+			case K3Y:
+				thing.y = value;
+			case K3Z:
+				thing.z = value;
+			case K3TurnX | K3TurnY | K3TurnZ:
+				if (turn != null) {
+					final angle = hxd.Math.degToRad(value);
+					switch kind {
+						case K3TurnX: turn.x = angle;
+						case K3TurnY: turn.y = angle;
+						default: turn.z = angle;
+					}
+					thing.setRotation(turn.x, turn.y, turn.z);
+				}
+			case K3ScaleX:
+				thing.scaleX = value;
+			case K3ScaleY:
+				thing.scaleY = value;
+			case K3ScaleZ:
+				thing.scaleZ = value;
+			case K3Shader(shader, input):
+				thing3D(thing, "ShaderInput").setShaderInput(shader, input, value);
+			case K3Parameter(name):
+				thing3D(thing, "Parameter").setParameter(name, value);
+			default:
+		}
 	}
 
 	function setPropertyValue(kind:TweenPropertyKind, value:Float):Void {
@@ -341,6 +518,8 @@ class Tween {
 				target.rotation = value;
 			case KCustom(_, setter):
 				setter(value);
+			default:
+				setValue3D(kind, value);
 		}
 	}
 }
@@ -591,6 +770,81 @@ class TweenManager {
 	/** Create a tween without starting it (for use in sequences). */
 	public function createTween(target:h2d.Object, duration:Float, properties:Array<TweenProperty>, ?easing:EasingType):Tween {
 		return Tween.acquire(target, duration, properties, easing);
+	}
+
+	/**
+		Create and start a tween on a 3D thing: its place, its turn, its size, a shader's input, a
+		parameter (`Tween3DProperty`). What a 2D tween has when nothing is given, it has: no easing is
+		linear, a duration of 0 puts it at its end at once, and it starts from where the thing is.
+		`setCurve(builder.getCurve("name"))` eases it by a curve of the file.
+
+		```haxe
+		tweens.tween3D(door, 0.4, [Turn(90)], EaseOutCubic);
+		tweens.tween3D(knight, 0.2, [ShaderInput("flash", "amount", 0)]);
+		tweens.tween3D(coin, 0.6, [PlaceZ(2), Size(0)]).setCurve(builder.getCurve("pop"));
+		```
+	**/
+	public function tween3D(target:h3d.scene.Object, duration:Float, properties:Array<Tween3DProperty>, ?easing:EasingType):Tween {
+		var t = Tween.acquire3D(target, duration, properties, easing);
+		t.init();
+		handles.push(HTween(t));
+		return t;
+	}
+
+	/** Create a tween on a 3D thing without starting it (for use in sequences and groups, among 2D ones too). */
+	public function createTween3D(target:h3d.scene.Object, duration:Float, properties:Array<Tween3DProperty>, ?easing:EasingType):Tween {
+		return Tween.acquire3D(target, duration, properties, easing);
+	}
+
+	/** Cancel all tweens on a 3D thing. */
+	public function cancelAll3D(target:h3d.scene.Object):Void {
+		for (handle in handles) {
+			switch handle {
+				case HTween(tween):
+					if (tween.target3D == target)
+						tween.cancel();
+				case HSequence(seq):
+					for (tween in seq.tweens) {
+						if (tween.target3D == target)
+							tween.cancel();
+					}
+					if (allCancelled(seq.tweens))
+						seq.cancel();
+				case HGroup(group):
+					for (tween in group.tweens) {
+						if (tween.target3D == target)
+							tween.cancel();
+					}
+					if (allCancelled(group.tweens))
+						group.cancel();
+			}
+		}
+	}
+
+	/** Check if any tweens are on this 3D thing. */
+	public function hasTweens3D(target:h3d.scene.Object):Bool {
+		for (handle in handles) {
+			switch handle {
+				case HTween(tween):
+					if (tween.target3D == target && !tween.cancelled && !tween.pooled && !tween.completed)
+						return true;
+				case HSequence(seq):
+					if (!seq.cancelled) {
+						for (tween in seq.tweens) {
+							if (tween.target3D == target && !tween.cancelled && !tween.completed)
+								return true;
+						}
+					}
+				case HGroup(group):
+					if (!group.cancelled) {
+						for (tween in group.tweens) {
+							if (tween.target3D == target && !tween.cancelled && !tween.completed)
+								return true;
+						}
+					}
+			}
+		}
+		return false;
 	}
 
 	/** Cancel a specific tween. */

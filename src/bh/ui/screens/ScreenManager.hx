@@ -2012,6 +2012,14 @@ class ScreenManager {
 			});
 		}
 
+		// The 3D things from this file in use are read again in place, as the tile maps are (a scene
+		// with its things, a look, a camera, a thing, particles: `Live3D`). Called once the screens of
+		// this file are reloaded: a screen's own view3d is built anew by its load(), and the old one
+		// has left the scene. One that cannot be read fails the report and stays as it was.
+		function refresh3D():Void {
+			bh.multianim.Live3D.builderReplaced(path, newBuilder, (label, e) -> replacedErrors.push(makeHotReloadFailError(path, label, e)));
+		}
+
 		// 9. Determine reload strategy: per-file nuclear for screens, in-place for non-screen handles.
 		// A copy: reloading a screen removes it from this list and its load() adds it back.
 		final screensForFile = screenSourceMap.get(path)?.copy();
@@ -2052,6 +2060,7 @@ class ScreenManager {
 				screenErrors.push(makeHotReloadFailError(path, "screen mode", e));
 			}
 			refreshTilemaps();
+			refresh3D();
 
 			// A screen that failed to reload retries on the next reload of the same text.
 			final errors = replacedErrors.concat(screenErrors);
@@ -2076,6 +2085,7 @@ class ScreenManager {
 		}
 
 		refreshTilemaps();
+		refresh3D();
 
 		if (handles.length == 0) {
 			// No screens and no handles: transient builds only, builder already replaced

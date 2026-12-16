@@ -82,6 +82,8 @@ typedef ManimNeeds = {
 	/** The files each point's arguments name (its description's `files`, when the description is known here:
 	 *  described at compile time or registered, `ExtCatalog`), by the point's name. */
 	extFiles:Map<String, Array<String>>,
+	/** The model files the file's `programmable3d` blocks name (`model:`, `clips:`), as written. */
+	models:Array<String>,
 };
 
 /**
@@ -174,6 +176,7 @@ class ManimNeedsTools {
 		n.soundFiles.sort(Reflect.compare);
 		n.uiSounds.sort(Reflect.compare);
 		n.exts.sort(Reflect.compare);
+		n.models.sort(Reflect.compare);
 		for (_ => files in n.extFiles)
 			files.sort(Reflect.compare);
 		for (_ => byTileset in n.importCells)
@@ -196,6 +199,7 @@ class ManimNeedsTools {
 			importCells: n.importCells,
 			exts: n.exts,
 			extFiles: n.extFiles,
+			models: n.models,
 		};
 	}
 
@@ -292,6 +296,7 @@ class ManimNeedsTools {
 	final importCells:Map<String, Map<String, Array<String>>> = [];
 	final exts:Array<String> = [];
 	final extFiles:Map<String, Array<String>> = [];
+	final models:Array<String> = [];
 	final cursors:Array<String> = [];
 	final ownSheets:Array<String> = [];
 	final ownCursors:Array<String> = [];
@@ -782,6 +787,8 @@ class ManimNeedsTools {
 		final frame:Map<String, Binding> = [];
 		switch node.type {
 			case PROGRAMMABLE(_, parameters, _): bindParameters(frame, parameters, rootName);
+			case PROGRAMMABLE3D(def3D): bindParameters(frame, def3D.parameters, rootName);
+			case BLOCK3D(_, defB3): bindParameters(frame, defB3.parameters, rootName);
 			case SLOT(parameters, _): bindParameters(frame, parameters, null);
 			case REPEAT(v, _): frame.set(v, UNKNOWN);
 			case REPEAT2D(vx, vy, _, _):
@@ -840,6 +847,11 @@ class ManimNeedsTools {
 				if (p.animFile != null)
 					add(anims, p.animFile);
 			case MASK(w, h): rv(w); rv(h);
+			case VIEW3D(def):
+				// the scene is a block of this file or of an import, whose own needs list its models
+				rv(def.scene); rv(def.width); rv(def.height);
+				if (def.speed != null) rv(def.speed);
+				if (def.clear != null) rv(def.clear);
 			case EXTENSION(pointName, args, _):
 				add(exts, pointName);
 				final info = ExtCatalog.find(pointName);
@@ -919,6 +931,46 @@ class ManimNeedsTools {
 				for (t in def.tracks)
 					add(soundFiles, t.file);
 			case MIX(_):
+			case PROGRAMMABLE3D(def):
+				// its model files, and the sounds its events play; its expressions name no sheet or font
+				// (a shape is no file)
+				if (def.shape == null)
+					add(models, def.model);
+				if (def.clips != null)
+					add(models, def.clips);
+				for (_ => sound in def.sounds)
+					add(sounds, sound);
+				// a model an attach line names, by every value its name can have
+				for (line in def.statements) {
+					switch line.kind {
+						case S3Attach(_, A3Model(file, _)):
+							final files = names(file);
+							if (files != null)
+								for (f in files)
+									add(models, f);
+						case S3Material(_, args, _):
+							// a texture by its file
+							final texture = args.get("texture");
+							if (texture != null && texture.length > 0)
+								fileRV(texture[0]);
+						default:
+					}
+				}
+			case BLOCK3D(_, def):
+				// a model a scene stands somewhere, by every value its name can have
+				for (line in def.statements) {
+					switch line.kind {
+						case S3Place(_, A3Model(file, _), _, _, _, _, _, _):
+							final files = names(file);
+							if (files != null)
+								for (f in files)
+									add(models, f);
+						default:
+					}
+				}
+			case PARTICLES3D(def):
+				for (t in def.tiles)
+					tile(t);
 			case AUTOTILE(def):
 				switch def.source {
 					case ATSAtlas(sheet, prefix): sheetRV(sheet, null); rv(prefix);

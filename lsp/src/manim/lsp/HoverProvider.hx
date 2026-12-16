@@ -75,6 +75,8 @@ class HoverProvider {
 		}
 		final defs = switch block.type {
 			case PROGRAMMABLE(_, defs, _): defs;
+			case PROGRAMMABLE3D(def3D): def3D.parameters;
+			case BLOCK3D(_, defB3): defB3.parameters;
 			default: null;
 		};
 		if (defs == null) return null;
@@ -91,7 +93,12 @@ class HoverProvider {
 	}
 
 	static function blockHover(name:String, node:Node):String {
-		final kind = ManimKeywordInfo.elementName(Type.enumConstructor(node.type)) ?? "block";
+		final kind = switch node.type {
+			case BLOCK3D(B3Look, _): "look";
+			case BLOCK3D(B3Camera, _): "camera";
+			case BLOCK3D(B3Scene, _): "scene";
+			default: ManimKeywordInfo.elementName(Type.enumConstructor(node.type)) ?? "block";
+		};
 		final parts = ['**#$name** — ' + (node.exported == true ? 'exported $kind' : kind)];
 		if (node.doc != null) parts.push(node.doc);
 		switch node.type {
@@ -99,6 +106,15 @@ class HoverProvider {
 				final documented = [
 					for (p in order) {
 						final d = defs.get(p);
+						if (d != null && d.doc != null) ('- `$p:' + ManimKeywordInfo.paramTypeName(d.type) + '` — ' + oneLine(d.doc));
+					}
+				];
+				if (documented.length > 0) parts.push(documented.join("\n"));
+			case PROGRAMMABLE3D(def3D):
+				parts.push('model `' + def3D.model + '`');
+				final documented = [
+					for (p in def3D.paramOrder) {
+						final d = def3D.parameters.get(p);
 						if (d != null && d.doc != null) ('- `$p:' + ManimKeywordInfo.paramTypeName(d.type) + '` — ' + oneLine(d.doc));
 					}
 				];

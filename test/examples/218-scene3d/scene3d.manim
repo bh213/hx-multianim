@@ -1,0 +1,45 @@
+version: 1.0
+
+// A 3D scene beside codegen (no picture of it is compared): a screen that holds a view3d, built by
+// @:manim with the view typed, and the 3D blocks themselves as typed classes.
+
+#dusk look(time:[day, night]=day, mist:bool=false) {
+    ambient: #404040
+    background: #9FC4E0
+    @(time => night) background: #101828
+    @(mist => true) fog: #9FC4E0, from: 40, to: 160
+}
+
+#shot camera(close:bool=false, far:float=6) {
+    rig: orbit, target: 0, 0, 0, distance: $far, tilt: 0, turn: 0
+    @(close => true) distance: 3
+}
+
+#puff particles3d {
+    count: 12
+    maxLife: 1
+}
+
+#crate programmable3d(team:color=#C08040, size:[small, big]=small, lit:bool=false) {
+    model: box(1, 1, 1), color: $team
+    @(size => big) scale: 2
+    point top: 0, 0, 1
+    @(lit => true) particles top: puff
+}
+
+#menu scene(hero:[one, two]=one, team:color=#3060C0) {
+    look: dusk
+    camera: shot
+    @(hero => one) hero: crate(team => $team): 1, 0, 0
+    @(hero => two) hero: crate(team => $team, size => big): 2, 0, 0
+}
+
+#bare scene() {
+    ground: plane(4, 4): 0, 0, 0
+}
+
+#scenePage programmable(show:[menu, bare]=menu, w:int=64, fast:bool=false) {
+    #backdrop view3d($show, width: $w, height: 48): 0, 0
+    @(fast => true) #quick view3d("bare", width: 8, height: 8, speed: 2): 70, 0
+    #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
+}

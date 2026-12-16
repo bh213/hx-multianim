@@ -1,0 +1,469 @@
+package bh.multianim;
+
+import bh.multianim.MultiAnimParser;
+
+/** A `look`'s fog: what is far is mixed towards one colour, after the light. */
+class Fog3D extends hxsl.Shader {
+	static var SRC = {
+		@global var camera:{
+			var position:Vec3;
+		};
+		var pixelColor:Vec4;
+		var transformedPosition:Vec3;
+		@param var color:Vec3;
+		@param var from:Float;
+		@param var range:Float;
+		function fragment() {
+			var far = clamp(((transformedPosition - camera.position).length() - from) / range, 0., 1.);
+			pixelColor.rgb = mix(pixelColor.rgb, color, far);
+		}
+	};
+}
+
+/** A `look`'s light from the sky and from the ground (`ambient: c, ground: c`): what faces up takes the
+ *  sky's, what faces down the ground's, and a wall half of each. The ground's is the scene's ambient
+ *  light; this adds the rest. */
+class SkyLight3D extends hxsl.Shader {
+	static var SRC = {
+		// the sky's light less the ground's
+		@param var over:Vec3;
+		var lightColor:Vec3;
+		var lightPixelColor:Vec3;
+		var transformedNormal:Vec3;
+		function vertex() {
+			lightColor.rgb += over * (transformedNormal.z * 0.5 + 0.5);
+		}
+		function fragment() {
+			lightPixelColor.rgb += over * (transformedNormal.normalize().z * 0.5 + 0.5);
+		}
+	};
+}
+
+/** What a `look`'s sky is drawn with: a colour by how high a pixel looks, and the sun where it is. */
+class SkyShader3D extends hxsl.Shader {
+	static var SRC = {
+		@global var camera:{
+			var position:Vec3;
+		};
+		@param var top:Vec3;
+		@param var horizon:Vec3;
+		@param var below:Vec3;
+		@param var sunWay:Vec3;
+		@param var sunColor:Vec3;
+		var transformedPosition:Vec3;
+		var pixelColor:Vec4;
+		function fragment() {
+			var d = (transformedPosition - camera.position).normalize();
+			// the horizon's colour holds a little way up, then goes over to the top's: no line where they meet
+			var high = clamp(d.z * 2.6, 0.0, 1.0);
+			var c = mix(horizon, top, high * high * (3.0 - 2.0 * high));
+			c = mix(c, below, clamp(d.z * -6.0, 0.0, 1.0));
+			var s = max(d.dot(sunWay), 0.0);
+			c += sunColor * (pow(s, 900.0) * 3.0 + pow(s, 24.0) * 0.22 + pow(s, 3.0) * 0.08);
+			pixelColor = vec4(c, 1.0);
+		}
+	};
+}
+
+/** A `look`'s sky (`sky: c, horizon: c`): a ball round the camera, behind everything, not lit, with no
+ *  fog on it and no shadow. A look makes it and keeps it; `Look3D.skyOf(scene)` gives it. */
+class Sky3D extends h3d.scene.Mesh {
+	public final shader:SkyShader3D;
+
+	public function new(?parent:h3d.scene.Object) {
+		final ball = new h3d.prim.Sphere(1, 24, 12);
+		// Heaps' mesh shader reads a normal: DirectX refuses a mesh without one, where WebGL draws it
+		ball.addNormals();
+		super(ball, null, parent);
+		name = "sky";
+		shader = new SkyShader3D();
+		final pass = material.mainPass;
+		pass.enableLights = false;
+		pass.culling = None;
+		pass.depth(false, LessEqual);
+		pass.addShader(shader);
+		material.castShadows = false;
+		material.receiveShadows = false;
+	}
+
+	override function sync(ctx:h3d.scene.RenderContext) {
+		// round the camera, nearly as far as it sees; its place is worked out again here, so it is never a frame behind
+		final cam = ctx.camera;
+		setPosition(cam.pos.x, cam.pos.y, cam.pos.z);
+		setScale(cam.zFar * 0.9);
+		calcAbsPos();
+		posChanged = false;
+		super.sync(ctx);
+	}
+}
+
+/** Heaps' forward lights, with a look's light from the sky and its fog put on everything they light. */
+class LookLights3D extends h3d.scene.fwd.LightSystem {
+	public var fog:Null<Fog3D> = null;
+
+	public var skyLight:Null<SkyLight3D> = null;
+
+	override function computeLight(obj:h3d.scene.Object, shaders:hxsl.ShaderList):hxsl.ShaderList {
+		var lit = super.computeLight(obj, shaders);
+		final s = skyLight;
+		if (s != null)
+			lit = ctx.allocShaderList(s, lit);
+		final f = fog;
+		return f != null ? ctx.allocShaderList(f, lit) : lit;
+	}
+}
+
+private typedef LookHeld3D = {
+	scene:h3d.scene.Scene,
+	sun:Null<h3d.scene.fwd.DirLight>,
+	fog:Null<Fog3D>,
+	sky:Null<Sky3D>,
+	skyLight:Null<SkyLight3D>,
+	engine:Null<h3d.Engine>
+};
+
+/**
+	`#name look(params) { … }` built: what a 3D scene is lit with. The sun and its shadow, the light
+	from everywhere else, the background and fog, each line under `@()` so a time of day is a parameter.
+
+	```
+	#dusk look(time: [day, night] = day) {
+	    sun: direction(-0.6, -0.3, -0.8), color: #FFE8C0
+	    shadows: 2048, color: #20283C, soft: 4
+	    ambient: #7088B0, ground: #4A4438
+	    sky: #3F7FD0, horizon: #C3D9EA
+	    fog: #C3D9EA, from: 40, to: 160
+	    @(time => night) sun: color: #405080, power: 0.6
+	    @(time => night) background: #101828
+	}
+	```
+
+	```haxe
+	final look = builder.buildLook3D("dusk");
+	look.applyTo(s3d, engine);        // the engine's background follows too
+	look.setParameter("time", "night");
+	```
+
+	A later line that holds sets over an earlier one, argument by argument; `sun: none`, `shadows: none`,
+	`sky: none` and `fog: none` take one away. `sky` is a sky that goes from one colour overhead to
+	another at the horizon (the fog's, when it says none), with the sun in it; `ambient` with `ground`
+	lights what faces up and what faces down differently; `soft` blurs the shadow's edge. A scene with no line of a kind keeps what Heaps gives it. It is for
+	Heaps' forward renderer, and its fog is on what the lights are on (a material that is not lit, and a
+	line drawn with `h3d.scene.Graphics`, stay as they are).
+**/
+@:access(bh.multianim.MultiAnimBuilder)
+class Look3D extends Block3D {
+	/** Where the sun's light goes, or null with no sun. */
+	public var sunDirection(default, null):Null<h3d.Vector> = null;
+
+	/** The sun's colour (0xRRGGBB) and strength. */
+	public var sunColor(default, null):Int = 0xFFFFFF;
+
+	public var sunPower(default, null):Float = 1.0;
+
+	/** The light from everywhere else (0xRRGGBB), or null when the block has no `ambient` line. With
+	 *  `ambientGround` it is the light from above. */
+	public var ambient(default, null):Null<Int> = null;
+
+	/** The light from below (`ambient: c, ground: c`), or null when all sides take `ambient`. */
+	public var ambientGround(default, null):Null<Int> = null;
+
+	/** The sky: its colour overhead, at the horizon and under it, and how strong the sun shows in it.
+	 *  Null with none. */
+	public var sky(default, null):Null<{top:Int, horizon:Int, below:Int, glow:Float}> = null;
+
+	/** What is behind everything (0xRRGGBB), or null when the block has no `background` line. */
+	public var background(default, null):Null<Int> = null;
+
+	/** The fog: its colour, and how far it starts and is whole. Null with none. */
+	public var fog(default, null):Null<{color:Int, from:Float, to:Float}> = null;
+
+	/** The shadow: `off` for `shadows: none`. Null when the block has no `shadows` line. */
+	public var shadows(default, null):Null<{off:Bool, size:Int, color:Int, power:Float, bias:Float, soft:Null<Float>}> = null;
+
+	final scenes:Array<LookHeld3D> = [];
+
+	function new(builder:MultiAnimBuilder, name:String, node:Node, def:Block3DDef, ?parameters:Map<String, Dynamic>) {
+		super(builder, "look", name, node, def, parameters);
+		apply();
+	}
+
+	/** Lights a scene with this look, and goes on doing so as its parameters are set. With `engine`, the
+	 *  engine's own background colour follows the look's (a scene that fills the window). */
+	public function applyTo(scene:h3d.scene.Scene, ?engine:h3d.Engine):Void {
+		for (held in scenes) {
+			if (held.scene == scene) {
+				if (engine != null)
+					held.engine = engine;
+				put(held);
+				return;
+			}
+		}
+		final held:LookHeld3D = {scene: scene, sun: null, fog: null, sky: null, skyLight: null, engine: engine};
+		scenes.push(held);
+		Live3D.add(this);
+		put(held);
+	}
+
+	/** Takes this look's sun, sky and fog off a scene; its other lights stay as the look left them. */
+	public function removeFrom(scene:h3d.scene.Scene):Void {
+		for (held in scenes.copy()) {
+			if (held.scene != scene)
+				continue;
+			final sun = held.sun;
+			if (sun != null)
+				sun.remove();
+			final dome = held.sky;
+			if (dome != null)
+				dome.remove();
+			final lights = Std.downcast(scene.lightSystem, LookLights3D);
+			if (lights != null && lights.fog == held.fog)
+				lights.fog = null;
+			if (lights != null && lights.skyLight == held.skyLight)
+				lights.skyLight = null;
+			scenes.remove(held);
+		}
+		if (scenes.length == 0)
+			Live3D.remove(this);
+	}
+
+	/** The sun this look made in a scene, or null. */
+	public function sunOf(scene:h3d.scene.Scene):Null<h3d.scene.fwd.DirLight> {
+		for (held in scenes)
+			if (held.scene == scene)
+				return held.sun;
+		return null;
+	}
+
+	/** The sky this look made in a scene, or null. */
+	public function skyOf(scene:h3d.scene.Scene):Null<Sky3D> {
+		for (held in scenes)
+			if (held.scene == scene)
+				return held.sky;
+		return null;
+	}
+
+	override function read(lines:Array<Statement3D>):Void {
+		// each kind's arguments as the lines that hold leave them, a later one over an earlier
+		final said = new Map<String, Map<String, Array<ReferenceableValue>>>();
+		final saidAt = new Map<String, Int>();
+		for (line in lines) {
+			switch line.kind {
+				case S3Setting(key, args, off):
+					saidAt.set(key, line.line);
+					if (off) {
+						said.remove(key);
+						if (key == "shadows")
+							said.set("shadows", ["none" => []]);
+						continue;
+					}
+					var into = said.get(key);
+					if (into == null || into.exists("none")) {
+						into = new Map();
+						said.set(key, into);
+					}
+					for (name => values in args)
+						into.set(name, values);
+				default:
+			}
+		}
+		inline function at(key:String):Int {
+			final l = saidAt.get(key);
+			return l != null ? l : def.line;
+		}
+		inline function color(of:Map<String, Array<ReferenceableValue>>, fallback:Int):Int {
+			final v = of.get("color");
+			return v != null ? builder.resolveAsColorInteger(v[0]) & 0xFFFFFF : fallback;
+		}
+		inline function num(of:Map<String, Array<ReferenceableValue>>, name:String, fallback:Float):Float {
+			final v = of.get(name);
+			return v != null ? number(v[0]) : fallback;
+		}
+
+		final sun = said.get("sun");
+		if (sun != null) {
+			final d = sun.get("direction");
+			final dir = d != null ? new h3d.Vector(number(d[0]), number(d[1]), number(d[2])) : new h3d.Vector(-0.5, -0.3, -0.8);
+			if (dir.lengthSq() < 1e-9)
+				throw fail(at("sun"), 'sun: direction(0, 0, 0) is no direction');
+			sunDirection = dir;
+			sunColor = color(sun, 0xFFFFFF);
+			sunPower = num(sun, "power", 1.0);
+			if (sunPower < 0)
+				throw fail(at("sun"), 'sun: power ' + sunPower + ' is under 0');
+		} else {
+			sunDirection = null;
+		}
+
+		final shade = said.get("shadows");
+		if (shade == null) {
+			shadows = null;
+		} else if (shade.exists("none")) {
+			shadows = {off: true, size: 64, color: 0xFFFFFF, power: 30, bias: 0.01, soft: null};
+		} else {
+			final size = Std.int(num(shade, "size", 1024));
+			if (size < 16 || size > 8192)
+				throw fail(at("shadows"), 'shadows: ' + size + ' is not a size for what the shadow is drawn into (16 to 8192, 1024 or 2048 for most)');
+			final soft:Null<Float> = shade.exists("soft") ? num(shade, "soft", 0) : null;
+			if (soft != null && (soft < 0 || soft > 32))
+				throw fail(at("shadows"), 'shadows: soft ' + soft + ' is not how far a shadow\'s edge is blurred (0 for a hard edge, to 32)');
+			shadows = {off: false, size: size, color: color(shade, 0x000000), power: num(shade, "power", 30), bias: num(shade, "bias", 0.01), soft: soft};
+		}
+
+		final amb = said.get("ambient");
+		ambient = amb != null ? color(amb, 0x808080) : null;
+		final under = amb != null ? amb.get("ground") : null;
+		ambientGround = under != null ? builder.resolveAsColorInteger(under[0]) & 0xFFFFFF : null;
+		final back = said.get("background");
+		background = back != null ? color(back, 0x000000) : null;
+
+		final mist = said.get("fog");
+		if (mist != null) {
+			final from = num(mist, "from", 0);
+			final to = num(mist, "to", from + 100);
+			if (!(to > from) || from < 0)
+				throw fail(at("fog"), 'fog: from ' + from + ' to ' + to + ' is no distance (from 0 or more, to farther)');
+			fog = {color: color(mist, 0xFFFFFF), from: from, to: to};
+		} else {
+			fog = null;
+		}
+
+		final dome = said.get("sky");
+		if (dome != null) {
+			final top = color(dome, 0x3F7FD0);
+			// with no horizon said, the fog's colour (what is far fades into the sky), else the background's, else the top's made paler
+			final mistNow = fog;
+			final far = dome.get("horizon");
+			final horizon = far != null ? builder.resolveAsColorInteger(far[0]) & 0xFFFFFF : mistNow != null ? mistNow.color : back != null ? color(back, 0) : paler(top);
+			final low = dome.get("below");
+			final glow = num(dome, "glow", 1.0);
+			if (glow < 0)
+				throw fail(at("sky"), 'sky: glow ' + glow + ' is under 0');
+			sky = {top: top, horizon: horizon, below: low != null ? builder.resolveAsColorInteger(low[0]) & 0xFFFFFF : horizon, glow: glow};
+		} else {
+			sky = null;
+		}
+
+		for (held in scenes)
+			put(held);
+	}
+
+	/** A colour two thirds of the way to white. */
+	static function paler(c:Int):Int {
+		inline function part(shift:Int):Int
+			return Std.int(((c >> shift) & 0xFF) + (255 - ((c >> shift) & 0xFF)) * 0.66);
+		return (part(16) << 16) | (part(8) << 8) | part(0);
+	}
+
+	function put(held:LookHeld3D):Void {
+		final scene = held.scene;
+		final dir = sunDirection;
+		var sun = held.sun;
+		if (dir != null) {
+			if (sun == null) {
+				sun = new h3d.scene.fwd.DirLight(null, scene);
+				sun.name = "sun";
+				held.sun = sun;
+			}
+			sun.setDirection(dir);
+			sun.color.load(Block3D.vector(sunColor, sunPower));
+		} else if (sun != null) {
+			sun.remove();
+			held.sun = null;
+		}
+
+		var lights = Std.downcast(scene.lightSystem, LookLights3D);
+		if (lights == null) {
+			final plain = Std.downcast(scene.lightSystem, h3d.scene.fwd.LightSystem);
+			if (plain == null)
+				throw builder.builderErrorAt(node, 'look #' + blockName + ': the scene is not lit by Heaps\' forward lights, which a look is for');
+			lights = new LookLights3D();
+			lights.ambientLight.load(plain.ambientLight);
+			lights.maxLightsPerObject = plain.maxLightsPerObject;
+			lights.perPixelLighting = plain.perPixelLighting;
+			lights.additiveLighting = plain.additiveLighting;
+			scene.lightSystem = lights;
+		}
+		final amb = ambient, under = ambientGround;
+		if (amb != null && under != null) {
+			// what faces down takes the ground's light: that is the scene's ambient, and the shader adds the rest by how far up a face looks
+			var more = held.skyLight;
+			if (more == null) {
+				more = new SkyLight3D();
+				held.skyLight = more;
+			}
+			final up = Block3D.vector(amb), down = Block3D.vector(under);
+			lights.ambientLight.load(down);
+			more.over.set(up.x - down.x, up.y - down.y, up.z - down.z);
+			lights.skyLight = more;
+		} else {
+			if (amb != null)
+				lights.ambientLight.load(Block3D.vector(amb));
+			if (held.skyLight != null) {
+				if (lights.skyLight == held.skyLight)
+					lights.skyLight = null;
+				held.skyLight = null;
+			}
+		}
+
+		final dome = sky;
+		var ball = held.sky;
+		if (dome != null) {
+			if (ball == null) {
+				ball = new Sky3D(scene);
+				held.sky = ball;
+			}
+			ball.shader.top.load(Block3D.vector(dome.top));
+			ball.shader.horizon.load(Block3D.vector(dome.horizon));
+			ball.shader.below.load(Block3D.vector(dome.below));
+			if (dir != null) {
+				final to = dir.clone();
+				to.normalize();
+				ball.shader.sunWay.set(-to.x, -to.y, -to.z);
+				ball.shader.sunColor.load(Block3D.vector(sunColor, dome.glow));
+			} else {
+				ball.shader.sunWay.set(0, 0, 1);
+				ball.shader.sunColor.set(0, 0, 0);
+			}
+		} else if (ball != null) {
+			ball.remove();
+			held.sky = null;
+		}
+
+		final mist = fog;
+		if (mist != null) {
+			var shader = held.fog;
+			if (shader == null) {
+				shader = new Fog3D();
+				held.fog = shader;
+			}
+			shader.color = Block3D.vector(mist.color);
+			shader.from = mist.from;
+			shader.range = mist.to - mist.from;
+			lights.fog = shader;
+		} else if (held.fog != null) {
+			if (lights.fog == held.fog)
+				lights.fog = null;
+			held.fog = null;
+		}
+
+		final shade = shadows;
+		if (shade != null) {
+			final pass = scene.renderer.getPass(h3d.pass.DefaultShadowMap);
+			if (pass != null) {
+				pass.size = shade.size;
+				pass.color.load(Block3D.vector(shade.color));
+				pass.power = shade.power;
+				pass.bias = shade.bias;
+				final soft = shade.soft;
+				if (soft != null)
+					pass.blur.radius = soft;
+			}
+		}
+
+		final engine = held.engine;
+		final back = background;
+		if (engine != null && back != null)
+			engine.backgroundColor = 0xFF000000 | back;
+	}
+}

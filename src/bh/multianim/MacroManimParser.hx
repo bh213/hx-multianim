@@ -2247,6 +2247,845 @@ class MacroManimParser {
 		}
 	}
 
+	// ===================== programmable3d =====================
+
+	/** The shaders a `programmable3d` puts on its model, each with the inputs it takes
+	 *  (`Programmable3D` makes them). */
+	public static final SHADERS_3D:Map<String, Array<String>> = ["tint" => ["color"], "flash" => ["color", "amount"], "outline" => ["color", "size"]];
+
+	/** A `material` line's arguments, each with its kind (`parseSettings3D`). */
+	public static final MATERIAL_3D:Map<String, String> = ["color" => "c", "texture" => "t", "unlit" => "b", "alpha" => "n", "blend" => "s", "shadows" => "b"];
+
+	public static final BLENDS_3D = ["none", "alpha", "add"];
+
+	/** A `trail` line's arguments. */
+	public static final TRAIL_3D:Map<String, String> = ["duration" => "n", "width" => "n", "end" => "n", "color" => "c", "alpha" => "n", "blend" => "s"];
+
+	/** A `beam` line's arguments. */
+	public static final BEAM_3D:Map<String, String> = [
+		"width" => "n", "color" => "c", "alpha" => "n", "blend" => "s", "near" => "n",
+		"texture" => "s", "repeat" => "n", "every" => "n", "scroll" => "n"
+	];
+
+	/** A `pin` line's arguments, after what is pinned. */
+	public static final PIN_3D:Map<String, String> = ["offset" => "2", "near" => "n"];
+
+	static inline final LINES_3D = "model, clips, scale, animation, play, part, point, attach, material, shader, pin, particles, trail, beam, interactive, sounds, metadata";
+
+	/** `@(…)`, `@all(…)`, `@any(…)`, `@else`, `@else(…)` or `@default` before a line of a `programmable3d`. */
+	function parseCondition3D(defs:ParametersDefinitions):NodeConditionalValues {
+		if (!match(TAt)) return NoConditional;
+		switch (peek()) {
+			case TOpen:
+				advance();
+				return Conditional(parseConditionalParameters(defs), false);
+			case TIdentifier(s) if (isKeyword(s, "if") || isKeyword(s, "all")):
+				advance();
+				expect(TOpen);
+				return Conditional(parseConditionalParameters(defs), false);
+			case TIdentifier(s) if (isKeyword(s, "any")):
+				advance();
+				expect(TOpen);
+				return Conditional(parseConditionalParameters(defs), true);
+			case TIdentifier(s) if (isKeyword(s, "else")):
+				advance();
+				return match(TOpen) ? ConditionalElse(parseConditionalParameters(defs)) : ConditionalElse(null);
+			case TIdentifier(s) if (isKeyword(s, "default")):
+				advance();
+				return ConditionalDefault;
+			default:
+				return error("a line of a programmable3d takes @(…), @all(…), @any(…), @else or @default before it, got @" + peek());
+		}
+	}
+
+	/** `rotate` comes next: a point's turn, after its place or alone. */
+	function isRotate3D():Bool {
+		return switch (peek()) {
+			case TIdentifier(s): isKeyword(s, "rotate");
+			default: false;
+		}
+	}
+	/** The body of `#name programmable3d(params) { … }`, after its `{`. The lines are read one by
+	 *  one, each with the condition written before it; `model`, `clips`, `sounds` and `metadata` are
+	 *  the whole thing's and take none. */
+	function parseProgrammable3D(defs:ParametersDefinitions, order:Array<String>, line:Int):Programmable3DDef {
+		final def:Programmable3DDef = {
+			parameters: defs,
+			paramOrder: order,
+			model: "",
+			shape: null,
+			clips: null,
+			statements: [],
+			sounds: new Map(),
+			metadata: new Map(),
+			line: line,
+		};
+		var hasModel = false;
+		final pointNames:Array<String> = [];
+		final attaches:Array<{point:String, line:Int, col:Int, what:String}> = [];
+		while (!match(TCurlyClosed)) {
+			final at = peekToken();
+			final cond = parseCondition3D(defs);
+			final keyAt = peekToken();
+			final key = switch (peek()) {
+				case TIdentifier(s):
+					advance();
+					s.toLowerCase();
+				default:
+					error('expected a line of a programmable3d ($LINES_3D), got ' + peek());
+			}
+			inline function whole() {
+				if (!cond.match(NoConditional))
+					errorAtLine(at.line, at.col, '$key is the whole programmable3d\'s: it takes no condition');
+			}
+			inline function add(kind:Statement3DKind) {
+				def.statements.push({conditionals: cond, kind: kind, line: keyAt.line});
+			}
+			switch (key) {
+				case "model":
+					whole();
+					expect(TColon);
+					if (hasModel) errorAtLine(keyAt.line, keyAt.col, "model given twice: a programmable3d is one model");
+					final shapeAt = peekToken();
+					final shapeArity = switch (peek()) {
+						case TIdentifier(s) if (tpos + 1 < tokens.length && tokens[tpos + 1].type.match(TOpen)): SHAPES_3D.get(s.toLowerCase());
+						default: null;
+					}
+					if (shapeArity != null) {
+						// model: box(1, 1, 1), color: #C08040
+						final shapeKind = expectIdentifierOrString().toLowerCase();
+						expect(TOpen);
+						final sizes:Array<Float> = [];
+						final shapeTakes = 'model: $shapeKind takes $shapeArity ' + (shapeArity == 1 ? "number" : "numbers") + ' ($SHAPES_3D_SAID)';
+						for (i in 0...shapeArity) {
+							if (i > 0 && !match(TComma))
+								errorAtLine(shapeAt.line, shapeAt.col, shapeTakes);
+							sizes.push(switch (parseFloatOrReference()) {
+								case RVFloat(f): f;
+								case RVInteger(n): n;
+								default: errorAtLine(shapeAt.line, shapeAt.col,
+										'model: a shape\'s sizes are plain numbers, for the model is the whole thing\'s; scale: takes a parameter');
+							});
+						}
+						if (!match(TClosed))
+							errorAtLine(shapeAt.line, shapeAt.col, shapeTakes);
+						var shapeColor:Null<ReferenceableValue> = null;
+						if (match(TComma)) {
+							expectKeyword("color");
+							expect(TColon);
+							shapeColor = parseColorOrReference();
+						}
+						def.model = shapeKind + "(" + sizes.join(", ") + ")";
+						def.shape = {kind: shapeKind, sizes: sizes, color: shapeColor};
+					} else {
+						def.model = expectIdentifierOrString();
+					}
+					hasModel = true;
+				case "clips":
+					whole();
+					expect(TColon);
+					if (def.clips != null) errorAtLine(keyAt.line, keyAt.col, "clips given twice");
+					def.clips = expectIdentifierOrString();
+				case "scale":
+					expect(TColon);
+					add(S3Scale(parseFloatOrReference()));
+				case "animation":
+					// animation walk: "Walking_A", loop: yes, speed: 1.2 { event step: 0.1, 0.6 }
+					final name = expectIdentifierOrString();
+					expect(TColon);
+					final clip = parseStringOrReference();
+					var loop = false;
+					var speed:Null<ReferenceableValue> = null;
+					while (match(TComma)) {
+						final optAt = peekToken();
+						final opt = expectIdentifierOrString().toLowerCase();
+						expect(TColon);
+						switch (opt) {
+							case "loop": loop = parseBool();
+							case "speed": speed = parseFloatOrReference();
+							default: errorAtLine(optAt.line, optAt.col, 'animation $name: unknown "$opt" (loop: yes | no, speed: number)');
+						}
+					}
+					final events:Array<AnimationEvent3D> = [];
+					if (match(TCurlyOpen)) {
+						while (!match(TCurlyClosed)) {
+							expectKeyword("event");
+							final eventName = expectIdentifierOrString();
+							expect(TColon);
+							final times = [parseFloatOrReference()];
+							while (match(TComma)) times.push(parseFloatOrReference());
+							events.push({name: eventName, at: times});
+							eatSemicolon();
+						}
+					}
+					add(S3Animation(name, clip, loop, speed, events));
+				case "play":
+					expect(TColon);
+					final animation = parseStringOrReference();
+					var blend:Null<ReferenceableValue> = null;
+					if (match(TComma)) {
+						expectKeyword("blend");
+						expect(TColon);
+						blend = parseFloatOrReference();
+					}
+					add(S3Play(animation, blend));
+				case "part":
+					match(TColon);
+					final names = [parseStringOrReference()];
+					while (match(TComma)) names.push(parseStringOrReference());
+					add(S3Part(names));
+				case "point":
+					// point hand: joint("handslot.r")[, x, y, z]   or   point top: x, y, z   or   point shadow: ground[, x, y, z]
+					final name = expectIdentifierOrString();
+					expect(TColon);
+					var joint:Null<ReferenceableValue> = null;
+					var x:Null<ReferenceableValue> = null, y:Null<ReferenceableValue> = null, z:Null<ReferenceableValue> = null;
+					var offset = true;
+					var onGround = false;
+					switch (peek()) {
+						case TIdentifier(s) if (isKeyword(s, "joint")):
+							advance();
+							expect(TOpen);
+							joint = parseStringOrReference();
+							expect(TClosed);
+							offset = match(TComma);
+						case TIdentifier(s) if (isKeyword(s, "ground")):
+							// on the game's ground under the thing (or under x, y of it, z off the ground), tilted to it
+							advance();
+							onGround = true;
+							offset = match(TComma);
+						default:
+					}
+					var rotate:Null<Array<ReferenceableValue>> = null;
+					if (offset && !isRotate3D()) {
+						x = parseFloatOrReference();
+						expect(TComma);
+						y = parseFloatOrReference();
+						expect(TComma);
+						z = parseFloatOrReference();
+						offset = match(TComma);
+					}
+					if (offset) {
+						// rotate: x, y, z in degrees, after the place or alone
+						if (!isRotate3D())
+							errorAtLine(keyAt.line, keyAt.col, 'point $name: after its place comes rotate: x, y, z');
+						advance();
+						expect(TColon);
+						final rx = parseFloatOrReference();
+						expect(TComma);
+						final ry = parseFloatOrReference();
+						expect(TComma);
+						rotate = [rx, ry, parseFloatOrReference()];
+					}
+					if (pointNames.indexOf(name) < 0) pointNames.push(name);
+					add(S3Point(name, joint, x, y, z, rotate, onGround));
+				case "attach":
+					// attach hand: model("weapons/axe.glb")[, scale: n]   or   attach hand: crate(size => 2)
+					final pointAt = peekToken();
+					final pointName = expectIdentifierOrString();
+					expect(TColon);
+					var what = parseWhat3D("attach");
+					while (match(TComma)) {
+						final optAt = peekToken();
+						final opt = expectIdentifierOrString().toLowerCase();
+						expect(TColon);
+						what = switch [what, opt] {
+							case [A3Model(file, _), "scale"]: A3Model(file, parseFloatOrReference());
+							case [A3Shape(kind, sizes, _), "color"]: A3Shape(kind, sizes, parseColorOrReference());
+							case [A3Model(_, _), _]: errorAtLine(optAt.line, optAt.col, 'attach: a model takes scale: n, not "$opt"');
+							case [A3Shape(_, _, _), _]: errorAtLine(optAt.line, optAt.col, 'attach: a shape takes color: #RRGGBB, not "$opt"');
+							case [A3Thing(name, _), _]:
+								errorAtLine(optAt.line, optAt.col, 'attach $name: another programmable3d takes its parameters in the brackets, and nothing after them');
+						}
+					}
+					add(S3Attach(pointName, what));
+					attaches.push({point: pointName, line: pointAt.line, col: pointAt.col, what: "attach"});
+				case "shader":
+					final kindAt = peekToken();
+					final kind = expectIdentifierOrString().toLowerCase();
+					final known = SHADERS_3D.get(kind);
+					final inputs:Array<String> = known != null ? known
+						: errorAtLine(kindAt.line, kindAt.col, 'unknown 3D shader "$kind" (' + [for (k in SHADERS_3D.keys()) k].join(", ") + ')');
+					expect(TOpen);
+					final args = new Map<String, ReferenceableValue>();
+					var first = true;
+					while (!match(TClosed)) {
+						if (!first) expect(TComma);
+						first = false;
+						final inputAt = peekToken();
+						final input = expectIdentifierOrString().toLowerCase();
+						if (inputs.indexOf(input) < 0)
+							errorAtLine(inputAt.line, inputAt.col, 'shader $kind has no input "$input" (' + inputs.join(", ") + ')');
+						if (args.exists(input)) errorAtLine(inputAt.line, inputAt.col, 'shader $kind: $input given twice');
+						expect(TColon);
+						args.set(input, input == "color" ? parseColorOrReference() : parseFloatOrReference());
+					}
+					add(S3Shader(kind, args));
+				case "material":
+					// material ["Blade"]: color: #C08040, texture: "wood.png", unlit: yes, alpha: 0.6, blend: add, shadows: no
+					var target:Null<ReferenceableValue> = null;
+					switch (peek()) {
+						case TQuotedString(_) | TReference(_): target = parseStringOrReference();
+						default:
+					}
+					expect(TColon);
+					drawn3D = null;
+					final read = parseSettings3D("material", MATERIAL_3D, null, false);
+					checkBlend3D("material", read.args, keyAt);
+					add(S3Material(target, read.args, drawn3D));
+					drawn3D = null;
+				case "pin":
+					// pin head: healthBar(value => $hp), offset: 0, -12, near: 8
+					final pointAt = peekToken();
+					final pointName = expectIdentifierOrString();
+					expect(TColon);
+					final pinnedAt = peekToken();
+					final pinned = expectIdentifierOrString();
+					if (!match(TOpen))
+						errorAtLine(pinnedAt.line, pinnedAt.col, 'pin: expected a programmable with its parameters, $pinned(param => value)');
+					final args = parseArgs3D('pin $pinned');
+					final options = match(TComma) ? parseSettings3D("pin", PIN_3D, null, false).args : new Map<String, Array<ReferenceableValue>>();
+					add(S3Pin(pointName, pinned, args, options));
+					attaches.push({point: pointName, line: pointAt.line, col: pointAt.col, what: "pin"});
+				case "particles":
+					// particles hand: sparks
+					final pointAt = peekToken();
+					final pointName = expectIdentifierOrString();
+					expect(TColon);
+					add(S3Particles(pointName, switch (peek()) {
+						case TIdentifier(name):
+							advance();
+							RVString(name);
+						default: parseStringOrReference();
+					}));
+					attaches.push({point: pointName, line: pointAt.line, col: pointAt.col, what: "particles"});
+				case "trail":
+					// trail tip: duration: 0.3, width: 0.25, color: #FFE080
+					final pointAt = peekToken();
+					final pointName = expectIdentifierOrString();
+					final read = match(TColon) ? parseSettings3D("trail", TRAIL_3D, null, false).args : new Map<String, Array<ReferenceableValue>>();
+					checkBlend3D("trail", read, keyAt);
+					add(S3Trail(pointName, read));
+					attaches.push({point: pointName, line: pointAt.line, col: pointAt.col, what: "trail"});
+				case "beam":
+					// beam hand: tip, width: 0.05, color: #FF4040
+					final fromAt = peekToken();
+					final from = expectIdentifierOrString();
+					expect(TColon);
+					final toAt = peekToken();
+					final to = expectIdentifierOrString();
+					final read = match(TComma) ? parseSettings3D("beam", BEAM_3D, null, false).args : new Map<String, Array<ReferenceableValue>>();
+					checkBlend3D("beam", read, keyAt);
+					if (!read.exists("texture"))
+						for (word in ["repeat", "every", "scroll"])
+							if (read.exists(word))
+								errorAtLine(keyAt.line, keyAt.col, 'beam: $word is of a picture along the beam (texture: "file")');
+					if (read.exists("repeat") && read.exists("every"))
+						errorAtLine(keyAt.line, keyAt.col, 'beam: repeat (so many times along the beam) or every (once every so many units), not both');
+					add(S3Beam(from, to, read));
+					attaches.push({point: from, line: fromAt.line, col: fromAt.col, what: "beam"});
+					attaches.push({point: to, line: toAt.line, col: toAt.col, what: "beam"});
+				case "interactive":
+					// interactive(mesh | bounds | box(x, y, z) | sphere(r), "id"[, debug][, key => value …])[: point | : x, y, z]
+					expect(TOpen);
+					final shapeAt = peekToken();
+					final shapeName = expectIdentifierOrString().toLowerCase();
+					final shape:Shape3D = switch (shapeName) {
+						case "mesh": H3Mesh;
+						case "bounds": H3Bounds;
+						case "box":
+							expect(TOpen);
+							final bx = parseFloatOrReference();
+							expect(TComma);
+							final by = parseFloatOrReference();
+							expect(TComma);
+							final bz = parseFloatOrReference();
+							expect(TClosed);
+							H3Box(bx, by, bz);
+						case "sphere":
+							expect(TOpen);
+							final radius = parseFloatOrReference();
+							expect(TClosed);
+							H3Sphere(radius);
+						default:
+							errorAtLine(shapeAt.line, shapeAt.col, 'interactive: unknown shape "$shapeName" (mesh, bounds, box(x, y, z), sphere(r))');
+					}
+					expect(TComma);
+					final id = parseStringOrReference();
+					var debug = false;
+					var metadata:Null<Array<{key:ReferenceableValue, type:SettingValueType, value:ReferenceableValue}>> = null;
+					if (match(TComma)) {
+						switch (peek()) {
+							case TIdentifier(d) if (isKeyword(d, "debug")):
+								advance();
+								debug = true;
+								if (match(TComma)) metadata = parseInteractiveMetadata();
+							default:
+								metadata = parseInteractiveMetadata();
+						}
+					}
+					expect(TClosed);
+					var place:Place3D = P3Origin;
+					if (match(TColon)) {
+						final placeAt = peekToken();
+						switch (peek()) {
+							case TIdentifier(_) | TQuotedString(_):
+								final pointName = expectIdentifierOrString();
+								place = P3Point(pointName);
+								attaches.push({point: pointName, line: placeAt.line, col: placeAt.col, what: "interactive"});
+							default:
+								final px = parseFloatOrReference();
+								expect(TComma);
+								final py = parseFloatOrReference();
+								expect(TComma);
+								place = P3At(px, py, parseFloatOrReference());
+						}
+						if (shape.match(H3Bounds))
+							errorAtLine(placeAt.line, placeAt.col, "interactive: bounds is the model's own box and takes no place; give a box or a sphere one");
+						if (shape.match(H3Mesh))
+							errorAtLine(placeAt.line, placeAt.col, "interactive: mesh is the model itself and takes no place; give a box or a sphere one");
+					}
+					add(S3Interactive(shape, id, debug, metadata, place));
+				case "sounds":
+					whole();
+					if (match(TOpen)) {
+						// sounds(near: 2, far: 40) { … }: heard from where the thing is
+						var near = HEARD_NEAR_3D, far = HEARD_FAR_3D;
+						var nearSaid = false, farSaid = false;
+						while (!match(TClosed)) {
+							final optAt = peekToken();
+							final opt = expectIdentifierOrString().toLowerCase();
+							expect(TColon);
+							final numberAt = peekToken();
+							final value:Float = switch (parseFloatOrReference()) {
+								case RVFloat(f): f;
+								case RVInteger(i): i;
+								default: errorAtLine(numberAt.line, numberAt.col, 'sounds: $opt is a plain number (units of the world)');
+							}
+							switch (opt) {
+								case "near" if (!nearSaid):
+									near = value;
+									nearSaid = true;
+								case "far" if (!farSaid):
+									far = value;
+									farSaid = true;
+								case "near" | "far": errorAtLine(optAt.line, optAt.col, 'sounds: $opt given twice');
+								default: errorAtLine(optAt.line, optAt.col, 'sounds: unknown "$opt" (near: n, far: n, units of the world from the camera)');
+							}
+							if (!match(TComma) && !peek().match(TClosed))
+								error("sounds: expected , or ) after " + opt);
+						}
+						if (near < 0 || !(far > near))
+							errorAtLine(keyAt.line, keyAt.col, 'sounds: near $near, far $far: near is 0 or more and far is farther');
+						def.heard = {near: near, far: far};
+					}
+					expect(TCurlyOpen);
+					while (!match(TCurlyClosed)) {
+						final eventName = expectIdentifierOrString();
+						expect(TColon);
+						def.sounds.set(eventName, expectIdentifierOrString());
+						if (!match(TComma)) eatSemicolon();
+					}
+				case "metadata":
+					whole();
+					expect(TCurlyOpen);
+					while (!match(TCurlyClosed)) {
+						final entryAt = peekToken();
+						final entry = expectIdentifierOrString();
+						expect(TColon);
+						if (def.metadata.exists(entry)) errorAtLine(entryAt.line, entryAt.col, 'metadata $entry given twice');
+						def.metadata.set(entry, switch (peek()) {
+							case TQuotedString(_): M3String(parseStringOrReference());
+							case TName(_): M3Color(parseColorOrReference());
+							default: M3Number(parseFloatOrReference());
+						});
+						if (!match(TComma)) eatSemicolon();
+					}
+				default:
+					errorAtLine(keyAt.line, keyAt.col, 'unknown line "$key" in a programmable3d ($LINES_3D)');
+			}
+			eatSemicolon();
+		}
+		if (!hasModel)
+			errorAtLine(line, 0, 'a programmable3d needs its model: model: "file"');
+		for (a in attaches)
+			if (pointNames.indexOf(a.point) < 0)
+				errorAtLine(a.line, a.col, a.what + ': this programmable3d has no point "' + a.point + '" ('
+					+ (pointNames.length == 0 ? "it has no point lines" : "points: " + pointNames.join(", ")) + ')');
+		return def;
+	}
+
+	/** The shapes that need no file, each with how many numbers it takes. */
+	public static final SHAPES_3D:Map<String, Int> = ["box" => 3, "sphere" => 1, "cylinder" => 2, "capsule" => 2, "plane" => 2];
+
+	public static inline final SHAPES_3D_SAID = "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)";
+
+	/** What is put somewhere in 3D: `model("file")`, a shape (`SHAPES_3D`), or another `programmable3d` with
+	 *  its parameters, `name(param => value, …)`. */
+	function parseWhat3D(context:String):Attach3D {
+		final whatAt = peekToken();
+		final expected = '$context: expected model("file"), a shape ($SHAPES_3D_SAID) or a programmable3d with its parameters, name(param => value)';
+		final what = switch (peek()) {
+			case TIdentifier(s):
+				advance();
+				s;
+			default: errorAtLine(whatAt.line, whatAt.col, expected + ', got ' + peek());
+		}
+		if (!match(TOpen))
+			errorAtLine(whatAt.line, whatAt.col, expected);
+		if (isKeyword(what, "model")) {
+			final file = parseStringOrReference();
+			expect(TClosed);
+			return A3Model(file, null);
+		}
+		final arity = SHAPES_3D.get(what.toLowerCase());
+		if (arity != null) {
+			final sizes:Array<ReferenceableValue> = [];
+			final takes = '$context: ' + what.toLowerCase() + ' takes $arity ' + (arity == 1 ? "number" : "numbers") + ' ($SHAPES_3D_SAID)';
+			for (i in 0...arity) {
+				if (i > 0 && !match(TComma))
+					errorAtLine(whatAt.line, whatAt.col, takes);
+				sizes.push(parseFloatOrReference());
+			}
+			if (!match(TClosed))
+				errorAtLine(whatAt.line, whatAt.col, takes);
+			return A3Shape(what.toLowerCase(), sizes, null);
+		}
+		return A3Thing(what, parseArgs3D('$context $what'));
+	}
+
+	/** `param => value, …)`: the parameters given to another block, after its `(`. */
+	function parseArgs3D(context:String):Map<String, ReferenceableValue> {
+		final args = new Map<String, ReferenceableValue>();
+		while (!match(TClosed)) {
+			final argAt = peekToken();
+			final arg = expectIdentifierOrString();
+			if (args.exists(arg)) errorAtLine(argAt.line, argAt.col, '$context: $arg given twice');
+			if (!match(TArrow))
+				errorAtLine(argAt.line, argAt.col, '$context: a parameter is given as $arg => value');
+			args.set(arg, isPaletteCallNext() ? parseColorOrReference() : parseAnything());
+			eatComma();
+		}
+		return args;
+	}
+
+	/** `texture: drawn("name", w, h, …)` of the settings read last, for the line that reads them. */
+	var drawn3D:Null<Drawn3D> = null;
+
+	/** `blend:` names one of `BLENDS_3D`. */
+	function checkBlend3D(what:String, args:Map<String, Array<ReferenceableValue>>, at:Token):Void {
+		final blend = args.get("blend");
+		if (blend == null) return;
+		switch (blend[0]) {
+			case RVString(name) if (BLENDS_3D.indexOf(name.toLowerCase()) < 0):
+				errorAtLine(at.line, at.col, '$what: unknown blend "$name" (' + BLENDS_3D.join(", ") + ')');
+			default:
+		}
+	}
+
+	/** The arguments of a setting line, after its `:`. `spec` gives each argument's kind: `n` a number,
+	 *  `c` a colour, `s` a name, `b` yes or no, `2` two numbers, `v` three numbers, `V` three numbers in
+	 *  brackets (`direction(x, y, z)`), `t` a texture (a file, or `drawn("name", w, h, …)` left in `drawn3D`).
+	 *  `main` is the argument a first value with no name is (`fog: #9FC4E0, from: 40`). */
+	function parseSettings3D(what:String, spec:Map<String, String>, main:Null<String>,
+			allowNone:Bool):{args:Map<String, Array<ReferenceableValue>>, off:Bool} {
+		final args = new Map<String, Array<ReferenceableValue>>();
+		switch (peek()) {
+			case TIdentifier(s) if (allowNone && isKeyword(s, "none")):
+				advance();
+				return {args: args, off: true};
+			default:
+		}
+		final said = [for (k in spec.keys()) k];
+		said.sort(Reflect.compare);
+		var first = true;
+		while (true) {
+			final at = peekToken();
+			final named = switch (peek()) {
+				case TIdentifier(s):
+					final kind = spec.get(s.toLowerCase());
+					kind != null && (kind == "V" ? (tpos + 1 < tokens.length && tokens[tpos + 1].type.match(TOpen)) : isNamedParamNext());
+				default: false;
+			}
+			var key:String;
+			if (named) {
+				key = expectIdentifierOrString().toLowerCase();
+				if (spec.get(key) != "V") expect(TColon);
+			} else if (first && main != null) {
+				key = main;
+			} else {
+				key = errorAtLine(at.line, at.col, '$what: expected ' + said.join(", ") + (allowNone ? ", or none" : "") + ', got ' + peek());
+			}
+			if (args.exists(key)) errorAtLine(at.line, at.col, '$what: $key given twice');
+			inline function three():Array<ReferenceableValue> {
+				final x = parseFloatOrReference();
+				expect(TComma);
+				final y = parseFloatOrReference();
+				expect(TComma);
+				return [x, y, parseFloatOrReference()];
+			}
+			args.set(key, switch (spec.get(key)) {
+				case "c": [parseColorOrReference()];
+				case "s":
+					switch (peek()) {
+						case TIdentifier(name):
+							advance();
+							[RVString(name)];
+						default: [parseStringOrReference()];
+					}
+				case "v": three();
+				case "b": [parseBoolOrReference()];
+				case "2":
+					final x = parseFloatOrReference();
+					expect(TComma);
+					[x, parseFloatOrReference()];
+				case "t":
+					switch (peek()) {
+						case TIdentifier(word) if (isKeyword(word, "drawn")):
+							// texture: drawn("ring", 64, 64, color => $team)
+							advance();
+							expect(TOpen);
+							final name = expectIdentifierOrString();
+							expect(TComma);
+							final w = parseFloatOrReference();
+							expect(TComma);
+							final h = parseFloatOrReference();
+							eatComma();
+							drawn3D = {name: name, width: w, height: h, args: parseArgs3D('$what: drawn $name')};
+							[];
+						default: [parseStringOrReference()];
+					}
+				case "V":
+					expect(TOpen);
+					final v = three();
+					expect(TClosed);
+					v;
+				default: [parseFloatOrReference()];
+			});
+			first = false;
+			if (!match(TComma)) break;
+		}
+		return {args: args, off: false};
+	}
+
+	/** `sounds(…)` of a `programmable3d`, when a distance is not written: full volume within `near`
+	 *  units of the camera, none past `far`. */
+	public static inline final HEARD_NEAR_3D = 1.0;
+
+	public static inline final HEARD_FAR_3D = 50.0;
+
+	/** A `look`'s lines, each with what it takes. */
+	public static final LOOK_3D:Map<String, {spec:Map<String, String>, main:Null<String>, none:Bool}> = [
+		"sun" => {spec: ["direction" => "V", "color" => "c", "power" => "n"], main: null, none: true},
+		"shadows" => {spec: ["size" => "n", "color" => "c", "power" => "n", "bias" => "n", "soft" => "n"], main: "size", none: true},
+		"ambient" => {spec: ["color" => "c", "ground" => "c"], main: "color", none: false},
+		"background" => {spec: ["color" => "c"], main: "color", none: false},
+		"sky" => {spec: ["color" => "c", "horizon" => "c", "below" => "c", "glow" => "n"], main: "color", none: true},
+		"fog" => {spec: ["color" => "c", "from" => "n", "to" => "n"], main: "color", none: true},
+	];
+
+	static inline final LOOK_3D_SAID = "sun, shadows, ambient, background, sky, fog";
+
+	/** A `camera`'s numbers, each with its kind. */
+	public static final CAMERA_3D:Map<String, String> = [
+		"rig" => "s", "fov" => "n", "near" => "n", "far" => "n", "height" => "n", "distance" => "n", "tilt" => "n", "turn" => "n", "ease" => "n",
+		"spin" => "n", "ortho" => "n", "target" => "v", "position" => "v", "along" => "s", "unit" => "n", "face" => "b",
+	];
+
+	public static final CAMERA_RIGS_3D = ["fixed", "orbit", "follow", "eye"];
+
+	/** The body of `#name look(…) { … }`, `#name camera(…) { … }` or `#name scene(…) { … }`, after its `{`. */
+	function parseBlock3D(kind:Block3DKind, defs:ParametersDefinitions, order:Array<String>, line:Int):Block3DDef {
+		final def:Block3DDef = {parameters: defs, paramOrder: order, statements: [], line: line};
+		while (!match(TCurlyClosed)) {
+			final cond = parseCondition3D(defs);
+			final keyAt = peekToken();
+			inline function add(k:Statement3DKind) {
+				def.statements.push({conditionals: cond, kind: k, line: keyAt.line});
+			}
+			switch (kind) {
+				case B3Look:
+					final key = switch (peek()) {
+						case TIdentifier(s):
+							advance();
+							s.toLowerCase();
+						default: error('expected a line of a look ($LOOK_3D_SAID), got ' + peek());
+					}
+					final lookLine = LOOK_3D.get(key);
+					final known = lookLine != null ? lookLine : errorAtLine(keyAt.line, keyAt.col, 'unknown line "$key" in a look ($LOOK_3D_SAID)');
+					expect(TColon);
+					final read = parseSettings3D(key, known.spec, known.main, known.none);
+					add(S3Setting(key, read.args, read.off));
+				case B3Camera:
+					final read = parseSettings3D("camera", CAMERA_3D, null, false);
+					final rig = read.args.get("rig");
+					if (rig != null) {
+						switch (rig[0]) {
+							case RVString(name) if (CAMERA_RIGS_3D.indexOf(name.toLowerCase()) < 0):
+								errorAtLine(keyAt.line, keyAt.col, 'camera: unknown rig "$name" (' + CAMERA_RIGS_3D.join(", ") + ')');
+							default:
+						}
+					}
+					add(S3Setting("camera", read.args, false));
+				case B3Scene:
+					final settles = switch (peek()) {
+						case TIdentifier(s) if ((isKeyword(s, "look") || isKeyword(s, "camera")) && isNamedParamNext()): s.toLowerCase();
+						default: null;
+					}
+					if (settles != null) {
+						advance();
+						expect(TColon);
+						final read = parseSettings3D(settles, ["name" => "s"], "name", true);
+						add(S3Setting(settles, read.args, read.off));
+					} else {
+						// ground: plane(40, 40): a name for what is stood there (Scene3D.thing("ground"))
+						var label:Null<String> = null;
+						switch (peek()) {
+							case TIdentifier(s) if (isNamedParamNext()):
+								advance();
+								expect(TColon);
+								label = s;
+							default:
+						}
+						var what = parseWhat3D("scene");
+						var x:Null<ReferenceableValue> = null, y:Null<ReferenceableValue> = null, z:Null<ReferenceableValue> = null;
+						var turn:Null<ReferenceableValue> = null, scale:Null<ReferenceableValue> = null;
+						var alongPath:Null<ReferenceableValue> = null, unit:Null<ReferenceableValue> = null, face:Null<String> = null;
+						if (match(TColon)) {
+							x = parseFloatOrReference();
+							expect(TComma);
+							y = parseFloatOrReference();
+							expect(TComma);
+							z = parseFloatOrReference();
+						}
+						while (match(TComma)) {
+							final optAt = peekToken();
+							final opt = expectIdentifierOrString().toLowerCase();
+							expect(TColon);
+							switch (opt) {
+								case "turn": turn = parseFloatOrReference();
+								case "scale": scale = parseFloatOrReference();
+								case "along":
+									alongPath = switch (peek()) {
+										case TIdentifier(pathName):
+											advance();
+											RVString(pathName);
+										default: parseStringOrReference();
+									}
+								case "unit": unit = parseFloatOrReference();
+								case "face":
+									face = switch (peek()) {
+										case TIdentifier(word) if (isKeyword(word, "climb")):
+											advance();
+											"climb";
+										default: parseBool() ? "yes" : null;
+									}
+								case "color":
+									what = switch (what) {
+										case A3Shape(shape, sizes, _): A3Shape(shape, sizes, parseColorOrReference());
+										default: errorAtLine(optAt.line, optAt.col, "scene: color is a shape's; a model has its own, and a programmable3d a shader line");
+									}
+								default: errorAtLine(optAt.line, optAt.col,
+										'scene: unknown "$opt" after a place (turn: degrees, scale: n, color: #RRGGBB for a shape, along: an animatedPath with unit: n and face: yes or climb)');
+							}
+						}
+						if (alongPath == null && (unit != null || face != null))
+							errorAtLine(keyAt.line, keyAt.col, "scene: unit and face go with along: (the animatedPath the thing goes along)");
+						add(S3Place(label, what, x, y, z, turn, scale, alongPath != null ? {path: alongPath, unit: unit, face: face} : null));
+					}
+			}
+			eatSemicolon();
+		}
+		return def;
+	}
+
+	/** A `particles3d`'s numbers, each with how many it takes. */
+	public static final PARTICLES_3D:Map<String, Int> = [
+		"count" => 1, "maxlife" => 1, "liferandom" => 1, "size" => 1, "sizerandom" => 1, "speed" => 1, "speedrandom" => 1, "drag" => 1,
+		"fadein" => 1, "fadeout" => 1, "fadepower" => 1, "emitsync" => 1, "emitdelay" => 1, "rotationinitial" => 1, "rotationspeed" => 1,
+		"rotationspeedrandom" => 1, "gravity" => 3, "direction" => 3,
+	];
+
+	/** Where a `particles3d`'s pieces are born, each with the fewest and the most numbers it takes. */
+	public static final EMIT_3D:Map<String, Array<Int>> = ["point" => [0, 0], "sphere" => [1, 1], "cone" => [1, 2], "box" => [3, 3], "ring" => [1, 1]];
+
+	static inline final EMIT_3D_SAID = "point, sphere(r), cone(degrees[, r]), box(x, y, z), ring(r)";
+
+	static inline final PARTICLES_3D_SAID = "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode";
+
+	/** The body of `#name particles3d { … }`, after its `{`. */
+	function parseParticles3D(line:Int):Particles3DDef {
+		final def:Particles3DDef = {
+			values: new Map(),
+			emit: "point",
+			loop: true,
+			relative: true,
+			tiles: [],
+			blendMode: null,
+			colorStops: null,
+			sizeCurve: null,
+			velocityCurve: null,
+			line: line,
+		};
+		final seen:Array<String> = [];
+		while (!match(TCurlyClosed)) {
+			final keyAt = peekToken();
+			final key = switch (peek()) {
+				case TIdentifier(s):
+					advance();
+					s.toLowerCase();
+				default: error('expected a line of a particles3d ($PARTICLES_3D_SAID), got ' + peek());
+			}
+			expect(TColon);
+			if (seen.indexOf(key) >= 0) errorAtLine(keyAt.line, keyAt.col, 'particles3d: $key given twice');
+			seen.push(key);
+			final arity = PARTICLES_3D.get(key);
+			if (arity != null) {
+				final values:Array<ReferenceableValue> = [];
+				for (i in 0...arity) {
+					if (i > 0 && !match(TComma))
+						errorAtLine(keyAt.line, keyAt.col, 'particles3d: $key takes three numbers, x, y, z');
+					values.push(parseFloatOrReference());
+				}
+				def.values.set(key, values);
+			} else switch (key) {
+				case "loop": def.loop = parseBool();
+				case "relative": def.relative = parseBool();
+				case "tiles": def.tiles = parseTileSources();
+				case "blendmode":
+					final bm = tryParseBlendMode();
+					if (bm == null) errorAtLine(keyAt.line, keyAt.col, "particles3d: unknown blend mode");
+					def.blendMode = bm;
+				case "colorstops": def.colorStops = parseColorStops();
+				case "sizecurve": def.sizeCurve = parseCurveNameOrEasing();
+				case "velocitycurve": def.velocityCurve = parseCurveNameOrEasing();
+				case "emit":
+					final shapeAt = peekToken();
+					final shape = expectIdentifierOrString().toLowerCase();
+					final emitTakes = EMIT_3D.get(shape);
+					final takes:Array<Int> = emitTakes != null ? emitTakes : errorAtLine(shapeAt.line, shapeAt.col, 'particles3d: unknown emit "$shape" ($EMIT_3D_SAID)');
+					final numbers:Array<ReferenceableValue> = [];
+					if (match(TOpen)) {
+						while (!match(TClosed)) {
+							if (numbers.length > 0) expect(TComma);
+							numbers.push(parseFloatOrReference());
+						}
+					}
+					if (numbers.length < takes[0] || numbers.length > takes[1])
+						errorAtLine(shapeAt.line, shapeAt.col, 'particles3d: emit $shape with ' + numbers.length + ' numbers ($EMIT_3D_SAID)');
+					def.emit = shape;
+					def.values.set("emit", numbers);
+				case "forcefields" | "bounds" | "subemitters" | "attachto" | "spawncurve" | "animfile" | "animselector" | "rotateauto" | "forwardangle" |
+					"gravityangle" | "speedincrease" | "externallydriven" | "shutdown" | "animationrepeat" | "onbounce" | "ondeath":
+					errorAtLine(keyAt.line, keyAt.col, 'particles3d: "$key" is a 2D particles line that 3D pieces do not have yet ($PARTICLES_3D_SAID)');
+				default:
+					errorAtLine(keyAt.line, keyAt.col, 'unknown line "$key" in a particles3d ($PARTICLES_3D_SAID)');
+			}
+			if (!match(TComma)) eatSemicolon();
+		}
+		return def;
+	}
+
 	// ===================== Parameter Definitions =====================
 
 	function parseDefines():{defs:ParametersDefinitions, order:Array<String>} {
@@ -3341,6 +4180,63 @@ class MacroManimParser {
 		return args;
 	}
 
+	static inline final VIEW3D_SAID = "width, height, speed, clear";
+
+	/**
+		`view3d([external(alias), ]"scene", width: w, height: h[, speed: n][, clear: yes])`, after the word: the
+		import the scene is in when it is not this file, the scene's name (a text or a `$param`), then settings
+		by name in any order, each once. `width` and `height` are needed.
+	**/
+	function parseView3D(line:Int):View3DDef {
+		expect(TOpen);
+		switch peek() {
+			case TClosed: errorAtLine(line, 0, 'view3d needs the scene it shows: view3d("name", width: w, height: h)');
+			default:
+		}
+		var extRef:Null<String> = null;
+		switch peek() {
+			case TIdentifier(s) if (isKeyword(s, "external")):
+				advance();
+				expect(TOpen);
+				extRef = externalAlias();
+				expect(TClosed);
+				expect(TComma);
+			default:
+		}
+		if (isNamedParamNext())
+			errorAtLine(line, 0, 'view3d: the scene\'s name comes first, with no word before it: view3d("name", width: w, height: h)');
+		final scene = parseStringOrReference();
+		var width:Null<ReferenceableValue> = null;
+		var height:Null<ReferenceableValue> = null;
+		var speed:Null<ReferenceableValue> = null;
+		var clear:Null<ReferenceableValue> = null;
+		final seen:Array<String> = [];
+		while (!match(TClosed)) {
+			expect(TComma);
+			if (match(TClosed)) break;
+			final at = peekToken();
+			if (!isNamedParamNext())
+				errorAtLine(at.line, at.col, 'view3d: after the scene\'s name every setting has its word (' + VIEW3D_SAID + ')');
+			final key = expectIdentifierOrString();
+			expect(TColon);
+			if (seen.indexOf(key) >= 0)
+				errorAtLine(at.line, at.col, 'view3d: "$key" given twice');
+			seen.push(key);
+			switch key {
+				case "width": width = parseIntegerOrReference();
+				case "height": height = parseIntegerOrReference();
+				case "speed": speed = parseFloatOrReference();
+				case "clear": clear = parseBoolOrReference();
+				default: errorAtLine(at.line, at.col, 'view3d: unknown setting "$key" (it has ' + VIEW3D_SAID + ')');
+			}
+		}
+		final w0 = width;
+		final h0 = height;
+		final w:ReferenceableValue = w0 != null ? w0 : errorAtLine(line, 0, 'view3d needs its width and height in pixels: view3d("name", width: 640, height: 360)');
+		final h:ReferenceableValue = h0 != null ? h0 : errorAtLine(line, 0, 'view3d needs its width and height in pixels: view3d("name", width: 640, height: 360)');
+		return {scene: scene, width: w, height: h, externalReference: extRef, speed: speed, clear: clear, line: line};
+	}
+
 	/** `[a, b]`, or a list of pairs `[hand => "sword", hat => none]` (all pairs or none). **/
 	function parseExtList(pointName:String, line:Int):ExtArg {
 		expect(TBracketOpen);
@@ -4278,9 +5174,17 @@ class MacroManimParser {
 			case TIdentifier(s) if (isKeyword(s, "ext")):
 				final extLine = peekToken().line;
 				advance();
+				final pointAt = peekToken();
 				final pointName = expectIdentifierOrString();
+				if (pointName == "view3d")
+					errorAtLine(pointAt.line, pointAt.col, 'view3d is an element of the language, written without ext: view3d("name", width: w, height: h)');
 				final extArgs = parseExtArgs(pointName);
 				createNode(EXTENSION(pointName, extArgs, extLine), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (isKeyword(s, "view3d")):
+				final viewLine = peekToken().line;
+				advance();
+				createNode(VIEW3D(parseView3D(viewLine)), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
 			case TIdentifier(s) if (isKeyword(s, "mask")):
 				advance();
@@ -4493,6 +5397,65 @@ class MacroManimParser {
 				activeFinalNames = [];
 				namedElements = [];
 				createNode(PROGRAMMABLE(isTileGroup, parsed.defs, parsed.order), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (isKeyword(s, "programmable3d")):
+				// #knight programmable3d(anim: [idle, walk] = idle) { model: "knight.glb" … }: a 3D thing
+				// of one model, with a programmable's parameters, expressions and conditions.
+				advance();
+				if (parent != null)
+					error("programmable3d must be a root node");
+				if (updatableName.match(UNTObject(null)))
+					error("programmable3d requires a #name prefix");
+				if (!conditional.match(NoConditional))
+					error("a programmable3d takes no condition: put it on the lines inside");
+				final line3D = peekToken().line;
+				expect(TOpen);
+				final parsed3D = parseDefines();
+				currentDefs = parsed3D.defs;
+				activeDefs = parsed3D.defs;
+				scopeVars = [];
+				activeFinals = new Map();
+				activeFinalNames = [];
+				namedElements = [];
+				expect(TCurlyOpen);
+				final def3D = parseProgrammable3D(parsed3D.defs, parsed3D.order, line3D);
+				return createNode(PROGRAMMABLE3D(def3D), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (parent == null && (isKeyword(s, "look") || isKeyword(s, "camera") || isKeyword(s, "scene"))
+				&& tpos + 1 < tokens.length && tokens[tpos + 1].type.match(TOpen)):
+				// #dusk look(time: [day, night] = day) { … }, #eye camera() { … }, #menu scene() { … }:
+				// what a 3D scene is lit with, seen through and set with, each with a programmable's parameters.
+				advance();
+				final word = s.toLowerCase();
+				final kind3D:Block3DKind = word == "look" ? B3Look : word == "camera" ? B3Camera : B3Scene;
+				if (updatableName.match(UNTObject(null)))
+					error('$word requires a #name prefix');
+				if (!conditional.match(NoConditional))
+					error('a $word takes no condition: put it on the lines inside');
+				final lineB3 = peekToken().line;
+				expect(TOpen);
+				final parsedB3 = parseDefines();
+				currentDefs = parsedB3.defs;
+				activeDefs = parsedB3.defs;
+				scopeVars = [];
+				activeFinals = new Map();
+				activeFinalNames = [];
+				namedElements = [];
+				expect(TCurlyOpen);
+				final defB3 = parseBlock3D(kind3D, parsedB3.defs, parsedB3.order, lineB3);
+				return createNode(BLOCK3D(kind3D, defB3), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (parent == null && isKeyword(s, "particles3d")):
+				// #sparks particles3d { count: 40  emit: cone(25)  gravity: 0, 0, -9.8 }: pieces in a 3D scene
+				advance();
+				if (updatableName.match(UNTObject(null)))
+					error("particles3d requires a #name prefix");
+				if (!conditional.match(NoConditional))
+					error("a particles3d takes no condition: put it on the particles line of a programmable3d");
+				final lineP3 = peekToken().line;
+				expect(TCurlyOpen);
+				final defP3 = parseParticles3D(lineP3);
+				return createNode(PARTICLES3D(defP3), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
 			case TIdentifier(s) if (isKeyword(s, "layouts")):
 				advance();
@@ -7267,6 +8230,7 @@ class MacroManimParser {
 						advance();
 						expect(TOpen);
 						final distance = parseIntegerOrReference();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(Forward(distance));
 					case TIdentifier(s) if (isKeyword(s, "turn")):
@@ -7281,18 +8245,21 @@ class MacroManimParser {
 						final radius = parseIntegerOrReference();
 						expect(TComma);
 						final angleDelta = parseAngleOrReference();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(Arc(radius, angleDelta));
 					case TIdentifier(s) if (isKeyword(s, "lineto")):
 						advance();
 						expect(TOpen);
 						final end = parseXY();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(LineTo(end, PCMRelative));
 					case TIdentifier(s) if (isKeyword(s, "lineabs")):
 						advance();
 						expect(TOpen);
 						final end = parseXY();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(LineTo(end, PCMAbsolute));
 					case TIdentifier(s) if (isKeyword(s, "checkpoint")):
@@ -7309,12 +8276,14 @@ class MacroManimParser {
 						expect(TOpen);
 						final mode = parseCoordinateMode();
 						final target = parseXY();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(MoveTo(target, mode));
 					case TIdentifier(s) if (isKeyword(s, "moveabs")):
 						advance();
 						expect(TOpen);
 						final target = parseXY();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(MoveTo(target, PCMAbsolute));
 					case TIdentifier(s) if (isKeyword(s, "spiral")):
@@ -7325,6 +8294,7 @@ class MacroManimParser {
 						final radiusEnd = parseIntegerOrReference();
 						expect(TComma);
 						final angleDelta = parseAngleOrReference();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(Spiral(radiusStart, radiusEnd, angleDelta));
 					case TIdentifier(s) if (isKeyword(s, "wave")):
@@ -7335,15 +8305,19 @@ class MacroManimParser {
 						final wavelength = parseIntegerOrReference();
 						expect(TComma);
 						final count = parseIntegerOrReference();
+						pushPathHeights(pathElements, parsePathHeight(), null, null);
 						expect(TClosed);
 						pathElements.push(Wave(amplitude, wavelength, count));
 					case TIdentifier(s) if (isKeyword(s, "bezierabs")):
 						advance();
 						expect(TOpen);
 						final end = parseXY();
+						final zEnd = parsePathHeight();
 						expect(TComma);
 						final control1 = parseXY();
+						final zControl1 = parsePathHeight();
 						if (match(TClosed)) {
+							pushPathHeights(pathElements, zEnd, zControl1, null);
 							pathElements.push(Bezier2To(end, control1, PCMAbsolute, null));
 						} else {
 							expect(TComma);
@@ -7351,9 +8325,11 @@ class MacroManimParser {
 								case TIdentifier(s2) if (isKeyword(s2, "smoothing")):
 									final smoothing = parsePathSmoothing();
 									expect(TClosed);
+									pushPathHeights(pathElements, zEnd, zControl1, null);
 									pathElements.push(Bezier2To(end, control1, PCMAbsolute, smoothing));
 								default:
 									final control2 = parseXY();
+									pushPathHeights(pathElements, zEnd, zControl1, parsePathHeight());
 									if (match(TClosed)) {
 										pathElements.push(Bezier3To(end, control1, control2, PCMAbsolute, null));
 									} else {
@@ -7369,9 +8345,12 @@ class MacroManimParser {
 						expect(TOpen);
 						final bezierMode = parseCoordinateMode();
 						final end = parseXY();
+						final zEnd = parsePathHeight();
 						expect(TComma);
 						final control1 = parseXY();
+						final zControl1 = parsePathHeight();
 						if (match(TClosed)) {
+							pushPathHeights(pathElements, zEnd, zControl1, null);
 							pathElements.push(Bezier2To(end, control1, bezierMode, null));
 						} else {
 							expect(TComma);
@@ -7380,9 +8359,11 @@ class MacroManimParser {
 								case TIdentifier(s2) if (isKeyword(s2, "smoothing")):
 									final smoothing = parsePathSmoothing();
 									expect(TClosed);
+									pushPathHeights(pathElements, zEnd, zControl1, null);
 									pathElements.push(Bezier2To(end, control1, bezierMode, smoothing));
 								default:
 									final control2 = parseXY();
+									pushPathHeights(pathElements, zEnd, zControl1, parsePathHeight());
 									if (match(TClosed)) {
 										pathElements.push(Bezier3To(end, control1, control2, bezierMode, null));
 									} else {
@@ -7402,6 +8383,30 @@ class MacroManimParser {
 			paths.set(pathName, pathElements);
 		}
 		return paths;
+	}
+
+	/** `, z: n` after a path's point or numbers: a height. Null when none is written, and nothing is read. */
+	function parsePathHeight():Null<ReferenceableValue> {
+		if (!Type.enumEq(peek(), TComma) || tpos + 2 >= tokens.length)
+			return null;
+		switch (tokens[tpos + 1].type) {
+			case TIdentifier(s) if (s == "z" || s == "Z"):
+			default:
+				return null;
+		}
+		if (!Type.enumEq(tokens[tpos + 2].type, TColon))
+			return null;
+		advance();
+		advance();
+		advance();
+		return parseFloatOrReference();
+	}
+
+	/** The heights of the command about to be pushed, when it has any. */
+	function pushPathHeights(into:Array<ParsedPaths>, end:Null<ReferenceableValue>, control1:Null<ReferenceableValue>,
+			control2:Null<ReferenceableValue>):Void {
+		if (end != null || control1 != null || control2 != null)
+			into.push(Heights(end, control1, control2));
 	}
 
 	function parseCoordinateMode():Null<PathCoordinateMode> {

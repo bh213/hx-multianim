@@ -11,6 +11,8 @@ class ManimAnalyzerTest {
 		testValidFileNoDiagnostics();
 		testInvalidFileDiagnostics();
 		testSymbols();
+		testProgrammable3D();
+		testMotion3D();
 		testCompletions();
 		testReferenceCompletionLabels();
 		testPathCompletionsSuggestOnlyParserKeywords();
@@ -171,6 +173,80 @@ class ManimAnalyzerTest {
 		final diags = ManimAnalyzer.getDiagnostics(text, "test.manim");
 		LspTestRunner.assertGreater(diags.length, 0, "Invalid .manim produces diagnostics");
 		LspTestRunner.assertEqual(diags[0].severity, DiagnosticSeverity.Error, "Diagnostic is error severity");
+	}
+
+	static function testMotion3D():Void {
+		final text = "version: 1.0\npaths {\n\tround path { arc(30, 360) }\n\tlob path { bezier(60, 0, z: 0, 30, 0, z: 40) }\n\tramp path { lineTo(30, 0, z: 4)  forward(10, z: -4)  moveAbs(0, 0, z: 2)  spiral(4, 8, 180, z: 3)  wave(2, 8, 2, z: 1) }\n}\n#walk animatedPath {\n\tpath: round\n\ttype: time\n\tduration: 6.0\n\tloop: true\n}\n#fx sounds {\n\tstep { file: \"sound/step.wav\" }\n}\n#guard programmable3d() {\n\tmodel: box(1, 1, 2)\n\tsounds(near: 2, far: 40) { step: \"fx.step\" }\n}\n#sweep camera() {\n\trig: fixed, position: 0, -8, 4, along: walk, unit: 0.1\n}\n#tour camera() {\n\trig: eye, height: 1.6, along: walk, unit: 0.1, face: yes\n}\n#yard scene(way:[walk, other]=walk) {\n\tcamera: sweep\n\tone: guard(): 0, 0, 0, turn: 90, along: walk, unit: 0.1, face: yes\n\ttwo: sphere(0.3): 0, 0, 0, along: $way, face: climb, color: #FFD060\n}";
+		final diags = ManimAnalyzer.getDiagnostics(text, "test.manim");
+		LspTestRunner.assertEqual(diags.length, 0, "Paths with heights, things and cameras along a path and placed sounds produce no diagnostics" + (diags.length > 0 ? ": " + diags[0].message : ""));
+		final noAlong = ManimAnalyzer.getDiagnostics("version: 1.0\n#a scene() {\n\tsphere(1): 0, 0, 0, unit: 2\n}", "test.manim");
+		LspTestRunner.assert(noAlong.length > 0 && noAlong[0].message.indexOf("go with along") >= 0, "unit without along is an error that says so");
+		final badFace = ManimAnalyzer.getDiagnostics("version: 1.0\n#a scene() {\n\tsphere(1): 0, 0, 0, along: walk, face: sideways\n}", "test.manim");
+		LspTestRunner.assertGreater(badFace.length, 0, "face takes yes, no or climb");
+		final badHeight = ManimAnalyzer.getDiagnostics("version: 1.0\npaths {\n\ta path { lineTo(1, 2, y: 3) }\n}", "test.manim");
+		LspTestRunner.assertGreater(badHeight.length, 0, "a path's height is written z:");
+		final badSounds = ManimAnalyzer.getDiagnostics("version: 1.0\n#g programmable3d() {\n\tmodel: box(1, 1, 1)\n\tsounds(near: 5, far: 2) { step: \"fx.step\" }\n}", "test.manim");
+		LspTestRunner.assert(badSounds.length > 0 && badSounds[0].message.indexOf("far is farther") >= 0, "sounds heard from a place: far is past near");
+		final inPath = "version: 1.0\npaths {\n\ta path {\n\t\t\n\t}\n}";
+		var line:Null<String> = null;
+		for (item in ManimAnalyzer.getCompletions(inPath, 3, 2))
+			if (item.label == "lineTo") line = item.detail;
+		LspTestRunner.assert(line != null && line.indexOf("z:") >= 0, 'A path command\'s completion says how a height is written (got $line)');
+	}
+
+	static function testProgrammable3D():Void {
+		final text = "version: 1.0\n#knight programmable3d(anim:[idle, walk]=idle, team:color=#C03030) {\n\tmodel: \"chars/knight.hmd\"\n\tanimation walk: \"Walking_A\", loop: yes { event step: 0.1, 0.6 }\n\tplay: $anim, blend: 0.15\n\t@(anim => walk) part \"1H_Sword\"\n\tpoint hand: joint(\"handslot.r\")\n\tshader tint(color: $team)\n}\n#plate programmable() {\n\tbitmap(generated(color(4, 4, #FF0000))): 0, 0\n}";
+		LspTestRunner.assertEqual(ManimAnalyzer.getDiagnostics(text, "test.manim").length, 0, "A programmable3d beside a programmable produces no diagnostics");
+		var detail:Null<String> = null;
+		for (s in ManimAnalyzer.getSymbols(text, "test.manim"))
+			if (s.name == "knight" && s.kind == SymbolKind.Class) detail = s.detail;
+		LspTestRunner.assertEqual(detail, "programmable3d(anim:[idle,walk], team:color)", "Symbol: a programmable3d with its parameters in the order written");
+		final bad = ManimAnalyzer.getDiagnostics("version: 1.0\n#k programmable3d() {\n\tscale: 2\n}", "test.manim");
+		LspTestRunner.assertGreater(bad.length, 0, "A programmable3d without its model is an error");
+		final attached = "version: 1.0\n#gem programmable3d(glow:color=#FFFFFF) {\n\tmodel: \"gem.hmd\"\n}\n#k programmable3d(held:bool=false, team:color=#C03030) {\n\tmodel: \"k.hmd\"\n\tpoint hand: joint(\"hand\"), 0, 0, 0.5, rotate: 90, 0, 0\n\t@(held => true) attach hand: model(\"axe.hmd\"), scale: 2\n\tattach hand: gem(glow => $team)\n}";
+		LspTestRunner.assertEqual(ManimAnalyzer.getDiagnostics(attached, "test.manim").length, 0, "attach lines on a declared point produce no diagnostics");
+		final noPoint = ManimAnalyzer.getDiagnostics("version: 1.0\n#k programmable3d() {\n\tmodel: \"k.hmd\"\n\tattach hand: model(\"axe.hmd\")\n}", "test.manim");
+		LspTestRunner.assertGreater(noPoint.length, 0, "attach to a point the block does not declare is an error");
+		final taking = "version: 1.0\n#k programmable3d(status:[normal, hover]=normal) {\n\tmodel: \"k.hmd\"\n\tpoint head: 0, 0, 1.8\n\tinteractive(mesh, \"k\", autoStatus => \"status\")\n\tinteractive(bounds, \"box\")\n\t@(status => hover) interactive(sphere(0.4), \"head\", debug): head\n\tinteractive(box(1, 1, 2), \"far\"): 0, 0, 1\n}";
+		LspTestRunner.assertEqual(ManimAnalyzer.getDiagnostics(taking, "test.manim").length, 0, "interactive lines of a programmable3d produce no diagnostics");
+		final noShape = ManimAnalyzer.getDiagnostics("version: 1.0\n#k programmable3d() {\n\tmodel: \"k.hmd\"\n\tinteractive(cone(1), \"k\")\n}", "test.manim");
+		LspTestRunner.assertGreater(noShape.length, 0, "an interactive with a shape that is not bounds, box or sphere is an error");
+		final scene = "version: 1.0\n#sky look(time:[day, night]=day) {\n\tsun: direction(-0.6, -0.3, -0.8), color: #FFF4E0\n\tshadows: 2048\n\tambient: #8C96A8\n\tbackground: #9FC4E0\n\t@(time => night) fog: #101828, from: 8, to: 30\n}\n#shot camera(view:[wide, close]=wide) {\n\trig: orbit, target: 0, 0, 1, distance: 9, tilt: 14, turn: 205, fov: 40\n\t@(view => close) distance: 4\n}\n#bar programmable(value:0..100=100) {\n\tbitmap(generated(color(40, 3, #40D060))): 0, 0\n}\n#sparks particles3d {\n\tcount: 30\n\temit: cone(40)\n\tdirection: 0, 0, 1\n\tgravity: 0, 0, -9\n\tcolorStops: 0.0 #FFFFFF, 1.0 #FF5020\n}\n#crate programmable3d(tone:color=#A87840, hp:0..100=100, hit:bool=false) {\n\tmodel: box(1, 1, 1), color: $tone\n\tpoint top: 0, 0, 0.6\n\tpoint side: 0.6, 0, 0\n\tmaterial: alpha: 0.8, unlit: yes\n\tshader outline(color: $tone, size: 0.03)\n\tpin top: bar(value => $hp), offset: 0, -4, near: 9\n\t@(hit => true) particles top: sparks\n\ttrail top: duration: 0.3, width: 0.4\n\tbeam top: side, width: 2, color: #FF5050\n\tattach side: sphere(0.1), color: #FFD060\n}\n#menu scene(tone:color=#A87840) {\n\tlook: sky\n\tcamera: shot\n\tground: plane(40, 40): 0, 0, 0, color: #6E8A5C\n\tbox1: crate(tone => $tone): 1, 0, 0.5, turn: 20\n}";
+		final sceneDiags = ManimAnalyzer.getDiagnostics(scene, "test.manim");
+		LspTestRunner.assertEqual(sceneDiags.length, 0, "A look, a camera, a particles3d, a thing of a shape and a scene produce no diagnostics" + (sceneDiags.length > 0 ? ": " + sceneDiags[0].message : ""));
+		var details:Map<String, String> = [];
+		for (s in ManimAnalyzer.getSymbols(scene, "test.manim"))
+			details.set(s.name, s.detail);
+		LspTestRunner.assertEqual(details.get("sky"), "look(time:[day,night])", "Symbol: a look with its parameters");
+		LspTestRunner.assertEqual(details.get("shot"), "camera(view:[wide,close])", "Symbol: a camera with its parameters");
+		LspTestRunner.assertEqual(details.get("menu"), "scene(tone:color)", "Symbol: a scene with its parameters");
+		LspTestRunner.assertEqual(details.get("sparks"), "particles3d", "Symbol: a particles3d");
+		// view3d: a scene shown in a 2D screen, an element like any other
+		final screen = scene + "\n#page programmable(w:int=640, see:bool=false) {\n\t#backdrop view3d(\"menu\", width: $w, height: 360, speed: 0.5, clear: $see): 0, 0\n}";
+		final screenDiags = ManimAnalyzer.getDiagnostics(screen, "test.manim");
+		LspTestRunner.assertEqual(screenDiags.length, 0, "A view3d of a scene produces no diagnostics" + (screenDiags.length > 0 ? ": " + screenDiags[0].message : ""));
+		var viewDetail:Null<String> = null;
+		for (s in ManimAnalyzer.getSymbols(screen, "test.manim"))
+			if (s.name == "page" && s.children != null)
+				for (c in s.children)
+					if (c.name == "#backdrop") viewDetail = c.detail;
+		LspTestRunner.assertEqual(viewDetail, "view3d", "Symbol: a named view3d inside its programmable");
+		final viewLine = screen.split("\n").length - 2;
+		final viewHover = hoverText(screen, viewLine, 13);
+		LspTestRunner.assert(viewHover != null && viewHover.indexOf("bh.ui.View3D") >= 0, 'Hover on view3d says what it is (got $viewHover)');
+		final inPage = "version: 1.0\n#p programmable() {\n\t\n}";
+		var viewSnippet:Null<String> = null;
+		for (item in ManimAnalyzer.getCompletions(inPage, 2, 1))
+			if (item.label == "view3d") viewSnippet = item.insertText;
+		LspTestRunner.assert(viewSnippet != null && viewSnippet.indexOf("width:") >= 0, 'Element completions include view3d with its width and height (got $viewSnippet)');
+		final noSize = ManimAnalyzer.getDiagnostics("version: 1.0\n#p programmable() {\n\tview3d(\"menu\", width: 64): 0, 0\n}", "test.manim");
+		LspTestRunner.assertGreater(noSize.length, 0, "a view3d without its height is an error");
+		final oldForm = ManimAnalyzer.getDiagnostics("version: 1.0\n#p programmable() {\n\text view3d(\"menu\", width: 64, height: 48): 0, 0\n}", "test.manim");
+		LspTestRunner.assertGreater(oldForm.length, 0, "ext view3d is no longer written: view3d is an element of the language");
+		final badLook = ManimAnalyzer.getDiagnostics("version: 1.0\n#sky look() {\n\tmoon: #FFFFFF\n}", "test.manim");
+		LspTestRunner.assertGreater(badLook.length, 0, "an unknown line of a look is an error");
+		final badShape = ManimAnalyzer.getDiagnostics("version: 1.0\n#k programmable3d() {\n\tmodel: box(1, 2)\n}", "test.manim");
+		LspTestRunner.assertGreater(badShape.length, 0, "a box with two numbers is an error");
 	}
 
 	static function testSymbols():Void {

@@ -588,6 +588,9 @@ enum ParsedPaths {
 	MoveTo(target:Coordinates, mode:Null<PathCoordinateMode>);
 	Spiral(radiusStart:ReferenceableValue, radiusEnd:ReferenceableValue, angleDelta:ReferenceableValue);
 	Wave(amplitude:ReferenceableValue, wavelength:ReferenceableValue, count:ReferenceableValue);
+	/** The heights (`z:`) written in the command that follows: at its end, and at a bezier's controls.
+	 *  Null where none is written. A path with no `Heights` is flat, as every path was. */
+	Heights(end:Null<ReferenceableValue>, control1:Null<ReferenceableValue>, control2:Null<ReferenceableValue>);
 }
 
 @:nullSafety
@@ -1926,6 +1929,224 @@ enum NodeType {
 	 *  description where one is known (`ExtCatalog`) and when it is built. `line`: where `ext` is written, for the
 	 *  point's errors. */
 	EXTENSION(name:String, args:Array<ExtArg>, line:Int);
+	/** `#name programmable3d(params) { … }`: a 3D thing made of one model, its animations, parts, points and
+	 *  shaders by parameters. A root block; built by `MultiAnimBuilder.buildProgrammable3D` into a
+	 *  `Programmable3D` (an `h3d.scene.Object`), never placed in a 2D tree. */
+	PROGRAMMABLE3D(def:Programmable3DDef);
+	/** `#name look(params) { … }`, `#name camera(params) { … }` or `#name scene(params) { … }`: what a 3D
+	 *  scene is lit with, seen through, and set with. Root blocks; built by `MultiAnimBuilder.buildLook3D`,
+	 *  `buildCamera3D` and `buildScene3D`, never placed in a 2D tree. */
+	BLOCK3D(kind:Block3DKind, def:Block3DDef);
+	/** `#name particles3d { … }`: pieces that face the camera, born, moved and faded by a recipe
+	 *  (`Particles3D`). A root block; built by `MultiAnimBuilder.buildParticles3D`, or put on a point of a
+	 *  `programmable3d` by a `particles` line. */
+	PARTICLES3D(def:Particles3DDef);
+	/** `view3d([external(alias), ]"scene", width: w, height: h[, speed: n][, clear: yes])`: a 3D scene shown in
+	 *  a rectangle of a 2D screen, a `scene` of the file (or of an imported one) drawn into a picture every
+	 *  frame (`bh.ui.View3D`). A 2D element like any other: placed, named, layered and under `@()`. */
+	VIEW3D(def:View3DDef);
+}
+
+/** What `view3d(…)` says. Every value may use the programmable's parameters and is set in place when one
+ *  changes: another scene's name shows that scene, a size resizes the view. */
+typedef View3DDef = {
+	/** The `scene` block's name. */
+	scene:ReferenceableValue,
+	/** The rectangle, in the screen's pixels: whole numbers of 1 or more. */
+	width:ReferenceableValue,
+	height:ReferenceableValue,
+	/** `external(alias)`: the import the scene is in; null for this file. */
+	externalReference:Null<String>,
+	/** `speed: n`: seconds of the scene for each of the screen's (1 when not written; 0 stops it). */
+	speed:Null<ReferenceableValue>,
+	/** `clear: yes`: nothing behind a scene whose look has no `background`, so the 2D under the view shows. */
+	clear:Null<ReferenceableValue>,
+	/** The line `view3d` is written on, for errors. */
+	line:Int,
+};
+
+/** What `#name particles3d { … }` says. The words of a 2D `particles` wherever they have no dimension. */
+typedef Particles3DDef = {
+	/** Each line's values by its name in lower case, as written (`count`, `maxlife`, `gravity` with three). */
+	values:Map<String, Array<ReferenceableValue>>,
+	/** `emit: point | sphere(r) | cone(degrees[, r]) | box(x, y, z) | ring(r)`: the shape's name; its numbers are `values["emit"]`. */
+	emit:String,
+	loop:Bool,
+	/** `relative: yes`: the pieces move with what they are on; `no`, they stay where they were born. */
+	relative:Bool,
+	tiles:Array<TileSource>,
+	blendMode:Null<MacroBlendMode>,
+	colorStops:Null<Array<ParticleColorStop>>,
+	sizeCurve:Null<ParticleCurveRef>,
+	velocityCurve:Null<ParticleCurveRef>,
+	line:Int,
+};
+
+/** Which block of a 3D scene a `BLOCK3D` is. */
+enum Block3DKind {
+	/** `look`: the sun and its shadow, the light from everywhere else, the background, fog (`Look3D`). */
+	B3Look;
+	/** `camera`: a rig and its numbers (`CameraRig3D`). */
+	B3Camera;
+	/** `scene`: a look, a camera and things stood at places, for what no sim knows of (`Scene3D`). */
+	B3Scene;
+}
+
+/** What a `look`, a `camera` or a `scene` says: a programmable's parameters, and lines read under
+ *  `@()`, `@else` and `@default` as a `programmable3d`'s are. */
+typedef Block3DDef = {
+	parameters:ParametersDefinitions,
+	paramOrder:Array<String>,
+	statements:Array<Statement3D>,
+	line:Int,
+};
+
+/** What `#name programmable3d(…) { … }` says. The parameters, expressions and conditions are a 2D
+ *  programmable's own; the lines are 3D's. */
+typedef Programmable3DDef = {
+	parameters:ParametersDefinitions,
+	paramOrder:Array<String>,
+	/** `model: "file"`: the model's file, given to the loader as written. For a shape, the shape as
+	 *  written (`box(1, 1, 1)`), for messages. */
+	model:String,
+	/** `model: box(1, 1, 1), color: #C08040`: a shape with no file in place of a model's (`Shapes3D`);
+	 *  its sizes are plain numbers, the colour may be a parameter's. Null: a file. */
+	shape:Null<{kind:String, sizes:Array<Float>, color:Null<ReferenceableValue>}>,
+	/** `clips: "file"`: another model file whose animations are played on this one (a rig's clips kept
+	 *  in one file for every model of the rig); null, the model's own. */
+	clips:Null<String>,
+	/** Every other line, in the order written: `@()`, `@else` and `@default` read over them as over the
+	 *  children of a 2D element. */
+	statements:Array<Statement3D>,
+	/** `sounds { step: "fx.step" }`: the sound an animation's event plays, by the event's name. */
+	sounds:Map<String, String>,
+	/** `sounds(near: 2, far: 40) { … }`: the sounds are heard from where the thing is, at their full
+	 *  volume within `near` units of the camera and not at all past `far`. Null (no brackets): played
+	 *  as a 2D thing's are, wherever the thing is. */
+	?heard:Null<{near:Float, far:Float}>,
+	/** `metadata { radius: 0.4 }`: what a game reads of the thing, by key. */
+	metadata:Map<String, Metadata3D>,
+	line:Int,
+};
+
+/** `along: round, unit: 0.1, face: yes` after a scene's place: the `animatedPath` the thing goes
+ *  along from there (`bh.multianim.Ride3D`), the units of the world one unit of the path is, and
+ *  whether the path turns the thing (`yes`: the way it heads, `climb`: its nose up and down too). */
+typedef Along3D = {
+	path:ReferenceableValue,
+	unit:Null<ReferenceableValue>,
+	face:Null<String>,
+};
+
+typedef Statement3D = {
+	conditionals:NodeConditionalValues,
+	kind:Statement3DKind,
+	line:Int,
+};
+
+/** A moment in an animation a game hears of: `event step: 0.1, 0.6` (seconds from the clip's start). */
+typedef AnimationEvent3D = {
+	name:String,
+	at:Array<ReferenceableValue>,
+};
+
+enum Statement3DKind {
+	/** `scale: 0.75`: the model's size, to the game's units. */
+	S3Scale(value:ReferenceableValue);
+	/** `animation walk: "Walking_A", loop: yes, speed: 1.2 { event step: 0.1, 0.6 }`: a game's name for
+	 *  one of the model's clips. */
+	S3Animation(name:String, clip:ReferenceableValue, loop:Bool, speed:Null<ReferenceableValue>, events:Array<AnimationEvent3D>);
+	/** `play: $anim, blend: 0.15`: the animation playing now, and the seconds one fades into the next. */
+	S3Play(animation:ReferenceableValue, blend:Null<ReferenceableValue>);
+	/** `part "Helmet", "Cape"`: meshes of the model shown. A block that names any part shows only the
+	 *  parts whose lines hold; the skinned body is always shown. */
+	S3Part(names:Array<ReferenceableValue>);
+	/** `point hand: joint("handslot.r"), 0, 0, 0.1, rotate: 90, 0, 0` or `point top: 0, 0, 1.8`: a place to attach to,
+	 *  on a joint (or a named node) of the model or from the thing's origin. `point shadow: ground, 0, 0, 0.02`
+	 *  (`ground` true): on the game's ground under that place of the thing, tilted to it (`Programmable3D.worldGround`). */
+	S3Point(name:String, joint:Null<ReferenceableValue>, x:Null<ReferenceableValue>, y:Null<ReferenceableValue>, z:Null<ReferenceableValue>,
+		rotate:Null<Array<ReferenceableValue>>, ground:Bool);
+	/** `attach hand: model("weapons/axe.glb")` or `attach hand: crate(size => 2)`: something of its own put on
+	*  one of the block's points while the line holds. */
+	S3Attach(point:String, what:Attach3D);
+	/** `shader tint(color: $team)`: one of the 3D shaders (`Programmable3D.SHADERS`) on every material. */
+	S3Shader(kind:String, args:Map<String, ReferenceableValue>);
+	/** `interactive(bounds, "crate", bind => "status")` or `interactive(sphere(0.3), "head"): head`: a shape of
+	 *  the thing that takes the pointer while the line holds, found by a ray from the camera
+	 *  (`bh.ui.UIInteractives3D`); its id and metadata are a 2D interactive's. */
+	S3Interactive(shape:Shape3D, id:ReferenceableValue, debug:Bool,
+		metadata:Null<Array<{key:ReferenceableValue, type:SettingValueType, value:ReferenceableValue}>>, at:Place3D);
+	/** A line of a `look`, a `camera` or a `scene` that sets something: `fog: #9FC4E0, from: 40, to: 160`,
+	 *  `sun: direction(-0.6, -0.3, -0.8), color: #FFE8C0`, `rig: orbit, distance: 6`, `look: dusk`. Each
+	 *  argument by its name, with the numbers, the colour or the name it was given; `off` for `none`. A
+	 *  later line that holds sets over an earlier one, argument by argument. */
+	S3Setting(key:String, args:Map<String, Array<ReferenceableValue>>, off:Bool);
+	/** A line of a `scene`: `knight(anim => idle): 0, 0, 0, turn: 30, scale: 1.2`, something stood at a
+	 *  place (a `programmable3d` with its parameters, a model by its file, a shape). */
+	S3Place(name:Null<String>, what:Attach3D, x:Null<ReferenceableValue>, y:Null<ReferenceableValue>, z:Null<ReferenceableValue>,
+		turn:Null<ReferenceableValue>, scale:Null<ReferenceableValue>, along:Null<Along3D>);
+	/** `material: color: #C08040, texture: "wood.png", unlit: yes, alpha: 0.6, blend: add, shadows: no`, or
+	 *  `material "Blade": …` for the materials of what the model names so: what the model is drawn with,
+	 *  in place of its file's. `drawn`: `texture: drawn("ring", 64, 64, color => $team)`, a 2D programmable
+	 *  drawn once into a texture. Without the line the file's own stand again. */
+	S3Material(target:Null<ReferenceableValue>, args:Map<String, Array<ReferenceableValue>>, drawn:Null<Drawn3D>);
+	/** `pin head: healthBar(value => $hp), offset: 0, -12, near: 8`: a 2D programmable kept over a point
+	 *  of the thing on the screen (`bh.ui.Pins3D`). */
+	S3Pin(point:String, name:String, args:Map<String, ReferenceableValue>, options:Map<String, Array<ReferenceableValue>>);
+	/** `particles hand: sparks`: a `particles3d` of the file on a point, while the line holds. */
+	S3Particles(point:String, name:ReferenceableValue);
+	/** `trail tip: duration: 0.3, width: 0.25, color: #FFE080`: a ribbon behind a point while the line holds. */
+	S3Trail(point:String, args:Map<String, Array<ReferenceableValue>>);
+	/** `beam hand: tip, width: 2, color: #FF4040`: a line from one point of the thing to another, so many pixels wide;
+	 *  `beam hand: tip, width: 12, texture: "fx/ray.png", every: 1.5, scroll: 2`: a picture laid along it. */
+	S3Beam(from:String, to:String, args:Map<String, Array<ReferenceableValue>>);
+}
+
+/** `drawn("name", width, height, param => value, …)`: a 2D programmable of the file drawn into a texture. */
+typedef Drawn3D = {
+	name:String,
+	width:ReferenceableValue,
+	height:ReferenceableValue,
+	args:Map<String, ReferenceableValue>,
+};
+
+/** The shape of an `interactive` line of a `programmable3d`, in the thing's own units. */
+enum Shape3D {
+	/** `mesh`: the model itself as it is drawn now, triangle by triangle, in the pose it is in. */
+	H3Mesh;
+	/** `bounds`: the box round everything of the model shown now. */
+	H3Bounds;
+	/** `box(x, y, z)`: a box of that size, its middle on the line's place. */
+	H3Box(x:ReferenceableValue, y:ReferenceableValue, z:ReferenceableValue);
+	/** `sphere(r)`: a sphere of that radius round the line's place. */
+	H3Sphere(radius:ReferenceableValue);
+}
+
+/** Where a shape of a `programmable3d` is: what comes after the line's `:`. */
+enum Place3D {
+	/** Nothing written: the thing's origin. */
+	P3Origin;
+	/** `: head`: on one of the block's points, moving and turning with it. */
+	P3Point(name:String);
+	/** `: 0, 0, 0.9`: from the thing's origin. */
+	P3At(x:ReferenceableValue, y:ReferenceableValue, z:ReferenceableValue);
+}
+
+/** What an `attach` line puts on a point. */
+enum Attach3D {
+	/** `model("file")[, scale: n]`: a model from its own file, as it is. */
+	A3Model(file:ReferenceableValue, scale:Null<ReferenceableValue>);
+	/** `name(param => value, …)`: another `programmable3d` of the file, with the parameters it is given;
+	*  they are set on it again whenever the owner's are. */
+	A3Thing(name:String, args:Map<String, ReferenceableValue>);
+	/** `box(1, 1, 2)`, `sphere(0.5)`, `cylinder(0.3, 2)`, `capsule(0.3, 1.8)` or `plane(4, 4)`, with
+	 *  `color: #C08040`: a shape with no file (`Shapes3D`), its middle on its place. */
+	A3Shape(kind:String, sizes:Array<ReferenceableValue>, color:Null<ReferenceableValue>);
+}
+enum Metadata3D {
+	M3Number(value:ReferenceableValue);
+	M3String(value:ReferenceableValue);
+	M3Color(value:ReferenceableValue);
 }
 
 /** An argument of an `ext`: by name (`animation: "idle"`) or by position (`name` null). A list is an `RVArray`; a list

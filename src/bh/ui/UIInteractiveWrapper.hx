@@ -136,6 +136,8 @@ class UIInteractiveWrapper implements UIElement implements StandardUIElementEven
 
 	public function containsPoint(pos:Point):Bool {
 		if (disabled) return false;
+		final own = interactive.hitTest;
+		if (own != null) return own(pos.x, pos.y);
 		switch interactive.multiAnimType {
 			case MAInteractive(width, height, _, _):
 				if (_scratchPt == null) _scratchPt = new Point();

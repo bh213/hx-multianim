@@ -864,6 +864,20 @@ class Audio {
 	 *  cooldown has not passed, it is at its `voices` with `steal: none`, or no variant matches and
 	 *  it has no default. A name no bank has is an error. */
 	public function play(name:String):Null<SoundInstance> {
+		return start(name, null, 1);
+	}
+
+	/**
+		Plays a sound heard from a place: at `pan` (-1 wholly left to 1 wholly right, in place of
+		the sound's own `pan:`) and at `gain` times its volume (0 to 1). What a 3D thing's sounds are
+		played with when it says where they are heard from (`sounds(near:, far:)`); the play's
+		`setPan` and `setVolume` move it afterwards. Null as `play` gives it.
+	**/
+	public function playAt(name:String, pan:Float, gain:Float):Null<SoundInstance> {
+		return start(name, pan < -1 ? -1.0 : pan > 1 ? 1.0 : pan, gain < 0 ? 0.0 : gain);
+	}
+
+	function start(name:String, placed:Null<Float>, gain:Float):Null<SoundInstance> {
 		final list = entries.get(name);
 		if (list == null)
 			throw 'audio: no sound "$name" (the sounds are: ' + soundNames().join(", ") + ')';
@@ -922,8 +936,12 @@ class Audio {
 		final instance = new SoundInstance(name, time, loudest, def.fadeOut);
 		// pannable: its pan rolled once for the play, after the layers' rolls
 		final panDef = def.pan;
-		if (panDef != null)
+		if (placed != null)
+			instance.startPannable(placed);
+		else if (panDef != null)
 			instance.startPannable(roll(panDef.min, panDef.max));
+		if (gain != 1)
+			instance.setVolume(gain);
 		if (stopLayers)
 			instance.onStop = i -> startStopLayers(i, entry, bus);
 		instances.push(instance);

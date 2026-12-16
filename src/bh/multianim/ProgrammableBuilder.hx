@@ -398,6 +398,18 @@ class ProgrammableBuilder {
 		getBuilder().refillTilemap(map, terrain, cols, rows);
 	}
 
+	/** Make a `view3d(…)`: a 3D view of `width` by `height` pixels showing a `scene` of this file, or of an
+	 *  imported one. Used by generated code. */
+	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false):bh.ui.View3D {
+		return getBuilder().buildView3D(scene, width, height, externalRef, speed, clear);
+	}
+
+	/** Put a `view3d(…)`'s values on its view again; the same values leave it alone. Used by generated code when
+	 *  a parameter they use changes. */
+	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false):Void {
+		getBuilder().setView3D(view, scene, width, height, externalRef, speed, clear);
+	}
+
 	/** Build a state animation from a .anim file.
 	 *  Used by generated code for STATEANIM nodes. */
 	public function buildStateAnim(filename:String, selectorMap:Map<String, String>, initialState:String, ?hidden:MultiAnimParser.HiddenLayers,

@@ -11,6 +11,12 @@ typedef ExtBox = {
 	height:Float,
 };
 
+/** An element of the engine's own that holds what a garbage collector does not free (a 3D scene's buffers): told
+	when the subtree it is in is built again and it is gone for good (`Extensions.disposeUnder`). **/
+interface DisposedWithSubtree {
+	function disposeWithSubtree():Void;
+}
+
 /**
 	A thing another library draws, made by its point for one `ext` element. The builder and codegen call it alike.
 
@@ -170,6 +176,8 @@ class Extensions {
 			(cast root : ExtHost).dispose();
 			return;
 		}
+		if (root is DisposedWithSubtree)
+			(cast root : DisposedWithSubtree).disposeWithSubtree();
 		for (i in 0...root.numChildren)
 			disposeUnder(root.getChildAt(i));
 	}

@@ -1375,4 +1375,23 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/185-reviewP1Codegen/reviewP1Codegen.manim", "rpHexChainAxis")
 	public var rpHexChainAxis;
+
+	// A 3D scene: a screen that holds a view3d, and the 3D blocks as typed classes (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "scenePage")
+	public var scenePage;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "crate")
+	public var sceneCrate;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "dusk")
+	public var sceneLook;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "shot")
+	public var sceneCamera;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "menu")
+	public var sceneMenu;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "puff")
+	public var scenePuff;
 }

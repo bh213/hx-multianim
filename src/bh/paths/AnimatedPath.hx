@@ -32,6 +32,11 @@ class AnimatedPathState {
 	public var cycle:Int;
 	public var custom:Map<String, Float>;
 
+	/** The path's height here (its `z:`), and how it climbs, in radians (positive going up). Both 0
+	 *  on a path with no heights: what a 3D thing riding the path reads beside `position` and `angle`. */
+	public var height:Float = 0.;
+	public var pitch:Float = 0.;
+
 	public function new(position:FPoint, angle:Float, rate:Float, speed:Float, scale:Float, alpha:Float, rotation:Float, color:Int, done:Bool, cycle:Int,
 			custom:Map<String, Float>) {
 		this.position = position;
@@ -386,6 +391,10 @@ class AnimatedPath {
 		currentState.rate = rate;
 		path.getPointInto(rate, currentState.position);
 		currentState.angle = path.getTangentAngle(rate);
+		if (path.tall) {
+			currentState.height = path.getHeight(rate);
+			currentState.pitch = path.getPitch(rate);
+		}
 		currentState.scale = evaluateCurveSlot(scaleCurveSegments, rate);
 		currentState.alpha = evaluateCurveSlot(alphaCurveSegments, rate);
 		currentState.rotation = evaluateCurveSlotDefault(rotationCurveSegments, rate, 0.);

@@ -105,6 +105,8 @@ class ProgrammableCodeGen {
 	static var extIndexed:Map<String, Bool> = new Map();
 	// Those with an element generated here (a field): the others are found among what the builder built (extHostBody)
 	static var extStatic:Map<String, Bool> = new Map();
+	// The fields of the programmable's `view3d(…)` elements (getView3D is generated when it has any)
+	static var view3DFields:Array<String> = [];
 	// An expression reads an ext the builder builds at run time: such updates run again after the visibility pass,
 	// which builds a @switch arm again or sets its inputs in place
 	static var lateExtUsed:Bool = false;
@@ -274,6 +276,7 @@ class ProgrammableCodeGen {
 		extNames = new Map();
 		extIndexed = new Map();
 		extStatic = new Map();
+		view3DFields = [];
 		lateExtUsed = false;
 		extLate = new Map();
 		extPoints = new Map();
@@ -378,6 +381,34 @@ class ProgrammableCodeGen {
 						continue;
 					}
 
+					// Factory class name: ParentName_FieldName
+					final factoryName = parentName + "_" + toPascalCase(field.name);
+					final instName = factoryName + "Instance";
+
+					// A 3D block: a typed factory and a typed thing over what the builder builds
+					final block3D:Null<{word:String, runtime:String, build:String, parameters:ParametersDefinitions, order:Array<String>}> = switch (node.type) {
+						case PROGRAMMABLE3D(def):
+							{word: "programmable3d", runtime: "Programmable3D", build: "buildProgrammable3D", parameters: def.parameters, order: def.paramOrder};
+						case BLOCK3D(B3Look, def):
+							{word: "look", runtime: "Look3D", build: "buildLook3D", parameters: def.parameters, order: def.paramOrder};
+						case BLOCK3D(B3Camera, def):
+							{word: "camera", runtime: "CameraRig3D", build: "buildCamera3D", parameters: def.parameters, order: def.paramOrder};
+						case BLOCK3D(B3Scene, def):
+							{word: "scene", runtime: "Scene3D", build: "buildScene3D", parameters: def.parameters, order: def.paramOrder};
+						case PARTICLES3D(_):
+							{word: "particles3d", runtime: "Particles3D", build: "buildParticles3D", parameters: new Map(), order: []};
+						default: null;
+					};
+					if (block3D != null) {
+						define3DClasses(parentPack, factoryName, instName, manimPath, programmableName, block3D.word, block3D.runtime, block3D.build,
+							block3D.parameters, block3D.order, field.pos);
+						field.kind = FVar(TPath({pack: parentPack, name: factoryName}), null);
+						final made:Expr = {expr: ENew({pack: parentPack, name: factoryName}, [macro this.resourceLoader]), pos: pos};
+						final target = macro $p{["this", field.name]};
+						ctorInitExprs.push(macro $target = $made);
+						continue;
+					}
+
 					switch (node.type) {
 						case PROGRAMMABLE(isTileGroup, parameters, paramOrder):
 							currentIsTileGroup = isTileGroup;
@@ -385,13 +416,10 @@ class ProgrammableCodeGen {
 							for (name in paramOrder)
 								paramNames.push(name);
 						default:
-							Context.fatalError('ProgrammableCodeGen.buildAll(): "$programmableName" is not a programmable', field.pos);
+							Context.fatalError('ProgrammableCodeGen.buildAll(): "$programmableName" is not a programmable'
+								+ ' (nor a programmable3d, a look, a camera, a scene or a particles3d)', field.pos);
 							continue;
 					}
-
-					// Factory class name: ParentName_FieldName
-					final factoryName = parentName + "_" + toPascalCase(field.name);
-					final instName = factoryName + "Instance";
 
 					// Set class info for generateFields to use
 					localClassPack = parentPack;
@@ -555,6 +583,120 @@ class ProgrammableCodeGen {
 	}
 
 	/** Classify params and record which ones need enum constants or Bool conversion */
+	/**
+		`@:manim` on a 3D block (`programmable3d`, `look`, `camera`, `scene`, `particles3d`): a factory
+		with a typed `create(…)` and its enums' values as constants, and what it makes typed as the
+		runtime class (`Programmable3D`, …) with a typed setter for each parameter. A 3D block's lines
+		are not compiled: the builder reads them, as `buildProgrammable3D` does, so a hot reload and
+		every error are the runtime's. What is typed is what the game writes.
+	**/
+	static function define3DClasses(pack:Array<String>, factoryName:String, instName:String, manimPath:String, blockName:String, word:String,
+			runtime:String, build:String, parameters:ParametersDefinitions, order:Array<String>, pos:Position):Void {
+		paramDefs = parameters;
+		for (name in order)
+			paramNames.push(name);
+		classifyParamTypes();
+
+		final runtimePath:TypePath = {pack: ["bh", "multianim"], name: runtime};
+		final runtimeType:ComplexType = TPath(runtimePath);
+		final instType:ComplexType = TPath({pack: pack, name: instName});
+
+		// a typed setter must not hide a method of the runtime class (a parameter "scale": setScale)
+		final taken = new Map<String, Bool>();
+		switch (Context.getType("bh.multianim." + runtime)) {
+			case TInst(ref, _):
+				var c:Null<haxe.macro.Type.ClassType> = ref.get();
+				while (c != null) {
+					for (f in c.fields.get())
+						taken.set(f.name, true);
+					final up = c.superClass;
+					c = up != null ? up.t.get() : null;
+				}
+			default:
+		}
+
+		final instFields:Array<Field> = [];
+		final createArgs:Array<FunctionArg> = [];
+		final createBody:Array<Expr> = [
+			(macro this._builder = this.resourceLoader.loadMultiAnim($v{manimPath})),
+			(macro final _values = new Map<String, Dynamic>()),
+		];
+		for (name in getOrderedParams()) {
+			final def = paramDefs.get(name);
+			final type = publicParamType(name, def.type);
+			final hasDefault = def.defaultValue != null;
+			createArgs.push({name: name, type: type, opt: hasDefault, value: hasDefault ? publicDefaultValue(name, def) : null});
+			// an enum is its value's place among the constants here, and its name to the builder
+			inline function asBuilt(value:Expr):Expr {
+				return switch (def.type) {
+					case PPTEnum(values): macro $v{values}[$value];
+					default: value;
+				};
+			}
+			final given = macro $i{name};
+			final builtValue = asBuilt(given);
+			createBody.push(def.type == PPTArray ? macro if ($given != null) _values.set($v{name}, $given) : macro _values.set($v{name}, $builtValue));
+
+			final setter = "set" + toPascalCase(name);
+			if (taken.exists(setter))
+				Context.fatalError('@:manim: $word "$blockName" has a parameter "$name", whose typed setter $setter would hide $runtime.$setter:'
+					+ ' give the parameter another name', pos);
+			instFields.push({
+				name: setter,
+				doc: 'Sets the block\'s parameter `$name` and reads the block again with it (`setParameter("$name", …)`).',
+				access: [APublic, AInline],
+				kind: FFun({args: [{name: "value", type: type}], ret: macro :Void, expr: macro this.setParameter($v{name}, ${asBuilt(macro value)})}),
+				pos: pos,
+			});
+		}
+		// what was built, as the runtime class: to hand to what takes one
+		instFields.push({
+			name: "built",
+			doc: 'This, as the `$runtime` it is.',
+			access: [APublic],
+			kind: FProp("get", "never", runtimeType, null),
+			pos: pos,
+		});
+		instFields.push({
+			name: "get_built",
+			access: [AInline],
+			kind: FFun({args: [], ret: runtimeType, expr: macro return this}),
+			pos: pos,
+		});
+		Context.defineType({
+			pack: pack,
+			name: instName,
+			pos: pos,
+			doc: 'The $word "$blockName" of $manimPath built: a `$runtime`, with a typed setter for each of its parameters.',
+			kind: TDAbstract(runtimeType, null, [runtimeType], [runtimeType]),
+			fields: instFields,
+			meta: [{name: ":forward", params: [], pos: pos}],
+		});
+
+		final buildCall:Expr = {
+			expr: ECall({expr: EField(macro this.getBuilder(), build), pos: pos}, word == "particles3d" ? [macro $v{blockName}] : [macro $v{blockName}, macro _values]),
+			pos: pos,
+		};
+		createBody.push(macro return $buildCall);
+		final factoryFields:Array<Field> = [];
+		generateEnumConstants(factoryFields, pos);
+		factoryFields.push({
+			name: "create",
+			doc: 'Builds the $word "$blockName" of $manimPath with these parameters.',
+			access: [APublic],
+			kind: FFun({args: createArgs, ret: instType, expr: macro $b{createBody}}),
+			pos: pos,
+		});
+		Context.defineType({
+			pack: pack,
+			name: factoryName,
+			pos: pos,
+			kind: TDClass({pack: ["bh", "multianim"], name: "ProgrammableBuilder"}, null, false, false, false),
+			fields: factoryFields,
+			meta: [{name: ":allow", params: [macro bh.multianim.ProgrammableCodeGen], pos: pos}],
+		});
+	}
+
 	static function classifyParamTypes():Void {
 		for (name in paramNames) {
 			final def = paramDefs.get(name);
@@ -1790,6 +1932,25 @@ class ProgrammableCodeGen {
 				{name: "index", type: macro :Int},
 				{name: "indexY", opt: true, type: macro :Null<Int>},
 			], macro :Null<bh.multianim.Extensions.ExtElement>, [APublic], pos));
+		}
+
+		// 8e. 3D views: getView3D(name, ?index, ?indexY), as a BuilderResult's. Of several (one an arm, an
+		// iteration) the one drawn; else the first of the name's own fields that is one
+		if (subtreeHasView3D(rootNode)) {
+			final body:Array<Expr> = [
+				(macro final _d = this.getNamedDrawn(name, index, indexY)),
+				(macro if (_d != null && _d is bh.ui.View3D) return cast _d)
+			];
+			for (nm => fieldsList in namedElements)
+				for (f in fieldsList)
+					if (view3DFields.indexOf(f) >= 0)
+						body.push(macro if (name == $v{nm} && index == null && indexY == null && $p{["this", f]} != null) return $p{["this", f]});
+			body.push(macro throw bh.multianim.BuilderError.of('"' + name + '" is no view3d element drawn now', "view3d"));
+			instanceFields.push(makeMethod("getView3D", body, [
+				{name: "name", type: macro :String},
+				{name: "index", opt: true, type: macro :Null<Int>},
+				{name: "indexY", opt: true, type: macro :Null<Int>},
+			], macro :bh.ui.View3D, [APublic], pos));
 		}
 
 		// 8c. Slot accessors (on instance) — init expressions already pushed to constructorExprs in step 6
@@ -5166,6 +5327,10 @@ class ProgrammableCodeGen {
 				filterAndRecord(collectParamRefs(terrain), "param-dep repeat: tilemap fill terrain");
 				filterAndRecord(collectParamRefs(cols), "param-dep repeat: tilemap fill cols");
 				filterAndRecord(collectParamRefs(rows), "param-dep repeat: tilemap fill rows");
+			case VIEW3D(def):
+				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+					if (v != null)
+						filterAndRecord(collectParamRefs(v), "param-dep repeat: view3d setting");
 			default:
 		}
 		// Conditional refs: codegen rebuilds only on count change, so conditional gates inside
@@ -5913,6 +6078,9 @@ class ProgrammableCodeGen {
 
 			case TILEMAP_FILL(extRef, tileset, terrain, cols, rows):
 				generateTilemapFillCreate(fieldName, extRef, tileset, terrain, cols, rows);
+
+			case VIEW3D(def):
+				generateView3DCreate(fieldName, def);
 
 			default: null;
 		};
@@ -8506,6 +8674,53 @@ class ProgrammableCodeGen {
 				{
 					fieldName: fieldName,
 					updateExpr: macro this._pb.refillTilemap($fieldRef, $terrainExpr, $colsExpr, $rowsExpr),
+					paramRefs: refs,
+				}
+			],
+		};
+	}
+
+	/** Whether a `view3d(…)` is written anywhere under the node, an arm built at run time included. */
+	static function subtreeHasView3D(node:Node):Bool {
+		switch node.type {
+			case VIEW3D(_): return true;
+			case SWITCH(_, arms):
+				for (arm in arms)
+					for (c in arm.children)
+						if (subtreeHasView3D(c)) return true;
+			default:
+		}
+		for (c in node.children)
+			if (subtreeHasView3D(c)) return true;
+		return false;
+	}
+
+	/** `view3d(…)`: a `bh.ui.View3D` made by the runtime builder and, when a value uses a parameter, set in
+	 *  place when one changes. Builder parity: MultiAnimBuilder.trackView3D. */
+	static function generateView3DCreate(fieldName:String, def:View3DDef):CreateResult {
+		final fieldRef = macro $p{["this", fieldName]};
+		final sceneExpr = rvToExpr(def.scene, true);
+		final widthExpr = rvToExprInt(def.width);
+		final heightExpr = rvToExprInt(def.height);
+		final speed = def.speed;
+		final clear = def.clear;
+		final fileExpr:Expr = def.externalReference != null ? macro $v{def.externalReference} : macro null;
+		final speedExpr:Expr = speed != null ? rvToExpr(speed) : macro 1.0;
+		final clearExpr:Expr = clear != null ? settingBoolExpr(clear) : macro false;
+		final refs:Array<String> = [];
+		for (rv in [def.scene, def.width, def.height, speed, clear])
+			if (rv != null)
+				for (r in collectParamRefs(rv))
+					if (refs.indexOf(r) < 0) refs.push(r);
+		view3DFields.push(fieldName);
+		return {
+			fieldType: macro :bh.ui.View3D,
+			createExprs: [macro $fieldRef = this._pb.buildView3D($sceneExpr, $widthExpr, $heightExpr, $fileExpr, $speedExpr, $clearExpr)],
+			isContainer: false,
+			exprUpdates: refs.length == 0 ? [] : [
+				{
+					fieldName: fieldName,
+					updateExpr: macro this._pb.setView3D($fieldRef, $sceneExpr, $widthExpr, $heightExpr, $fileExpr, $speedExpr, $clearExpr),
 					paramRefs: refs,
 				}
 			],
@@ -11773,6 +11988,10 @@ class ProgrammableCodeGen {
 					value(cols);
 					value(rows);
 					true;
+				case VIEW3D(def):
+					for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+						value(v);
+					true;
 				case FINAL_VAR(_, v):
 					// An arm's @final is not in finalVarExprs (the arm is built at runtime): what uses
 					// it uses the params of its value (builder parity)
@@ -11821,7 +12040,7 @@ class ProgrammableCodeGen {
 					// Nothing written in the payload (an apply's values are its node's, a slot's params its own)
 					true;
 				case PROGRAMMABLE(_, _, _) | RELATIVE_LAYOUTS(_) | PATHS(_) | ANIMATED_PATH(_) | CURVES(_) | PALETTE(_) | CURSORS(_) | SOUNDS(_)
-					| MIX(_) | MUSIC(_) | AUTOTILE(_) | TILESET(_) | TILEMAP(_) | ATLAS2(_) | DATA(_):
+					| MIX(_) | MUSIC(_) | AUTOTILE(_) | TILESET(_) | TILEMAP(_) | ATLAS2(_) | DATA(_) | PROGRAMMABLE3D(_) | BLOCK3D(_, _) | PARTICLES3D(_):
 					// Root blocks: never built as an element of a programmable
 					true;
 			}
@@ -13502,6 +13721,10 @@ class ProgrammableCodeGen {
 					lengths.push(waveLength(px, py, amp, wl, cnt, a));
 					px = ex;
 					py = ey;
+
+				case Heights(_, _, _):
+					// A path with heights is built by the builder: its lengths and ranges are in three dimensions
+					return null;
 			}
 		}
 		return if (exprs.length > 0) {exprs: exprs, lengths: lengths, checkpointNames: checkpointNames, checkpointLengths: checkpointLengths} else null;

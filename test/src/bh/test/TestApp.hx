@@ -49,6 +49,10 @@ class TestApp extends VisualTestApp {
 		runner.addCase(new bh.test.examples.AnimLayersTest());
 		runner.addCase(new bh.test.examples.ExtensionTest());
 		runner.addCase(new bh.test.examples.TilemapTest());
+		runner.addCase(new bh.test.examples.Programmable3DTest());
+		runner.addCase(new bh.test.examples.Scene3DTest());
+		runner.addCase(new bh.test.examples.Scene3DCodegenTest());
+		runner.addCase(new bh.test.examples.Motion3DTest());
 		runner.addCase(new bh.test.examples.TileGridTest());
 		runner.addCase(new bh.test.examples.BuilderUnitTest());
 		runner.addCase(new bh.test.examples.ShaderTest());

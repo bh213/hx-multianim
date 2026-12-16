@@ -30,6 +30,9 @@ interface ResourceLoader {
     /** The audio the sounds of an `.anim` file play through (the screen manager's); null where
      *  nothing plays (a loader of its own, a test). */
     function getAudio():Null<bh.audio.Audio>;
+    /** A 3D model by its resource path (`chars/knight.hmd`), read once and shared: every
+     *  `programmable3d` of it makes an object of its own from it. */
+    function loadModel(filename:String):Model3D;
     function loadAnimParser(filename:String):AnimParserResult;
     function createAnimSM(filename:String, selector:AnimationStateSelector):AnimationSM;
     function getOrCreatePlaceholder(key: ResolvedGeneratedTileType, builder:ResolvedGeneratedTileType->h2d.Tile):h2d.Tile;
@@ -65,6 +68,8 @@ class CachingResourceLoader implements ResourceLoader {
 
     var animSMCache:Map<String, AnimParserResult> = [];
     var soundCache:Map<String, hxd.res.Sound> = [];
+    var modelCache:Map<String, Model3D> = [];
+    var hmdCache:Null<h3d.prim.ModelCache> = null;
 
     /** The audio an `.anim`'s `sounds { }` play through; `ScreenManager` sets its own here. */
     public var audio:Null<bh.audio.Audio> = null;
@@ -127,6 +132,22 @@ class CachingResourceLoader implements ResourceLoader {
         return res.toSound();
     }
 
+    /** Reads the model as Heaps' own format (HMD, or what Heaps converts to it) through
+     *  `loadHXDResourceImpl`, its textures by the paths it names beside it. Replace it to read
+     *  another format: return a `Model3D` over whatever reads it (a glTF reader, say). */
+    public dynamic function loadModelImpl(filename:String):Model3D {
+        var res:hxd.res.Any = loadHXDResourceImpl(filename);
+        if (res == null) throw 'could not load model "$filename"';
+        final model = res.toModel();
+        var cache = hmdCache;
+        if (cache == null) {
+            cache = new h3d.prim.ModelCache();
+            hmdCache = cache;
+        }
+        final models = cache;
+        return Model3D.ofHmd(filename, models.loadLibrary(model), path -> models.loadTexture(model, path));
+    }
+
 	public dynamic function loadAnimSMImpl(filename:String):AnimParserResult {
 		throw new haxe.exceptions.NotImplementedException();
 	}
@@ -162,6 +183,10 @@ class CachingResourceLoader implements ResourceLoader {
         return cachedGet(soundCache, filename, filename->loadSoundImpl(filename));
 	}
 
+    public function loadModel(filename:String):Model3D {
+        return cachedGet(modelCache, filename, filename->loadModelImpl(filename));
+	}
+
     public function loadAnimParser(filename:String):AnimParserResult {
         return cachedGet(animSMCache, filename, filename->loadAnimSMImpl(filename));
     }
@@ -181,6 +206,9 @@ class CachingResourceLoader implements ResourceLoader {
         atlas2Cache.clear();
         fontCache.clear();
         soundCache.clear();
+        // Dropped, not disposed: an object built before the reload still draws from them
+        modelCache.clear();
+        hmdCache = null;
         placeholderCache.clear();
         multiAnimCache.clear();
         multiAnimCycleDetection = [];

@@ -2,6 +2,8 @@
 
 Enable with compile flag: `-D MULTIANIM_DEV`
 
+A save is noticed by Heaps' file watch, which is on only where `hxd.res.Resource.LIVE_UPDATE` is true: by itself that is a `-debug` build. A build without `-debug` sets `hxd.res.Resource.LIVE_UPDATE = true` before it loads its first file, or asks for each reload (`screenManager.hotReload()`, the DevBridge's `reload`).
+
 Hot reload updates live visuals in-place when a `.manim` file changes on disk — move an HP bar, tweak colors, adjust a layout — and see the result instantly without restarting. Parameter values, slot contents, and dynamic ref state are preserved across reloads.
 
 ## Strategy Summary
@@ -161,6 +163,8 @@ Nesting (instead of moving the rebuilt children into the old root) keeps the reb
 A handle under another handle's result is skipped when it is that result's `dynamicRef` child (at any depth): the host's rebuild rebuilds it, and the kept child adopts the rebuilt one. A result the game put in another's slot is rebuilt by its own handle, and moved with the slot's content.
 
 A `tilemap(fill(…))` the reload made again (`refreshTilemap`, every fill in a scene from the file) keeps the builder that made it: a later change of its terrain or size, by the result's tracked expression or a codegen factory's `refillTilemap`, both holding the builder from before, is made from the reloaded tileset.
+
+What is built of a 3D block is read again in place too (`bh.multianim.Live3D`, called beside the tile maps' refresh): a `programmable3d` and a `particles3d` under a Heaps scene that is drawn, a `scene` whose root is, a `look` that lights a scene, a `camera` that is updated. Each stays the same object with the parameters it was given (one the block no longer has is left out); a thing's model is made again, a scene makes its things again, particles begin again, and what goes `along:` an `animatedPath` (a scene's things, a camera) goes along the path as the file has it now, from its start. A `Ride3D` made in code is the game's to make again; a `Many3D` of a thing of the file is drawn again whenever its thing is read again. One that cannot be read stays as it was and is a failure in the reload's report. A thing in no drawn scene is not reached, as a 2D result in no screen is not.
 
 **What is NOT preserved:**
 - `ExpressionAlias` parameters (unsnappable — returns null)

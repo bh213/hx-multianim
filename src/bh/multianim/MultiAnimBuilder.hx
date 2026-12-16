@@ -3386,6 +3386,25 @@ class BuilderResult implements bh.multianim.LiveProgrammable {
 		return getUpdatable('$name $index');
 	}
 
+	/** The 3D view of `#name view3d(…)` (of several `@()` arms the one drawn): its `scene`, its `s3d`, its
+	 *  `pointer` and `pins`. Throws when the name is unknown or is no `view3d`. */
+	public function getView3D(name:String, ?index:Null<Int>, ?indexY:Null<Int>):bh.ui.View3D {
+		final key = bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY);
+		final items = names.get(key);
+		if (items == null || items.length == 0)
+			throw BuilderError.of('Name "$key" not found in BuilderResult', "view3d");
+		final view = bh.ui.View3D.drawnOf([for (i in items) i.getBuiltHeapsObject().toh2dObject()], object);
+		if (view == null)
+			throw BuilderError.of('"$key" is no view3d element', "view3d");
+		return view;
+	}
+
+	/** Whether `getView3D` finds the name; never throws. */
+	public function hasView3D(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Bool {
+		final items = names.get(bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY));
+		return items != null && bh.ui.View3D.drawnOf([for (i in items) i.getBuiltHeapsObject().toh2dObject()], object) != null;
+	}
+
 	/** The integration point's element of `#name ext …` (of several `@()` arms the one drawn): its `handle` is the
 	 *  library's own object, for game code. Null when its point is not installed (a marked box). Throws when the name
 	 *  is unknown or is no `ext`. */
@@ -3791,6 +3810,8 @@ class MultiAnimBuilder {
 	 *  structured BuilderError instead of recursing to stack-overflow. Mirrors the
 	 *  `resolving` map used by `getCurves()` for the same purpose. */
 	var buildingRefs:Array<String> = [];
+	/** The `programmable3d`s being built now, the outermost first (`attach` builds one inside another). */
+	var building3D:Array<String> = [];
 	var inlineAtlases:Map<String, IAtlas2> = [];
 	/** Resolved tiles per autotile name (index -> tile, null = corner index 0 without a tile).
 	 *  Built once per builder so repeated buildAutotile() / generated(autotile()) calls neither
@@ -6670,6 +6691,10 @@ class MultiAnimBuilder {
 				value(cols);
 				value(rows);
 				true;
+			case VIEW3D(def):
+				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+					value(v);
+				true;
 			case FINAL_VAR(_, v):
 				// What uses the @final uses its params: the alias is not defined yet where its body
 				// was never built (a @switch arm or a deferred conditional shown later)
@@ -6706,7 +6731,7 @@ class MultiAnimBuilder {
 				// Nothing written in the payload (an apply's values are its node's, a slot's params its own)
 				true;
 			case PROGRAMMABLE(_, _, _) | RELATIVE_LAYOUTS(_) | PATHS(_) | ANIMATED_PATH(_) | CURVES(_) | PALETTE(_) | CURSORS(_) | SOUNDS(_)
-				| MIX(_) | MUSIC(_) | AUTOTILE(_) | TILESET(_) | TILEMAP(_) | ATLAS2(_) | DATA(_):
+				| MIX(_) | MUSIC(_) | AUTOTILE(_) | TILESET(_) | TILEMAP(_) | ATLAS2(_) | DATA(_) | PROGRAMMABLE3D(_) | BLOCK3D(_, _) | PARTICLES3D(_):
 				// Root blocks: never built as an element of a programmable
 				true;
 		}
@@ -8371,6 +8396,11 @@ class MultiAnimBuilder {
 			case AUTOTILE(_): throw builderErrorAt(node, 'autotile not allowed as non-root node');
 			case TILESET(_): throw builderErrorAt(node, 'tileset not allowed as non-root node');
 			case TILEMAP(_): throw builderErrorAt(node, 'a tilemap { } definition is placed with tilemap(name)');
+			case PROGRAMMABLE3D(_): throw builderErrorAt(node, 'a programmable3d is built with buildProgrammable3D(name), into a 3D scene');
+			case BLOCK3D(B3Look, _): throw builderErrorAt(node, 'a look is built with buildLook3D(name), and put on a 3D scene');
+			case BLOCK3D(B3Camera, _): throw builderErrorAt(node, 'a camera is built with buildCamera3D(name), and moves a 3D camera');
+			case BLOCK3D(B3Scene, _): throw builderErrorAt(node, 'a scene is built with buildScene3D(name) (view3d("name", width: w, height: h) shows one in a screen)');
+			case PARTICLES3D(_): throw builderErrorAt(node, 'a particles3d is built with buildParticles3D(name), into a 3D scene, or put on a point by a particles line of a programmable3d');
 			case TILEMAP_REF(extRef, mapName):
 				skipChildren = true;
 				HeapsObject(extRef == null ? buildTilemap(mapName) : importedBuilder(extRef, node).buildTilemap(mapName));
@@ -8379,6 +8409,11 @@ class MultiAnimBuilder {
 				final map = buildTilemapFill(tileset, resolveAsString(terrain), resolveAsInteger(cols), resolveAsInteger(rows), extRef, node);
 				trackTilemapFill(node, map, terrain, cols, rows);
 				HeapsObject(map);
+			case VIEW3D(def):
+				final view = new bh.ui.View3D(1, 1);
+				setView3DOf(view, def, node);
+				trackView3D(node, view, def);
+				HeapsObject(view);
 			case ATLAS2(_): throw builderErrorAt(node, 'atlas2 is a definition node, not a renderable element');
 			case DATA(_): throw builderErrorAt(node, 'data is a definition node, not a renderable element');
 
@@ -10026,6 +10061,10 @@ class MultiAnimBuilder {
 		switch node.type {
 			case PROGRAMMABLE(_, d, _):
 				return d;
+			case PROGRAMMABLE3D(def):
+				return def.parameters;
+			case BLOCK3D(_, def):
+				return def.parameters;
 			default:
 				if (throwIfNotProgrammable)
 					throw builderErrorAt(node, 'buildWithParameters require programmable node, was ' + node.type);
@@ -11353,6 +11392,101 @@ class MultiAnimBuilder {
 		};
 	}
 
+	public function getProgrammable3DDef(name:String):{node:Node, def:Programmable3DDef} {
+		final node = multiParserResult.nodes.get(name);
+		if (node == null)
+			throw builderError('programmable3d "$name" not found', "missing_ref");
+		return switch node.type {
+			case PROGRAMMABLE3D(def): {node: node, def: def};
+			default: throw builderErrorAt(node, '"$name" is not a programmable3d');
+		};
+	}
+
+	/**
+	 * Builds `#name programmable3d(…) { … }` of this file: its model made through the loader
+	 * (`ResourceLoader.loadModel`), with what the block says of it for these parameters. The result is
+	 * an `h3d.scene.Object` to add to a 3D scene; `setParameter` on it reads the block again.
+	 */
+	public function buildProgrammable3D(name:String, ?parameters:Map<String, Dynamic>):Programmable3D {
+		final found = getProgrammable3DDef(name);
+		// one that attaches itself, or another that attaches it, would be built for ever
+		if (building3D.indexOf(name) >= 0)
+			throw builderErrorAt(found.node, 'circular programmable3d reference: ' + building3D.concat([name]).join(" attaches "), "circular_reference");
+		building3D.push(name);
+		final built = try @:privateAccess new Programmable3D(this, name, found.node, found.def, parameters) catch (e:Dynamic) {
+			building3D.pop();
+			throw e;
+		}
+		building3D.pop();
+		return built;
+	}
+
+	/**
+	 * Many of `#name programmable3d(…) { … }`, drawn together (`Many3D`): its model and materials as
+	 * the block has them for these parameters, stood wherever `add(x, y, z, turn, size)` says. For
+	 * what a scene has hundreds of; what is each one's own (an animation, points, pins, the pointer)
+	 * is not there.
+	 */
+	public function buildMany3D(name:String, ?parameters:Map<String, Dynamic>):Many3D {
+		return Many3D.ofThing(buildProgrammable3D(name, parameters));
+	}
+
+	function getBlock3DDef(name:String, kind:Block3DKind, word:String):{node:Node, def:Block3DDef} {
+		final node = multiParserResult.nodes.get(name);
+		if (node == null)
+			throw builderError('$word "$name" not found', "missing_ref");
+		return switch node.type {
+			case BLOCK3D(k, def) if (k == kind): {node: node, def: def};
+			default: throw builderErrorAt(node, '"$name" is not a $word');
+		};
+	}
+
+	/**
+	 * Builds `#name look(…) { … }` of this file: the sun and its shadow, the light from everywhere else,
+	 * the background and fog. `applyTo(scene)` puts it on a Heaps scene; `setParameter` reads the block again.
+	 */
+	public function buildLook3D(name:String, ?parameters:Map<String, Dynamic>):Look3D {
+		final found = getBlock3DDef(name, B3Look, "look");
+		return @:privateAccess new Look3D(this, name, found.node, found.def, parameters);
+	}
+
+	/**
+	 * Builds `#name camera(…) { … }` of this file: a camera rig with the block's numbers. A game gives it
+	 * what it follows and calls `update(dt, camera)` every frame.
+	 */
+	public function buildCamera3D(name:String, ?parameters:Map<String, Dynamic>):CameraRig3D {
+		final found = getBlock3DDef(name, B3Camera, "camera");
+		return @:privateAccess new CameraRig3D(this, name, found.node, found.def, parameters);
+	}
+
+	/**
+	 * Builds `#name scene(…) { … }` of this file: a look, a camera and things stood at places.
+	 * `addTo(scene)` puts it in a Heaps scene; `bh.ui.View3D` shows one inside a 2D screen.
+	 */
+	public function buildScene3D(name:String, ?parameters:Map<String, Dynamic>):Scene3D {
+		final found = getBlock3DDef(name, B3Scene, "scene");
+		return @:privateAccess new Scene3D(this, name, found.node, found.def, parameters);
+	}
+
+	public function getParticles3DDef(name:String):{node:Node, def:Particles3DDef} {
+		final node = multiParserResult.nodes.get(name);
+		if (node == null)
+			throw builderError('particles3d "$name" not found', "missing_ref");
+		return switch node.type {
+			case PARTICLES3D(def): {node: node, def: def};
+			default: throw builderErrorAt(node, '"$name" is not a particles3d');
+		};
+	}
+
+	/**
+	 * Builds `#name particles3d { … }` of this file: pieces that face the camera, to add to a 3D scene
+	 * or to a point of a thing. They are born while it is in a scene and `emitting`.
+	 */
+	public function buildParticles3D(name:String):Particles3D {
+		final found = getParticles3DDef(name);
+		return @:privateAccess new Particles3D(this, name, found.node, found.def);
+	}
+
 	/**
 	 * Builds `#name tilemap { … }` of this file: terrains, levels, cell layers, shadows, and its
 	 * decor built as any element is, into the map's sorted actors' layer.
@@ -11618,6 +11752,80 @@ class MultiAnimBuilder {
 			marks: [],
 			fill: true,
 		};
+	}
+
+	/**
+	 * A `view3d(…)` made for code that builds one itself (generated code does): a `bh.ui.View3D` of
+	 * `width` by `height` pixels showing the `scene` block `scene` of this file, or of the import
+	 * `externalRef`.
+	 */
+	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false, ?node:Node):bh.ui.View3D {
+		final view = new bh.ui.View3D(1, 1);
+		setView3D(view, scene, width, height, externalRef, speed, clear, node);
+		return view;
+	}
+
+	/**
+	 * A `view3d(…)`'s values put on its view: another size resizes it, another scene's name shows that
+	 * scene in place of the one shown, built from the file as it is now. The same values leave it as it
+	 * is, the scene's own parameters and its camera's turn with it.
+	 */
+	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false, ?node:Node):Void {
+		if (scene == "")
+			throw builderErrorAt(node, 'view3d needs the scene it shows: view3d("name", width: w, height: h)', "view3d");
+		if (width < 1 || height < 1)
+			throw builderErrorAt(node, 'view3d("$scene"): its width and height are whole pixels of 1 or more, not $width by $height', "view3d");
+		if (!(speed >= 0))
+			throw builderErrorAt(node, 'view3d("$scene"): its speed is 0 or more, not $speed', "view3d");
+		if (view.scene == null || view.sceneName != scene || view.sceneImport != externalRef || view.sceneBuilder != this) {
+			final next = try importedBuilder(externalRef, node).buildScene3D(scene) catch (e:BuilderError) throw builderErrorAt(node, 'view3d: ' + e.message, e.code);
+			view.showFrom(next, scene, externalRef, this);
+		}
+		view.resize(width, height);
+		view.speed = speed;
+		view.background = clear ? 0x00000000 : 0xFF000000;
+	}
+
+	function setView3DOf(view:bh.ui.View3D, def:View3DDef, node:Node):Void {
+		final speed = def.speed;
+		final clear = def.clear;
+		setView3D(view, resolveAsString(def.scene), resolveAsInteger(def.width), resolveAsInteger(def.height), def.externalReference,
+			speed != null ? resolveAsNumber(speed) : 1.0, clear != null && resolveAsBool(clear), node);
+	}
+
+	/**
+	 * A `view3d(…)` whose values use the programmable's parameters, in an incremental build: set in
+	 * place (`setView3D`) when one of them changes, as a fill is (`trackTilemapFill`).
+	 */
+	function trackView3D(node:Node, view:bh.ui.View3D, def:View3DDef):Void {
+		final ctx = incrementalContext;
+		if (!incrementalMode || ctx == null)
+			return;
+		final names:Array<String> = [];
+		for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+			if (v != null)
+				collectParamRefs(v, names);
+		final refs:Array<String> = [];
+		for (n in expandFinalAliases(names))
+			if (ctx.hasParameter(n) && refs.indexOf(n) < 0)
+				refs.push(n);
+		if (refs.length == 0)
+			return;
+		final scope = indexedParams.copy();
+		ctx.trackExpression(() -> {
+			final live = scope.copy();
+			for (k => v in indexedParams)
+				live.set(k, v);
+			final saved = indexedParams;
+			indexedParams = live;
+			try {
+				setView3DOf(view, def, node);
+			} catch (e:Dynamic) {
+				indexedParams = saved;
+				throw e;
+			}
+			indexedParams = saved;
+		}, refs, view);
 	}
 
 	/**
@@ -13538,6 +13746,10 @@ class MultiAnimBuilder {
 				markRefs(terrain, "param-dep repeat: tilemap fill terrain");
 				markRefs(cols, "param-dep repeat: tilemap fill cols");
 				markRefs(rows, "param-dep repeat: tilemap fill rows");
+			case VIEW3D(def):
+				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+					if (v != null)
+						markRefs(v, "param-dep repeat: view3d setting");
 			default:
 		}
 		// Position + extended-form refs on the node itself — body-only props have no rebuild

@@ -72,6 +72,19 @@ class ManimAnalyzer {
 						final paramList = [for (pname => def in parameters) ('$pname:' + defTypeName(def.type))];
 						final detail = paramList.length > 0 ? '(' + paramList.join(", ") + ')' : null;
 						makeSymbol(name, SymbolKind.Class, range, detail, getChildSymbols(node, text));
+					case PROGRAMMABLE3D(def3D):
+						final paramList = [for (pname in def3D.paramOrder) ('$pname:' + defTypeName(def3D.parameters.get(pname).type))];
+						makeSymbol(name, SymbolKind.Class, range, 'programmable3d(' + paramList.join(", ") + ')');
+					case BLOCK3D(kindB3, defB3):
+						final paramList = [for (pname in defB3.paramOrder) ('$pname:' + defTypeName(defB3.parameters.get(pname).type))];
+						final word = switch kindB3 {
+							case B3Look: "look";
+							case B3Camera: "camera";
+							case B3Scene: "scene";
+						};
+						makeSymbol(name, SymbolKind.Class, range, word + '(' + paramList.join(", ") + ')');
+					case PARTICLES3D(_):
+						makeSymbol(name, SymbolKind.Class, range, 'particles3d');
 					case DATA(dataDef):
 						makeSymbol(name, SymbolKind.Struct, range, null, getDataChildren(dataDef, text));
 					case CURVES(_):
@@ -248,6 +261,7 @@ class ManimAnalyzer {
 			case RICHTEXT(_): "richText";
 			case NINEPATCH(_, _, _, _, _, _, _): "ninepatch";
 			case EXTENSION(_, _, _): "ext";
+			case VIEW3D(_): "view3d";
 			case FLOW(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): "flow";
 			case LAYERS: "layers";
 			case MASK(_, _): "mask";
@@ -266,6 +280,11 @@ class ManimAnalyzer {
 			case PARTICLES(_): "particles";
 			case APPLY: "apply";
 			case PROGRAMMABLE(_, _, _): "programmable";
+			case PROGRAMMABLE3D(_): "programmable3d";
+			case BLOCK3D(B3Look, _): "look";
+			case BLOCK3D(B3Camera, _): "camera";
+			case BLOCK3D(B3Scene, _): "scene";
+			case PARTICLES3D(_): "particles3d";
 			case STATEANIM(_, _, _, _): "stateanim";
 			case STATEANIM_CONSTRUCT(_, _, _): "stateanim";
 			case DATA(_): "data";

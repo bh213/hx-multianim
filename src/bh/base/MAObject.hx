@@ -20,6 +20,10 @@ class MAObject extends h2d.Object {
 	// wrapper w/h consumers re-read this on every call, so reassignment propagates naturally.
 	public var multiAnimType:MultiAnimObjectData;
 
+	/** An interactive whose shape is not its rectangle (a 3D thing's, found by a ray:
+	 *  `bh.ui.UIInteractives3D`) answers here whether a point of the scene is on it; null, the rectangle. */
+	public var hitTest:Null<(x:Float, y:Float) -> Bool> = null;
+
     
 	public function new(maType, debug:Bool, ?parent) {
 		super(parent);
