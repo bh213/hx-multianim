@@ -1401,8 +1401,11 @@ class Scene3DTest extends BuilderTestBase {
 		final block = builder.buildProgrammable3D("block");
 		final mesh:h3d.scene.Mesh = cast block.model.getChildAt(0);
 		for (bad in [0.0, -2.0, Math.POSITIVE_INFINITY, Math.NaN]) {
-			// what is no number at all is refused as a value before it is a size
-			Assert.stringContains(Math.isNaN(bad) ? "expected float" : "is not a size", errorOf(() -> block.setParameter("w", bad)), "" + bad);
+			// What is no number at all is refused as a value before it is a size. A value goes through its
+			// text, and HashLink reads "inf" as a number on Windows and as none on Linux: either refusal.
+			final said = errorOf(() -> block.setParameter("w", bad));
+			final asValue = said.indexOf("expected float") >= 0, asSize = said.indexOf("is not a size") >= 0;
+			Assert.isTrue(Math.isFinite(bad) ? asSize : Math.isNaN(bad) ? asValue : asValue || asSize, bad + ": " + said);
 			near(1, mesh.primitive.getBounds().xSize, "as it was");
 			Assert.notEquals(bad, block.getParameter("w"));
 		}
