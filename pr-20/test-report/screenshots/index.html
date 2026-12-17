@@ -327,18 +327,88 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-17 00:21:52</div>
+    <div class="timestamp">Generated: 2026-12-17 06:46:23</div>
     <div class="summary">
         <strong>Summary:</strong> 137 tests,         <span style="color: #4CAF50;">137 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 6s, visual 38.4s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 5.1s, visual 34.1s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
-        <div class="unit-tests-summary all-passed">
-            <strong>28647 assertions:</strong>             <span style="color: #4CAF50;">28647 passed</span>
+        <div class="unit-tests-summary has-failures">
+            <strong>28848 assertions:</strong>             <span style="color: #4CAF50;">28847 passed</span>, <span style="color: #f44336;">1 failures</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
+            <div class="unit-class">
+                <div class="unit-class-name">Scene3DTest</div>
+                <div class="unit-method fail">testAShapesSizeThatIsNoneIsRefusedAndLeavesTheThing: FAIL <span class="dots">......F...........</span></div>
+                <div class="unit-fail-detail">test/src/bh/test/examples/Scene3DTest.hx:1405: inf</div>
+                <div class="unit-method pass">testA2DPieceIsKeptOverAPoint: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testABeamIsLaidInTheFrameItsEndsAreSet: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testACameraRefusesWhatItsRigDoesNotUse: OK <span class="dots">.....................</span></div>
+                <div class="unit-method pass">testACameraStaysOverTheGroundWhenItsBlocksTiltFalls: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testACamerasDragStopsAndItsLookStands: OK <span class="dots">.................</span></div>
+                <div class="unit-method pass">testAColourGivenAsANumberPastAnInt: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAColourGivenFromCodeShowsInA3DThings2DArt: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testADrawnTextureIsFreedWithItsThing: OK <span class="dots">.................</span></div>
+                <div class="unit-method pass">testALookHasASkyTwoLightsAndASoftShadow: OK <span class="dots">.............................</span></div>
+                <div class="unit-method pass">testALookLeavesTheLiveListWithItsScene: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testALookLightsASceneByItsParameters: OK <span class="dots">.......................</span></div>
+                <div class="unit-method pass">testALookPutsBackWhatALineThatNoLongerHoldsSet: OK <span class="dots">.............................................</span></div>
+                <div class="unit-method pass">testALookWithNoneTakesAway: OK <span class="dots">...............</span></div>
+                <div class="unit-method pass">testAPictureAlongABeam: OK <span class="dots">.........................</span></div>
+                <div class="unit-method pass">testAPieceFadesToAColourThatIsNotThere: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAPointLiesOnTheGamesGround: OK <span class="dots">............................</span></div>
+                <div class="unit-method pass">testASceneIsReadAgainInPlace: OK <span class="dots">..................</span></div>
+                <div class="unit-method pass">testASceneStandsItsThings: OK <span class="dots">......................</span></div>
+                <div class="unit-method pass">testASceneUnderAHeapsScene: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testAScreenGetsAViewsInteractivesWithItsResult: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testASettingsOldNameSaysItsNewOne: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAShakeFadesOutAndAPlaceIsFoundOnTheScreen: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAShapeInAHand: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAShapesSizeFromAParameterIsChangedInPlace: OK <span class="dots">...................</span></div>
+                <div class="unit-method pass">testAShapesSizeIsTweenedWithNoShapeKeptForEveryValue: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testATextureDrawnFromA2DProgrammable: OK <span class="dots">...........</span></div>
+                <div class="unit-method pass">testAThingIsReadAgainFromItsFile: OK <span class="dots">......................</span></div>
+                <div class="unit-method pass">testAThingMadeOfAShape: OK <span class="dots">.........</span></div>
+                <div class="unit-method pass">testAViewInsideARefAnArmOrARepeatTellsItsScreen: OK <span class="dots">...............................................</span></div>
+                <div class="unit-method pass">testAViewIsAWorldApartFromTheGames: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testAViewIsAnElementOfA2DScreen: OK <span class="dots">..............................</span></div>
+                <div class="unit-method pass">testAViewMadeInCodeIsGivenToAScreenItself: OK <span class="dots">.........</span></div>
+                <div class="unit-method pass">testAViewOutOfItsScreenKeepsNoShadowMaps: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAViewShowsASceneInAScreen: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAViewUnderSomethingHiddenIsNotDrawn: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testAViewWhoseSizeIsTweenedKeepsItsPicture: OK <span class="dots">...................................................................................................................................................................................................................</span></div>
+                <div class="unit-method pass">testAViewWithNoClearShowsThe2DBehindIt: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAViewsPictureIsNeverUnderTheScreensPixels: OK <span class="dots">...............</span></div>
+                <div class="unit-method pass">testAViewsSceneIsReadAgainInPlace: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAnElseGoesOnFromALineWithACondition: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAnOrbitGoesRoundItsTarget: OK <span class="dots">.............</span></div>
+                <div class="unit-method pass">testAnOrthoCameraHasItsViewsShapeOnItsFirstFrame: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAnOutlineIsASecondPass: OK <span class="dots">.........</span></div>
+                <div class="unit-method pass">testAnOutlineIsOnWhatIsAttachedAfterItsLine: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testCopiesOfAThingThatShareAnIdAreWarnedOf: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testMaterialLinesSetOverTheFilesOwn: OK <span class="dots">...................</span></div>
+                <div class="unit-method pass">testParticlesAndATrailRunOutWhenTheirLineHoldsNoMore: OK <span class="dots">.................................</span></div>
+                <div class="unit-method pass">testParticlesTrailsAndBeamsOnAThing: OK <span class="dots">...................</span></div>
+                <div class="unit-method pass">testPiecesAreBornMoveAndEnd: OK <span class="dots">.................</span></div>
+                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">............................................</span></div>
+                <div class="unit-method pass">testPinsAreDrawnNearestOnTop: OK <span class="dots">...........</span></div>
+                <div class="unit-method pass">testPinsOfWhatIsAttachedAndOfASceneInAView: OK <span class="dots">....................</span></div>
+                <div class="unit-method pass">testShapesAreTheirSizeRoundTheirMiddle: OK <span class="dots">..............</span></div>
+                <div class="unit-method pass">testShapesNoLongerUsedAreNotKeptForEver: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testTheOtherRigs: OK <span class="dots">....................................</span></div>
+                <div class="unit-method pass">testTrianglesOfMeshesNoLongerUsedAreNotKeptForEver: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testWhatA3DBlockMakesOfAValue: OK <span class="dots">............................</span></div>
+                <div class="unit-method pass">testWhatACameraRefuses: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testWhatAGameBuiltIsReadAgainInPlace: OK <span class="dots">............................</span></div>
+                <div class="unit-method pass">testWhatALookRefuses: OK <span class="dots">...............</span></div>
+                <div class="unit-method pass">testWhatAMaterialRefuses: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testWhatASceneRefuses: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testWhatIsAttachedCountsByItsModelAlone: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testWhatParticlesHaveWhenNothingIsWritten: OK <span class="dots">........................</span></div>
+                <div class="unit-method pass">testWhatParticlesRefuse: OK <span class="dots">..............</span></div>
+            </div>
             <div class="unit-class">
                 <div class="unit-class-name">AllocationSmokeTest</div>
                 <div class="unit-method pass">testRepresentativeScenePerFrameAllocationBudget: OK <span class="dots">......</span></div>
@@ -2376,6 +2446,25 @@
                 <div class="unit-method pass">testVerticalAlignBottom: OK <span class="dots">..</span></div>
             </div>
             <div class="unit-class">
+                <div class="unit-class-name">Fog3DTest</div>
+                <div class="unit-method pass">testAHotReloadReadsTheFogAgain: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAMarkAGamePutsOnAThingStays: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testARendererOfAGamesOwnClassHasTheFog: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testAShadowIsOnWhatIsLitAndNotOnItsOutline: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAnOutlineGoesWithWhatItIsRound: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testBeamsTrailsAndParticles: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testEveryWayOfPuttingAPixelOverThePicture: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testFogNoIsSeenThroughIt: OK <span class="dots">.........</span></div>
+                <div class="unit-method pass">testManyKeepEveryShaderOfAMaterial: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testTheFogFollowsTheLook: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testTheFogIsOverAShadow: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testTheSettingIsRefusedWhereItIsNone: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testWhatAGameDrawsItselfStaysAsItIs: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testWhatAModelFileSaysIsNotLitHasTheFog: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testWhatGlowsFadesToNothing: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testWhatIsNotLitIsAsFarInTheFogAsWhatIs: OK <span class="dots">.........</span></div>
+            </div>
+            <div class="unit-class">
                 <div class="unit-class-name">FontCapMetricsTest</div>
                 <div class="unit-method pass">testALetterWiderThanMaxWidthStaysOnItsLine: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testBuilder: OK <span class="dots">........</span></div>
@@ -2625,6 +2714,7 @@
                 <div class="unit-method pass">testALargeOneIsDrawnSmallerNotCutOff: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testALooksSkyAndFogAreNotDrawnBehindIt: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testAModelUnderSomethingHiddenIsNotDrawn: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAThingWhoseShapeGrowsKeepsItsScaleAndHasRoom: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testHowItIsSeen: OK <span class="dots">......................</span></div>
                 <div class="unit-method pass">testItIsSizedInPixelsAndPlacedByItsOrigin: OK <span class="dots">.............................</span></div>
                 <div class="unit-method pass">testItShowsAThingOfAnImport: OK <span class="dots">............</span></div>
@@ -3785,76 +3875,13 @@
                 <div class="unit-method pass">testAGeneratedScreenGivesAViewOfARepeatDrawnOrNot: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testAGeneratedScreenGivesItsModelTyped: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testAGeneratedScreenGivesItsViewTyped: OK <span class="dots">.............</span></div>
+                <div class="unit-method pass">testAGeneratedScreenShowsAThingOfAnImport: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAGeneratedScreensViewGivesItsInteractives: OK <span class="dots">...........</span></div>
                 <div class="unit-method pass">testAGeneratedViewInARefAnArmOrARepeatTellsItsScreen: OK <span class="dots">.......................</span></div>
                 <div class="unit-method pass">testALookACameraASceneAndParticlesAreTyped: OK <span class="dots">.............</span></div>
+                <div class="unit-method pass">testAShapesSizeIsATypedParameter: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAThingOf3DIsTyped: OK <span class="dots">.........</span></div>
-            </div>
-            <div class="unit-class">
-                <div class="unit-class-name">Scene3DTest</div>
-                <div class="unit-method pass">testA2DPieceIsKeptOverAPoint: OK <span class="dots">....................</span></div>
-                <div class="unit-method pass">testABeamIsLaidInTheFrameItsEndsAreSet: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testACameraRefusesWhatItsRigDoesNotUse: OK <span class="dots">.....................</span></div>
-                <div class="unit-method pass">testACameraStaysOverTheGroundWhenItsBlocksTiltFalls: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testACamerasDragStopsAndItsLookStands: OK <span class="dots">.................</span></div>
-                <div class="unit-method pass">testAColourGivenAsANumberPastAnInt: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testAColourGivenFromCodeShowsInA3DThings2DArt: OK <span class="dots">........</span></div>
-                <div class="unit-method pass">testADrawnTextureIsFreedWithItsThing: OK <span class="dots">.................</span></div>
-                <div class="unit-method pass">testALookHasASkyTwoLightsAndASoftShadow: OK <span class="dots">.............................</span></div>
-                <div class="unit-method pass">testALookLeavesTheLiveListWithItsScene: OK <span class="dots">............</span></div>
-                <div class="unit-method pass">testALookLightsASceneByItsParameters: OK <span class="dots">.......................</span></div>
-                <div class="unit-method pass">testALookPutsBackWhatALineThatNoLongerHoldsSet: OK <span class="dots">.............................................</span></div>
-                <div class="unit-method pass">testALookWithNoneTakesAway: OK <span class="dots">...............</span></div>
-                <div class="unit-method pass">testAPictureAlongABeam: OK <span class="dots">.........................</span></div>
-                <div class="unit-method pass">testAPieceFadesToAColourThatIsNotThere: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testAPointLiesOnTheGamesGround: OK <span class="dots">............................</span></div>
-                <div class="unit-method pass">testASceneIsReadAgainInPlace: OK <span class="dots">..................</span></div>
-                <div class="unit-method pass">testASceneStandsItsThings: OK <span class="dots">......................</span></div>
-                <div class="unit-method pass">testASceneUnderAHeapsScene: OK <span class="dots">......</span></div>
-                <div class="unit-method pass">testAScreenGetsAViewsInteractivesWithItsResult: OK <span class="dots">....................</span></div>
-                <div class="unit-method pass">testASettingsOldNameSaysItsNewOne: OK <span class="dots">........</span></div>
-                <div class="unit-method pass">testAShakeFadesOutAndAPlaceIsFoundOnTheScreen: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testAShapeInAHand: OK <span class="dots">........</span></div>
-                <div class="unit-method pass">testATextureDrawnFromA2DProgrammable: OK <span class="dots">...........</span></div>
-                <div class="unit-method pass">testAThingIsReadAgainFromItsFile: OK <span class="dots">......................</span></div>
-                <div class="unit-method pass">testAThingMadeOfAShape: OK <span class="dots">..........</span></div>
-                <div class="unit-method pass">testAViewInsideARefAnArmOrARepeatTellsItsScreen: OK <span class="dots">...............................................</span></div>
-                <div class="unit-method pass">testAViewIsAWorldApartFromTheGames: OK <span class="dots">............</span></div>
-                <div class="unit-method pass">testAViewIsAnElementOfA2DScreen: OK <span class="dots">..............................</span></div>
-                <div class="unit-method pass">testAViewMadeInCodeIsGivenToAScreenItself: OK <span class="dots">.........</span></div>
-                <div class="unit-method pass">testAViewOutOfItsScreenKeepsNoShadowMaps: OK <span class="dots">....</span></div>
-                <div class="unit-method pass">testAViewShowsASceneInAScreen: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testAViewUnderSomethingHiddenIsNotDrawn: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testAViewWhoseSizeIsTweenedKeepsItsPicture: OK <span class="dots">...................................................................................................................................................................................................................</span></div>
-                <div class="unit-method pass">testAViewWithNoClearShowsThe2DBehindIt: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testAViewsPictureIsNeverUnderTheScreensPixels: OK <span class="dots">...............</span></div>
-                <div class="unit-method pass">testAViewsSceneIsReadAgainInPlace: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testAnElseGoesOnFromALineWithACondition: OK <span class="dots">........</span></div>
-                <div class="unit-method pass">testAnOrbitGoesRoundItsTarget: OK <span class="dots">.............</span></div>
-                <div class="unit-method pass">testAnOrthoCameraHasItsViewsShapeOnItsFirstFrame: OK <span class="dots">..</span></div>
-                <div class="unit-method pass">testAnOutlineIsASecondPass: OK <span class="dots">.........</span></div>
-                <div class="unit-method pass">testAnOutlineIsOnWhatIsAttachedAfterItsLine: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testCopiesOfAThingThatShareAnIdAreWarnedOf: OK <span class="dots">..........</span></div>
-                <div class="unit-method pass">testMaterialLinesSetOverTheFilesOwn: OK <span class="dots">...................</span></div>
-                <div class="unit-method pass">testParticlesAndATrailRunOutWhenTheirLineHoldsNoMore: OK <span class="dots">.................................</span></div>
-                <div class="unit-method pass">testParticlesTrailsAndBeamsOnAThing: OK <span class="dots">...................</span></div>
-                <div class="unit-method pass">testPiecesAreBornMoveAndEnd: OK <span class="dots">.................</span></div>
-                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">............................................</span></div>
-                <div class="unit-method pass">testPinsAreDrawnNearestOnTop: OK <span class="dots">...........</span></div>
-                <div class="unit-method pass">testPinsOfWhatIsAttachedAndOfASceneInAView: OK <span class="dots">....................</span></div>
-                <div class="unit-method pass">testShapesAreTheirSizeRoundTheirMiddle: OK <span class="dots">..............</span></div>
-                <div class="unit-method pass">testShapesNoLongerUsedAreNotKeptForEver: OK <span class="dots">..</span></div>
-                <div class="unit-method pass">testTheOtherRigs: OK <span class="dots">....................................</span></div>
-                <div class="unit-method pass">testTrianglesOfMeshesNoLongerUsedAreNotKeptForEver: OK <span class="dots">...</span></div>
-                <div class="unit-method pass">testWhatA3DBlockMakesOfAValue: OK <span class="dots">............................</span></div>
-                <div class="unit-method pass">testWhatACameraRefuses: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testWhatAGameBuiltIsReadAgainInPlace: OK <span class="dots">............................</span></div>
-                <div class="unit-method pass">testWhatALookRefuses: OK <span class="dots">...............</span></div>
-                <div class="unit-method pass">testWhatAMaterialRefuses: OK <span class="dots">........</span></div>
-                <div class="unit-method pass">testWhatASceneRefuses: OK <span class="dots">..........</span></div>
-                <div class="unit-method pass">testWhatIsAttachedCountsByItsModelAlone: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testWhatParticlesHaveWhenNothingIsWritten: OK <span class="dots">........................</span></div>
-                <div class="unit-method pass">testWhatParticlesRefuse: OK <span class="dots">..............</span></div>
+                <div class="unit-method pass">testAnglesInACurveAndFractionsInAPathAreGeneratedAsBuilt: OK <span class="dots">.............................................................</span></div>
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">ScreenManagerDialogTransitionTest</div>
