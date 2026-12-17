@@ -247,6 +247,74 @@ class Scene3DCodegenTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAShapesSizeIsATypedParameter():Void {
+		final mp = createMp();
+		final plank = mp.scenePlank.create();
+		final mesh:h3d.scene.Mesh = cast plank.model.getChildAt(0);
+		Assert.floatEquals(4.0, mesh.primitive.getBounds().xSize, "twice what the parameter says");
+		plank.setLong(3);
+		plank.setThick(5);
+		Assert.isTrue(mesh == plank.model.getChildAt(0));
+		Assert.floatEquals(6.0, mesh.primitive.getBounds().xSize);
+		Assert.floatEquals(5.0, mesh.primitive.getBounds().zSize);
+
+		// and given by a page that shows it, as the builder's page does
+		final page = mp.plankPage.create();
+		final thing = page.getModel3D("thing");
+		final shown = thing.programmable;
+		final wide = thing.viewWidth;
+		page.setLong(6);
+		Assert.isTrue(shown == thing.programmable, "the thing stays");
+		Assert.floatEquals(12.0, Programmable3D.boxOf(shown).xSize);
+		Assert.floatEquals(10.0, thing.pixelsPerUnit);
+		Assert.isTrue(thing.viewWidth > wide, "its picture has room for it: " + thing.viewWidth + " over " + wide);
+	}
+
+	@Test
+	public function testAGeneratedScreenShowsAThingOfAnImport():Void {
+		final page = createMp().plankPage.create();
+		final theirs = page.getModel3D("theirs");
+		final guard = theirs.programmable;
+		Assert.notNull(guard, "a programmable3d of the import");
+		Assert.equals("guard", guard.programmableName);
+		Assert.equals(0x3060C0, (guard.getParameter("team") : Int) & 0xFFFFFF, "with the page's parameters");
+		Assert.floatEquals(20.0, theirs.pixelsPerUnit, "2 long at 40 pixels, as its block is written");
+		page.setTeam(0x00FF00);
+		page.setLong(4);
+		Assert.isTrue(guard == theirs.programmable, "set in place");
+		Assert.equals(0x00FF00, (guard.getParameter("team") : Int) & 0xFFFFFF);
+		Assert.floatEquals(4.0, Programmable3D.boxOf(guard).ySize);
+		Assert.floatEquals(20.0, theirs.pixelsPerUnit);
+	}
+
+	@Test
+	public function testAnglesInACurveAndFractionsInAPathAreGeneratedAsBuilt():Void {
+		final mp = createMp();
+		final loader = TestResourceLoader.createLoader(false);
+		final builder = loader.loadMultiAnim("test/examples/218-scene3d/scene3d.manim");
+		Assert.floatEquals(Math.PI / 2, mp.plankPage.getCurve_lean().getValue(0.5), "90deg");
+		Assert.floatEquals(Math.PI, mp.plankPage.getCurve_lean().getValue(1), "0.5turn");
+		Assert.floatEquals(1.5, mp.plankPage.getCurve_swing().getValue(1), "1.5rad");
+		for (i in 0...11) {
+			final t = i / 10;
+			Assert.floatEquals(builder.getCurve("lean").getValue(t), mp.plankPage.getCurve_lean().getValue(t), "lean at " + t);
+			Assert.floatEquals(builder.getCurve("swing").getValue(t), mp.plankPage.getCurve_swing().getValue(t), "swing at " + t);
+		}
+		final end = mp.plankPage.getPath_hill().getPoint(1);
+		Assert.floatEquals(6.0, end.x, "4.5 and then 1.5");
+		Assert.floatEquals(2.25, end.y);
+		final ours = builder.createAnimatedPath("climb"), theirs = mp.plankPage.createAnimatedPath_climb();
+		for (i in 0...11) {
+			final a = ours.seek(i / 10), x = a.position.x, y = a.position.y, r = a.rotation;
+			final b = theirs.seek(i / 10);
+			Assert.floatEquals(x, b.position.x, "x at " + i);
+			Assert.floatEquals(y, b.position.y, "y at " + i);
+			Assert.floatEquals(r, b.rotation, "turn at " + i);
+		}
+		Assert.floatEquals(Math.PI, theirs.seek(1).rotation);
+	}
+
+	@Test
 	public function testALookACameraASceneAndParticlesAreTyped():Void {
 		final mp = createMp();
 		final look = mp.sceneLook.create(bh.test.MultiProgrammable_SceneLook.Night);

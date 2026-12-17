@@ -217,6 +217,21 @@ class Model3DElementTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAThingWhoseShapeGrowsKeepsItsScaleAndHasRoom():Void {
+		final built = builderOf("
+			#bar programmable3d(long:float=1) { model: box($long, 1, 1) }
+			#page programmable(long:float=1) { #bar model3d(bar(long => $long), size: 40): 50, 50 }
+		").buildWithParameters("page", ["long" => 2], null, null, true);
+		final bar = built.getModel3D("bar");
+		near(40, bar.pixelsPerUnit, "its block's own size, with its parameters as written");
+		final shown = bar.programmable, before = bar.viewWidth;
+		built.setParameter("long", 8);
+		Assert.isTrue(shown == bar.programmable);
+		near(40, bar.pixelsPerUnit, "longer, at the same pixels a unit");
+		Assert.isTrue(bar.viewWidth > before && bar.viewWidth >= 8 * 40, "and its picture holds it: " + bar.viewWidth + " over " + before);
+	}
+
+	@Test
 	public function testItTakesTheRoomItsSizeSays():Void {
 		final builder = builderOf(SET + ARMED + "
 			#row programmable() {

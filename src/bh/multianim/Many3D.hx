@@ -97,9 +97,9 @@ class Many3D extends h3d.scene.Object {
 				continue; // particles, a trail, a beam: drawn by what makes them
 			final multi = Std.downcast(mesh, h3d.scene.MultiMaterial);
 			final materials = multi != null ? multi.materials : [mesh.material];
-			final batch = new h3d.scene.MeshBatch(prim, cast materials[0].clone(), this);
+			final batch = new h3d.scene.MeshBatch(prim, materialOf(materials[0]), this);
 			for (i in 1...materials.length) {
-				final more:h3d.mat.Material = cast materials[i].clone();
+				final more = materialOf(materials[i]);
 				for (pass in more.getPasses())
 					@:privateAccess pass.batchMode = true;
 				batch.materials.push(more);
@@ -112,6 +112,35 @@ class Many3D extends h3d.scene.Object {
 			parts.push({batch: batch, tone: tone, rel: rel});
 		}
 		dirty = true;
+	}
+
+	/** A material as the thing has it now. Heaps' own copy has its colours and pictures, and for the rest
+	 *  what a new material has: whether it is lit, what its `shader` lines put on it and its outline's
+	 *  pass are copied here. */
+	static function materialOf(from:h3d.mat.Material):h3d.mat.Material {
+		final made:h3d.mat.Material = cast from.clone();
+		made.mainPass.load(from.mainPass);
+		putShaders(from.mainPass, made.mainPass);
+		for (pass in from.getPasses()) {
+			if (pass == from.mainPass || pass.name == "shadow")
+				continue;
+			final more = new h3d.mat.Pass(pass.name, null, made.mainPass);
+			more.load(pass);
+			putShaders(pass, more);
+			made.addPass(more);
+		}
+		return made;
+	}
+
+	/** The shaders of one pass that another has none like, in the order they stand. */
+	static function putShaders(from:h3d.mat.Pass, to:h3d.mat.Pass):Void {
+		final all = [for (s in from.getShaders()) s];
+		// what the copy has of its own, each for one of the same class: a game may have put two of one
+		final own = [for (s in to.getShaders()) Type.getClass(s)];
+		var i = all.length;
+		while (--i >= 0)
+			if (!own.remove(Type.getClass(all[i])))
+				to.addShader(all[i]);
 	}
 
 	static function shown(mesh:h3d.scene.Object, under:h3d.scene.Object):Bool {

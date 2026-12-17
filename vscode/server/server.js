@@ -6120,21 +6120,7 @@ bh_multianim_MacroManimParser.prototype = {
 						if(i > 0 && !this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 							this.errorAtLine(shapeAt1.line,shapeAt1.col,shapeTakes);
 						}
-						var _g17 = this.parseFloatOrReference();
-						var tmp;
-						switch(_g17._hx_index) {
-						case 2:
-							var n = _g17.i;
-							tmp = n;
-							break;
-						case 5:
-							var f = _g17.f;
-							tmp = f;
-							break;
-						default:
-							tmp = this.errorAtLine(shapeAt1.line,shapeAt1.col,"model: a shape's sizes are plain numbers, for the model is the whole thing's; scale: takes a parameter");
-						}
-						sizes1.push(tmp);
+						sizes1.push(this.parseFloatOrReference());
 					}
 					if(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
 						this.errorAtLine(shapeAt1.line,shapeAt1.col,shapeTakes);
@@ -6145,7 +6131,24 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 						shapeColor = this.parseColorOrReference();
 					}
-					def.model = shapeKind + "(" + sizes1.join(", ") + ")";
+					var written = [];
+					var _g17 = 0;
+					while(_g17 < sizes1.length) {
+						var s2 = sizes1[_g17];
+						++_g17;
+						switch(s2._hx_index) {
+						case 2:
+							var n = s2.i;
+							written.push(n == null ? "null" : "" + n);
+							break;
+						case 5:
+							var f = s2.f;
+							written.push(f == null ? "null" : "" + f);
+							break;
+						default:
+						}
+					}
+					def.model = written.length == sizes1.length ? shapeKind + "(" + written.join(", ") + ")" : shapeKind;
 					def.shape = { kind : shapeKind, sizes : sizes1, color : shapeColor};
 				} else {
 					def.model = this.expectIdentifierOrString();
@@ -6211,16 +6214,16 @@ bh_multianim_MacroManimParser.prototype = {
 				var _g19 = this.tokens[this.tpos].type;
 				if(_g19._hx_index == 32) {
 					var _g20 = _g19.s;
-					var s2 = _g20;
-					if(bh_multianim_MacroManimParser.isKeyword(s2,"joint")) {
+					var s3 = _g20;
+					if(bh_multianim_MacroManimParser.isKeyword(s3,"joint")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 						joint = this.parseStringOrReference();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
 						offset = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					} else {
-						var s3 = _g20;
-						if(bh_multianim_MacroManimParser.isKeyword(s3,"ground")) {
+						var s4 = _g20;
+						if(bh_multianim_MacroManimParser.isKeyword(s4,"ground")) {
 							this.advance();
 							onGround = true;
 							offset = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
@@ -6846,7 +6849,7 @@ bh_multianim_MacroManimParser.prototype = {
 		return def;
 	}
 	,parseParticles3D: function(line) {
-		var def = { values : new haxe_ds_StringMap(), emit : "point", loop : true, relative : true, tiles : [], blendMode : null, colorStops : null, sizeCurve : null, velocityCurve : null, line : line};
+		var def = { values : new haxe_ds_StringMap(), emit : "point", loop : true, relative : true, tiles : [], blendMode : null, colorStops : null, sizeCurve : null, velocityCurve : null, fog : true, line : line};
 		var seen = [];
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
 			var keyAt = this.tokens[this.tpos];
@@ -6857,7 +6860,7 @@ bh_multianim_MacroManimParser.prototype = {
 				this.advance();
 				key = s.toLowerCase();
 			} else {
-				key = this.error("expected a line of a particles3d (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode" + "), got " + Std.string(this.tokens[this.tpos].type));
+				key = this.error("expected a line of a particles3d (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode, fog" + "), got " + Std.string(this.tokens[this.tpos].type));
 			}
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 			if(seen.indexOf(key) >= 0) {
@@ -6909,11 +6912,14 @@ bh_multianim_MacroManimParser.prototype = {
 					def.emit = shape;
 					def.values.h["emit"] = numbers;
 					break;
+				case "fog":
+					def.fog = this.parseBool();
+					break;
 				case "loop":
 					def.loop = this.parseBool();
 					break;
 				case "animationrepeat":case "animfile":case "animselector":case "attachto":case "bounds":case "externallydriven":case "forcefields":case "forwardangle":case "gravityangle":case "onbounce":case "ondeath":case "rotateauto":case "shutdown":case "spawncurve":case "speedincrease":case "subemitters":
-					this.errorAtLine(keyAt.line,keyAt.col,"particles3d: \"" + key + "\" is a 2D particles line that 3D pieces do not have yet (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode" + ")");
+					this.errorAtLine(keyAt.line,keyAt.col,"particles3d: \"" + key + "\" is a 2D particles line that 3D pieces do not have yet (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode, fog" + ")");
 					break;
 				case "relative":
 					def.relative = this.parseBool();
@@ -6928,7 +6934,7 @@ bh_multianim_MacroManimParser.prototype = {
 					def.velocityCurve = this.parseCurveNameOrEasing();
 					break;
 				default:
-					this.errorAtLine(keyAt.line,keyAt.col,"unknown line \"" + key + "\" in a particles3d (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode" + ")");
+					this.errorAtLine(keyAt.line,keyAt.col,"unknown line \"" + key + "\" in a particles3d (" + "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode, fog" + ")");
 				}
 			}
 			if(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
@@ -30111,6 +30117,7 @@ bh_multianim_MacroManimParser.MATERIAL_3D = (function($this) {
 	_g.h["alpha"] = "n";
 	_g.h["blend"] = "s";
 	_g.h["shadows"] = "b";
+	_g.h["fog"] = "b";
 	$r = _g;
 	return $r;
 }(this));
@@ -30124,6 +30131,7 @@ bh_multianim_MacroManimParser.TRAIL_3D = (function($this) {
 	_g.h["color"] = "c";
 	_g.h["alpha"] = "n";
 	_g.h["blend"] = "s";
+	_g.h["fog"] = "b";
 	$r = _g;
 	return $r;
 }(this));
@@ -30139,6 +30147,7 @@ bh_multianim_MacroManimParser.BEAM_3D = (function($this) {
 	_g.h["repeat"] = "n";
 	_g.h["every"] = "n";
 	_g.h["scroll"] = "n";
+	_g.h["fog"] = "b";
 	$r = _g;
 	return $r;
 }(this));
@@ -30306,7 +30315,7 @@ bh_multianim_MacroManimParser.EMIT_3D = (function($this) {
 	return $r;
 }(this));
 bh_multianim_MacroManimParser.EMIT_3D_SAID = "point, sphere(r), cone(degrees[, r]), box(x, y, z), ring(r)";
-bh_multianim_MacroManimParser.PARTICLES_3D_SAID = "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode";
+bh_multianim_MacroManimParser.PARTICLES_3D_SAID = "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode, fog";
 bh_multianim_MacroManimParser.conditionExpressionUses = "A condition that is an expression compares loop variables and numbers, with + - * / % div and parentheses, and is worked out once as each iteration is built: @($" + "b % 2 == 0), @($" + "c * 2 + 1 > 9)";
 bh_multianim_MacroManimParser.VIEW3D_SAID = "width, height, speed, clear";
 bh_multianim_MacroManimParser.MODEL3D_SAID = "size, pixelsPerUnit, turn, tilt, roll, pitch, look, pixels, pad, center, speed, color";

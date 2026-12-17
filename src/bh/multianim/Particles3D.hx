@@ -301,9 +301,9 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		parts.material.mainPass.depthWrite = false;
 		parts.material.mainPass.culling = None;
 		parts.material.shadows = false;
-		// a piece has its own colours: lit, it would be the ambient light's colour (it has no side to the
-		// sun), and fogged with the rest
+		// a piece has its own colours: lit, it would be the ambient light's colour (it has no side to the sun)
 		parts.material.mainPass.enableLights = false;
+		Look3D.FogMark3D.put(parts.material.mainPass, def.fog);
 
 		for (i in 0...count)
 			slots.push({piece: null, wait: firstWait(), born: 0});

@@ -2,7 +2,12 @@ package bh.multianim;
 
 import bh.multianim.MultiAnimParser;
 
-/** A `look`'s fog: what is far is mixed towards one colour, after the light. */
+/**
+	A `look`'s fog: what is far is mixed towards one colour, after the light and everything else a
+	material does. What is put over the picture another way goes another way (`forPass`): pieces that add
+	their light fade to nothing, for the fog's colour added would make them brighter, and ones that
+	darken what is behind them fade to darkening nothing.
+**/
 class Fog3D extends hxsl.Shader {
 	static var SRC = {
 		@global var camera:{
@@ -13,11 +18,145 @@ class Fog3D extends hxsl.Shader {
 		@param var color:Vec3;
 		@param var from:Float;
 		@param var range:Float;
+		/** The colour counts as much as the pixel is solid: for what is put over the picture with its own
+		 *  alpha already in its colour. */
+		@const var byAlpha:Bool;
 		function fragment() {
 			var far = clamp(((transformedPosition - camera.position).length() - from) / range, 0., 1.);
-			pixelColor.rgb = mix(pixelColor.rgb, color, far);
+			pixelColor.rgb = mix(pixelColor.rgb, byAlpha ? color * pixelColor.a : color, far);
 		}
 	};
+
+	// this fog for each other way of putting a pixel over the picture, made when one is first drawn
+	var others:Null<Array<Null<Fog3D>>> = null;
+
+	public function new() {
+		super();
+		// Heaps runs the lowest last: after what a line is coloured by (-100), too
+		setPriority(-1000);
+	}
+
+	/** The fog for what a pass draws, by how it is put over the picture: this one, or one at the same
+	 *  distances towards black (added light) or white (what multiplies). */
+	public function forPass(pass:h3d.mat.Pass):Fog3D {
+		return switch [pass.blendSrc, pass.blendDst] {
+			case [DstColor, OneMinusSrcAlpha]: other(0, 1, 1, 1, true);
+			case [DstColor, _]: other(1, 1, 1, 1, false);
+			case [One, OneMinusSrcAlpha]: other(2, color.r, color.g, color.b, true);
+			case [_, One] if (pass.blendOp == Min): other(1, 1, 1, 1, false);
+			case [_, One] | [_, OneMinusSrcColor]: other(3, 0, 0, 0, false);
+			default: this;
+		};
+	}
+
+	function other(at:Int, r:Float, g:Float, b:Float, byAlpha:Bool):Fog3D {
+		var all = others;
+		if (all == null) {
+			all = [null, null, null, null];
+			others = all;
+		}
+		var fog = all[at];
+		if (fog == null) {
+			fog = new Fog3D();
+			fog.byAlpha = byAlpha;
+			all[at] = fog;
+		}
+		fog.color.set(r, g, b);
+		fog.from = from;
+		fog.range = range;
+		return fog;
+	}
+}
+
+/**
+	On a material's pass, says whether a `look`'s fog is on it. With none, what is lit has the fog and
+	what is not lit has none: a sky or a sea a game draws itself, with lines of `h3d.scene.Graphics`,
+	stays as it is. What a `.manim` file makes is marked by the engine (a beam, a trail, particles, an
+	`unlit` material, an outline have the fog; `fog: no` takes it off); a game marks its own with
+	`FogMark3D.put(mesh.material.mainPass, true)`. It does nothing to what is drawn by itself.
+**/
+class FogMark3D extends hxsl.Shader {
+	static var SRC = {};
+
+	public var takes = true;
+
+	override function clone():hxsl.Shader {
+		final copy = new FogMark3D();
+		copy.takes = takes;
+		return copy;
+	}
+
+	/** The fog on a pass (true), kept off it (false), or as it is with no mark (null). */
+	public static function put(pass:h3d.mat.Pass, takes:Null<Bool>):Void {
+		final had = pass.getShader(FogMark3D);
+		if (takes == null) {
+			if (had != null)
+				pass.removeShader(had);
+			return;
+		}
+		final mark = had != null ? had : pass.addShader(new FogMark3D());
+		mark.takes = takes;
+	}
+
+	/** What a mark of the pass's own says, null with none. */
+	public static function of(pass:h3d.mat.Pass):Null<Bool> {
+		final mark = pass.getShader(FogMark3D);
+		return mark != null ? mark.takes : null;
+	}
+
+	/** The fog on every material of an object that is not lit, as a model's file may say. */
+	public static function putOnUnlit(object:h3d.scene.Object):Void {
+		for (m in object.getMaterials())
+			if (!m.mainPass.enableLights)
+				put(m.mainPass, true);
+	}
+
+	/** What the mark among these shaders says, or `otherwise` with none. */
+	public static function says(shaders:Null<hxsl.ShaderList>, otherwise:Bool):Bool {
+		var at = shaders;
+		while (at != null) {
+			final mark = Std.downcast(at.s, FogMark3D);
+			if (mark != null)
+				return mark.takes;
+			at = at.next;
+		}
+		return otherwise;
+	}
+}
+
+/** Heaps' own drawing of a scene's materials, with a look's fog put on those that are not lit and are
+ *  marked for it (`FogMark3D`); what is lit has it from `LookLights3D`. In a scene from the first look
+ *  with fog on. */
+class LookOutput3D extends h3d.pass.Output {
+	override function processShaders(p:h3d.pass.PassObject, shaders:hxsl.ShaderList):hxsl.ShaderList {
+		final all = super.processShaders(p, shaders);
+		final lights = Std.downcast(ctx.lightSystem, LookLights3D);
+		final fog = lights != null ? lights.fog : null;
+		if (fog == null)
+			return all;
+		if (p.pass.enableLights) {
+			lights.drawing = p.pass;
+			return all;
+		}
+		return FogMark3D.says(all, false) ? ctx.allocShaderList(fog.forPass(p.pass), all) : all;
+	}
+
+	/** Puts one in a scene whose renderer draws with Heaps' own. One a game gave its renderer is left:
+	 *  there what is not lit has no fog. */
+	public static function into(scene:h3d.scene.Scene):Void {
+		final renderer = scene.renderer;
+		@:privateAccess {
+			final was = renderer.defaultPass;
+			if (was == null || Type.getClass(was) != h3d.pass.Output || was.name != "default")
+				return;
+			final made = new LookOutput3D("default");
+			final at = renderer.allPasses.indexOf(was);
+			if (at >= 0)
+				renderer.allPasses[at] = made;
+			renderer.defaultPass = made;
+			was.dispose();
+		}
+	}
 }
 
 /** A `look`'s light from the sky and from the ground (`ambient: c, ground: c`): what faces up takes the
@@ -103,13 +242,21 @@ class LookLights3D extends h3d.scene.fwd.LightSystem {
 
 	public var skyLight:Null<SkyLight3D> = null;
 
+	/** The pass whose light is worked out next (`LookOutput3D` says): how it is put over the picture is
+	 *  how its fog goes. Null where a game's own renderer does not say: the fog's colour then. */
+	public var drawing:Null<h3d.mat.Pass> = null;
+
 	override function computeLight(obj:h3d.scene.Object, shaders:hxsl.ShaderList):hxsl.ShaderList {
 		var lit = super.computeLight(obj, shaders);
 		final s = skyLight;
 		if (s != null)
 			lit = ctx.allocShaderList(s, lit);
+		final pass = drawing;
+		drawing = null;
 		final f = fog;
-		return f != null ? ctx.allocShaderList(f, lit) : lit;
+		if (f == null || !FogMark3D.says(shaders, true))
+			return lit;
+		return ctx.allocShaderList(pass != null ? f.forPass(pass) : f, lit);
 	}
 }
 
@@ -187,8 +334,9 @@ private class LookMark3D extends h3d.scene.Object {
 	lights what faces up and what faces down differently; `soft` blurs the shadow's edge. A scene with
 	no line of a kind that holds keeps what it had: when a line stops holding, and when the look is
 	taken off, what the scene had before the look set it is put back. It is for
-	Heaps' forward renderer, and its fog is on what the lights are on (a material that is not lit, and a
-	line drawn with `h3d.scene.Graphics`, stay as they are).
+	Heaps' forward renderer. Its fog is on what the lights are on and on what a `.manim` file draws with no
+	light (particles, beams, trails, an `unlit` material), each but for its `fog: no`; what a game draws
+	with no light itself (a sky, a sea, `h3d.scene.Graphics`) stays as it is until `FogMark3D` marks it.
 **/
 @:access(bh.multianim.MultiAnimBuilder)
 class Look3D extends Block3D {
@@ -561,6 +709,7 @@ class Look3D extends Block3D {
 			shader.from = mist.from;
 			shader.range = mist.to - mist.from;
 			lights.fog = shader;
+			LookOutput3D.into(scene);
 		} else if (held.fog != null) {
 			if (lights.fog == held.fog)
 				lights.fog = null;

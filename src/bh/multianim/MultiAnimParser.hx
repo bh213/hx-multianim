@@ -2032,6 +2032,8 @@ typedef Particles3DDef = {
 	colorStops:Null<Array<ParticleColorStop>>,
 	sizeCurve:Null<ParticleCurveRef>,
 	velocityCurve:Null<ParticleCurveRef>,
+	/** `fog: no`: the pieces are seen through a look's fog. */
+	fog:Bool,
 	line:Int,
 };
 
@@ -2060,11 +2062,11 @@ typedef Programmable3DDef = {
 	parameters:ParametersDefinitions,
 	paramOrder:Array<String>,
 	/** `model: "file"`: the model's file, given to the loader as written. For a shape, the shape as
-	 *  written (`box(1, 1, 1)`), for messages. */
+	 *  written (`box(1, 1, 1)`; `box` when a size is worked out), for messages. */
 	model:String,
 	/** `model: box(1, 1, 1), color: #C08040`: a shape with no file in place of a model's (`Shapes3D`);
-	 *  its sizes are plain numbers, the colour may be a parameter's. Null: a file. */
-	shape:Null<{kind:String, sizes:Array<Float>, color:Null<ReferenceableValue>}>,
+	 *  its sizes and its colour may use the parameters. Null: a file. */
+	shape:Null<{kind:String, sizes:Array<ReferenceableValue>, color:Null<ReferenceableValue>}>,
 	/** `clips: "file"`: another model file whose animations are played on this one (a rig's clips kept
 	 *  in one file for every model of the rig); null, the model's own. */
 	clips:Null<String>,

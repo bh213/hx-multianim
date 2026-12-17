@@ -2260,17 +2260,17 @@ class MacroManimParser {
 	public static final SHADERS_3D:Map<String, Array<String>> = ["tint" => ["color"], "flash" => ["color", "amount"], "outline" => ["color", "size"]];
 
 	/** A `material` line's arguments, each with its kind (`parseSettings3D`). */
-	public static final MATERIAL_3D:Map<String, String> = ["color" => "c", "texture" => "t", "unlit" => "b", "alpha" => "n", "blend" => "s", "shadows" => "b"];
+	public static final MATERIAL_3D:Map<String, String> = ["color" => "c", "texture" => "t", "unlit" => "b", "alpha" => "n", "blend" => "s", "shadows" => "b", "fog" => "b"];
 
 	public static final BLENDS_3D = ["none", "alpha", "add"];
 
 	/** A `trail` line's arguments. */
-	public static final TRAIL_3D:Map<String, String> = ["duration" => "n", "width" => "n", "end" => "n", "color" => "c", "alpha" => "n", "blend" => "s"];
+	public static final TRAIL_3D:Map<String, String> = ["duration" => "n", "width" => "n", "end" => "n", "color" => "c", "alpha" => "n", "blend" => "s", "fog" => "b"];
 
 	/** A `beam` line's arguments. */
 	public static final BEAM_3D:Map<String, String> = [
 		"pixelwidth" => "n", "color" => "c", "alpha" => "n", "blend" => "s", "fullsizeat" => "n",
-		"texture" => "s", "repeat" => "n", "every" => "n", "scroll" => "n"
+		"texture" => "s", "repeat" => "n", "every" => "n", "scroll" => "n", "fog" => "b"
 	];
 
 	/** A `pin` line's arguments, after what is pinned. */
@@ -2379,17 +2379,12 @@ class MacroManimParser {
 						// model: box(1, 1, 1), color: #C08040
 						final shapeKind = expectIdentifierOrString().toLowerCase();
 						expect(TOpen);
-						final sizes:Array<Float> = [];
+						final sizes:Array<ReferenceableValue> = [];
 						final shapeTakes = 'model: $shapeKind takes $shapeArity ' + (shapeArity == 1 ? "number" : "numbers") + ' ($SHAPES_3D_SAID)';
 						for (i in 0...shapeArity) {
 							if (i > 0 && !match(TComma))
 								errorAtLine(shapeAt.line, shapeAt.col, shapeTakes);
-							sizes.push(switch (parseFloatOrReference()) {
-								case RVFloat(f): f;
-								case RVInteger(n): n;
-								default: errorAtLine(shapeAt.line, shapeAt.col,
-										'model: a shape\'s sizes are plain numbers, for the model is the whole thing\'s; scale: takes a parameter');
-							});
+							sizes.push(parseFloatOrReference());
 						}
 						if (!match(TClosed))
 							errorAtLine(shapeAt.line, shapeAt.col, shapeTakes);
@@ -2399,7 +2394,15 @@ class MacroManimParser {
 							expect(TColon);
 							shapeColor = parseColorOrReference();
 						}
-						def.model = shapeKind + "(" + sizes.join(", ") + ")";
+						final written:Array<String> = [];
+						for (s in sizes) {
+							switch (s) {
+								case RVFloat(f): written.push(Std.string(f));
+								case RVInteger(n): written.push(Std.string(n));
+								default:
+							}
+						}
+						def.model = written.length == sizes.length ? shapeKind + "(" + written.join(", ") + ")" : shapeKind;
 						def.shape = {kind: shapeKind, sizes: sizes, color: shapeColor};
 					} else {
 						def.model = expectIdentifierOrString();
@@ -3137,7 +3140,7 @@ class MacroManimParser {
 
 	static inline final EMIT_3D_SAID = "point, sphere(r), cone(degrees[, r]), box(x, y, z), ring(r)";
 
-	static inline final PARTICLES_3D_SAID = "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode";
+	static inline final PARTICLES_3D_SAID = "count, loop, relative, maxLife, lifeRandom, size, sizeRandom, sizeCurve, speed, speedRandom, velocityCurve, drag, direction, gravity, emit, emitSync, emitDelay, fadeIn, fadeOut, fadePower, rotationInitial, rotationSpeed, rotationSpeedRandom, colorStops, tiles, blendMode, fog";
 
 	/** The body of `#name particles3d { … }`, after its `{`. */
 	function parseParticles3D(line:Int):Particles3DDef {
@@ -3151,6 +3154,7 @@ class MacroManimParser {
 			colorStops: null,
 			sizeCurve: null,
 			velocityCurve: null,
+			fog: true,
 			line: line,
 		};
 		final seen:Array<String> = [];
@@ -3177,6 +3181,7 @@ class MacroManimParser {
 			} else switch (key) {
 				case "loop": def.loop = parseBool();
 				case "relative": def.relative = parseBool();
+				case "fog": def.fog = parseBool();
 				case "tiles": def.tiles = parseTileSources();
 				case "blendmode":
 					final bm = tryParseBlendMode();

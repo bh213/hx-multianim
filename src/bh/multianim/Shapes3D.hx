@@ -37,7 +37,7 @@ class Shapes3D {
 		if (sizes.length != arity)
 			return kind + ' takes ' + arity + (arity == 1 ? ' number' : ' numbers') + ' (' + MacroManimParser.SHAPES_3D_SAID + ')';
 		for (s in sizes)
-			if (!(s > 0))
+			if (!(s > 0) || !Math.isFinite(s))
 				return kind + '(' + sizes.join(", ") + ') is not a size (numbers over 0)';
 		if (kind == "capsule" && sizes[1] < sizes[0] * 2)
 			return 'capsule(' + sizes.join(", ") + '): its height is with both round ends, so at least twice its radius';
@@ -121,14 +121,15 @@ class Shapes3D {
 		return mesh;
 	}
 
-	/** A shape as a model: what `model: box(1, 1, 1)` is to a `programmable3d`. It has no animation. */
-	public static function model(kind:String, sizes:Array<Float>):Model3D {
-		// refused here, where the file is read, and not at the first thing made of it
-		primitive(kind, sizes);
-		return new Model3D(kind + "(" + sizes.join(", ") + ")", () -> {
+	/** A shape as a model: what `model: box(1, 1, 1)` is to a `programmable3d`, by the name messages call
+	 *  it. It has no animation, and no size of its own: the thing gives its mesh one (`primitive`) each
+	 *  time its lines are read. */
+	public static function model(kind:String, name:String):Model3D {
+		return new Model3D(name, () -> {
 			final root = new h3d.scene.Object();
 			root.name = kind;
-			make(kind, sizes, null, root);
+			// any size: it is never drawn with it
+			make(kind, [0.5, 1.0, 1.0].slice(0, MacroManimParser.SHAPES_3D.get(kind)), null, root);
 			return root;
 		}, n -> null, () -> []);
 	}

@@ -51,6 +51,7 @@ class TestApp extends VisualTestApp {
 		runner.addCase(new bh.test.examples.TilemapTest());
 		runner.addCase(new bh.test.examples.Programmable3DTest());
 		runner.addCase(new bh.test.examples.Scene3DTest());
+		runner.addCase(new bh.test.examples.Fog3DTest());
 		runner.addCase(new bh.test.examples.Scene3DCodegenTest());
 		runner.addCase(new bh.test.examples.Model3DElementTest());
 		runner.addCase(new bh.test.examples.Motion3DTest());

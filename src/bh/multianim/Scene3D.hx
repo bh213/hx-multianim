@@ -356,7 +356,11 @@ class Scene3D extends Block3D {
 		switch what {
 			case A3Model(file, _):
 				final fileName = builder.resolveAsString(file);
-				return put("model:" + fileName, () -> builder.resourceLoader.loadModel(fileName).makeObject());
+				return put("model:" + fileName, () -> {
+					final made = builder.resourceLoader.loadModel(fileName).makeObject();
+					Look3D.FogMark3D.putOnUnlit(made);
+					return made;
+				});
 
 			case A3Shape(kind, sizes, color):
 				final numbers = [for (s in sizes) number(s)];

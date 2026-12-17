@@ -1418,4 +1418,11 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	// One 3D thing at a size in pixels, in a generated screen (Scene3DCodegenTest)
 	@:manim("test/examples/218-scene3d/scene3d.manim", "modelPage")
 	public var modelPage;
+
+	// A shape sized by parameters, in a page that gives them, and a thing of an import (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "plank")
+	public var scenePlank;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "plankPage")
+	public var plankPage;
 }

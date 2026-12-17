@@ -64,6 +64,32 @@ class Pin3D {
 	}
 }
 
+/** What `shader outline(color: c, size: n)` draws the back of a model with: one colour, `size` units larger.
+ *  As Heaps' `Outline`, but its colour is the pixel's and not yet the picture's, so a look's fog is on it.
+ *  It runs after what the material it goes round brings (the sun's shadow), so it is that colour there too,
+ *  and before the fog. */
+class Outline3D extends hxsl.Shader {
+	static var SRC = {
+		@param var size:Float;
+		@param var color:Vec4;
+		var transformedPosition:Vec3;
+		var transformedNormal:Vec3;
+		var pixelColor:Vec4;
+		function __init__vertex() {
+			transformedPosition += transformedNormal * size;
+		}
+		function fragment() {
+			pixelColor = color;
+		}
+	};
+
+	public function new() {
+		super();
+		// Heaps' own go down to -100, the fog is at -1000; the lowest runs last
+		setPriority(-500);
+	}
+}
+
 /**
 	A `beam` line of a `programmable3d` that holds, or a beam of a game's own: a straight line between
 	two places, so many pixels wide, not lit. `set` gives its two ends in the space of what it is in.
@@ -82,6 +108,9 @@ class Beam3D extends h3d.scene.Graphics {
 	/** A picture laid along the beam, facing the camera, tinted by `color` and `alpha`; null (as given):
 	 *  a plain line. A picture file of its own, not a piece of a sheet: it is repeated along the beam. */
 	public var texture(default, set):Null<h3d.mat.Texture> = null;
+
+	/** Whether a look's fog is on it (as given); false: it is seen through the fog. */
+	public var fog(default, set):Bool = true;
 
 	/** How many times the picture lies along the beam (1 as given). */
 	public var repeat = 1.0;
@@ -109,6 +138,16 @@ class Beam3D extends h3d.scene.Graphics {
 	public function new(?parent:h3d.scene.Object) {
 		super(parent);
 		material.mainPass.depthWrite = false;
+		Look3D.FogMark3D.put(material.mainPass, fog);
+	}
+
+	function set_fog(on:Bool):Bool {
+		fog = on;
+		Look3D.FogMark3D.put(material.mainPass, on);
+		final picture = ribbon;
+		if (picture != null)
+			Look3D.FogMark3D.put(picture.material.mainPass, on);
+		return on;
 	}
 
 	public function set(x1:Float, y1:Float, z1:Float, x2:Float, y2:Float, z2:Float):Void {
@@ -153,6 +192,7 @@ class Beam3D extends h3d.scene.Graphics {
 		made.material.mainPass.depthWrite = false;
 		made.material.mainPass.enableLights = false;
 		made.material.shadows = false;
+		Look3D.FogMark3D.put(made.material.mainPass, fog);
 		final uv = new h3d.shader.UVDelta();
 		made.material.mainPass.addShader(uv);
 		made.visible = false;
@@ -722,9 +762,9 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	final skins = new haxe.ds.ObjectMap<h3d.scene.Skin, Posed3D>();
 	final rebuildListeners:Array<Void -> Void> = [];
 	/** The model's materials as its file made them: what stands again when no `material` line holds. */
-	final originals:Array<{m:h3d.mat.Material, color:h3d.Vector4, texture:Null<h3d.mat.Texture>, blend:h3d.mat.BlendMode, lights:Bool, casts:Bool, receives:Bool}> = [];
+	final originals:Array<{m:h3d.mat.Material, color:h3d.Vector4, texture:Null<h3d.mat.Texture>, blend:h3d.mat.BlendMode, lights:Bool, casts:Bool, receives:Bool, fog:Null<Bool>, mark:Null<Bool>}> = [];
 	/** `shader outline`'s pass on each material it is on. */
-	final outlines:Array<{m:h3d.mat.Material, pass:h3d.mat.Pass, shader:h3d.shader.Outline}> = [];
+	final outlines:Array<{m:h3d.mat.Material, pass:h3d.mat.Pass, shader:Outline3D}> = [];
 	/** What the `pin`, `particles`, `trail` and `beam` lines that hold now have made, by the line's place in the block. */
 	final pinned:Map<Int, Pin3D> = [];
 	/** The pins in the order written: listed once, and again when a pin line starts or stops holding. */
@@ -743,6 +783,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	/** The textures `texture: drawn(…)` drew, by the line's place in the block. */
 	final drawnTextures:Map<Int, {key:String, texture:h3d.mat.Texture}> = [];
 	var outlineSaid:Null<{color:h3d.Vector, size:Float}> = null;
+	/** The sizes the model has now, when it is a shape. */
+	var shapeSize:Null<String> = null;
 	/** Out of its scene (or disposed) since it last drew: nothing is drawn; and a line waits to be. */
 	var drawnFreed = false;
 
@@ -769,12 +811,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	 *  what is refused whether its line holds or not. */
 	function setup():Void {
 		final shape = def.shape;
-		final source = if (shape != null) {
-			final why = Shapes3D.refused(shape.kind, shape.sizes);
-			if (why != null)
-				throw fail(def.line, 'model: ' + why);
-			Shapes3D.model(shape.kind, shape.sizes);
-		} else builder.resourceLoader.loadModel(def.model);
+		final source = shape != null ? Shapes3D.model(shape.kind, def.model) : builder.resourceLoader.loadModel(def.model);
 		final clips = def.clips;
 		clipSource = clips != null ? builder.resourceLoader.loadModel(clips) : source;
 		clipLengths.clear();
@@ -788,6 +825,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				texture: m.texture,
 				blend: m.blendMode,
 				lights: m.mainPass.enableLights,
+				fog: null,
+				mark: null,
 				casts: m.castShadows,
 				receives: m.receiveShadows
 			});
@@ -982,6 +1021,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			p.follow = null;
 		grounded.resize(0);
 		model.remove();
+		shapeSize = null;
 		items.clear();
 		joints.clear();
 		originals.resize(0);
@@ -1330,12 +1370,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				}
 			}
 			final own = try mesh.primitive.getBounds() catch (e:Dynamic) null;
-			if (own != null && !own.isEmpty()) {
-				final box = own.clone();
-				box.transform(mesh.getAbsPos());
-				box.transform(inv);
-				all.add(box);
-			}
+			if (own != null && !own.isEmpty())
+				all.add(placed(own, mesh.getAbsPos(), inv));
 		});
 		return all;
 	}
@@ -1360,6 +1396,16 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			meshesUnder(child, each);
 	}
 
+	/** The box round a mesh's own box where `inv` leads to from its place in the world. The two in one go:
+	 *  a box taken in the world first is the larger the more the thing is turned. */
+	static function placed(own:h3d.col.Bounds, at:h3d.Matrix, inv:h3d.Matrix):h3d.col.Bounds {
+		final m = new h3d.Matrix();
+		m.multiply3x4(at, inv);
+		final box = own.clone();
+		box.transform(m);
+		return box;
+	}
+
 	/** Adds the box of a mesh, in the space `inv` leads to. Not through Heaps' `getBounds`: a skinned
 	 *  mesh answers that from the reach of each joint as Heaps works it out, which is as large as the
 	 *  world for a skeleton with joints that move no vertex (the control bones of a rig). */
@@ -1368,12 +1414,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		if (skin != null && addReach(skin, into, inv))
 			return;
 		final own = try mesh.primitive.getBounds() catch (e:Dynamic) null;
-		if (own != null && !own.isEmpty()) {
-			final box = own.clone();
-			box.transform(mesh.getAbsPos());
-			box.transform(inv);
-			into.add(box);
-		}
+		if (own != null && !own.isEmpty())
+			into.add(placed(own, mesh.getAbsPos(), inv));
 	}
 
 	/** Adds the box round a skinned mesh as its joints hold it now: what each joint moves, where the
@@ -1843,6 +1885,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		grounded.resize(0);
 		groundedAsWritten = true;
 
+		final shape = def.shape;
+		if (shape != null)
+			fitShape(shape.kind, shape.sizes);
+
 		// the file's own materials, then the shape's colour, then what the material lines that hold say
 		for (o in originals) {
 			final m = o.m;
@@ -1852,10 +1898,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			if (m.blendMode != o.blend)
 				m.blendMode = o.blend;
 			m.mainPass.enableLights = o.lights;
+			o.fog = null;
 			m.castShadows = o.casts;
 			m.receiveShadows = o.receives;
 		}
-		final shape = def.shape;
 		final shapeColor = shape != null ? shape.color : null;
 		if (shapeColor != null) {
 			final c = builder.resolveAsColorInteger(shapeColor);
@@ -2051,6 +2097,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			}
 		}
 		// once every line is read: what an attach line after the shader's brings is outlined too
+		putFog();
 		putOutline();
 
 		checkEvents(clips);
@@ -2143,6 +2190,19 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		}
 	}
 
+	/** The fog as the `material` lines that hold say. What is lit has it with no mark, what is not lit by one.
+	 *  A mark that is not the one put here last is a game's: it stays until a line says `fog:`. */
+	function putFog():Void {
+		for (o in originals) {
+			final pass = o.m.mainPass;
+			if (o.fog == null && Look3D.FogMark3D.of(pass) != o.mark)
+				continue;
+			final on = o.fog != false;
+			o.mark = pass.enableLights && on ? null : on;
+			Look3D.FogMark3D.put(pass, o.mark);
+		}
+	}
+
 	/** The outline the lines that hold say, on every material it is for; none takes it off. */
 	function putOutline():Void {
 		final said = outlineSaid;
@@ -2168,7 +2228,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				final pass = new h3d.mat.Pass("default", null, m.mainPass);
 				pass.culling = Front;
 				pass.enableLights = false;
-				final outline = new h3d.shader.Outline();
+				final outline = new Outline3D();
 				pass.addShader(outline);
 				m.addPass(pass);
 				on = {m: m, pass: pass, shader: outline};
@@ -2176,8 +2236,27 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			}
 			on.shader.color.set(said.color.x, said.color.y, said.color.z, 1);
 			on.shader.size = said.size;
-			on.shader.distance = 0;
+			// in the fog as what it goes round is: a line round a thing that is gone in the fog would stand alone
+			final mark = Look3D.FogMark3D.of(m.mainPass);
+			Look3D.FogMark3D.put(on.pass, mark != null ? mark : m.mainPass.enableLights);
 		}
+	}
+
+	/** A thing that is a shape, at the size its block says now: the same mesh with another primitive, so its
+	 *  material and all that is on it, and all that is on the thing, stays. */
+	function fitShape(kind:String, sizes:Array<ReferenceableValue>):Void {
+		final numbers = [for (v in sizes) builder.resolveAsNumber(v)];
+		final why = Shapes3D.refused(kind, numbers);
+		if (why != null)
+			throw fail(def.line, 'model: ' + why);
+		final key = numbers.join(",");
+		if (key == shapeSize)
+			return;
+		// the shape's own mesh: a game may have put others under the model
+		final mesh = Std.downcast(model.getChildAt(0), h3d.scene.Mesh);
+		if (mesh != null)
+			mesh.primitive = Shapes3D.primitive(kind, numbers);
+		shapeSize = key;
 	}
 
 	/** The materials this thing's `shader` lines are on: its model's, and those of the models attached by
@@ -2209,6 +2288,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 					if (now != null)
 						now.object.remove();
 					p.addChild(made);
+					Look3D.FogMark3D.putOnUnlit(made);
 					final own = made.getMaterials();
 					for (shader in shaders)
 						for (m in own)
@@ -2349,6 +2429,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			throw fail(line.line, 'material: alpha ' + alpha + ' is not from 0 (not seen) to 1 (whole)');
 		final blend = blendSaid != null ? blendOf(builder.resolveAsString(blendSaid[0])) : null;
 		final unlit = unlitSaid != null && builder.resolveAsBool(unlitSaid[0]);
+		final fogSaid = args.get("fog");
+		final fog = fogSaid != null ? builder.resolveAsBool(fogSaid[0]) : true;
 		for (m in list) {
 			if (texture != null)
 				m.texture = texture;
@@ -2371,6 +2453,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			}
 			if (shadowsSaid != null)
 				m.shadows = builder.resolveAsBool(shadowsSaid[0]);
+			if (fogSaid != null)
+				for (o in originals)
+					if (o.m == m)
+						o.fog = fog;
 		}
 	}
 
@@ -2530,6 +2616,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		trail.material.color.a = hxd.Math.clamp(num("alpha", 1), 0, 1);
 		final blendSaid = args.get("blend");
 		trail.material.blendMode = blendSaid != null ? blendOf(builder.resolveAsString(blendSaid[0])) : Alpha;
+		final fogSaid = args.get("fog");
+		Look3D.FogMark3D.put(trail.material.mainPass, fogSaid == null || builder.resolveAsBool(fogSaid[0]));
 	}
 
 	/** A `beam` line that holds: a line from one point of the thing to another. */
@@ -2554,6 +2642,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		held.beam.alpha = alphaSaid != null ? hxd.Math.clamp(builder.resolveAsNumber(alphaSaid[0]), 0, 1) : 1.0;
 		final blendSaid = args.get("blend");
 		held.beam.material.blendMode = blendSaid != null ? blendOf(builder.resolveAsString(blendSaid[0])) : Alpha;
+		final fogSaid = args.get("fog");
+		held.beam.fog = fogSaid == null || builder.resolveAsBool(fogSaid[0]);
 		inline function num(name:String, fallback:Float):Float {
 			final v = args.get(name);
 			return v != null ? builder.resolveAsNumber(v[0]) : fallback;

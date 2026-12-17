@@ -411,7 +411,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.equals("192,208,224", rgb(sky.shader.below), "with no below said, the horizon's");
 		Assert.equals("510,256,128", rgb(sky.shader.sunColor), "the sun's colour, glow times as strong");
 		near(1, sky.shader.sunWay.z, "the sun is where its light comes from");
-		Assert.isFalse(sky.material.mainPass.enableLights, "the sky is not lit, so no fog is on it");
+		Assert.isFalse(sky.material.mainPass.enableLights, "the sky is not lit, and is not marked for the fog");
 		Assert.isFalse(sky.material.castShadows);
 
 		final lights = Std.downcast(s3d.lightSystem, LookLights3D);
@@ -1328,6 +1328,122 @@ class Scene3DTest extends BuilderTestBase {
 		view.dispose();
 	}
 
+	static inline final SIZED = "
+		#label programmable() { bitmap(generated(color(4, 4, #FFFFFF))): 0, 0 }
+		#hat programmable3d() { model: sphere(0.2) }
+		#block programmable3d(w:float=1, h:int=2, lit:bool=true, kind:[one, two]=one) {
+			model: box($w, 1, $h * 2), color: #C08040
+			material: unlit: yes
+			shader tint(color: #FF8080)
+			shader outline(color: #000000, size: 0.1)
+			point top: 0, 0, 2
+			attach top: hat()
+			pin top: label()
+			trail top: duration: 1
+			interactive(mesh, 'block')
+			interactive(bounds, 'all')
+		}
+		#pill programmable3d(r:float=0.5, tall:float=2) { model: capsule($r, $tall) }
+	";
+
+	@Test
+	public function testAShapesSizeFromAParameterIsChangedInPlace():Void {
+		final builder = builderOf(SIZED);
+		final block = builder.buildProgrammable3D("block", ["w" => 3]);
+		final s3d = drawnScene();
+		s3d.addChild(block);
+		block.setRotation(0, 0, 1);
+		final mesh:h3d.scene.Mesh = cast block.model.getChildAt(0);
+		near(3, mesh.primitive.getBounds().xSize, "built at the size given");
+		near(4, mesh.primitive.getBounds().zSize, "a size may be worked out");
+		final material = mesh.material, passes = material.getPasses().length;
+		final shaders = [for (s in material.mainPass.getShaders()) s];
+		final hat = block.attachments("top")[0];
+		final pin = block.pinsNow()[0].object;
+		final trail = @:privateAccess block.trails.iterator().next();
+		final takes = block.interactives()[0], model = block.model;
+		final was = mesh.primitive;
+
+		block.setParameter("w", 5);
+		Assert.isTrue(block.model == model && mesh == block.model.getChildAt(0), "the same mesh");
+		near(5, mesh.primitive.getBounds().xSize);
+		Assert.isTrue(mesh.primitive != was && was.refCount == 0, "and the size before is held by nothing");
+		Assert.equals(1, mesh.primitive.refCount);
+		Assert.isTrue(material == mesh.material && material.getPasses().length == passes, "its material, with its outline");
+		Assert.same(shaders.length, [for (s in material.mainPass.getShaders()) s].length, "what its shader lines put on it");
+		Assert.isFalse(material.mainPass.enableLights);
+		Assert.isTrue(hat == block.attachments("top")[0] && pin == block.pinsNow()[0].object, "what is attached and pinned");
+		Assert.isTrue(trail == @:privateAccess block.trails.iterator().next());
+		near(1, block.getRotationQuat().toEuler().z, "its turn");
+		// what takes the pointer is the shape as it is now
+		block.setRotation(0, 0, 0);
+		block.getAbsPos();
+		Assert.isTrue(takes == block.interactives()[0]);
+		near(7.5, takes.rayDistance(h3d.col.Ray.fromValues(10, 0, 0, -1, 0, 0)), "the face of a box 5 long");
+		near(2.5, block.interactives()[1].box.xMax, "and so is the box round it");
+		block.setParameter("w", 1);
+		near(9.5, takes.rayDistance(h3d.col.Ray.fromValues(10, 0, 0, -1, 0, 0)));
+		near(9.5, block.interactives()[1].rayDistance(h3d.col.Ray.fromValues(10, 0, 0, -1, 0, 0)));
+		// another parameter makes no shape again
+		final now = mesh.primitive;
+		block.setParameter("kind", "two");
+		Assert.isTrue(now == mesh.primitive);
+		// a hot reload reads the size again, with the parameters it was given
+		block.setParameter("w", 3);
+		block.reloadFrom(builderOf(StringTools.replace(SIZED, "box($w, 1,", "box($w + 1, 1,")));
+		near(4, (cast block.model.getChildAt(0) : h3d.scene.Mesh).primitive.getBounds().xSize);
+		block.remove();
+	}
+
+	@Test
+	public function testAShapesSizeThatIsNoneIsRefusedAndLeavesTheThing():Void {
+		final builder = builderOf(SIZED);
+		final block = builder.buildProgrammable3D("block");
+		final mesh:h3d.scene.Mesh = cast block.model.getChildAt(0);
+		for (bad in [0.0, -2.0, Math.POSITIVE_INFINITY, Math.NaN]) {
+			// what is no number at all is refused as a value before it is a size
+			Assert.stringContains(Math.isNaN(bad) ? "expected float" : "is not a size", errorOf(() -> block.setParameter("w", bad)), "" + bad);
+			near(1, mesh.primitive.getBounds().xSize, "as it was");
+			Assert.notEquals(bad, block.getParameter("w"));
+		}
+		block.setParameter("w", 2);
+		near(2, mesh.primitive.getBounds().xSize, "and goes on");
+		Assert.stringContains("is not a size", errorOf(() -> builder.buildProgrammable3D("block", ["w" => 0])));
+		final pill = builder.buildProgrammable3D("pill");
+		Assert.stringContains("twice its radius", errorOf(() -> pill.setParameter("r", 1.5)));
+		pill.setParameters(["r" => 1.5, "tall" => 4]);
+		near(4, (cast pill.model.getChildAt(0) : h3d.scene.Mesh).primitive.getBounds().zSize);
+		Assert.stringContains("takes no condition", parseError("#a programmable3d(b:bool=true) { @(b => true) model: box(1, 1, 1) }"));
+		Assert.stringContains("nope", parseError("#a programmable3d() { model: box(1, $nope, 1) }"));
+	}
+
+	@Test
+	public function testAShapesSizeIsTweenedWithNoShapeKeptForEveryValue():Void {
+		final builder = builderOf(SIZED);
+		final block = builder.buildProgrammable3D("block");
+		final s3d = drawnScene();
+		s3d.addChild(block);
+		final tweens = new bh.base.TweenManager();
+		tweens.tween3D(block, 2, [Parameter("w", 9), PlaceZ(3)]);
+		for (i in 0...200)
+			tweens.update(0.01);
+		near(9, (cast block.model.getChildAt(0) : h3d.scene.Mesh).primitive.getBounds().xSize);
+		near(3, block.z, "what else the tween does goes on as the size changes");
+		Assert.isTrue(@:privateAccess Shapes3D.count <= 65, "" + @:privateAccess Shapes3D.count);
+
+		// many of it: the size it was built with, and every one follows
+		final many = builder.buildMany3D("block", ["w" => 4]);
+		s3d.addChild(many);
+		many.add(0, 0, 0);
+		s3d.syncOnly(0);
+		near(4, @:privateAccess many.parts[0].batch.primitive.getBounds().xSize);
+		many.thing.setParameter("w", 6);
+		s3d.syncOnly(0);
+		near(6, @:privateAccess many.parts[0].batch.primitive.getBounds().xSize);
+		many.remove();
+		block.remove();
+	}
+
 	@Test
 	public function testAThingMadeOfAShape():Void {
 		final builder = builderOf(SET);
@@ -1349,7 +1465,6 @@ class Scene3DTest extends BuilderTestBase {
 		models.sort(Reflect.compare);
 		Assert.same(["barrel", "knight"], models, "a shape is no file; a scene's model is one: " + needs.models);
 
-		Assert.stringContains("plain numbers", parseError("#a programmable3d(s:float=1) { model: box(1, $s, 1) }"));
 		Assert.stringContains("box takes 3 numbers", parseError("#a programmable3d() { model: box(1, 2) }"));
 		Assert.stringContains("sphere takes 1 number", parseError("#a programmable3d() { model: sphere(1, 2) }"));
 		Assert.stringContains("at least twice its radius", errorOf(() -> builderOf("#a programmable3d() { model: capsule(1, 1) }").buildProgrammable3D("a")));
@@ -1583,7 +1698,7 @@ class Scene3DTest extends BuilderTestBase {
 		hero.setParameter("lined", true);
 		final passes = body.getPasses().filter(p -> p.name == "default");
 		Assert.equals(2, passes.length, "the model drawn once more");
-		final outline = passes[1].getShader(h3d.shader.Outline);
+		final outline = passes[1].getShader(bh.multianim.Programmable3D.Outline3D);
 		Assert.notNull(outline);
 		Assert.equals("255,208,96", Math.round(outline.color.x * 255) + "," + Math.round(outline.color.y * 255) + "," + Math.round(outline.color.z * 255));
 		near(0.05, outline.size);
@@ -1620,7 +1735,7 @@ class Scene3DTest extends BuilderTestBase {
 	@Test
 	public function testWhatAMaterialRefuses():Void {
 		Assert.stringContains("unknown blend \"glow\"", parseError("#a programmable3d() { model: 'a' material: blend: glow }"));
-		Assert.stringContains("expected alpha, blend, color, shadows, texture, unlit", parseError("#a programmable3d() { model: 'a' material: shiny: yes }"));
+		Assert.stringContains("expected alpha, blend, color, fog, shadows, texture, unlit", parseError("#a programmable3d() { model: 'a' material: shiny: yes }"));
 		Assert.stringContains("no mesh or material named \"Cape\"", errorOf(() -> builderOf("#a programmable3d() { model: 'knight' material 'Cape': color: #fff }").buildProgrammable3D("a")));
 		Assert.stringContains("Blade", errorOf(() -> builderOf("#a programmable3d() { model: 'knight' material 'Cape': color: #fff }").buildProgrammable3D("a")), "it lists what the model names");
 		Assert.stringContains("alpha 2", errorOf(() -> builderOf("#a programmable3d() { model: 'knight' material: alpha: 2 }").buildProgrammable3D("a")));
@@ -1948,7 +2063,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.equals(knight.point("hand"), first.parent, "on its point");
 		Assert.equals("sparks", first.particlesName);
 		final sparkMaterial = (@:privateAccess first.parts).material;
-		Assert.isFalse(sparkMaterial.mainPass.enableLights, "pieces have their own colours: no light, no fog");
+		Assert.isFalse(sparkMaterial.mainPass.enableLights, "pieces have their own colours: no light");
 		Assert.isFalse(sparkMaterial.castShadows);
 		knight.setParameter("swing", true);
 		Assert.equals(first, knight.particlesOn("hand")[0], "kept while its line holds");
@@ -2108,7 +2223,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("is not a particles3d", errorOf(() -> builderOf(SET).buildParticles3D("dusk")));
 		Assert.stringContains("particles: ", errorOf(() -> builderOf("#a programmable3d() { model: 'knight' point h: 0, 0, 0 particles h: nope }").buildProgrammable3D("a")));
 		Assert.stringContains("no point \"tip\"", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 beam h: tip }"));
-		Assert.stringContains("expected alpha, blend, color, duration, end, width", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 trail h: length: 2 }"));
+		Assert.stringContains("expected alpha, blend, color, duration, end, fog, width", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 trail h: length: 2 }"));
 		Assert.stringContains("buildParticles3D", errorOf(() -> builderOf(SPARKS).buildWithParameters("sparks", new Map())));
 	}
 
