@@ -1425,4 +1425,11 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/218-scene3d/scene3d.manim", "plankPage")
 	public var plankPage;
+
+	// Things of an import, in a scene and on a thing's point (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "carrier")
+	public var sceneCarrier;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "post")
+	public var scenePost;
 }

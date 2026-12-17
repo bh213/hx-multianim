@@ -142,3 +142,15 @@ paths {
     @(big => true) #block model3d(box(1, 2, 3), pixelsPerUnit: 4, color: $team, pixels: yes, center: yes): 80, 40
     #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
 }
+
+// Things of an import: one in a scene, one on a point (Scene3DCodegenTest)
+#carrier programmable3d(team:color=#3060C0) {
+    model: box(1, 1, 1)
+    point top: 0, 0, 1
+    attach top: external(kit), guard(team => $team)
+}
+
+#post scene(team:color=#3060C0) {
+    theirs: external(kit), guard(team => $team, tall => 3): 2, 0, 0
+    carrier: carrier(team => $team): 0, 0, 0
+}

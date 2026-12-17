@@ -1957,8 +1957,6 @@ enum NodeType {
 typedef Model3DDef = {
 	/** What is shown: a model by its file, a `programmable3d` of the file with its parameters, a shape. */
 	what:Attach3D,
-	/** `external(alias)`: the import the `programmable3d` is in, when it is not this file's. */
-	externalReference:Null<String>,
 	/** `size: n`: the pixels the thing's longest side is. One of `size` and `pixelsPerUnit` is needed. */
 	size:Null<ReferenceableValue>,
 	/** `pixelsPerUnit: n`: the pixels one unit of the thing is, in place of `size`. */
@@ -2006,7 +2004,7 @@ class Model3DTools {
 		final all:Array<ReferenceableValue> = [];
 		switch def.what {
 			case A3Model(file, _): all.push(file);
-			case A3Thing(_, args):
+			case A3Thing(_, args, _):
 				for (v in args) all.push(v);
 			case A3Shape(_, sizes, color):
 				for (v in sizes) all.push(v);
@@ -2192,8 +2190,9 @@ enum Attach3D {
 	/** `model("file")[, scale: n]`: a model from its own file, as it is. */
 	A3Model(file:ReferenceableValue, scale:Null<ReferenceableValue>);
 	/** `name(param => value, …)`: another `programmable3d` of the file, with the parameters it is given;
-	*  they are set on it again whenever the owner's are. */
-	A3Thing(name:String, args:Map<String, ReferenceableValue>);
+	*  they are set on it again whenever the owner's are. `externalReference` is the import it is in,
+	*  `external(alias), name(…)`; null for this file. */
+	A3Thing(name:String, args:Map<String, ReferenceableValue>, externalReference:Null<String>);
 	/** `box(1, 1, 2)`, `sphere(0.5)`, `cylinder(0.3, 2)`, `capsule(0.3, 1.8)` or `plane(4, 4)`, with
 	 *  `color: #C08040`: a shape with no file (`Shapes3D`), its middle on its place. */
 	A3Shape(kind:String, sizes:Array<ReferenceableValue>, color:Null<ReferenceableValue>);

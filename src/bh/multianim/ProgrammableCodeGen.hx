@@ -8809,7 +8809,7 @@ class ProgrammableCodeGen {
 			case A3Model(file, _):
 				final fileExpr = rvToExpr(file, true);
 				macro {kind: "model", name: $fileExpr};
-			case A3Thing(name, args):
+			case A3Thing(name, args, ext):
 				final names = [for (k in args.keys()) k];
 				names.sort(Reflect.compare);
 				final pairs:Array<Expr> = [];
@@ -8818,7 +8818,6 @@ class ProgrammableCodeGen {
 					pairs.push(macro $v{k} => ($valueExpr : Dynamic));
 				}
 				final argsExpr:Expr = pairs.length == 0 ? macro new Map<String, Dynamic>() : macro ($a{pairs} : Map<String, Dynamic>);
-				final ext = def.externalReference;
 				final extExpr:Expr = ext != null ? macro $v{ext} : macro (null : Null<String>);
 				macro {kind: "thing", name: $v{name}, args: $argsExpr, externalRef: $extExpr};
 			case A3Shape(kind, sizes, color):

@@ -11946,8 +11946,8 @@ class MultiAnimBuilder {
 			case A3Model(file, _): {kind: "model", name: resolveAsString(file)};
 			case A3Shape(kind, sizes, color):
 				{kind: "shape", name: kind, sizes: [for (s in sizes) resolveAsNumber(s)], color: color != null ? resolveAsColorInteger(color) : null};
-			case A3Thing(name, args):
-				final target = try importedBuilder(def.externalReference, node).getProgrammable3DDef(name) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+			case A3Thing(name, args, ext):
+				final target = try importedBuilder(ext, node).getProgrammable3DDef(name) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
 				final values = new Map<String, Dynamic>();
 				for (arg => value in args) {
 					final argDef = target.def.parameters.get(arg);
@@ -11956,7 +11956,7 @@ class MultiAnimBuilder {
 					// worked out here, among the programmable's parameters, and given as plain values
 					values.set(arg, resolveAsParameterType(value, argDef.type, node));
 				}
-				{kind: "thing", name: name, args: values, externalRef: def.externalReference};
+				{kind: "thing", name: name, args: values, externalRef: ext};
 		}
 		inline function number(v:Null<ReferenceableValue>):Null<Float>
 			return v != null ? resolveAsNumber(v) : null;

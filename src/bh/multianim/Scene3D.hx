@@ -17,10 +17,10 @@ import bh.multianim.MultiAnimParser;
 	}
 	```
 
-	A thing is a `programmable3d` with its parameters, a model by its file or a shape (`Shapes3D`), at
-	`x, y, z` (z up), turned `turn` degrees round z, `scale` times its size. A name before it
-	(`ground:`) is what `thing("ground")` finds it by. A thing is made when its line starts to hold and
-	kept while it does; a `programmable3d`'s parameters are given again whenever the scene's are set.
+	A thing is a `programmable3d` with its parameters (of an import: `external(kit), knight(anim => idle)`),
+	a model by its file or a shape (`Shapes3D`), at `x, y, z` (z up), turned `turn` degrees round z,
+	`scale` times its size. A name before it (`ground:`) is what `thing("ground")` finds it by. A thing
+	is made when its line starts to hold and kept while it does; a `programmable3d`'s parameters are given again whenever the scene's are set.
 
 	`along: round` after a place sends the thing along an `animatedPath` of the file from there
 	(`Ride3D`): `guard: knight(): 0, 0, 0, along: round, pathScale: 0.1, face: yes`. `pathScale` is the units of
@@ -73,9 +73,9 @@ class Scene3D extends Block3D {
 		root.name = name;
 		for (line in def.statements) {
 			switch line.kind {
-				case S3Place(_, A3Thing(thingName, args), _, _, _, _, _, _):
+				case S3Place(_, A3Thing(thingName, args, ext), _, _, _, _, _, _):
 					// refused when built, whether its line holds now or not
-					final target = try builder.getProgrammable3DDef(thingName) catch (e:BuilderError) throw fail(line.line, e.message);
+					final target = try builder.importedBuilder(ext).getProgrammable3DDef(thingName) catch (e:BuilderError) throw fail(line.line, e.message);
 					for (arg in args.keys())
 						if (!target.def.parameters.exists(arg))
 							throw fail(line.line, thingName + ': it has no parameter "' + arg + '"');
@@ -374,26 +374,29 @@ class Scene3D extends Block3D {
 					mesh.material.color.setColor(0xFF000000 | tone);
 				return object;
 
-			case A3Thing(thingName, args):
-				final target = builder.getProgrammable3DDef(thingName);
+			case A3Thing(thingName, args, ext):
+				final from = builder.importedBuilder(ext);
+				final key = "thing:" + (ext != null ? ext + "." : "") + thingName;
+				final thing = now != null && now.key == key ? now.thing : null;
+				// one that stands there is asked itself: its file may have been read again since this one's was
+				final defs = thing != null ? thing.def.parameters : from.getProgrammable3DDef(thingName).def.parameters;
 				final values = new Map<String, Dynamic>();
 				for (arg => value in args) {
-					final argDef = target.def.parameters.get(arg);
+					final argDef = defs.get(arg);
 					if (argDef == null)
 						throw fail(line.line, thingName + ': it has no parameter "' + arg + '"');
 					// worked out here, among the scene's parameters, and given as plain values
 					values.set(arg, builder.resolveAsParameterType(value, argDef.type, node));
 				}
-				final thing = now != null && now.key == "thing:" + thingName ? now.thing : null;
 				if (thing != null) {
 					thing.setParameters(values);
 					return thing;
 				}
-				final made = builder.buildProgrammable3D(thingName, values);
+				final made = from.buildProgrammable3D(thingName, values);
 				if (now != null)
 					now.object.remove();
 				root.addChild(made);
-				placed.set(index, {key: "thing:" + thingName, name: name, object: made, thing: made, turns: null});
+				placed.set(index, {key: key, name: name, object: made, thing: made, turns: null});
 				return made;
 		}
 	}

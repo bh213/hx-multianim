@@ -5894,11 +5894,12 @@ bh_multianim_MacroManimParser.prototype = {
 						break;
 					case 1:
 						var _g2 = what.args;
+						var _g3 = what.externalReference;
 						var name1 = what.name;
 						what = this.errorAtLine(optAt1.line,optAt1.col,"attach " + name1 + ": another programmable3d takes its parameters in the brackets, and nothing after them");
 						break;
 					case 2:
-						var _g3 = what.color;
+						var _g4 = what.color;
 						if(opt1 == "color") {
 							var sizes = what.sizes;
 							var kind = what.kind;
@@ -5987,9 +5988,9 @@ bh_multianim_MacroManimParser.prototype = {
 				var debug = false;
 				var metadata = null;
 				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-					var _g4 = this.tokens[this.tpos].type;
-					if(_g4._hx_index == 32) {
-						var d = _g4.s;
+					var _g5 = this.tokens[this.tpos].type;
+					if(_g5._hx_index == 32) {
+						var d = _g5.s;
 						if(bh_multianim_MacroManimParser.isKeyword(d,"debug")) {
 							this.advance();
 							debug = true;
@@ -6007,16 +6008,16 @@ bh_multianim_MacroManimParser.prototype = {
 				var place = bh_multianim_Place3D.P3Origin;
 				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
 					var placeAt = this.tokens[this.tpos];
-					var _g5 = this.tokens[this.tpos].type;
-					switch(_g5._hx_index) {
+					var _g6 = this.tokens[this.tpos].type;
+					switch(_g6._hx_index) {
 					case 32:
-						var _g6 = _g5.s;
+						var _g7 = _g6.s;
 						var pointName1 = this.expectIdentifierOrString();
 						place = bh_multianim_Place3D.P3Point(pointName1);
 						attaches.push({ point : pointName1, line : placeAt.line, col : placeAt.col, what : "interactive"});
 						break;
 					case 35:
-						var _g7 = _g5.s;
+						var _g8 = _g6.s;
 						var pointName2 = this.expectIdentifierOrString();
 						place = bh_multianim_Place3D.P3Point(pointName2);
 						attaches.push({ point : pointName2, line : placeAt.line, col : placeAt.col, what : "interactive"});
@@ -6039,14 +6040,14 @@ bh_multianim_MacroManimParser.prototype = {
 				break;
 			case "material":
 				var target = null;
-				var _g8 = this.tokens[this.tpos].type;
-				switch(_g8._hx_index) {
+				var _g9 = this.tokens[this.tpos].type;
+				switch(_g9._hx_index) {
 				case 34:
-					var _g9 = _g8.s;
+					var _g10 = _g9.s;
 					target = this.parseStringOrReference();
 					break;
 				case 35:
-					var _g10 = _g8.s;
+					var _g11 = _g9.s;
 					target = this.parseStringOrReference();
 					break;
 				default:
@@ -6072,14 +6073,14 @@ bh_multianim_MacroManimParser.prototype = {
 					}
 					var this1 = def.metadata;
 					var value;
-					var _g11 = this.tokens[this.tpos].type;
-					switch(_g11._hx_index) {
+					var _g12 = this.tokens[this.tpos].type;
+					switch(_g12._hx_index) {
 					case 33:
-						var _g12 = _g11.s;
+						var _g13 = _g12.s;
 						value = bh_multianim_Metadata3D.M3Color(this.parseColorOrReference());
 						break;
 					case 35:
-						var _g13 = _g11.s;
+						var _g14 = _g12.s;
 						value = bh_multianim_Metadata3D.M3String(this.parseStringOrReference());
 						break;
 					default:
@@ -6101,9 +6102,9 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 				var shapeAt1 = this.tokens[this.tpos];
 				var shapeArity;
-				var _g14 = this.tokens[this.tpos].type;
-				if(_g14._hx_index == 32) {
-					var s1 = _g14.s;
+				var _g15 = this.tokens[this.tpos].type;
+				if(_g15._hx_index == 32) {
+					var s1 = _g15.s;
 					shapeArity = this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 1 ? bh_multianim_MacroManimParser.SHAPES_3D.h[s1.toLowerCase()] : null;
 				} else {
 					shapeArity = null;
@@ -6113,10 +6114,10 @@ bh_multianim_MacroManimParser.prototype = {
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 					var sizes1 = [];
 					var shapeTakes = "model: " + shapeKind + " takes " + shapeArity + " " + (shapeArity == 1 ? "number" : "numbers") + (" (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + ")");
-					var _g15 = 0;
-					var _g16 = shapeArity;
-					while(_g15 < _g16) {
-						var i = _g15++;
+					var _g16 = 0;
+					var _g17 = shapeArity;
+					while(_g16 < _g17) {
+						var i = _g16++;
 						if(i > 0 && !this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 							this.errorAtLine(shapeAt1.line,shapeAt1.col,shapeTakes);
 						}
@@ -6132,10 +6133,10 @@ bh_multianim_MacroManimParser.prototype = {
 						shapeColor = this.parseColorOrReference();
 					}
 					var written = [];
-					var _g17 = 0;
-					while(_g17 < sizes1.length) {
-						var s2 = sizes1[_g17];
-						++_g17;
+					var _g18 = 0;
+					while(_g18 < sizes1.length) {
+						var s2 = sizes1[_g18];
+						++_g18;
 						switch(s2._hx_index) {
 						case 2:
 							var n = s2.i;
@@ -6165,10 +6166,10 @@ bh_multianim_MacroManimParser.prototype = {
 				var pointAt1 = this.tokens[this.tpos];
 				var pointName3 = this.expectIdentifierOrString();
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-				var _g18 = this.tokens[this.tpos].type;
+				var _g19 = this.tokens[this.tpos].type;
 				var kind1;
-				if(_g18._hx_index == 32) {
-					var name2 = _g18.s;
+				if(_g19._hx_index == 32) {
+					var name2 = _g19.s;
 					this.advance();
 					kind1 = bh_multianim_ReferenceableValue.RVString(name2);
 				} else {
@@ -6211,10 +6212,10 @@ bh_multianim_MacroManimParser.prototype = {
 				var z = null;
 				var offset = true;
 				var onGround = false;
-				var _g19 = this.tokens[this.tpos].type;
-				if(_g19._hx_index == 32) {
-					var _g20 = _g19.s;
-					var s3 = _g20;
+				var _g20 = this.tokens[this.tpos].type;
+				if(_g20._hx_index == 32) {
+					var _g21 = _g20.s;
+					var s3 = _g21;
 					if(bh_multianim_MacroManimParser.isKeyword(s3,"joint")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -6222,7 +6223,7 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
 						offset = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					} else {
-						var s4 = _g20;
+						var s4 = _g21;
 						if(bh_multianim_MacroManimParser.isKeyword(s4,"ground")) {
 							this.advance();
 							onGround = true;
@@ -6272,7 +6273,7 @@ bh_multianim_MacroManimParser.prototype = {
 					var kindAt1 = kindAt.line;
 					var kindAt2 = kindAt.col;
 					var inputs1 = "unknown 3D shader \"" + kind3 + "\" (";
-					var _g21 = [];
+					var _g22 = [];
 					var h = bh_multianim_MacroManimParser.SHADERS_3D.h;
 					var k_h = h;
 					var k_keys = Object.keys(h);
@@ -6280,9 +6281,9 @@ bh_multianim_MacroManimParser.prototype = {
 					var k_current = 0;
 					while(k_current < k_length) {
 						var k = k_keys[k_current++];
-						_g21.push(k);
+						_g22.push(k);
 					}
-					inputs = this.errorAtLine(kindAt1,kindAt2,inputs1 + _g21.join(", ") + ")");
+					inputs = this.errorAtLine(kindAt1,kindAt2,inputs1 + _g22.join(", ") + ")");
 				}
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 				var args1 = new haxe_ds_StringMap();
@@ -6321,14 +6322,14 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 						var numberAt = this.tokens[this.tpos];
 						var value2;
-						var _g22 = this.parseFloatOrReference();
-						switch(_g22._hx_index) {
+						var _g23 = this.parseFloatOrReference();
+						switch(_g23._hx_index) {
 						case 2:
-							var i1 = _g22.i;
+							var i1 = _g23.i;
 							value2 = i1;
 							break;
 						case 5:
-							var f1 = _g22.f;
+							var f1 = _g23.f;
 							value2 = f1;
 							break;
 						default:
@@ -6408,8 +6409,39 @@ bh_multianim_MacroManimParser.prototype = {
 		return def;
 	}
 	,parseWhat3D: function(context) {
+		var externalAt = this.tokens[this.tpos];
+		var _g = this.tokens[this.tpos].type;
+		if(_g._hx_index == 32) {
+			var s = _g.s;
+			if(bh_multianim_MacroManimParser.isKeyword(s,"external")) {
+				this.advance();
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
+				var alias = this.externalAlias();
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
+				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
+				var said = "" + context + ": external(" + alias + ") is for a programmable3d of that file, external(" + alias + "), name(param => value); a model's file and a shape need none";
+				var _g = this.tokens[this.tpos].type;
+				if(_g._hx_index == 32) {
+					var next = _g.s;
+					if(bh_multianim_MacroManimParser.isKeyword(next,"external")) {
+						this.errorAtLine(externalAt.line,externalAt.col,said);
+					}
+				} else {
+					this.errorAtLine(externalAt.line,externalAt.col,said);
+				}
+				var _g = this.parseWhat3D(context);
+				if(_g._hx_index == 1) {
+					var _g1 = _g.externalReference;
+					var name = _g.name;
+					var args = _g.args;
+					return bh_multianim_Attach3D.A3Thing(name,args,alias);
+				} else {
+					return this.errorAtLine(externalAt.line,externalAt.col,said);
+				}
+			}
+		}
 		var whatAt = this.tokens[this.tpos];
-		var expected = "" + context + ": expected model(\"file\"), a shape (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + ") or a programmable3d with its parameters, name(param => value)";
+		var expected = "" + context + ": expected model(\"file\"), a shape (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + ") or a programmable3d with its parameters, name(param => value) (of an import: external(alias), name(param => value))";
 		var what;
 		var _g = this.tokens[this.tpos].type;
 		if(_g._hx_index == 32) {
@@ -6445,7 +6477,7 @@ bh_multianim_MacroManimParser.prototype = {
 			}
 			return bh_multianim_Attach3D.A3Shape(what.toLowerCase(),sizes,null);
 		}
-		return bh_multianim_Attach3D.A3Thing(what,this.parseArgs3D("" + context + " " + what));
+		return bh_multianim_Attach3D.A3Thing(what,this.parseArgs3D("" + context + " " + what),null);
 	}
 	,parseArgs3D: function(context) {
 		var args = new haxe_ds_StringMap();
@@ -8569,18 +8601,6 @@ bh_multianim_MacroManimParser.prototype = {
 		if(this.tokens[this.tpos].type._hx_index == 2) {
 			this.errorAtLine(line,0,"model3d needs what it shows: " + "model3d(\"file.glb\", size: 96), model3d(name(param => value), size: 96) or model3d(box(1, 1, 1), size: 96)");
 		}
-		var extRef = null;
-		var _g = this.tokens[this.tpos].type;
-		if(_g._hx_index == 32) {
-			var s = _g.s;
-			if(bh_multianim_MacroManimParser.isKeyword(s,"external")) {
-				this.advance();
-				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
-				extRef = this.externalAlias();
-				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
-				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
-			}
-		}
 		if(this.isNamedParamNext()) {
 			this.errorAtLine(line,0,"model3d: what it shows comes first, with no word before it: " + "model3d(\"file.glb\", size: 96), model3d(name(param => value), size: 96) or model3d(box(1, 1, 1), size: 96)");
 		}
@@ -8591,14 +8611,6 @@ bh_multianim_MacroManimParser.prototype = {
 			what = this.parseWhat3D("model3d");
 		} else {
 			what = bh_multianim_Attach3D.A3Model(this.parseStringOrReference(),null);
-		}
-		if(extRef != null) {
-			if(what._hx_index == 1) {
-				var _g = what.name;
-				var _g = what.args;
-			} else {
-				this.errorAtLine(line,0,"model3d: external(" + extRef + ") is for a programmable3d of that file: model3d(external(" + extRef + "), name(param => value), size: 96); a model's file and a shape need none");
-			}
 		}
 		var said_h = Object.create(null);
 		while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TClosed)) {
@@ -8649,7 +8661,7 @@ bh_multianim_MacroManimParser.prototype = {
 		if(!Object.prototype.hasOwnProperty.call(said_h,"size") && !Object.prototype.hasOwnProperty.call(said_h,"pixelsPerUnit")) {
 			this.errorAtLine(line,0,"model3d needs its size in pixels: model3d(\"file.glb\", size: 96), or pixelsPerUnit: n for the pixels one of its units is");
 		}
-		return { what : what, size : said_h["size"], pixelsPerUnit : said_h["pixelsPerUnit"], turn : said_h["turn"], tilt : said_h["tilt"], roll : said_h["roll"], pitch : said_h["pitch"], look : said_h["look"], pixels : said_h["pixels"], pad : said_h["pad"], center : said_h["center"], speed : said_h["speed"], externalReference : extRef, line : line};
+		return { what : what, size : said_h["size"], pixelsPerUnit : said_h["pixelsPerUnit"], turn : said_h["turn"], tilt : said_h["tilt"], roll : said_h["roll"], pitch : said_h["pitch"], look : said_h["look"], pixels : said_h["pixels"], pad : said_h["pad"], center : said_h["center"], speed : said_h["speed"], line : line};
 	}
 	,parseExtList: function(pointName,line) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
@@ -21924,6 +21936,7 @@ bh_multianim_Model3DTools.values = function(def) {
 		break;
 	case 1:
 		var _g1 = _g.name;
+		var _g1 = _g.externalReference;
 		var args = _g.args;
 		var h = args.h;
 		var v_h = h;
@@ -22035,7 +22048,7 @@ var bh_multianim_Place3D = $hxEnums["bh.multianim.Place3D"] = { __ename__:true,_
 bh_multianim_Place3D.__constructs__ = [bh_multianim_Place3D.P3Origin,bh_multianim_Place3D.P3Point,bh_multianim_Place3D.P3At];
 var bh_multianim_Attach3D = $hxEnums["bh.multianim.Attach3D"] = { __ename__:true,__constructs__:null
 	,A3Model: ($_=function(file,scale) { return {_hx_index:0,file:file,scale:scale,__enum__:"bh.multianim.Attach3D",toString:$estr}; },$_._hx_name="A3Model",$_.__params__ = ["file","scale"],$_)
-	,A3Thing: ($_=function(name,args) { return {_hx_index:1,name:name,args:args,__enum__:"bh.multianim.Attach3D",toString:$estr}; },$_._hx_name="A3Thing",$_.__params__ = ["name","args"],$_)
+	,A3Thing: ($_=function(name,args,externalReference) { return {_hx_index:1,name:name,args:args,externalReference:externalReference,__enum__:"bh.multianim.Attach3D",toString:$estr}; },$_._hx_name="A3Thing",$_.__params__ = ["name","args","externalReference"],$_)
 	,A3Shape: ($_=function(kind,sizes,color) { return {_hx_index:2,kind:kind,sizes:sizes,color:color,__enum__:"bh.multianim.Attach3D",toString:$estr}; },$_._hx_name="A3Shape",$_.__params__ = ["kind","sizes","color"],$_)
 };
 bh_multianim_Attach3D.__constructs__ = [bh_multianim_Attach3D.A3Model,bh_multianim_Attach3D.A3Thing,bh_multianim_Attach3D.A3Shape];
@@ -30429,9 +30442,9 @@ bh_multianim_ManimKeywordInfo.elementDescriptions = (function($this) {
 	_g.h["EXTENSION"] = "An integration point a library installs (a skeletal animation, a video): ext name(file, input: value, …, size: w, h) — its inputs set in place when a $param changes, its settled outputs read as $name.out(\"output\") and $name.point(\"name\")";
 	_g.h["VIEW3D"] = "A 3D scene shown in a 2D screen, an element like any other (bh.ui.View3D): #backdrop view3d(\"menu\", width: 1280, height: 720): 0, 0 — the scene is a scene block of this file, or of an import with view3d(external(alias), \"menu\", …); speed: 0.5 slows its clock; the 2D behind shows where the scene's look draws no background or sky, and clear: no puts black there; a $param in any of them changes the view in place; from code result.getView3D(\"backdrop\")";
 	_g.h["MODEL3D"] = "One 3D thing shown in a 2D screen at a size in pixels, with no perspective and nothing behind it, an element like any other (bh.ui.ModelView3D): #plane model3d(\"planes/bomber.glb\", size: 96, tilt: 90, turn: $heading, roll: $bank): 200, 120 — what is shown is a model's file, a programmable3d of this file with its parameters, model3d(knight(anim => $state), size: 64), or of an import, model3d(external(kit), guard(), size: 64), or a shape, model3d(box(1, 1, 1), size: 32, color: #C08040); size is the pixels its longest side is, pixelsPerUnit: n the pixels one of its units is (several models at one scale); a programmable3d is measured as its block builds it with no parameter given, and among 2D things the element takes the square its size says; turn, pitch and roll turn the thing (round its up, its nose lifted, round its nose) and tilt raises the camera (0 level and from its side with its nose to the right, 90 from above), all degrees; look: name lights it with a look of the file, pixels: yes draws it at the screen's pixels for pixel art, pad: n leaves room round it, center: yes places it by its middle, speed: n runs its animations; the element's place is the thing's origin; a $param in any of them changes it in place; from code result.getModel3D(\"plane\")";
-	_g.h["PROGRAMMABLE3D"] = "A 3D thing made of one model, by parameters: #knight programmable3d(anim:[idle, walk]=idle) { model: \"chars/knight.hmd\"  animation walk: \"Walking_A\", loop: yes  play: $anim, blend: 0.15  @(weapon => sword) part \"1H_Sword\"  point hand: joint(\"handslot.r\")  @(weapon => axe) attach hand: model(\"items/axe.hmd\")  shader tint(color: $team)  interactive(mesh, \"knight\", autoStatus => \"status\")  sounds(fullWithin: 2, silentPast: 40) { step: \"fx.step\" } } (sounds { } plays an animation's events as a 2D thing's sounds; with (fullWithin:, silentPast:) they are heard from where the thing is) — built with builder.buildProgrammable3D(name, params) into a 3D scene";
+	_g.h["PROGRAMMABLE3D"] = "A 3D thing made of one model, by parameters: #knight programmable3d(anim:[idle, walk]=idle) { model: \"chars/knight.hmd\"  animation walk: \"Walking_A\", loop: yes  play: $anim, blend: 0.15  @(weapon => sword) part \"1H_Sword\"  point hand: joint(\"handslot.r\")  @(weapon => axe) attach hand: model(\"items/axe.hmd\")  attach back: external(kit), pack(team => $team)  shader tint(color: $team)  interactive(mesh, \"knight\", autoStatus => \"status\")  sounds(fullWithin: 2, silentPast: 40) { step: \"fx.step\" } } (sounds { } plays an animation's events as a 2D thing's sounds; with (fullWithin:, silentPast:) they are heard from where the thing is) — built with builder.buildProgrammable3D(name, params) into a 3D scene";
 	_g.h["PARTICLES3D"] = "3D pieces that face the camera, born, moved and faded by a recipe: #sparks particles3d { count: 40  loop: no  maxLife: 0.8  size: 0.12  speed: 3  emit: cone(25)  direction: 0, 0, 1  gravity: 0, 0, -9.8  fadeOut: 0.6  colorStops: 0.0 #FFFFFF, 1.0 #FF4020  blendMode: add } — emit is point, sphere(r), cone(degrees[, r]), box(x, y, z) or ring(r); on a thing: @(hit => true) particles hand: sparks; from code builder.buildParticles3D(name)";
-	_g.h["BLOCK3D"] = "What a 3D scene is lit with, seen through and holds, each a root block with parameters and @() before its lines: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048, soft: 4  ambient: #8C96A8, ground: #4A4438  sky: #3F7FD0, horizon: #C3D9EA  background: #9FC4E0  fog: #C3D9EA, from: 14, to: 46 } (sky: a sky from one colour overhead to another at the horizon, with the sun; ground: the light on what faces down; soft: how far a shadow's edge is blurred); #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye); #menu scene() { look: sky  camera: shot  ground: plane(40, 40): 0, 0, 0, color: #6E8A5C  hero: knight(anim => idle): 0, 0, 0, turn: 30  guard: knight(): 4, 0, 0, along: round, pathScale: 0.1, face: yes } (along: an animatedPath the thing goes along from its place, pathScale: the units of the world one unit of the path is, face: yes or climb; a camera takes along:, pathScale: and face: too) — built by builder.buildLook3D / buildCamera3D / buildScene3D, shown in a 2D screen by view3d(\"menu\", width: 1280, height: 720)";
+	_g.h["BLOCK3D"] = "What a 3D scene is lit with, seen through and holds, each a root block with parameters and @() before its lines: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048, soft: 4  ambient: #8C96A8, ground: #4A4438  sky: #3F7FD0, horizon: #C3D9EA  background: #9FC4E0  fog: #C3D9EA, from: 14, to: 46 } (sky: a sky from one colour overhead to another at the horizon, with the sun; ground: the light on what faces down; soft: how far a shadow's edge is blurred); #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye); #menu scene() { look: sky  camera: shot  ground: plane(40, 40): 0, 0, 0, color: #6E8A5C  hero: knight(anim => idle): 0, 0, 0, turn: 30  guard: knight(): 4, 0, 0, along: round, pathScale: 0.1, face: yes  theirs: external(kit), guard(): 8, 0, 0 } (external(alias): a programmable3d of an import; along: an animatedPath the thing goes along from its place, pathScale: the units of the world one unit of the path is, face: yes or climb; a camera takes along:, pathScale: and face: too) — built by builder.buildLook3D / buildCamera3D / buildScene3D, shown in a 2D screen by view3d(\"menu\", width: 1280, height: 720)";
 	_g.h["MUSIC"] = "Tracks of music played one at a time, by a screen's music => or from code: #music music { track title { file: \"music/title.mp3\", loop: yes } }";
 	$r = _g;
 	return $r;

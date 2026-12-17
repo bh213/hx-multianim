@@ -77,7 +77,7 @@ class Scene3DTest extends BuilderTestBase {
 		return root;
 	}
 
-	function builderOf(source:String, file:String = "test-scene3d"):MultiAnimBuilder {
+	function builderOf(source:String, file:String = "test-scene3d", ?imports:Map<String, String>):MultiAnimBuilder {
 		final loader = TestResourceLoader.createLoader(false);
 		loader.loadModelImpl = file -> switch file {
 			case "knight" | "barrel": new Model3D(file, () -> single(file), n -> null, () -> []);
@@ -89,7 +89,17 @@ class Scene3DTest extends BuilderTestBase {
 			case "piece.png": h2d.Tile.fromTexture(new h3d.mat.Texture(8, 4)).sub(0, 0, 4, 4);
 			default: tileOf(file);
 		};
-		return MultiAnimBuilder.load(byte.ByteData.ofString("version: 1.0\n" + StringTools.replace(source, "'", '"')), loader, file);
+		function read(text:String, name:String):MultiAnimBuilder
+			return MultiAnimBuilder.load(byte.ByteData.ofString("version: 1.0\n" + StringTools.replace(text, "'", '"')), loader, name);
+		if (imports != null) {
+			final files = imports;
+			final own = loader.loadMultiAnimImpl;
+			loader.loadMultiAnimImpl = name -> {
+				final text = files.get(name);
+				return text != null ? read(text, name) : own(name);
+			};
+		}
+		return read(source, file);
 	}
 
 	static function errorOf(f:Void -> Void):String {
@@ -864,6 +874,164 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("is not a camera", errorOf(() -> builderOf(SET + "#a scene() { camera: dusk }").buildScene3D("a")));
 		Assert.stringContains("is not a size", errorOf(() -> builderOf("#a scene(s:float=0) { sphere($s): 0, 0, 0 }").buildScene3D("a")));
 		Assert.stringContains("buildScene3D", errorOf(() -> builderOf(SET).buildWithParameters("menu", new Map())));
+	}
+
+	// ---- things of an import ----
+
+	static inline final KIT = "
+		#guard programmable3d(team:color=#C08040, deep:float=1, armed:bool=false) {
+			model: box(1, 2, $deep), color: $team
+			point hand: 1, 0, 0
+			@(armed => true) attach hand: sword(tone => $team)
+		}
+		#sword programmable3d(tone:color=#808080, size:float=1) {
+			model: box(0.1, 0.1, 1), color: $tone
+			scale: $size
+		}
+	";
+
+	/** A file of its own with another `guard`, beside what it takes from two imports. */
+	static inline final CAMP = "
+		import 'kit.manim' as 'kit'
+		import 'other.manim' as 'other'
+		#guard programmable3d(team:color=#FFFFFF) { model: box(5, 5, 5), color: $team }
+		#camp scene(team:color=#3060C0, armed:bool=false, second:bool=true) {
+			ours: guard(team => $team): 0, 0, 0
+			theirs: external(kit), guard(team => $team, armed => $armed): 3, 0, 0, turn: 90, scale: 2
+			@(second => true) external(other), guard(): 6, 0, 0
+		}
+		#hero programmable3d(team:color=#3060C0, weapon:[none, sword, ball]=none, long:float=2) {
+			model: 'knight'
+			point hand: 0, 1, 0
+			@(weapon => sword) attach hand: external(kit), sword(tone => $team, size => $long)
+			@(weapon => ball) attach hand: sphere(0.2)
+		}
+	";
+
+	static inline final OTHER = "#guard programmable3d() { model: sphere(1) }";
+
+	function camp():MultiAnimBuilder {
+		return builderOf(CAMP, "camp.manim", ["kit.manim" => KIT, "other.manim" => OTHER]);
+	}
+
+	static function tone(thing:Programmable3D):Int {
+		return thing.model.getMaterials()[0].color.toColor() & 0xFFFFFF;
+	}
+
+	@Test
+	public function testASceneStandsAThingOfAnImport():Void {
+		final scene = camp().buildScene3D("camp");
+		Assert.equals(3, scene.programmables().length);
+		final ours = scene.programmable("ours"), theirs = scene.programmable("theirs"), third = scene.programmables()[2];
+		near(5, Programmable3D.boxOf(ours).xSize, "the file's own guard");
+		Assert.equals("guard", theirs.programmableName);
+		Assert.equals("kit.manim", theirs.reloadSource(), "the import's, by the name of the file's own");
+		Assert.equals("other.manim", third.reloadSource(), "and another import's of that name");
+		Assert.equals(0x3060C0, tone(theirs), "given the scene's parameter");
+		near(3, theirs.x);
+		near(2, theirs.scaleX);
+		near(Math.PI / 2, theirs.getRotationQuat().toEuler().z, "its place takes what any thing's does");
+
+		scene.setParameter("team", 0x00FF00);
+		scene.setParameter("armed", true);
+		Assert.isTrue(theirs == scene.programmable("theirs"), "set in place");
+		Assert.equals(0x00FF00, tone(theirs));
+		final sword = Std.downcast(theirs.attachments("hand")[0], Programmable3D);
+		Assert.notNull(sword, "what the import's own lines name is found in the import");
+		Assert.equals(0x00FF00, tone(sword));
+
+		scene.setParameter("second", false);
+		Assert.isNull(third.parent, "taken out when its line no longer holds");
+		scene.setParameter("second", true);
+		Assert.equals("other.manim", scene.programmables()[2].reloadSource());
+	}
+
+	@Test
+	public function testAThingOfAnImportInAHand():Void {
+		final hero = camp().buildProgrammable3D("hero");
+		Assert.equals(0, hero.attachments("hand").length);
+		hero.setParameter("weapon", "sword");
+		final sword = Std.downcast(hero.attachments("hand")[0], Programmable3D);
+		Assert.notNull(sword);
+		Assert.equals("sword", sword.programmableName);
+		Assert.equals("kit.manim", sword.reloadSource());
+		Assert.isTrue(hero.point("hand") == sword.parent);
+		Assert.equals(0x3060C0, tone(sword), "its parameters are worked out among the owner's");
+		near(2, sword.model.scaleX);
+		hero.setParameter("team", 0x00FF00);
+		hero.setParameter("long", 3);
+		Assert.isTrue(sword == hero.attachments("hand")[0], "set in place");
+		Assert.equals(0x00FF00, tone(sword));
+		near(3, sword.model.scaleX);
+		hero.setParameter("weapon", "ball");
+		Assert.equals(1, hero.attachments("hand").length);
+		Assert.isNull(sword.parent);
+
+		// a thing may put on itself one of its own name from an import: it is not itself
+		final twin = builderOf("
+			import 'kit.manim' as 'kit'
+			#sword programmable3d() { model: 'knight' point tip: 0, 0, 1 attach tip: external(kit), sword() }
+		", "twin.manim", ["kit.manim" => KIT]).buildProgrammable3D("sword");
+		Assert.equals(1, twin.attachments("tip").length);
+	}
+
+	@Test
+	public function testWhatAThingOfAnImportRefuses():Void {
+		function scene(line:String):String
+			return "import 'kit.manim' as 'kit' #a scene(on:bool=false) { @(on => true) " + line + ": 0, 0, 0 }";
+		function hand(what:String):String
+			return "import 'kit.manim' as 'kit' #a programmable3d(on:bool=false) { model: box(1, 1, 1) point h: 0, 0, 0 @(on => true) attach h: " + what + " }";
+		final files = ["kit.manim" => KIT];
+		// when read
+		for (text in [scene("external(kit), model('barrel')"), scene("external(kit), box(1, 1, 1)"), scene("external(kit), 'barrel'"),
+			scene("external(kit), external(kit), guard()"), hand("external(kit), model('axe')"), hand("external(kit), sphere(1)")])
+			Assert.stringContains("external(kit) is for a programmable3d of that file", errorOf(() -> builderOf(text, "bad", files)), text);
+		Assert.stringContains("the file imports no \"kit\"", parseError("#a scene() { external(kit), guard(): 0, 0, 0 }"));
+		Assert.stringContains("the file imports no \"kit\"", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 attach h: external(kit), sword() }"));
+		Assert.stringContains("takes its parameters in the brackets", errorOf(() -> builderOf(hand("external(kit), sword(), scale: 2"), "bad", files)));
+		// when built, whether the line holds or not
+		Assert.stringContains("\"nobody\" not found", errorOf(() -> builderOf(scene("external(kit), nobody()"), "bad", files).buildScene3D("a")));
+		Assert.stringContains("no parameter \"hat\"", errorOf(() -> builderOf(scene("external(kit), guard(hat => 1)"), "bad", files).buildScene3D("a")));
+		Assert.stringContains("\"nobody\" not found", errorOf(() -> builderOf(hand("external(kit), nobody()"), "bad", files).buildProgrammable3D("a")));
+		Assert.stringContains("no parameter \"hat\" (", errorOf(() -> builderOf(hand("external(kit), sword(hat => 1)"), "bad", files).buildProgrammable3D("a")));
+	}
+
+	@Test
+	public function testAThingOfAnImportFollowsItsFile():Void {
+		// (names no other test's live things have)
+		// the import as it was: sizes in whole numbers
+		final files = ["kit-live.manim" => StringTools.replace(StringTools.replace(KIT, "deep:float", "deep:int"), "size:float", "size:int")];
+		final builder = builderOf("
+			import 'kit-live.manim' as 'kit'
+			#camp scene(long:float=2, tone:color=#3060C0) {
+				theirs: external(kit), guard(deep => $long): 3, 0, 0
+				hero: hero(tone => $tone, long => $long): 0, 0, 0
+			}
+			#hero programmable3d(tone:color=#3060C0, long:float=2) {
+				model: 'knight'
+				point hand: 0, 1, 0
+				attach hand: external(kit), sword(tone => $tone, size => $long)
+			}
+		", "camp-live.manim", files);
+		final scene = builder.buildScene3D("camp");
+		final s3d = drawnScene();
+		scene.addTo(s3d);
+		final theirs = scene.programmable("theirs"), hero = scene.programmable("hero");
+		final sword = Std.downcast(hero.attachments("hand")[0], Programmable3D);
+
+		final next = builderOf(StringTools.replace(KIT, "box(1, 2, $deep)", "box(1, 4, $deep)"), "kit-live.manim");
+		final done = bh.multianim.Live3D.builderReplaced("kit-live.manim", next);
+		Assert.isTrue(done.indexOf("programmable3d:guard") >= 0 && done.indexOf("programmable3d:sword") >= 0, "both are read again: " + done.join(", "));
+		Assert.isTrue(theirs == scene.programmable("theirs") && sword == hero.attachments("hand")[0], "in place");
+		near(4, Programmable3D.boxOf(theirs.model).ySize, "as the import has it now");
+		// the scene's own file was not read again, and its lines go on, by what the things' parameters are now:
+		// a size is no longer a whole number
+		scene.setParameter("long", 1.5);
+		near(1.5, Programmable3D.boxOf(theirs.model).zSize, "in a scene");
+		near(1.5, sword.model.scaleX, "in a hand");
+		scene.setParameter("tone", 0x00FF00);
+		Assert.equals(0x00FF00, tone(sword));
+		scene.remove();
 	}
 
 	// ---- parameters ----

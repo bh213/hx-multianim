@@ -288,6 +288,30 @@ class Scene3DCodegenTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testATypedSceneAndThingHaveThingsOfAnImport():Void {
+		inline function team(thing:Programmable3D):Int
+			return (thing.getParameter("team") : Int) & 0xFFFFFF;
+		function carried(by:Programmable3D):Programmable3D
+			return Std.downcast(by.attachments("top")[0], Programmable3D);
+		final mp = createMp();
+		final post = mp.scenePost.create();
+		final guard = post.programmable("theirs");
+		Assert.equals("guard", guard.programmableName);
+		Assert.floatEquals(3.0, Programmable3D.boxOf(guard).ySize);
+		post.setTeam(0x00FF00);
+		Assert.isTrue(guard == post.programmable("theirs"), "set in place");
+		Assert.equals(0x00FF00, team(guard));
+		Assert.equals(0x00FF00, team(carried(post.programmable("carrier"))));
+
+		final carrier = mp.sceneCarrier.create();
+		final onTop = carried(carrier);
+		Assert.equals(0x3060C0, team(onTop));
+		carrier.setTeam(0xFF0000);
+		Assert.isTrue(onTop == carried(carrier));
+		Assert.equals(0xFF0000, team(onTop));
+	}
+
+	@Test
 	public function testAnglesInACurveAndFractionsInAPathAreGeneratedAsBuilt():Void {
 		final mp = createMp();
 		final loader = TestResourceLoader.createLoader(false);

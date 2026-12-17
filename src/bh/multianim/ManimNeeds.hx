@@ -860,7 +860,7 @@ class ManimNeedsTools {
 							case RVString(f): add(models, f);
 							default: rv(file);
 						}
-					case A3Thing(_, args):
+					case A3Thing(_, args, _):
 						for (v in args) rv(v);
 					case A3Shape(_, sizes, color):
 						for (v in sizes) rv(v);

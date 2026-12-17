@@ -2508,6 +2508,7 @@ class MacroManimParser {
 					add(S3Point(name, joint, x, y, z, rotate, onGround));
 				case "attach":
 					// attach hand: model("weapons/axe.glb")[, scale: n]   or   attach hand: crate(size => 2)
+					// or, of an import, attach hand: external(kit), crate(size => 2)
 					final pointAt = peekToken();
 					final pointName = expectIdentifierOrString();
 					expect(TColon);
@@ -2521,7 +2522,7 @@ class MacroManimParser {
 							case [A3Shape(kind, sizes, _), "color"]: A3Shape(kind, sizes, parseColorOrReference());
 							case [A3Model(_, _), _]: errorAtLine(optAt.line, optAt.col, 'attach: a model takes scale: n, not "$opt"');
 							case [A3Shape(_, _, _), _]: errorAtLine(optAt.line, optAt.col, 'attach: a shape takes color: #RRGGBB, not "$opt"');
-							case [A3Thing(name, _), _]:
+							case [A3Thing(name, _, _), _]:
 								errorAtLine(optAt.line, optAt.col, 'attach $name: another programmable3d takes its parameters in the brackets, and nothing after them');
 						}
 					}
@@ -2751,10 +2752,30 @@ class MacroManimParser {
 	public static inline final SHAPES_3D_SAID = "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)";
 
 	/** What is put somewhere in 3D: `model("file")`, a shape (`SHAPES_3D`), or another `programmable3d` with
-	 *  its parameters, `name(param => value, …)`. */
+	 *  its parameters, `name(param => value, …)`, of an import when written `external(alias), name(…)`. */
 	function parseWhat3D(context:String):Attach3D {
+		final externalAt = peekToken();
+		switch (peek()) {
+			case TIdentifier(s) if (isKeyword(s, "external")):
+				advance();
+				expect(TOpen);
+				final alias = externalAlias();
+				expect(TClosed);
+				expect(TComma);
+				final said = '$context: external($alias) is for a programmable3d of that file, external($alias), name(param => value); a model\'s file and a shape need none';
+				// (a `model3d`'s file is a text with no word before it)
+				switch (peek()) {
+					case TIdentifier(next) if (!isKeyword(next, "external")):
+					default: errorAtLine(externalAt.line, externalAt.col, said);
+				}
+				return switch (parseWhat3D(context)) {
+					case A3Thing(name, args, _): A3Thing(name, args, alias);
+					default: errorAtLine(externalAt.line, externalAt.col, said);
+				}
+			default:
+		}
 		final whatAt = peekToken();
-		final expected = '$context: expected model("file"), a shape ($SHAPES_3D_SAID) or a programmable3d with its parameters, name(param => value)';
+		final expected = '$context: expected model("file"), a shape ($SHAPES_3D_SAID) or a programmable3d with its parameters, name(param => value) (of an import: external(alias), name(param => value))';
 		final what = switch (peek()) {
 			case TIdentifier(s):
 				advance();
@@ -2781,7 +2802,7 @@ class MacroManimParser {
 				errorAtLine(whatAt.line, whatAt.col, takes);
 			return A3Shape(what.toLowerCase(), sizes, null);
 		}
-		return A3Thing(what, parseArgs3D('$context $what'));
+		return A3Thing(what, parseArgs3D('$context $what'), null);
 	}
 
 	/** `param => value, …)`: the parameters given to another block, after its `(`. */
@@ -4383,28 +4404,12 @@ class MacroManimParser {
 			case TClosed: errorAtLine(line, 0, 'model3d needs what it shows: ' + MODEL3D_SHOWN);
 			default:
 		}
-		var extRef:Null<String> = null;
-		switch peek() {
-			case TIdentifier(s) if (isKeyword(s, "external")):
-				advance();
-				expect(TOpen);
-				extRef = externalAlias();
-				expect(TClosed);
-				expect(TComma);
-			default:
-		}
 		if (isNamedParamNext())
 			errorAtLine(line, 0, 'model3d: what it shows comes first, with no word before it: ' + MODEL3D_SHOWN);
 		var what:Attach3D = switch peek() {
 			case TIdentifier(_): parseWhat3D("model3d");
 			default: A3Model(parseStringOrReference(), null);
 		}
-		if (extRef != null)
-			switch what {
-				case A3Thing(_, _):
-				default: errorAtLine(line, 0, 'model3d: external(' + extRef + ') is for a programmable3d of that file: model3d(external(' + extRef
-						+ '), name(param => value), size: 96); a model\'s file and a shape need none');
-			}
 		final said = new Map<String, ReferenceableValue>();
 		while (!match(TClosed)) {
 			expect(TComma);
@@ -4437,7 +4442,7 @@ class MacroManimParser {
 		return {
 			what: what, size: said.get("size"), pixelsPerUnit: said.get("pixelsPerUnit"), turn: said.get("turn"), tilt: said.get("tilt"), roll: said.get("roll"),
 			pitch: said.get("pitch"), look: said.get("look"), pixels: said.get("pixels"), pad: said.get("pad"), center: said.get("center"),
-			speed: said.get("speed"), externalReference: extRef, line: line,
+			speed: said.get("speed"), line: line,
 		};
 	}
 

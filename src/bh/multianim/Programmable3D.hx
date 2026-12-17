@@ -849,9 +849,9 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 						p.name = pointName;
 						points.set(pointName, p);
 					}
-				case S3Attach(_, A3Thing(thingName, args)):
+				case S3Attach(_, A3Thing(thingName, args, ext)):
 					// refused when built, whether its line holds now or not
-					final target = try builder.getProgrammable3DDef(thingName) catch (e:BuilderError) throw fail(line.line, 'attach: ' + e.message);
+					final target = try builder.importedBuilder(ext).getProgrammable3DDef(thingName) catch (e:BuilderError) throw fail(line.line, 'attach: ' + e.message);
 						for (arg in args.keys())
 						if (!target.def.parameters.exists(arg))
 							throw fail(line.line, 'attach ' + thingName + ': it has no parameter "' + arg + '" (' + keysOf(target.def.parameters) + ')');
@@ -2321,21 +2321,23 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				for (m in object.getMaterials())
 					m.color.setColor(0xFF000000 | tone);
 
-			case A3Thing(thingName, args):
-				final target = builder.getProgrammable3DDef(thingName);
+			case A3Thing(thingName, args, ext):
+				final from = builder.importedBuilder(ext);
+				final thing = now != null ? now.thing : null;
+				// one that is there is asked itself: its file may have been read again since this one's was
+				final defs = thing != null ? thing.def.parameters : from.getProgrammable3DDef(thingName).def.parameters;
 				final values = new Map<String, Dynamic>();
 				for (arg => value in args) {
-					final argDef = target.def.parameters.get(arg);
+					final argDef = defs.get(arg);
 					if (argDef == null)
 						throw fail(line.line, 'attach ' + thingName + ': it has no parameter "' + arg + '"');
 					// worked out here, among the owner's parameters, and given as plain values
 					values.set(arg, builder.resolveAsParameterType(value, argDef.type, node));
 				}
-				final thing = now != null ? now.thing : null;
 				if (thing != null) {
 					thing.setParameters(values);
 				} else {
-					final made = builder.buildProgrammable3D(thingName, values);
+					final made = from.buildProgrammable3D(thingName, values);
 					p.addChild(made);
 					attached.set(index, {point: pointName, key: thingName, object: made, thing: made, materials: []});
 				}

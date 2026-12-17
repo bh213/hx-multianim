@@ -1,6 +1,6 @@
 version: 1.0
 
-// Imported by scene3d.manim: a 3D thing another file shows
+// Imported by scene3d.manim: a 3D thing another file shows, stands in a scene and puts in a hand
 #guard programmable3d(team:color=#C08040, tall:float=2) {
     model: box(1, $tall, 1), color: $team
 }
