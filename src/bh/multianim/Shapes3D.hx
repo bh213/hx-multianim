@@ -16,6 +16,12 @@ class Shapes3D {
 	/** A shape's primitive, made once for each size and shared. */
 	static final made:Map<String, h3d.prim.Primitive> = [];
 
+	/** How many are kept before those no mesh in a scene uses are dropped (a size that is tweened makes
+	 *  one for every value it takes). */
+	static inline final KEPT = 64;
+
+	static var count = 0;
+
 	/** 1 or -1: which way round Heaps' own triangles go, seen from outside. */
 	static var winding = 0.0;
 
@@ -93,6 +99,16 @@ class Shapes3D {
 				flat;
 		};
 		made.set(key, prim);
+		count++;
+		if (count > KEPT) {
+			for (k in [for (k in made.keys()) k]) {
+				final old = made.get(k);
+				if (old != null && old != prim && old.refCount <= 0) {
+					made.remove(k);
+					count--;
+				}
+			}
+		}
 		return prim;
 	}
 

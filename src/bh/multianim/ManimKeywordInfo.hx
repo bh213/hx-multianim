@@ -30,7 +30,7 @@ class ManimKeywordInfo {
 		"TILESET" => "tileset", "TILEMAP" => "tilemap", "TILEMAP_REF" => "tilemap", "TILEMAP_FILL" => "tilemap",
 		"PALETTE" => "palette", "FINAL_VAR" => "@final", "NINEPATCH" => "ninepatch",
 		"SWITCH" => "@switch", "CURSORS" => "cursor", "SOUNDS" => "sounds", "MIX" => "mix", "MUSIC" => "music",
-		"EXTENSION" => "ext", "PROGRAMMABLE3D" => "programmable3d", "PARTICLES3D" => "particles3d", "VIEW3D" => "view3d",
+		"EXTENSION" => "ext", "PROGRAMMABLE3D" => "programmable3d", "PARTICLES3D" => "particles3d", "VIEW3D" => "view3d", "MODEL3D" => "model3d",
 	];
 
 	static final elementDescriptions:Map<String, String> = [
@@ -77,10 +77,11 @@ class ManimKeywordInfo {
 		"SOUNDS" => "A bank of sounds played by name (block.sound): #ui sounds { bus: ui  click { file: \"sound/click.wav\", volume: -3db, voices: 4 } }",
 		"MIX" => "The game's buses, VCAs and snapshots: #main mix { bus sfx { voices: 24 }  vca Effects: sfx, ui  snapshot paused { sfx: pause, music: -6db lowpass 0.3, fade: 200ms } }",
 		"EXTENSION" => "An integration point a library installs (a skeletal animation, a video): ext name(file, input: value, …, size: w, h) — its inputs set in place when a $param changes, its settled outputs read as $name.out(\"output\") and $name.point(\"name\")",
-		"VIEW3D" => "A 3D scene shown in a 2D screen, an element like any other (bh.ui.View3D): #backdrop view3d(\"menu\", width: 1280, height: 720): 0, 0 — the scene is a scene block of this file, or of an import with view3d(external(alias), \"menu\", …); speed: 0.5 slows its clock and clear: yes shows the 2D behind where nothing is drawn; a $param in any of them changes the view in place; from code result.getView3D(\"backdrop\")",
-		"PROGRAMMABLE3D" => "A 3D thing made of one model, by parameters: #knight programmable3d(anim:[idle, walk]=idle) { model: \"chars/knight.hmd\"  animation walk: \"Walking_A\", loop: yes  play: $anim, blend: 0.15  @(weapon => sword) part \"1H_Sword\"  point hand: joint(\"handslot.r\")  @(weapon => axe) attach hand: model(\"items/axe.hmd\")  shader tint(color: $team)  interactive(mesh, \"knight\", autoStatus => \"status\")  sounds(near: 2, far: 40) { step: \"fx.step\" } } (sounds { } plays an animation's events as a 2D thing's sounds; with (near:, far:) they are heard from where the thing is) — built with builder.buildProgrammable3D(name, params) into a 3D scene",
+		"VIEW3D" => "A 3D scene shown in a 2D screen, an element like any other (bh.ui.View3D): #backdrop view3d(\"menu\", width: 1280, height: 720): 0, 0 — the scene is a scene block of this file, or of an import with view3d(external(alias), \"menu\", …); speed: 0.5 slows its clock; the 2D behind shows where the scene's look draws no background or sky, and clear: no puts black there; a $param in any of them changes the view in place; from code result.getView3D(\"backdrop\")",
+		"MODEL3D" => "One 3D thing shown in a 2D screen at a size in pixels, with no perspective and nothing behind it, an element like any other (bh.ui.ModelView3D): #plane model3d(\"planes/bomber.glb\", size: 96, tilt: 90, turn: $heading, roll: $bank): 200, 120 — what is shown is a model's file, a programmable3d of this file with its parameters, model3d(knight(anim => $state), size: 64), or of an import, model3d(external(kit), guard(), size: 64), or a shape, model3d(box(1, 1, 1), size: 32, color: #C08040); size is the pixels its longest side is, pixelsPerUnit: n the pixels one of its units is (several models at one scale); a programmable3d is measured as its block builds it with no parameter given, and among 2D things the element takes the square its size says; turn, pitch and roll turn the thing (round its up, its nose lifted, round its nose) and tilt raises the camera (0 level and from its side with its nose to the right, 90 from above), all degrees; look: name lights it with a look of the file, pixels: yes draws it at the screen's pixels for pixel art, pad: n leaves room round it, center: yes places it by its middle, speed: n runs its animations; the element's place is the thing's origin; a $param in any of them changes it in place; from code result.getModel3D(\"plane\")",
+		"PROGRAMMABLE3D" => "A 3D thing made of one model, by parameters: #knight programmable3d(anim:[idle, walk]=idle) { model: \"chars/knight.hmd\"  animation walk: \"Walking_A\", loop: yes  play: $anim, blend: 0.15  @(weapon => sword) part \"1H_Sword\"  point hand: joint(\"handslot.r\")  @(weapon => axe) attach hand: model(\"items/axe.hmd\")  shader tint(color: $team)  interactive(mesh, \"knight\", autoStatus => \"status\")  sounds(fullWithin: 2, silentPast: 40) { step: \"fx.step\" } } (sounds { } plays an animation's events as a 2D thing's sounds; with (fullWithin:, silentPast:) they are heard from where the thing is) — built with builder.buildProgrammable3D(name, params) into a 3D scene",
 		"PARTICLES3D" => "3D pieces that face the camera, born, moved and faded by a recipe: #sparks particles3d { count: 40  loop: no  maxLife: 0.8  size: 0.12  speed: 3  emit: cone(25)  direction: 0, 0, 1  gravity: 0, 0, -9.8  fadeOut: 0.6  colorStops: 0.0 #FFFFFF, 1.0 #FF4020  blendMode: add } — emit is point, sphere(r), cone(degrees[, r]), box(x, y, z) or ring(r); on a thing: @(hit => true) particles hand: sparks; from code builder.buildParticles3D(name)",
-		"BLOCK3D" => "What a 3D scene is lit with, seen through and holds, each a root block with parameters and @() before its lines: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048, soft: 4  ambient: #8C96A8, ground: #4A4438  sky: #3F7FD0, horizon: #C3D9EA  background: #9FC4E0  fog: #C3D9EA, from: 14, to: 46 } (sky: a sky from one colour overhead to another at the horizon, with the sun; ground: the light on what faces down; soft: how far a shadow's edge is blurred); #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye); #menu scene() { look: sky  camera: shot  ground: plane(40, 40): 0, 0, 0, color: #6E8A5C  hero: knight(anim => idle): 0, 0, 0, turn: 30  guard: knight(): 4, 0, 0, along: round, unit: 0.1, face: yes } (along: an animatedPath the thing goes along from its place, unit: the units of the world one unit of the path is, face: yes or climb; a camera takes along:, unit: and face: too) — built by builder.buildLook3D / buildCamera3D / buildScene3D, shown in a 2D screen by view3d(\"menu\", width: 1280, height: 720)",
+		"BLOCK3D" => "What a 3D scene is lit with, seen through and holds, each a root block with parameters and @() before its lines: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048, soft: 4  ambient: #8C96A8, ground: #4A4438  sky: #3F7FD0, horizon: #C3D9EA  background: #9FC4E0  fog: #C3D9EA, from: 14, to: 46 } (sky: a sky from one colour overhead to another at the horizon, with the sun; ground: the light on what faces down; soft: how far a shadow's edge is blurred); #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye); #menu scene() { look: sky  camera: shot  ground: plane(40, 40): 0, 0, 0, color: #6E8A5C  hero: knight(anim => idle): 0, 0, 0, turn: 30  guard: knight(): 4, 0, 0, along: round, pathScale: 0.1, face: yes } (along: an animatedPath the thing goes along from its place, pathScale: the units of the world one unit of the path is, face: yes or climb; a camera takes along:, pathScale: and face: too) — built by builder.buildLook3D / buildCamera3D / buildScene3D, shown in a 2D screen by view3d(\"menu\", width: 1280, height: 720)",
 		"MUSIC" => "Tracks of music played one at a time, by a screen's music => or from code: #music music { track title { file: \"music/title.mp3\", loop: yes } }",
 	];
 
@@ -106,6 +107,7 @@ class ManimKeywordInfo {
 		"MIX" => "#${1:main} mix {\n\tbus ${2:music}\n\tbus ${3:sfx}\n\tsnapshot paused { ${3:sfx}: pause, ${2:music}: -6db, fade: 200ms }\n\t$0\n}",
 		"MUSIC" => "#${1:music} music {\n\ttrack ${2:title} { file: \"${3:music/title.mp3}\", loop: yes }\n\t$0\n}",
 		"VIEW3D" => "view3d(\"${1:scene}\", width: ${2:640}, height: ${3:360}): ${4:0}, ${5:0}",
+		"MODEL3D" => "model3d(\"${1:model.glb}\", size: ${2:96}): ${3:0}, ${4:0}",
 		"FINAL_VAR" => "@final ${1:NAME} = $0",
 		"REPEAT" => "repeatable(\\$$1, ${2:iterator}) {\n\t$0\n}",
 		"REPEAT2D" => "repeatable2d(\\$$1, \\$$2, ${3:iterX}, ${4:iterY}) {\n\t$0\n}",
@@ -121,7 +123,7 @@ class ManimKeywordInfo {
 		"LAYERS", "MASK", "TILEGROUP", "INTERACTIVE", "SLOT", "SLOT_CONTENT", "SPACER",
 		"POINT", "APPLY", "GRAPHICS", "PIXELS", "PARTICLES", "REPEAT", "REPEAT2D",
 		"STATIC_REF", "DYNAMIC_REF", "PLACEHOLDER", "STATEANIM", "STATEANIM_CONSTRUCT",
-		"AUTOTILE", "FINAL_VAR", "SWITCH", "TILEMAP_REF", "TILEMAP_FILL", "EXTENSION", "VIEW3D",
+		"AUTOTILE", "FINAL_VAR", "SWITCH", "TILEMAP_REF", "TILEMAP_FILL", "EXTENSION", "VIEW3D", "MODEL3D",
 	];
 
 	// ---- stateanim's own arguments (not NodeType variants) ----
@@ -183,7 +185,7 @@ class ManimKeywordInfo {
 		"PATHS", "ANIMATED_PATH", "CURVES", "PARTICLES", "APPLY", "LAYERS", "MASK",
 		"REPEAT", "REPEAT2D", "STATIC_REF", "PLACEHOLDER", "DYNAMIC_REF",
 		"SLOT", "SLOT_CONTENT", "INTERACTIVE", "GRAPHICS", "DATA", "AUTOTILE",
-		"ATLAS2", "PALETTE", "FINAL_VAR", "NINEPATCH", "SWITCH", "TILESET", "TILEMAP", "TILEMAP_REF", "TILEMAP_FILL", "CURSORS", "SOUNDS", "MIX", "MUSIC", "EXTENSION", "VIEW3D",
+		"ATLAS2", "PALETTE", "FINAL_VAR", "NINEPATCH", "SWITCH", "TILESET", "TILEMAP", "TILEMAP_REF", "TILEMAP_FILL", "CURSORS", "SOUNDS", "MIX", "MUSIC", "EXTENSION", "VIEW3D", "MODEL3D",
 	];
 
 	// ---- Parameter types (from DefinitionType — exhaustive switch) ----

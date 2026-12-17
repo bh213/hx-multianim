@@ -262,6 +262,7 @@ class ManimAnalyzer {
 			case NINEPATCH(_, _, _, _, _, _, _): "ninepatch";
 			case EXTENSION(_, _, _): "ext";
 			case VIEW3D(_): "view3d";
+			case MODEL3D(_): "model3d";
 			case FLOW(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): "flow";
 			case LAYERS: "layers";
 			case MASK(_, _): "mask";

@@ -23,7 +23,7 @@ import bh.multianim.MultiAnimParser;
 	kept while it does; a `programmable3d`'s parameters are given again whenever the scene's are set.
 
 	`along: round` after a place sends the thing along an `animatedPath` of the file from there
-	(`Ride3D`): `guard: knight(): 0, 0, 0, along: round, unit: 0.1, face: yes`. `unit` is the units of
+	(`Ride3D`): `guard: knight(): 0, 0, 0, along: round, pathScale: 0.1, face: yes`. `pathScale` is the units of
 	the world one unit of the path is (1), `face` turns the thing the way the path heads (`yes`) and
 	its nose with the path's climb too (`climb`); with no `face` it keeps its turn, as a 2D thing on a
 	path does. `ride("guard")` is its ride, `onPathEvent` hears the path's events.
@@ -36,6 +36,7 @@ import bh.multianim.MultiAnimParser;
 	`bh.ui.View3D` shows one inside a 2D screen.
 **/
 @:access(bh.multianim.MultiAnimBuilder)
+@:access(bh.multianim.Programmable3D)
 class Scene3D extends Block3D {
 	/** What every thing of the scene is under. */
 	public final root:h3d.scene.Object;
@@ -46,7 +47,15 @@ class Scene3D extends Block3D {
 	/** The scene's camera (`camera: name`), or null. */
 	public var camera(default, null):Null<CameraRig3D> = null;
 
-	final placed:Map<Int, {key:String, name:Null<String>, object:h3d.scene.Object, thing:Null<Programmable3D>}> = [];
+	/** The ground of the scene's things (`point name: ground`), in place of the view's that shows it or
+	 *  the game's (`Programmable3D.worldGround`); null, as given: theirs. */
+	public var ground:Null<World3D.Ground3D> = null;
+
+	/** The camera the scene's things are heard from, in place of the view's or the game's
+	 *  (`Programmable3D.listener`); null, as given: theirs. */
+	public var listener:Null<h3d.Camera> = null;
+
+	final placed:Map<Int, {key:String, name:Null<String>, object:h3d.scene.Object, thing:Null<Programmable3D>, turns:Null<bh.base.TweenManager.Turns3D>}> = [];
 	/** What goes along a path, by its line: the path's name, and the ride. */
 	final rides:Map<Int, {path:String, ride:Ride3D}> = [];
 
@@ -162,6 +171,47 @@ class Scene3D extends Block3D {
 			throw fail(line, 'along: the file has no animatedPath "' + pathName + '"');
 	}
 
+	/** The angles of what a line placed, kept with its line (a `programmable3d` keeps its own): gone
+	 *  with the scene, or when the line places something else. Null for what no line placed. Asked
+	 *  by a tween, once as it starts: the scene's own lines go by their place in the block (`turnPlaced`). */
+	@:allow(bh.multianim.SceneRoot3D)
+	function turnsOfPlaced(object:h3d.scene.Object):Null<bh.base.TweenManager.Turns3D> {
+		for (p in placed)
+			if (p.object == object) {
+				var t = p.turns;
+				if (t == null) {
+					t = new bh.base.TweenManager.Turns3D();
+					p.turns = t;
+				}
+				return t;
+			}
+		return null;
+	}
+
+	/** Turns what the line at `index` placed to the line's angle round z, and keeps it as the thing's
+	 *  angles, for a tween's `Turn` to go on from (`turn: 200` is 200, not -160). A line with no turn
+	 *  keeps none until a tween asks for them. */
+	function turnPlaced(index:Int, object:h3d.scene.Object, degrees:Float):Void {
+		final p = placed.get(index);
+		final thing = p != null ? p.thing : null;
+		var t = thing != null ? thing.turns : (p != null ? p.turns : null);
+		if (t == null) {
+			if (degrees == 0 || p == null) {
+				object.setRotation(0, 0, hxd.Math.degToRad(degrees));
+				return;
+			}
+			t = new bh.base.TweenManager.Turns3D();
+			if (thing != null)
+				thing.turns = t;
+			else
+				p.turns = t;
+		}
+		t.x = 0;
+		t.y = 0;
+		t.z = degrees;
+		t.apply(object);
+	}
+
 	/** What a line with this name before it stands there now, or null (its line does not hold). */
 	public function thing(name:String):Null<h3d.scene.Object> {
 		for (p in placed)
@@ -225,7 +275,7 @@ class Scene3D extends Block3D {
 					final object = place(index, name, what, line);
 					final px = x != null ? number(x) : 0, py = y != null ? number(y) : 0, pz = z != null ? number(z) : 0;
 					object.setPosition(px, py, pz);
-					object.setRotation(0, 0, turn != null ? hxd.Math.degToRad(number(turn)) : 0);
+					turnPlaced(index, object, turn != null ? number(turn) : 0);
 					final size = scale != null ? number(scale) : 1.0;
 					if (!(size > 0))
 						throw fail(line.line, 'scale: ' + size + ' is not a size (a number over 0)');
@@ -234,9 +284,9 @@ class Scene3D extends Block3D {
 					if (along != null) {
 						// the line's place is where the path starts, its turn and size the thing's own
 						final pathName = builder.resolveAsString(along.path);
-						final unit = along.unit != null ? number(along.unit) : 1.0;
+						final unit = along.pathScale != null ? number(along.pathScale) : 1.0;
 						if (!(unit > 0))
-							throw fail(line.line, 'unit: ' + unit + ' is not a size (the units of the world one unit of the path is, over 0)');
+							throw fail(line.line, 'pathScale: ' + unit + ' is not a size (the units of the world one unit of the path is, over 0)');
 						var now = rides.get(index);
 						if (now == null || now.path != pathName || now.ride.target != object) {
 							pathNamed(pathName, line.line);
@@ -248,7 +298,7 @@ class Scene3D extends Block3D {
 						}
 						final r = now.ride;
 						r.setOrigin(px, py, pz);
-						r.unit = unit;
+						r.pathScale = unit;
 						r.face = switch along.face {
 							case "yes": Heading;
 							case "climb": Climb;
@@ -300,7 +350,7 @@ class Scene3D extends Block3D {
 			if (now != null)
 				now.object.remove();
 			root.addChild(made);
-			placed.set(index, {key: key, name: name, object: made, thing: null});
+			placed.set(index, {key: key, name: name, object: made, thing: null, turns: null});
 			return made;
 		}
 		switch what {
@@ -339,19 +389,40 @@ class Scene3D extends Block3D {
 				if (now != null)
 					now.object.remove();
 				root.addChild(made);
-				placed.set(index, {key: "thing:" + thingName, name: name, object: made, thing: made});
+				placed.set(index, {key: "thing:" + thingName, name: name, object: made, thing: made, turns: null});
 				return made;
 		}
 	}
 }
 
-/** A scene's root: tells the scene when it is under a Heaps scene that is drawn, and when it leaves it. */
-private class SceneRoot3D extends h3d.scene.Object {
+/** A scene's root: tells the scene when it is under a Heaps scene that is drawn, and when it leaves it,
+ *  and answers its things with the scene's ground and listener. */
+private class SceneRoot3D extends h3d.scene.Object implements World3D implements bh.base.TweenManager.TurnsKeeper3D {
 	final scene:Scene3D;
+
+	public function turnsOf(thing:h3d.scene.Object):Null<bh.base.TweenManager.Turns3D> {
+		return scene.turnsOfPlaced(thing);
+	}
 
 	public function new(scene:Scene3D) {
 		super();
 		this.scene = scene;
+	}
+
+	public function groundOfWorld():Null<World3D.Ground3D> {
+		return scene.ground;
+	}
+
+	public function listenerOfWorld():Null<h3d.Camera> {
+		return scene.listener;
+	}
+
+	public function isWorldApart():Bool {
+		return false;
+	}
+
+	public function isWorldShown():Bool {
+		return true;
 	}
 
 	override function onAdd() {

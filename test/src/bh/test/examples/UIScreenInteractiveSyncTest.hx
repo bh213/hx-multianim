@@ -177,6 +177,136 @@ class UIScreenInteractiveSyncTest extends BuilderTestBase {
 			Assert.isTrue(helper.hasBinding("auto"), "and its binding");
 	}
 
+	static final SHARED_ID_MANIM = "
+		#copyBtn programmable(status:[normal,hover,pressed,disabled]=normal) {
+			interactive(40, 40, \"btn\", autoStatus => \"status\"): 0, 0
+		}
+		#otherBtn programmable(status:[normal,hover,pressed,disabled]=normal) {
+			interactive(30, 30, \"btn\", autoStatus => \"status\"): 0, 0
+		}
+		#namedBtn programmable(id:string=\"x\", status:[normal,hover,pressed,disabled]=normal) {
+			interactive(40, 40, $id, autoStatus => \"status\"): 0, 0
+		}
+		#twoCopies programmable(second:bool=true) {
+			#one dynamicRef(copyBtn): 0, 0
+			@(second => true) #two dynamicRef(copyBtn): 50, 0
+		}
+		#swapped programmable(tmpl:[copyBtn, otherBtn]=copyBtn) {
+			#one dynamicRef($tmpl): 0, 0
+		}
+		#inArm programmable(m:[x, y]=x) {
+			@switch(m) {
+				x: #one dynamicRef(copyBtn): 0, 0;
+				y: point: 0, 0;
+			}
+		}
+		#twoShapes programmable(status:[normal,hover,pressed,disabled]=normal) {
+			interactive(40, 40, \"btn\", autoStatus => \"status\"): 0, 0
+			interactive(40, 40, \"btn\", autoStatus => \"status\"): 50, 0
+		}
+		#apart programmable() {
+			#one dynamicRef(namedBtn, id => \"a\"): 0, 0
+			#two dynamicRef(namedBtn, id => \"b\"): 50, 0
+		}
+	";
+
+	/** Runs `fn` and gives the helper's warnings it made. */
+	static function warningsOf(fn:Void -> Void):Array<String> {
+		final said:Array<String> = [];
+		final before = bh.ui.UIRichInteractiveHelper.warn;
+		bh.ui.UIRichInteractiveHelper.warn = message -> said.push(message);
+		try {
+			fn();
+		} catch (e:Dynamic) {
+			bh.ui.UIRichInteractiveHelper.warn = before;
+			throw e;
+		}
+		bh.ui.UIRichInteractiveHelper.warn = before;
+		return said;
+	}
+
+	@Test
+	public function testTwoCopiesThatShareAnIdAreWarnedOfOnce():Void {
+		// two copies of a button with a fixed id, both there when registered
+		var screen = new UITestScreen();
+		var result = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "twoCopies", null, Incremental);
+		var said = warningsOf(() -> screen.addInteractives(result, "menu"));
+		Assert.equals(1, said.length, "two copies with one id and autoStatus are warned of");
+		if (said.length > 0) {
+			Assert.isTrue(said[0].indexOf("menu.btn") >= 0, "the warning names the id: " + said[0]);
+			Assert.isTrue(said[0].indexOf("autoStatus") >= 0, said[0]);
+		}
+		final helper = screen.getAutoInteractiveHelper();
+		Assert.notNull(helper);
+		if (helper != null)
+			Assert.isTrue((result.getDynamicRef("one") : bh.ui.UIInteractiveSource) == helper.getSource("menu.btn"), "one of them has the binding, the one that had it before there was a warning");
+		// built again: said once for an id, and the binding stays with the first
+		final shown = result;
+		said = warningsOf(() -> {
+			shown.setParameter("second", false);
+			shown.setParameter("second", true);
+		});
+		Assert.equals(0, said.length, "once for an id, not on every resync");
+		if (helper != null)
+			Assert.isTrue((result.getDynamicRef("one") : bh.ui.UIInteractiveSource) == helper.getSource("menu.btn"));
+
+		// the second copy appears after registration
+		screen = new UITestScreen();
+		result = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "twoCopies", ["second" => false], Incremental);
+		final late = result;
+		final lateScreen = screen;
+		said = warningsOf(() -> lateScreen.addInteractives(late, "menu"));
+		Assert.equals(0, said.length, "one copy alone is no clash");
+		said = warningsOf(() -> late.setParameter("second", true));
+		Assert.equals(1, said.length, "a second copy that appears later is warned of then");
+		final lateHelper = screen.getAutoInteractiveHelper();
+		if (lateHelper != null)
+			Assert.isTrue((result.getDynamicRef("one") : bh.ui.UIInteractiveSource) == lateHelper.getSource("menu.btn"), "and the copy that had the binding keeps it");
+	}
+
+	@Test
+	public function testOneIdMetOnceOrOnOneOwnerIsNotWarnedOf():Void {
+		// a template swap: a new result with the same id
+		final swapScreen = new UITestScreen();
+		final swapped = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "swapped", null, Incremental);
+		var said = warningsOf(() -> {
+			swapScreen.addInteractives(swapped, "menu");
+			swapped.setParameter("tmpl", "otherBtn");
+			swapped.setParameter("tmpl", "copyBtn");
+		});
+		Assert.equals(0, said.length, "a template swap is no clash: " + said.join(" | "));
+		final swapHelper = swapScreen.getAutoInteractiveHelper();
+		if (swapHelper != null)
+			Assert.isTrue((swapped.getDynamicRef("one") : bh.ui.UIInteractiveSource) == swapHelper.getSource("menu.btn"), "the binding follows the swapped result");
+
+		// a @switch arm left and come back to
+		final armScreen = new UITestScreen();
+		final inArm = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "inArm", null, Incremental);
+		said = warningsOf(() -> {
+			armScreen.addInteractives(inArm, "menu");
+			inArm.setParameter("m", "y");
+			inArm.setParameter("m", "x");
+		});
+		Assert.equals(0, said.length, "an arm left and come back to is no clash: " + said.join(" | "));
+
+		// two shapes of one thing with one id
+		final shapeScreen = new UITestScreen();
+		final twoShapes = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "twoShapes", null, Incremental);
+		said = warningsOf(() -> shapeScreen.addInteractives(twoShapes, "menu"));
+		Assert.equals(0, said.length, "two interactives of one programmable with one id drive the same thing: " + said.join(" | "));
+
+		// copies with an id from a parameter
+		final apartScreen = new UITestScreen();
+		final apart = BuilderTestBase.buildFromSource(SHARED_ID_MANIM, "apart", null, Incremental);
+		said = warningsOf(() -> apartScreen.addInteractives(apart, "menu"));
+		Assert.equals(0, said.length, said.join(" | "));
+		final apartHelper = apartScreen.getAutoInteractiveHelper();
+		if (apartHelper != null) {
+			Assert.isTrue((apart.getDynamicRef("one") : bh.ui.UIInteractiveSource) == apartHelper.getSource("menu.a"));
+			Assert.isTrue((apart.getDynamicRef("two") : bh.ui.UIInteractiveSource) == apartHelper.getSource("menu.b"));
+		}
+	}
+
 	static final AUTO_BUTTON_MANIM = "
 		#autoButton programmable(status:[normal,hover,pressed,disabled]=normal) {
 			interactive(40, 40, \"btn\", autoStatus => \"status\"): 0, 0

@@ -25,17 +25,24 @@ enum Tween3DProperty {
 	PlaceX(to:Float);
 	PlaceY(to:Float);
 	PlaceZ(to:Float);
-	/** Round z, as a scene's `turn:` is. From the angle the thing has, read between -180 and 180. */
+	/** To an angle round z, as a scene's `turn:` is, from the angle the thing was last given
+	    (`Turns3D`): `Turn(360)` from 0 goes once round, and again from 360 moves nothing. */
 	Turn(to:Float);
 	TurnX(to:Float);
 	TurnY(to:Float);
+	/** By so many degrees round z from where the thing is turned: `TurnBy(360)` goes once round every
+	    time, and two that overlap on one thing both count (each adds its amount as it goes). */
+	TurnBy(by:Float);
+	TurnXBy(by:Float);
+	TurnYBy(by:Float);
 	/** Its size in every direction. */
 	Size(to:Float);
 	SizeX(to:Float);
 	SizeY(to:Float);
 	SizeZ(to:Float);
 	/** A number a `shader` line of a `Programmable3D` takes, by the shader's name and the input's:
-	 *  `ShaderInput("flash", "amount", 1)`. What the line says is back when the thing is read again. */
+	 *  `ShaderInput("flash", "amount", 1)`. What the line says is back when the thing is read again;
+	 *  while no line of the shader holds, the tween goes on and moves nothing. */
 	ShaderInput(shader:String, input:String, to:Float);
 	/** A number parameter of a `Programmable3D`, set every frame: everything the block makes of it follows. */
 	Parameter(name:String, to:Float);
@@ -87,6 +94,11 @@ class TweenPropertyEntry {
 	public var kind:TweenPropertyKind;
 	public var from:Float;
 	public var to:Float;
+	/** `to` is an amount to go by and no end (`TurnBy`): every step adds what it has gone since its
+	    last one to the angle as it is then, so two that overlap on one thing both count. */
+	public var by:Bool = false;
+	/** How much of an amount to go by has been added so far. */
+	public var gone:Float = 0.0;
 
 	function new(kind:TweenPropertyKind, to:Float) {
 		this.kind = kind;
@@ -104,6 +116,8 @@ class TweenPropertyEntry {
 			e.kind = kind;
 			e.to = to;
 			e.from = 0.0;
+			e.by = false;
+			e.gone = 0.0;
 			return e;
 		}
 		return new TweenPropertyEntry(kind, to);
@@ -115,6 +129,8 @@ class TweenPropertyEntry {
 		entry.kind = KAlpha;
 		entry.from = 0.0;
 		entry.to = 0.0;
+		entry.by = false;
+		entry.gone = 0.0;
 		_pool.push(entry);
 	}
 }
@@ -165,8 +181,12 @@ class Tween {
 	var easing:Null<EasingType>;
 	var entries:Array<TweenPropertyEntry>;
 	var initialized:Bool = false;
-	/** A 3D thing's turn round x, y and z as the tween has it, radians: one is tweened, the others kept. */
-	var euler:Null<h3d.Vector> = null;
+	/** A 3D thing's turn round x, y and z, which every tween on the thing shares: one is tweened, the
+	    others are as another tween, or the thing, has them. */
+	var turns:Null<Turns3D> = null;
+	/** A 3D thing's tween: its thing has been in a scene that is shown (when the tween was made, or at
+	    a step since). Once it has, the tween ends when the thing is in none. */
+	var seen3D:Bool = false;
 	static var nowhere:Null<h2d.Object> = null;
 	/** When true, the first step() discards its dt to avoid a large initial
 	    jump after expensive frame operations (e.g. adding scene roots). */
@@ -220,6 +240,7 @@ class Tween {
 		}
 		final t = acquire(holder, duration, [], easing);
 		t.target3D = target;
+		t.seen3D = bh.multianim.World3D.Worlds3D.inScene(target);
 		for (prop in properties) {
 			switch prop {
 				case PlaceX(to): t.entries.push(TweenPropertyEntry.acquire(K3X, to));
@@ -228,6 +249,18 @@ class Tween {
 				case Turn(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnZ, to));
 				case TurnX(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnX, to));
 				case TurnY(to): t.entries.push(TweenPropertyEntry.acquire(K3TurnY, to));
+				case TurnBy(by):
+					final e = TweenPropertyEntry.acquire(K3TurnZ, by);
+					e.by = true;
+					t.entries.push(e);
+				case TurnXBy(by):
+					final e = TweenPropertyEntry.acquire(K3TurnX, by);
+					e.by = true;
+					t.entries.push(e);
+				case TurnYBy(by):
+					final e = TweenPropertyEntry.acquire(K3TurnY, by);
+					e.by = true;
+					t.entries.push(e);
 				case Size(to):
 					t.entries.push(TweenPropertyEntry.acquire(K3ScaleX, to));
 					t.entries.push(TweenPropertyEntry.acquire(K3ScaleY, to));
@@ -236,10 +269,13 @@ class Tween {
 				case SizeY(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleY, to));
 				case SizeZ(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleZ, to));
 				case ShaderInput(shader, input, to):
-					thing3D(target, "ShaderInput");
+					// refused here when the shader has no such input or the block no line of the shader; a
+					// line that does not hold now is no error
+					thing3D(target, "ShaderInput").checkShaderInput(shader, input);
 					t.entries.push(TweenPropertyEntry.acquire(K3Shader(shader, input), to));
 				case Parameter(name, to):
-					thing3D(target, "Parameter");
+					// refused here, not at the tween's first frame: a name the block has not, and what is no number
+					thing3D(target, "Parameter").checkParameterNumber(name);
 					t.entries.push(TweenPropertyEntry.acquire(K3Parameter(name), to));
 				case Custom3D(getter, setter, to): t.entries.push(TweenPropertyEntry.acquire(KCustom(getter, setter), to));
 			}
@@ -269,6 +305,7 @@ class Tween {
 		// Drop callback so a pooled instance does not pin closure-captured state.
 		tween.onComplete = null;
 		tween.target3D = null;
+		tween.turns = null;
 		tween.curve = null;
 		// `target` intentionally not nulled — type is non-nullable, pool depth
 		// stays small in practice (typically 1-3 instances under steady churn),
@@ -358,25 +395,51 @@ class Tween {
 		initialized = true;
 		final thing = target3D;
 		if (thing != null) {
-			// its turn as three angles, read once: the ones not tweened stay as they are
+			// its turn as three angles, the thing's own that every tween on it sets its part of: the
+			// ones this tween does not move stay as they are, or go where another tween takes them
 			for (entry in entries) {
 				switch entry.kind {
 					case K3TurnX | K3TurnY | K3TurnZ:
-						euler = thing.getRotationQuat().toEuler();
+						turns = Turns3D.of(thing);
 						break;
 					default:
 				}
 			}
 		}
-		for (entry in entries) {
-			entry.from = getPropertyValue(entry.kind);
-		}
+		for (entry in entries)
+			if (!entry.by)
+				entry.from = getPropertyValue(entry.kind);
+	}
+
+	/** An entry as far as `k` of its way (0 to 1; an easing may pass both). An amount to go by adds what
+	    it has gone since its last step to the value as it is now. */
+	inline function setEntry(entry:TweenPropertyEntry, k:Float):Void {
+		if (entry.by) {
+			final gone = entry.to * k;
+			setPropertyValue(entry.kind, getPropertyValue(entry.kind) + gone - entry.gone);
+			entry.gone = gone;
+		} else
+			setPropertyValue(entry.kind, k == 1.0 ? entry.to : FloatTools.lerp(k, entry.from, entry.to));
 	}
 
 	/** Advance the tween by dt. Returns true when the tween is complete. */
 	public function step(dt:Float):Bool {
 		if (cancelled)
 			return true;
+		// a 3D thing that left its scene (taken out, its view's screen gone): the tween ends there, as
+		// a screen's 2D tweens do when it goes. One put under another parent is in a scene still, and
+		// one that was in none yet when the tween was made runs until it has been in one.
+		final thing = target3D;
+		if (thing != null) {
+			if (bh.multianim.World3D.Worlds3D.inScene(thing))
+				seen3D = true;
+			else if (seen3D) {
+				cancelled = true;
+				// (its angles, where only the list keeps them, go with it: it is read as it stands if it comes back)
+				Turns3D.forget(thing);
+				return true;
+			}
+		}
 		if (!initialized)
 			init();
 
@@ -385,9 +448,8 @@ class Tween {
 		// 0/0=NaN (or Infinity for dt>0), clamp is not NaN-aware, and lerp
 		// propagates NaN into target.alpha/x/y/scale/rotation.
 		if (duration <= 0) {
-			for (entry in entries) {
-				setPropertyValue(entry.kind, entry.to);
-			}
+			for (entry in entries)
+				setEntry(entry, 1.0);
 			elapsed = duration;
 			completed = true;
 			return true;
@@ -412,8 +474,10 @@ class Tween {
 		var easedT = c != null ? c.getValue(t) : e == null ? t : FloatTools.applyEasing(e, t);
 
 		for (entry in entries) {
-			var value = FloatTools.lerp(easedT, entry.from, entry.to);
-			setPropertyValue(entry.kind, value);
+			if (entry.by)
+				setEntry(entry, easedT);
+			else
+				setPropertyValue(entry.kind, FloatTools.lerp(easedT, entry.from, entry.to));
 		}
 
 		if (elapsed >= duration)
@@ -425,9 +489,8 @@ class Tween {
 	public function finish():Void {
 		if (!initialized)
 			init();
-		for (entry in entries) {
-			setPropertyValue(entry.kind, entry.to);
-		}
+		for (entry in entries)
+			setEntry(entry, 1.0);
 		elapsed = duration;
 		completed = true;
 	}
@@ -449,18 +512,21 @@ class Tween {
 		final thing = target3D;
 		if (thing == null)
 			return 0.;
-		final turn = euler;
+		final turn = turns;
 		return switch kind {
 			case K3X: thing.x;
 			case K3Y: thing.y;
 			case K3Z: thing.z;
-			case K3TurnX: turn != null ? hxd.Math.radToDeg(turn.x) : 0.;
-			case K3TurnY: turn != null ? hxd.Math.radToDeg(turn.y) : 0.;
-			case K3TurnZ: turn != null ? hxd.Math.radToDeg(turn.z) : 0.;
+			case K3TurnX: turn != null ? turn.x : 0.;
+			case K3TurnY: turn != null ? turn.y : 0.;
+			case K3TurnZ: turn != null ? turn.z : 0.;
 			case K3ScaleX: thing.scaleX;
 			case K3ScaleY: thing.scaleY;
 			case K3ScaleZ: thing.scaleZ;
-			case K3Shader(shader, input): thing3D(thing, "ShaderInput").shaderInput(shader, input);
+			case K3Shader(shader, input):
+				// from 0 when no line of the shader holds as the tween starts
+				final now = thing3D(thing, "ShaderInput").shaderInputNow(shader, input);
+				now != null ? now : 0.;
 			case K3Parameter(name): thing3D(thing, "Parameter").parameterNumber(name);
 			default: 0.;
 		};
@@ -470,7 +536,7 @@ class Tween {
 		final thing = target3D;
 		if (thing == null)
 			return;
-		final turn = euler;
+		final turn = turns;
 		switch kind {
 			case K3X:
 				thing.x = value;
@@ -480,13 +546,12 @@ class Tween {
 				thing.z = value;
 			case K3TurnX | K3TurnY | K3TurnZ:
 				if (turn != null) {
-					final angle = hxd.Math.degToRad(value);
 					switch kind {
-						case K3TurnX: turn.x = angle;
-						case K3TurnY: turn.y = angle;
-						default: turn.z = angle;
+						case K3TurnX: turn.x = value;
+						case K3TurnY: turn.y = value;
+						default: turn.z = value;
 					}
-					thing.setRotation(turn.x, turn.y, turn.z);
+					turn.apply(thing);
 				}
 			case K3ScaleX:
 				thing.scaleX = value;
@@ -497,7 +562,7 @@ class Tween {
 			case K3Shader(shader, input):
 				thing3D(thing, "ShaderInput").setShaderInput(shader, input, value);
 			case K3Parameter(name):
-				thing3D(thing, "Parameter").setParameter(name, value);
+				thing3D(thing, "Parameter").setParameterNumber(name, value);
 			default:
 		}
 	}
@@ -521,6 +586,163 @@ class Tween {
 			default:
 				setValue3D(kind, value);
 		}
+	}
+}
+
+/**
+	What keeps the angles of 3D things itself, so they go when it does: a `Programmable3D` its own, a
+	`Scene3D`'s root those of what its lines place. Null for a thing that is not one of its.
+**/
+interface TurnsKeeper3D {
+	function turnsOf(thing:h3d.scene.Object):Null<Turns3D>;
+}
+
+/**
+	A 3D thing's turn as the angles it was last given, degrees round x, y and z. A rotation says where
+	a thing faces and not how it got there: read back, 200 degrees is -160 and a full turn is none. So
+	what turns a thing by angles keeps them here (a tween's `Turn`, a scene's `turn:`, `Turns3D.turn`),
+	and a turn goes on from them: `Turn(220)` on a thing at 200 goes 20, and `Turn(360)` from 0 once
+	round. The tweens on one thing share them, so `Turn` and `TurnX` in two tweens each set their own.
+
+	They are a thing's while its rotation is still the one they gave: a thing turned by other code
+	since (`setRotation`) is read as it stands, each angle between -180 and 180.
+
+	Where they are kept: with the thing when it is a `Programmable3D`, with its scene when a `scene`
+	block's line placed it (`TurnsKeeper3D`), so they are freed with it. Any other object (one a game
+	made itself) has them in a list here while it is in a scene that is shown: the list is looked
+	through now and then and what is in no shown scene is dropped, so a thing taken out and put back
+	later is read as it stands.
+**/
+@:nullSafety
+class Turns3D {
+	public var x:Float = 0;
+	public var y:Float = 0;
+	public var z:Float = 0;
+
+	// the rotation the angles gave the thing
+	var qx:Float = 0;
+	var qy:Float = 0;
+	var qz:Float = 0;
+	var qw:Float = 1;
+
+	/** The angles of things nothing else keeps them for. */
+	static final known = new haxe.ds.ObjectMap<h3d.scene.Object, Turns3D>();
+	/** Kept in the list before it is looked through for a new one. */
+	static inline final KEPT = 32;
+	/** The list is looked through once in this many updates of a tween manager. */
+	static inline final EVERY = 256;
+	static var count = 0;
+	static var limit = KEPT;
+	static var ticks = 0;
+
+	public function new() {}
+
+	/** How many things' angles the list keeps (a test reads it). */
+	public static function kept():Int {
+		return count;
+	}
+
+	static function find(thing:h3d.scene.Object):Turns3D {
+		if (Std.isOfType(thing, TurnsKeeper3D)) {
+			final own = (cast thing : TurnsKeeper3D).turnsOf(thing);
+			if (own != null)
+				return own;
+		}
+		final up = thing.parent;
+		if (up != null && Std.isOfType(up, TurnsKeeper3D)) {
+			final placed = (cast up : TurnsKeeper3D).turnsOf(thing);
+			if (placed != null)
+				return placed;
+		}
+		var t = known.get(thing);
+		if (t == null) {
+			if (count >= limit) {
+				sweep();
+				limit = count * 2 > KEPT ? count * 2 : KEPT;
+			}
+			t = new Turns3D();
+			known.set(thing, t);
+			count++;
+		}
+		return t;
+	}
+
+	/** A thing's angles as it is turned now: the ones it was last given, or read from its rotation
+	    when other code turned it since. */
+	public static function of(thing:h3d.scene.Object):Turns3D {
+		final t = find(thing);
+		if (!t.holds(thing))
+			t.read(thing);
+		return t;
+	}
+
+	/** Turns a thing to angles in degrees, and keeps them as its angles. */
+	public static function turn(thing:h3d.scene.Object, x:Float, y:Float, z:Float):Void {
+		final t = find(thing);
+		t.x = x;
+		t.y = y;
+		t.z = z;
+		t.apply(thing);
+	}
+
+	/** The list keeps a thing's angles no more: it is read as it stands when it is turned again. */
+	public static function forget(thing:h3d.scene.Object):Void {
+		if (known.remove(thing))
+			count--;
+	}
+
+	/** Drops from the list every thing that is in no scene that is shown (taken out, its view's screen
+	    gone). Done by itself as tween managers update; a game with none calls it, or `forget`. */
+	public static function sweep():Void {
+		if (count == 0)
+			return;
+		var gone:Null<Array<h3d.scene.Object>> = null;
+		for (thing in known.keys())
+			if (!bh.multianim.World3D.Worlds3D.inScene(thing)) {
+				if (gone == null)
+					gone = [];
+				gone.push(thing);
+			}
+		if (gone == null)
+			return;
+		for (thing in gone)
+			known.remove(thing);
+		count -= gone.length;
+	}
+
+	@:allow(bh.base.TweenManager)
+	static inline function tick():Void {
+		if (count > 0 && ++ticks >= EVERY) {
+			ticks = 0;
+			sweep();
+		}
+	}
+
+	/** Turns the thing by the angles as they are now. */
+	public function apply(thing:h3d.scene.Object):Void {
+		thing.setRotation(hxd.Math.degToRad(x), hxd.Math.degToRad(y), hxd.Math.degToRad(z));
+		final q = thing.getRotationQuat();
+		qx = q.x;
+		qy = q.y;
+		qz = q.z;
+		qw = q.w;
+	}
+
+	function holds(thing:h3d.scene.Object):Bool {
+		final q = thing.getRotationQuat();
+		return Math.abs(q.x - qx) < 1e-6 && Math.abs(q.y - qy) < 1e-6 && Math.abs(q.z - qz) < 1e-6 && Math.abs(q.w - qw) < 1e-6;
+	}
+
+	function read(thing:h3d.scene.Object):Void {
+		final q = thing.getRotationQuat();
+		final e = q.toEuler();
+		x = hxd.Math.radToDeg(e.x);
+		y = hxd.Math.radToDeg(e.y);
+		z = hxd.Math.radToDeg(e.z);
+		qx = q.x;
+		qy = q.y;
+		qz = q.z;
+		qw = q.w;
 	}
 }
 
@@ -573,6 +795,16 @@ class TweenSequence {
 			current.init();
 			if (!current.step(remainingDt))
 				return false;
+			if (current.cancelled) {
+				// its 3D thing left its scene: passed over as one cancelled, and with every step
+				// cancelled the sequence is
+				if (TweenManager.allCancelled(tweens)) {
+					cancelled = true;
+					return true;
+				}
+				currentIndex++;
+				continue;
+			}
 			current.runCompletionHooks();
 			currentIndex++;
 			remainingDt = current.elapsed - current.duration;
@@ -648,13 +880,16 @@ class TweenGroup {
 					// removeTargetOnComplete still has to fire wherever the tween
 					// actually completes, otherwise the flag is silently dropped
 					// for tweens wrapped in a group.
-					if (tween.removeTargetOnComplete)
+					if (tween.removeTargetOnComplete && !tween.cancelled)
 						tween.target.remove();
 				} else {
 					allDone = false;
 				}
 			}
 		}
+		// every tween's 3D thing left its scene: the group is cancelled, as by cancelAll3D
+		if (allDone && TweenManager.allCancelled(tweens))
+			cancelled = true;
 		return allDone;
 	}
 
@@ -689,6 +924,7 @@ class TweenManager {
 		recycled tween, and a callback that throws closes the list up before the error goes on.
 	**/
 	public function update(dt:Float):Void {
+		Turns3D.tick();
 		final clears = clearCount;
 		var i = 0;
 		var kept = 0;
@@ -702,7 +938,9 @@ class TweenManager {
 							done = true;
 						} else if (tween.step(dt)) {
 							done = true;
-							tween.runCompletionHooks();
+							// (a step that found its 3D thing out of its scene cancelled it)
+							if (!tween.cancelled)
+								tween.runCompletionHooks();
 						}
 					case HSequence(seq):
 						if (seq.cancelled) {
@@ -710,7 +948,7 @@ class TweenManager {
 						} else if (seq.step(dt)) {
 							done = true;
 							var cb = seq.onComplete;
-							if (cb != null)
+							if (cb != null && !seq.cancelled)
 								cb();
 						}
 					case HGroup(group):
@@ -719,7 +957,7 @@ class TweenManager {
 						} else if (group.step(dt)) {
 							done = true;
 							var cb = group.onComplete;
-							if (cb != null)
+							if (cb != null && !group.cancelled)
 								cb();
 						}
 				}
@@ -996,6 +1234,8 @@ class TweenManager {
 
 	// ==================== Internal ====================
 
+	@:allow(bh.base.TweenSequence)
+	@:allow(bh.base.TweenGroup)
 	static function allCancelled(tweens:Array<Tween>):Bool {
 		for (tween in tweens)
 			if (!tween.cancelled) return false;

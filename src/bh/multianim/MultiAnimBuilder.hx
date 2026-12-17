@@ -3201,6 +3201,11 @@ class BuilderResult implements bh.multianim.LiveProgrammable {
 				if (r.object != null && isAttachedToRoot(r.object))
 					for (o in r.getInteractives())
 						out.push(o);
+		// what the `view3d(…)` and `model3d(…)` elements under the root show: the `interactive` lines of
+		// their 3D things, which each view gives its pointer layer itself (generated code finds them by
+		// its walk). Looked for only when a view has made such a layer.
+		if (bh.ui.UIInteractives3D.made > 0 && object != null)
+			bh.ui.UIInteractives3D.collectUnder(object, out);
 		return out;
 	}
 
@@ -3397,6 +3402,25 @@ class BuilderResult implements bh.multianim.LiveProgrammable {
 		if (view == null)
 			throw BuilderError.of('"$key" is no view3d element', "view3d");
 		return view;
+	}
+
+	/** The thing of `#name model3d(…)` (of several `@()` arms the one drawn): its `thing`, its `programmable`,
+	 *  its `turn`, `tilt`, `roll` and `pitch`. Throws when the name is unknown or is no `model3d`. */
+	public function getModel3D(name:String, ?index:Null<Int>, ?indexY:Null<Int>):bh.ui.ModelView3D {
+		final key = bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY);
+		final items = names.get(key);
+		if (items == null || items.length == 0)
+			throw BuilderError.of('Name "$key" not found in BuilderResult', "model3d");
+		final view = MultiAnimBuilder.asModelView3D(bh.ui.View3D.drawnOf([for (i in items) i.getBuiltHeapsObject().toh2dObject()], object));
+		if (view == null)
+			throw BuilderError.of('"$key" is no model3d element', "model3d");
+		return view;
+	}
+
+	/** Whether `getModel3D` finds the name; never throws. */
+	public function hasModel3D(name:String, ?index:Null<Int>, ?indexY:Null<Int>):Bool {
+		final items = names.get(bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY));
+		return items != null && MultiAnimBuilder.asModelView3D(bh.ui.View3D.drawnOf([for (i in items) i.getBuiltHeapsObject().toh2dObject()], object)) != null;
 	}
 
 	/** Whether `getView3D` finds the name; never throws. */
@@ -3812,6 +3836,9 @@ class MultiAnimBuilder {
 	var buildingRefs:Array<String> = [];
 	/** The `programmable3d`s being built now, the outermost first (`attach` builds one inside another). */
 	var building3D:Array<String> = [];
+
+	/** What `measureProgrammable3D` found, by the block's name (and for which block: a file read again has another). */
+	var measured3D:Map<String, {def:Programmable3DDef, box:Null<h3d.col.Bounds>}> = [];
 	var inlineAtlases:Map<String, IAtlas2> = [];
 	/** Resolved tiles per autotile name (index -> tile, null = corner index 0 without a tile).
 	 *  Built once per builder so repeated buildAutotile() / generated(autotile()) calls neither
@@ -3853,6 +3880,15 @@ class MultiAnimBuilder {
 	inline function linkContext():Null<IncrementalUpdateContext> {
 		return incrementalContext != null ? incrementalContext : hostContext;
 	}
+
+	/** While a build that is not incremental runs (a staticRef's programmable): the context of the
+	 *  result it is built into, which a `view3d` or `model3d` in it tells when its interactives are
+	 *  others than before (`tellOfView3D`). Null otherwise. */
+	var outerContext:Null<IncrementalUpdateContext> = null;
+	/** The same where there is no context: what generated code's instance runs (`unlinkedRebuilt` of
+	 *  the arm or repeat body the staticRef is in, or what `ProgrammableBuilder.buildStaticRef` gave). */
+	@:allow(bh.multianim.ProgrammableBuilder)
+	var outerRebuilt:Null<Void -> Void> = null;
 	/** While a `@switch` arm is built for a result that changes later: every node built with a shader
 	 *  (a `filter:`, a ground) and every ext with an input bound to parameters, what armInPlaceOf
 	 *  picks the arm's own from. Null otherwise. */
@@ -6695,6 +6731,10 @@ class MultiAnimBuilder {
 				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
 					value(v);
 				true;
+			case MODEL3D(def):
+				for (v in Model3DTools.values(def))
+					value(v);
+				true;
 			case FINAL_VAR(_, v):
 				// What uses the @final uses its params: the alias is not defined yet where its body
 				// was never built (a @switch arm or a deferred conditional shown later)
@@ -8413,6 +8453,13 @@ class MultiAnimBuilder {
 				final view = new bh.ui.View3D(1, 1);
 				setView3DOf(view, def, node);
 				trackView3D(node, view, def);
+				tellOfView3D(view);
+				HeapsObject(view);
+			case MODEL3D(def):
+				final view = new bh.ui.ModelView3D();
+				setModel3DOf(view, def, node);
+				trackModel3D(node, view, def);
+				tellOfView3D(view);
 				HeapsObject(view);
 			case ATLAS2(_): throw builderErrorAt(node, 'atlas2 is a definition node, not a renderable element');
 			case DATA(_): throw builderErrorAt(node, 'data is a definition node, not a renderable element');
@@ -11422,6 +11469,27 @@ class MultiAnimBuilder {
 	}
 
 	/**
+	 * What a `model3d(…)` sizes `#name programmable3d(…) { … }` by: the box round it as its block builds it
+	 * with no parameter given (each at what the block says it is when not given), in its own units. One
+	 * block is one size so, whatever parameters an element gives it. Measured once for a block. Null
+	 * when the block cannot be built with none given: it is then measured as it stands.
+	 */
+	public function measureProgrammable3D(name:String):Null<h3d.col.Bounds> {
+		final found = getProgrammable3DDef(name);
+		final kept = measured3D.get(name);
+		if (kept != null && kept.def == found.def)
+			return kept.box;
+		var box:Null<h3d.col.Bounds> = null;
+		try {
+			final made = buildProgrammable3D(name);
+			box = Programmable3D.boxOf(made);
+			made.dispose();
+		} catch (e:Dynamic) {}
+		measured3D.set(name, {def: found.def, box: box});
+		return box;
+	}
+
+	/**
 	 * Many of `#name programmable3d(…) { … }`, drawn together (`Many3D`): its model and materials as
 	 * the block has them for these parameters, stood wherever `add(x, y, z, turn, size)` says. For
 	 * what a scene has hundreds of; what is each one's own (an animation, points, pins, the pointer)
@@ -11755,11 +11823,221 @@ class MultiAnimBuilder {
 	}
 
 	/**
+	 * A `model3d(…)` made for code that builds one itself (generated code does): a `bh.ui.ModelView3D` showing
+	 * a model, a `programmable3d` of this file (or of an import: `shown.externalRef`) or a shape, at the size
+	 * its settings give.
+	 */
+	public function buildModel3D(shown:bh.ui.ModelView3D.Model3DShown, settings:bh.ui.ModelView3D.Model3DSettings, ?node:Node):bh.ui.ModelView3D {
+		final view = new bh.ui.ModelView3D();
+		setModel3D(view, shown, settings, node);
+		return view;
+	}
+
+	/**
+	 * A `model3d(…)`'s values put on its view. What is shown is made when it is another file, block or
+	 * shape than the one shown; a `programmable3d` still the same is given its parameters in place. The
+	 * picture is sized again only when the thing is another one or `size`, `pixelsPerUnit`, `pad` or `center` is:
+	 * a `programmable3d` by its block as built with no parameter given (`measureProgrammable3D`), so its
+	 * parameters never change its size on the screen; they only make its picture larger when it needs room.
+	 */
+	public function setModel3D(view:bh.ui.ModelView3D, shown:bh.ui.ModelView3D.Model3DShown, settings:bh.ui.ModelView3D.Model3DSettings, ?node:Node):Void {
+		final size = settings.size, unit = settings.pixelsPerUnit;
+		final said = 'model3d(' + shown.name + ')';
+		if (unit != null) {
+			if (!(unit > 0))
+				throw builderErrorAt(node, '$said: its pixelsPerUnit is the pixels one of its units is, more than 0, not $unit', "model3d");
+		} else if (size == null)
+			throw builderErrorAt(node, '$said needs its size in pixels (size: 96), or pixelsPerUnit: n for the pixels one of its units is', "model3d");
+		else if (!(size > 0))
+			throw builderErrorAt(node, '$said: its size is pixels, more than 0, not $size', "model3d");
+		final padGiven = settings.pad;
+		final pad:Float = padGiven != null ? padGiven : 2.0;
+		if (!(pad >= 0))
+			throw builderErrorAt(node, '$said: its pad is pixels of 0 or more, not $pad', "model3d");
+		final speedGiven = settings.speed;
+		final speed:Float = speedGiven != null ? speedGiven : 1.0;
+		if (!(speed >= 0))
+			throw builderErrorAt(node, '$said: its speed is 0 or more, not $speed', "model3d");
+
+		var another = false;
+		var measured:Null<h3d.col.Bounds> = null;
+		switch shown.kind {
+			case "model":
+				if (shown.name == "")
+					throw builderErrorAt(node, 'model3d needs the file of the model it shows: model3d("file.glb", size: 96)', "model3d");
+				final key = "model:" + shown.name;
+				if (view.thingKey != key) {
+					final made = try resourceLoader.loadModel(shown.name).makeObject() catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+					view.setThing(made, key);
+					another = true;
+				}
+			case "shape":
+				final given = shown.sizes;
+				final numbers:Array<Float> = given != null ? given : [];
+				final why = Shapes3D.refused(shown.name, numbers);
+				if (why != null)
+					throw builderErrorAt(node, 'model3d: ' + why, "model3d");
+				final key = "shape:" + shown.name + ":" + numbers.join(",");
+				if (view.thingKey != key) {
+					view.setThing(Shapes3D.make(shown.name, numbers), key);
+					another = true;
+				}
+				final mesh = asMesh3D(view.thing);
+				final tone = shown.color;
+				if (mesh != null)
+					mesh.material.color.setColor(0xFF000000 | (tone != null ? tone & 0xFFFFFF : 0xFFFFFF));
+			case "thing":
+				final ext = shown.externalRef;
+				final from = importedBuilder(ext, node);
+				final target = try from.getProgrammable3DDef(shown.name) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+				final given = shown.args;
+				final args:Map<String, Dynamic> = given != null ? given : new Map<String, Dynamic>();
+				for (arg in args.keys())
+					if (!target.def.parameters.exists(arg))
+						throw builderErrorAt(node, 'model3d: ' + shown.name + ' has no parameter "$arg"', "model3d");
+				final key = "thing:" + (ext != null ? ext + "." : "") + shown.name;
+				final now = view.thingKey == key ? view.programmable : null;
+				if (now != null) {
+					final read = try now.setParameters(args) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+					// (the same size on the screen: only room in its picture for what it holds now)
+					if (read)
+						view.makeRoom();
+				} else {
+					final made = try from.buildProgrammable3D(shown.name, args) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+					view.setThing(made, key);
+					another = true;
+				}
+				measured = from.measureProgrammable3D(shown.name);
+			default:
+				throw builderErrorAt(node, 'model3d: it shows a model, a thing or a shape, not "' + shown.kind + '"', "model3d");
+		}
+
+		final lookGiven = settings.look;
+		// `look: none` is no look, as `sun: none` is no sun: a parameter can say either
+		final lookName = lookGiven != null && lookGiven != "" && lookGiven != "none" ? lookGiven : null;
+		if (lookName != view.lookKey) {
+			final made = lookName != null ? (try buildLook3D(lookName) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: look: ' + e.message, e.code)) : null;
+			view.setLook(made, lookName);
+		}
+		final center = settings.center == true;
+		if (another || view.fitted != bh.ui.ModelView3D.fitKey(size, unit, pad, center))
+			view.fit(size, unit, pad, center, measured);
+		view.pixelated = settings.pixels == true;
+		view.speed = speed;
+		final turn = settings.turn, tilt = settings.tilt, roll = settings.roll, pitch = settings.pitch;
+		view.turn = turn != null ? turn : 0.0;
+		view.tilt = tilt != null ? tilt : 0.0;
+		view.roll = roll != null ? roll : 0.0;
+		view.pitch = pitch != null ? pitch : 0.0;
+	}
+
+	@:nullSafety(Off) // Std.downcast on JavaScript, as giveItemProps
+	public static function asModelView3D(view:Null<bh.ui.View3D>):Null<bh.ui.ModelView3D> {
+		return view == null ? null : Std.downcast(view, bh.ui.ModelView3D);
+	}
+
+	@:nullSafety(Off) // Std.downcast on JavaScript, as giveItemProps
+	static function asMesh3D(object:Null<h3d.scene.Object>):Null<h3d.scene.Mesh> {
+		return object == null ? null : Std.downcast(object, h3d.scene.Mesh);
+	}
+
+	function setModel3DOf(view:bh.ui.ModelView3D, def:Model3DDef, node:Node):Void {
+		final shown:bh.ui.ModelView3D.Model3DShown = switch def.what {
+			case A3Model(file, _): {kind: "model", name: resolveAsString(file)};
+			case A3Shape(kind, sizes, color):
+				{kind: "shape", name: kind, sizes: [for (s in sizes) resolveAsNumber(s)], color: color != null ? resolveAsColorInteger(color) : null};
+			case A3Thing(name, args):
+				final target = try importedBuilder(def.externalReference, node).getProgrammable3DDef(name) catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+				final values = new Map<String, Dynamic>();
+				for (arg => value in args) {
+					final argDef = target.def.parameters.get(arg);
+					if (argDef == null)
+						throw builderErrorAt(node, 'model3d: $name has no parameter "$arg"', "model3d");
+					// worked out here, among the programmable's parameters, and given as plain values
+					values.set(arg, resolveAsParameterType(value, argDef.type, node));
+				}
+				{kind: "thing", name: name, args: values, externalRef: def.externalReference};
+		}
+		inline function number(v:Null<ReferenceableValue>):Null<Float>
+			return v != null ? resolveAsNumber(v) : null;
+		final look = def.look, pixels = def.pixels, center = def.center;
+		setModel3D(view, shown, {
+			size: number(def.size),
+			pixelsPerUnit: number(def.pixelsPerUnit),
+			turn: def.turn != null ? resolveAsNumber(def.turn) : 0.0,
+			tilt: def.tilt != null ? resolveAsNumber(def.tilt) : 0.0,
+			roll: def.roll != null ? resolveAsNumber(def.roll) : 0.0,
+			pitch: def.pitch != null ? resolveAsNumber(def.pitch) : 0.0,
+			look: look != null ? resolveAsString(look) : null,
+			pixels: pixels != null && resolveAsBool(pixels),
+			pad: number(def.pad),
+			center: center != null && resolveAsBool(center),
+			speed: number(def.speed),
+		}, node);
+	}
+
+	/**
+	 * A `model3d(…)` whose values use the programmable's parameters, in an incremental build: set in
+	 * place (`setModel3D`) when one of them changes, as a `view3d(…)` is.
+	 */
+	function trackModel3D(node:Node, view:bh.ui.ModelView3D, def:Model3DDef):Void {
+		final ctx = incrementalContext;
+		if (!incrementalMode || ctx == null)
+			return;
+		final names:Array<String> = [];
+		for (v in Model3DTools.values(def))
+			collectParamRefs(v, names);
+		final refs:Array<String> = [];
+		for (n in expandFinalAliases(names))
+			if (ctx.hasParameter(n) && refs.indexOf(n) < 0)
+				refs.push(n);
+		if (refs.length == 0)
+			return;
+		final scope = indexedParams.copy();
+		ctx.trackExpression(() -> {
+			final live = scope.copy();
+			for (k => v in indexedParams)
+				live.set(k, v);
+			final saved = indexedParams;
+			indexedParams = live;
+			try {
+				setModel3DOf(view, def, node);
+			} catch (e:Dynamic) {
+				indexedParams = saved;
+				throw e;
+			}
+			indexedParams = saved;
+		}, refs, view);
+	}
+
+	/**
+	 * A view's `interactive` lines are the result's (`BuilderResult.getInteractives`): when they are
+	 * others than before on the view's own account (its scene swaps a thing, a thing's line starts to
+	 * hold), the result's rebuild listeners run, as for a dynamicRef child that rebuilt, and a screen
+	 * has the ones there now. The result is the one the view is a part of, wherever in it the view is
+	 * built: in a `@switch` arm or a repeat's body (built with no tracking, the first time and each
+	 * time again), in a staticRef's programmable (a build of its own, with no context), or in one of
+	 * those in generated code, which has no context and gives what its instance runs.
+	 */
+	function tellOfView3D(view:bh.ui.View3D):Void {
+		final link = linkContext();
+		final ctx = link != null ? link : outerContext;
+		if (ctx != null) {
+			view.onInteractivesChanged = () -> @:privateAccess ctx.childRebuilt();
+			return;
+		}
+		final relay = unlinkedRebuilt != null ? unlinkedRebuilt : outerRebuilt;
+		if (relay != null)
+			view.onInteractivesChanged = relay;
+	}
+
+	/**
 	 * A `view3d(…)` made for code that builds one itself (generated code does): a `bh.ui.View3D` of
 	 * `width` by `height` pixels showing the `scene` block `scene` of this file, or of the import
-	 * `externalRef`.
+	 * `externalRef`. As the element with no `clear:`, nothing is drawn behind the scene but what its look
+	 * gives (a `background`, a `sky`): `clear: false` is black behind it.
 	 */
-	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false, ?node:Node):bh.ui.View3D {
+	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = true, ?node:Node):bh.ui.View3D {
 		final view = new bh.ui.View3D(1, 1);
 		setView3D(view, scene, width, height, externalRef, speed, clear, node);
 		return view;
@@ -11770,7 +12048,7 @@ class MultiAnimBuilder {
 	 * scene in place of the one shown, built from the file as it is now. The same values leave it as it
 	 * is, the scene's own parameters and its camera's turn with it.
 	 */
-	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false, ?node:Node):Void {
+	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = true, ?node:Node):Void {
 		if (scene == "")
 			throw builderErrorAt(node, 'view3d needs the scene it shows: view3d("name", width: w, height: h)', "view3d");
 		if (width < 1 || height < 1)
@@ -11790,7 +12068,7 @@ class MultiAnimBuilder {
 		final speed = def.speed;
 		final clear = def.clear;
 		setView3D(view, resolveAsString(def.scene), resolveAsInteger(def.width), resolveAsInteger(def.height), def.externalReference,
-			speed != null ? resolveAsNumber(speed) : 1.0, clear != null && resolveAsBool(clear), node);
+			speed != null ? resolveAsNumber(speed) : 1.0, clear == null || resolveAsBool(clear), node);
 	}
 
 	/**
@@ -13169,6 +13447,21 @@ class MultiAnimBuilder {
 		}
 		buildingRefs.push(name);
 
+		// A build that is not incremental is a part of the result built round it: what a view in it
+		// tells (tellOfView3D) is that result, taken from the builder whose file places it, before
+		// this builder's state is replaced
+		final savedOuterContext = this.outerContext;
+		final savedOuterRebuilt = this.outerRebuilt;
+		if (incremental) {
+			this.outerContext = null;
+			this.outerRebuilt = null;
+		} else {
+			final from = argsFrom != null ? argsFrom : this;
+			final link = from.linkContext();
+			final relay = from.unlinkedRebuilt;
+			this.outerContext = link != null ? link : from.outerContext;
+			this.outerRebuilt = relay != null ? relay : from.outerRebuilt;
+		}
 		pushBuilderState();
 		// A build that is not incremental must not inherit an enclosing incremental build's state: a
 		// staticRef built inside one would otherwise register its tracked expressions on the outer
@@ -13252,6 +13545,8 @@ class MultiAnimBuilder {
 			#end
 
 			popBuilderState();
+			this.outerContext = savedOuterContext;
+			this.outerRebuilt = savedOuterRebuilt;
 			suppressConditionalTracking = savedSuppressConditionalTracking;
 			buildingRefs.pop();
 			return retVal;
@@ -13262,6 +13557,8 @@ class MultiAnimBuilder {
 			// builder; without this unwind, stateStack and the live indexedParams/currentNode
 			// would stay pinned to the failed call's transient state and corrupt every later build.
 			popBuilderState();
+			this.outerContext = savedOuterContext;
+			this.outerRebuilt = savedOuterRebuilt;
 			suppressConditionalTracking = savedSuppressConditionalTracking;
 			buildingRefs.pop();
 			throw e;
@@ -13750,6 +14047,9 @@ class MultiAnimBuilder {
 				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
 					if (v != null)
 						markRefs(v, "param-dep repeat: view3d setting");
+			case MODEL3D(def):
+				for (v in Model3DTools.values(def))
+					markRefs(v, "param-dep repeat: model3d setting");
 			default:
 		}
 		// Position + extended-form refs on the node itself — body-only props have no rebuild

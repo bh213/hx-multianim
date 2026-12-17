@@ -852,6 +852,22 @@ class ManimNeedsTools {
 				rv(def.scene); rv(def.width); rv(def.height);
 				if (def.speed != null) rv(def.speed);
 				if (def.clear != null) rv(def.clear);
+			case MODEL3D(def):
+				// a programmable3d it names is a block of this file or of an import, whose own needs list its model
+				switch def.what {
+					case A3Model(file, _):
+						switch file {
+							case RVString(f): add(models, f);
+							default: rv(file);
+						}
+					case A3Thing(_, args):
+						for (v in args) rv(v);
+					case A3Shape(_, sizes, color):
+						for (v in sizes) rv(v);
+						if (color != null) rv(color);
+				}
+				for (v in [def.size, def.pixelsPerUnit, def.turn, def.tilt, def.roll, def.pitch, def.look, def.pixels, def.pad, def.center, def.speed])
+					if (v != null) rv(v);
 			case EXTENSION(pointName, args, _):
 				add(exts, pointName);
 				final info = ExtCatalog.find(pointName);
@@ -950,6 +966,11 @@ class ManimNeedsTools {
 									add(models, f);
 						case S3Material(_, args, _):
 							// a texture by its file
+							final texture = args.get("texture");
+							if (texture != null && texture.length > 0)
+								fileRV(texture[0]);
+						case S3Beam(_, _, args):
+							// a beam's picture by its file
 							final texture = args.get("texture");
 							if (texture != null && texture.length > 0)
 								fileRV(texture[0]);

@@ -1112,7 +1112,7 @@ class MacroManimParser {
 						final e = parseExpression(0, EInt);
 						expect(TClosed);
 						return EUnaryOp(OpNeg, RVParenthesis(e));
-					case TFloat(n) if (floatBesideOperator(false)):
+					case TFloat(n) if (fractionsAlone || floatBesideOperator(false)):
 						advance();
 						return RVFloat(-stringToFloat(n));
 					case TFloat(n):
@@ -1134,8 +1134,9 @@ class MacroManimParser {
 				final e = parseExpression(0, EInt);
 				expect(TClosed);
 				return RVParenthesis(e);
-			case TFloat(n) if (floatBesideOperator(true)):
+			case TFloat(n) if (fractionsAlone || floatBesideOperator(true)):
 				// a float in an expression (`$r * 0.8`): the whole expression is worked out as a float and truncated
+				// (in a path, whose numbers are never truncated, a float alone too: `forward(1.5)`)
 				advance();
 				return RVFloat(stringToFloat(n));
 			case TFloat(n):
@@ -1144,6 +1145,11 @@ class MacroManimParser {
 				return error('expected integer or expression, got ' + peek());
 		}
 	}
+
+	/** A number with a fraction may stand alone where a whole number is read: set while a path's
+	 *  commands are read, whose numbers are worked out as they are written and never cut to whole
+	 *  ones (`lineTo(1.5, 2)`, `forward(1.5)`, `arc(1.5, 90)`). What was taken before reads as before. */
+	var fractionsAlone = false;
 
 	/** Whether the float literal at the current token is part of an expression: an operator before it
 	 *  (`$r * 0.8`; not when `afterOperator` is false, as after a unary minus) or after it (`0.8 * $r`). */
@@ -2263,17 +2269,35 @@ class MacroManimParser {
 
 	/** A `beam` line's arguments. */
 	public static final BEAM_3D:Map<String, String> = [
-		"width" => "n", "color" => "c", "alpha" => "n", "blend" => "s", "near" => "n",
+		"pixelwidth" => "n", "color" => "c", "alpha" => "n", "blend" => "s", "fullsizeat" => "n",
 		"texture" => "s", "repeat" => "n", "every" => "n", "scroll" => "n"
 	];
 
 	/** A `pin` line's arguments, after what is pinned. */
-	public static final PIN_3D:Map<String, String> = ["offset" => "2", "near" => "n"];
+	public static final PIN_3D:Map<String, String> = ["offset" => "2", "fullsizeat" => "n"];
 
 	static inline final LINES_3D = "model, clips, scale, animation, play, part, point, attach, material, shader, pin, particles, trail, beam, interactive, sounds, metadata";
 
 	/** `@(…)`, `@all(…)`, `@any(…)`, `@else`, `@else(…)` or `@default` before a line of a `programmable3d`. */
-	function parseCondition3D(defs:ParametersDefinitions):NodeConditionalValues {
+	function parseCondition3D(defs:ParametersDefinitions, before:Array<Statement3D>):NodeConditionalValues {
+		final cond = readCondition3D(defs);
+		// as over a 2D element's children: an @else or @default goes on from a line with a condition
+		switch (cond) {
+			case ConditionalElse(_) | ConditionalDefault:
+				if (before.length == 0)
+					error("@else/@default needs a line with a @() condition before it");
+				switch (before[before.length - 1].conditionals) {
+					case NoConditional: error("@else/@default: the line before it has no condition");
+					case ConditionalElse(null) | ConditionalDefault:
+						error("@else/@default cannot follow a bare @else or @default: nothing is left for it");
+					default:
+				}
+			default:
+		}
+		return cond;
+	}
+
+	function readCondition3D(defs:ParametersDefinitions):NodeConditionalValues {
 		if (!match(TAt)) return NoConditional;
 		switch (peek()) {
 			case TOpen:
@@ -2325,7 +2349,7 @@ class MacroManimParser {
 		final attaches:Array<{point:String, line:Int, col:Int, what:String}> = [];
 		while (!match(TCurlyClosed)) {
 			final at = peekToken();
-			final cond = parseCondition3D(defs);
+			final cond = parseCondition3D(defs, def.statements);
 			final keyAt = peekToken();
 			final key = switch (peek()) {
 				case TIdentifier(s):
@@ -2649,7 +2673,7 @@ class MacroManimParser {
 				case "sounds":
 					whole();
 					if (match(TOpen)) {
-						// sounds(near: 2, far: 40) { … }: heard from where the thing is
+						// sounds(fullWithin: 2, silentPast: 40) { … }: heard from where the thing is
 						var near = HEARD_NEAR_3D, far = HEARD_FAR_3D;
 						var nearSaid = false, farSaid = false;
 						while (!match(TClosed)) {
@@ -2663,21 +2687,24 @@ class MacroManimParser {
 								default: errorAtLine(numberAt.line, numberAt.col, 'sounds: $opt is a plain number (units of the world)');
 							}
 							switch (opt) {
-								case "near" if (!nearSaid):
+								case "fullwithin" if (!nearSaid):
 									near = value;
 									nearSaid = true;
-								case "far" if (!farSaid):
+								case "silentpast" if (!farSaid):
 									far = value;
 									farSaid = true;
-								case "near" | "far": errorAtLine(optAt.line, optAt.col, 'sounds: $opt given twice');
-								default: errorAtLine(optAt.line, optAt.col, 'sounds: unknown "$opt" (near: n, far: n, units of the world from the camera)');
+								case "fullwithin": errorAtLine(optAt.line, optAt.col, 'sounds: fullWithin given twice');
+								case "silentpast": errorAtLine(optAt.line, optAt.col, 'sounds: silentPast given twice');
+								case "near": errorAtLine(optAt.line, optAt.col, 'sounds: near: is now fullWithin: (at full volume within so many units of the camera)');
+								case "far": errorAtLine(optAt.line, optAt.col, 'sounds: far: is now silentPast: (not heard past so many units from the camera)');
+								default: errorAtLine(optAt.line, optAt.col, 'sounds: unknown "$opt" (fullWithin: n, silentPast: n, units of the world from the camera)');
 							}
 							if (!match(TComma) && !peek().match(TClosed))
 								error("sounds: expected , or ) after " + opt);
 						}
 						if (near < 0 || !(far > near))
-							errorAtLine(keyAt.line, keyAt.col, 'sounds: near $near, far $far: near is 0 or more and far is farther');
-						def.heard = {near: near, far: far};
+							errorAtLine(keyAt.line, keyAt.col, 'sounds: fullWithin $near, silentPast $far: fullWithin is 0 or more and silentPast is farther');
+						def.heard = {fullWithin: near, silentPast: far};
 					}
 					expect(TCurlyOpen);
 					while (!match(TCurlyClosed)) {
@@ -2783,6 +2810,23 @@ class MacroManimParser {
 		}
 	}
 
+	/** A setting of a 3D line that has another name now, by the line: the old word is refused with the new one. */
+	public static final RENAMED_3D:Map<String, Map<String, String>> = [
+		"pin" => ["near" => "fullSizeAt"],
+		"beam" => ["near" => "fullSizeAt", "width" => "pixelWidth"],
+		"camera" => ["unit" => "pathScale"],
+	];
+
+	/** A setting's word as it is written in the reference: they are read whatever their capitals. */
+	static function shown3D(key:String):String {
+		return switch (key) {
+			case "fullsizeat": "fullSizeAt";
+			case "pixelwidth": "pixelWidth";
+			case "pathscale": "pathScale";
+			default: key;
+		}
+	}
+
 	/** The arguments of a setting line, after its `:`. `spec` gives each argument's kind: `n` a number,
 	 *  `c` a colour, `s` a name, `b` yes or no, `2` two numbers, `v` three numbers, `V` three numbers in
 	 *  brackets (`direction(x, y, z)`), `t` a texture (a file, or `drawn("name", w, h, …)` left in `drawn3D`).
@@ -2796,8 +2840,9 @@ class MacroManimParser {
 				return {args: args, off: true};
 			default:
 		}
-		final said = [for (k in spec.keys()) k];
+		final said = [for (k in spec.keys()) shown3D(k)];
 		said.sort(Reflect.compare);
+		final renamed = RENAMED_3D.get(what);
 		var first = true;
 		while (true) {
 			final at = peekToken();
@@ -2807,6 +2852,14 @@ class MacroManimParser {
 					kind != null && (kind == "V" ? (tpos + 1 < tokens.length && tokens[tpos + 1].type.match(TOpen)) : isNamedParamNext());
 				default: false;
 			}
+			if (!named && renamed != null)
+				switch (peek()) {
+					case TIdentifier(s) if (renamed.exists(s.toLowerCase()) && isNamedParamNext()):
+						final next = renamed.get(s.toLowerCase());
+						final now:String = next != null ? next : s;
+						errorAtLine(at.line, at.col, what + ': ' + s + ': is now ' + now + ': (the same number, under a name that says what it is)');
+					default:
+				}
 			var key:String;
 			if (named) {
 				key = expectIdentifierOrString().toLowerCase();
@@ -2816,7 +2869,7 @@ class MacroManimParser {
 			} else {
 				key = errorAtLine(at.line, at.col, '$what: expected ' + said.join(", ") + (allowNone ? ", or none" : "") + ', got ' + peek());
 			}
-			if (args.exists(key)) errorAtLine(at.line, at.col, '$what: $key given twice');
+			if (args.exists(key)) errorAtLine(at.line, at.col, what + ': ' + shown3D(key) + ' given twice');
 			inline function three():Array<ReferenceableValue> {
 				final x = parseFloatOrReference();
 				expect(TComma);
@@ -2889,16 +2942,86 @@ class MacroManimParser {
 	/** A `camera`'s numbers, each with its kind. */
 	public static final CAMERA_3D:Map<String, String> = [
 		"rig" => "s", "fov" => "n", "near" => "n", "far" => "n", "height" => "n", "distance" => "n", "tilt" => "n", "turn" => "n", "ease" => "n",
-		"spin" => "n", "ortho" => "n", "target" => "v", "position" => "v", "along" => "s", "unit" => "n", "face" => "b",
+		"spin" => "n", "ortho" => "n", "target" => "v", "position" => "v", "along" => "s", "pathscale" => "n", "face" => "b",
 	];
 
 	public static final CAMERA_RIGS_3D = ["fixed", "orbit", "follow", "eye"];
+
+	/** The settings each rig of a `camera` reads, beside those every rig does (`CAMERA_ANY_RIG_3D`). */
+	public static final CAMERA_RIG_READS_3D:Map<String, Array<String>> = [
+		"fixed" => ["position", "target"],
+		"orbit" => ["target", "distance", "tilt", "turn", "spin", "height"],
+		"follow" => ["target", "distance", "tilt", "turn", "height", "face"],
+		"eye" => ["target", "height", "tilt", "turn", "face"],
+	];
+
+	public static final CAMERA_ANY_RIG_3D = ["rig", "fov", "near", "far", "ease", "ortho", "along", "pathscale"];
+
+	/**
+		A `camera`'s settings that no rig the block can be reads are refused: `position` on an orbit
+		was taken and did nothing. The rigs it can be are those its `rig:` lines write, and an orbit
+		when none of them holds always (under a condition a setting may be another arm's rig's). A
+		`rig:` from a parameter may be any, and nothing is refused.
+	**/
+	function checkCameraRig3D(def:Block3DDef):Void {
+		final rigs:Array<String> = [];
+		var always = false;
+		for (line in def.statements) {
+			switch (line.kind) {
+				case S3Setting(_, args, _):
+					final rig = args.get("rig");
+					if (rig == null)
+						continue;
+					switch (rig[0]) {
+						case RVString(name):
+							final lower = name.toLowerCase();
+							if (rigs.indexOf(lower) < 0)
+								rigs.push(lower);
+						default:
+							return;
+					}
+					if (line.conditionals.match(NoConditional))
+						always = true;
+				default:
+			}
+		}
+		if (!always && rigs.indexOf("orbit") < 0)
+			rigs.unshift("orbit");
+		for (line in def.statements) {
+			switch (line.kind) {
+				case S3Setting(_, args, _):
+					for (key in args.keys()) {
+						if (CAMERA_ANY_RIG_3D.indexOf(key) >= 0)
+							continue;
+						var read = false;
+						for (r in rigs) {
+							final reads = CAMERA_RIG_READS_3D.get(r);
+							if (reads != null && reads.indexOf(key) >= 0)
+								read = true;
+						}
+						if (read)
+							continue;
+						final of:Array<String> = [];
+						for (r in CAMERA_RIGS_3D) {
+							final reads = CAMERA_RIG_READS_3D.get(r);
+							if (reads != null && reads.indexOf(key) >= 0)
+								of.push(r);
+						}
+						final mine = rigs.length == 1 ? 'a rig that is ' + rigs[0] : 'the rigs this camera can be (' + rigs.join(", ") + ')';
+						final first = CAMERA_RIG_READS_3D.get(rigs[0]);
+						final reads = rigs.length == 1 && first != null ? '; ' + rigs[0] + ' reads ' + first.join(", ") : '';
+						errorAtLine(line.line, 1, 'camera: ' + key + ' does nothing on ' + mine + ': it is read by ' + of.join(", ") + reads);
+					}
+				default:
+			}
+		}
+	}
 
 	/** The body of `#name look(…) { … }`, `#name camera(…) { … }` or `#name scene(…) { … }`, after its `{`. */
 	function parseBlock3D(kind:Block3DKind, defs:ParametersDefinitions, order:Array<String>, line:Int):Block3DDef {
 		final def:Block3DDef = {parameters: defs, paramOrder: order, statements: [], line: line};
 		while (!match(TCurlyClosed)) {
-			final cond = parseCondition3D(defs);
+			final cond = parseCondition3D(defs, def.statements);
 			final keyAt = peekToken();
 			inline function add(k:Statement3DKind) {
 				def.statements.push({conditionals: cond, kind: k, line: keyAt.line});
@@ -2972,7 +3095,8 @@ class MacroManimParser {
 											RVString(pathName);
 										default: parseStringOrReference();
 									}
-								case "unit": unit = parseFloatOrReference();
+								case "pathscale": unit = parseFloatOrReference();
+								case "unit": errorAtLine(optAt.line, optAt.col, 'scene: unit: is now pathScale: (the units of the world one unit of the path is)');
 								case "face":
 									face = switch (peek()) {
 										case TIdentifier(word) if (isKeyword(word, "climb")):
@@ -2986,16 +3110,18 @@ class MacroManimParser {
 										default: errorAtLine(optAt.line, optAt.col, "scene: color is a shape's; a model has its own, and a programmable3d a shader line");
 									}
 								default: errorAtLine(optAt.line, optAt.col,
-										'scene: unknown "$opt" after a place (turn: degrees, scale: n, color: #RRGGBB for a shape, along: an animatedPath with unit: n and face: yes or climb)');
+										'scene: unknown "$opt" after a place (turn: degrees, scale: n, color: #RRGGBB for a shape, along: an animatedPath with pathScale: n and face: yes or climb)');
 							}
 						}
 						if (alongPath == null && (unit != null || face != null))
-							errorAtLine(keyAt.line, keyAt.col, "scene: unit and face go with along: (the animatedPath the thing goes along)");
-						add(S3Place(label, what, x, y, z, turn, scale, alongPath != null ? {path: alongPath, unit: unit, face: face} : null));
+							errorAtLine(keyAt.line, keyAt.col, "scene: pathScale and face go with along: (the animatedPath the thing goes along)");
+						add(S3Place(label, what, x, y, z, turn, scale, alongPath != null ? {path: alongPath, pathScale: unit, face: face} : null));
 					}
 			}
 			eatSemicolon();
 		}
+		if (kind == B3Camera)
+			checkCameraRig3D(def);
 		return def;
 	}
 
@@ -4183,7 +4309,7 @@ class MacroManimParser {
 	static inline final VIEW3D_SAID = "width, height, speed, clear";
 
 	/**
-		`view3d([external(alias), ]"scene", width: w, height: h[, speed: n][, clear: yes])`, after the word: the
+		`view3d([external(alias), ]"scene", width: w, height: h[, speed: n][, clear: no])`, after the word: the
 		import the scene is in when it is not this file, the scene's name (a text or a `$param`), then settings
 		by name in any order, each once. `width` and `height` are needed.
 	**/
@@ -4235,6 +4361,79 @@ class MacroManimParser {
 		final w:ReferenceableValue = w0 != null ? w0 : errorAtLine(line, 0, 'view3d needs its width and height in pixels: view3d("name", width: 640, height: 360)');
 		final h:ReferenceableValue = h0 != null ? h0 : errorAtLine(line, 0, 'view3d needs its width and height in pixels: view3d("name", width: 640, height: 360)');
 		return {scene: scene, width: w, height: h, externalReference: extRef, speed: speed, clear: clear, line: line};
+	}
+
+	static inline final MODEL3D_SAID = "size, pixelsPerUnit, turn, tilt, roll, pitch, look, pixels, pad, center, speed, color";
+	static inline final MODEL3D_SHOWN = 'model3d("file.glb", size: 96), model3d(name(param => value), size: 96) or model3d(box(1, 1, 1), size: 96)';
+
+	/**
+		`model3d([external(alias), ]what, size: n | pixelsPerUnit: n[, …])`, after the word: what is shown (a model's file as a text or a
+		`$param`, a `programmable3d` of the file with its parameters, a shape), then settings by name in any
+		order, each once. One of `size` and `pixelsPerUnit` is needed, not both. `external(alias)`
+		names the import a `programmable3d` is in.
+	**/
+	function parseModel3D(line:Int):Model3DDef {
+		expect(TOpen);
+		switch peek() {
+			case TClosed: errorAtLine(line, 0, 'model3d needs what it shows: ' + MODEL3D_SHOWN);
+			default:
+		}
+		var extRef:Null<String> = null;
+		switch peek() {
+			case TIdentifier(s) if (isKeyword(s, "external")):
+				advance();
+				expect(TOpen);
+				extRef = externalAlias();
+				expect(TClosed);
+				expect(TComma);
+			default:
+		}
+		if (isNamedParamNext())
+			errorAtLine(line, 0, 'model3d: what it shows comes first, with no word before it: ' + MODEL3D_SHOWN);
+		var what:Attach3D = switch peek() {
+			case TIdentifier(_): parseWhat3D("model3d");
+			default: A3Model(parseStringOrReference(), null);
+		}
+		if (extRef != null)
+			switch what {
+				case A3Thing(_, _):
+				default: errorAtLine(line, 0, 'model3d: external(' + extRef + ') is for a programmable3d of that file: model3d(external(' + extRef
+						+ '), name(param => value), size: 96); a model\'s file and a shape need none');
+			}
+		final said = new Map<String, ReferenceableValue>();
+		while (!match(TClosed)) {
+			expect(TComma);
+			if (match(TClosed)) break;
+			final at = peekToken();
+			if (!isNamedParamNext())
+				errorAtLine(at.line, at.col, 'model3d: after what it shows every setting has its word (' + MODEL3D_SAID + ')');
+			final key = expectIdentifierOrString();
+			expect(TColon);
+			if (said.exists(key))
+				errorAtLine(at.line, at.col, 'model3d: "$key" given twice');
+			switch key {
+				case "size", "pixelsPerUnit", "turn", "tilt", "roll", "pitch", "pad", "speed": said.set(key, parseFloatOrReference());
+				case "unit": errorAtLine(at.line, at.col, 'model3d: unit: is now pixelsPerUnit: (the pixels one unit of the thing is)');
+				case "look": said.set(key, parseStringOrReference());
+				case "pixels", "center": said.set(key, parseBoolOrReference());
+				case "color":
+					what = switch what {
+						case A3Shape(kind, sizes, _): A3Shape(kind, sizes, parseColorOrReference());
+						default: errorAtLine(at.line, at.col, 'model3d: color is a shape\'s (box, sphere, cylinder, capsule, plane); a model has its file\'s colours');
+					}
+					said.set(key, RVInteger(0));
+				default: errorAtLine(at.line, at.col, 'model3d: unknown setting "$key" (it has ' + MODEL3D_SAID + ')');
+			}
+		}
+		if (said.exists("size") && said.exists("pixelsPerUnit"))
+			errorAtLine(line, 0, 'model3d takes size (the pixels its longest side is) or pixelsPerUnit (the pixels one of its units is), not both');
+		if (!said.exists("size") && !said.exists("pixelsPerUnit"))
+			errorAtLine(line, 0, 'model3d needs its size in pixels: model3d("file.glb", size: 96), or pixelsPerUnit: n for the pixels one of its units is');
+		return {
+			what: what, size: said.get("size"), pixelsPerUnit: said.get("pixelsPerUnit"), turn: said.get("turn"), tilt: said.get("tilt"), roll: said.get("roll"),
+			pitch: said.get("pitch"), look: said.get("look"), pixels: said.get("pixels"), pad: said.get("pad"), center: said.get("center"),
+			speed: said.get("speed"), externalReference: extRef, line: line,
+		};
 	}
 
 	/** `[a, b]`, or a list of pairs `[hand => "sword", hat => none]` (all pairs or none). **/
@@ -5178,6 +5377,8 @@ class MacroManimParser {
 				final pointName = expectIdentifierOrString();
 				if (pointName == "view3d")
 					errorAtLine(pointAt.line, pointAt.col, 'view3d is an element of the language, written without ext: view3d("name", width: w, height: h)');
+				if (pointName == "model3d")
+					errorAtLine(pointAt.line, pointAt.col, 'model3d is an element of the language, written without ext: model3d("file.glb", size: 96)');
 				final extArgs = parseExtArgs(pointName);
 				createNode(EXTENSION(pointName, extArgs, extLine), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
@@ -5185,6 +5386,11 @@ class MacroManimParser {
 				final viewLine = peekToken().line;
 				advance();
 				createNode(VIEW3D(parseView3D(viewLine)), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
+
+			case TIdentifier(s) if (isKeyword(s, "model3d")):
+				final modelLine = peekToken().line;
+				advance();
+				createNode(MODEL3D(parseModel3D(modelLine)), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
 			case TIdentifier(s) if (isKeyword(s, "mask")):
 				advance();
@@ -5454,6 +5660,8 @@ class MacroManimParser {
 					error("a particles3d takes no condition: put it on the particles line of a programmable3d");
 				final lineP3 = peekToken().line;
 				expect(TCurlyOpen);
+				// it has no parameters: a `$name` in it is refused here, not when it is built
+				activeDefs = new Map();
 				final defP3 = parseParticles3D(lineP3);
 				return createNode(PARTICLES3D(defP3), parent, conditional, scale, rotation, alpha, tint, layerIndex, updatableName);
 
@@ -6762,11 +6970,37 @@ class MacroManimParser {
 			expect(TOpen);
 			final time = parseFloatOrReference();
 			expect(TComma);
-			final value = parseFloatOrReference();
+			final value = parseCurveValue();
 			expect(TClosed);
 			points.push({time: time, value: value});
 		}
 		return points;
+	}
+
+	/**
+		A curve's value: a number, which may say it is an angle (`90deg`, `1.5rad`, `0.25turn`) and is
+		then radians, what a `rotationCurve` is read as in 2D and 3D. A number with no unit is the
+		number written. (The literals are written out, not worked out by the compiler: see `applyAngleUnit`.)
+	**/
+	function parseCurveValue():ReferenceableValue {
+		final value = parseFloatOrReference();
+		switch (peek()) {
+			case TIdentifier(s):
+				switch (s.toLowerCase()) {
+					case "deg":
+						advance();
+						return EBinop(OpMul, value, RVFloat(0.017453292519943295));
+					case "rad":
+						advance();
+						return value;
+					case "turn" | "turns":
+						advance();
+						return EBinop(OpMul, value, RVFloat(6.283185307179586));
+					default:
+				}
+			default:
+		}
+		return value;
 	}
 
 	function parseForceFields():Array<ParticleForceFieldDef> {
@@ -8207,6 +8441,17 @@ class MacroManimParser {
 	// ===================== Paths =====================
 
 	function parsePaths():PathsDef {
+		final was = fractionsAlone;
+		fractionsAlone = true;
+		final paths = try parsePathsBody() catch (e:Dynamic) {
+			fractionsAlone = was;
+			throw e;
+		}
+		fractionsAlone = was;
+		return paths;
+	}
+
+	function parsePathsBody():PathsDef {
 		var paths:PathsDef = new Map();
 		while (!match(TCurlyClosed)) {
 			final pathName = switch (peek()) {
@@ -8807,7 +9052,7 @@ class MacroManimParser {
 						expect(TColon);
 						final scaleCurveName = expectIdentifierOrString();
 						expect(TComma);
-						final factor = parseFloatOrReference();
+						final factor = parseCurveValue();
 						operation = Scale(scaleCurveName, factor);
 					case TBracketOpen:
 						if (segments == null) segments = [];
@@ -8852,9 +9097,9 @@ class MacroManimParser {
 		var valueStart:ReferenceableValue = RVFloat(0.0);
 		var valueEnd:ReferenceableValue = RVFloat(1.0);
 		if (match(TOpen)) {
-			valueStart = parseFloatOrReference();
+			valueStart = parseCurveValue();
 			expect(TComma);
-			valueEnd = parseFloatOrReference();
+			valueEnd = parseCurveValue();
 			expect(TClosed);
 			explicitOut[0] = true;
 		}

@@ -1945,7 +1945,42 @@ enum NodeType {
 	 *  a rectangle of a 2D screen, a `scene` of the file (or of an imported one) drawn into a picture every
 	 *  frame (`bh.ui.View3D`). A 2D element like any other: placed, named, layered and under `@()`. */
 	VIEW3D(def:View3DDef);
+	/** `model3d("file" | name(param => value) | shape, size: n | unit: n[, turn: d][, tilt: d][, roll: d][, pitch: d]…)`:
+	 *  one 3D thing shown at a size in pixels, with no perspective and nothing behind it (`bh.ui.ModelView3D`).
+	 *  A 2D element like any other, placed by the thing's origin. */
+	MODEL3D(def:Model3DDef);
 }
+
+/** What `model3d(…)` says. Every value may use the programmable's parameters and is set in place when one
+ *  changes: a turn turns the thing, a parameter of a `programmable3d` is given to it, another file or
+ *  block shows that in its place. */
+typedef Model3DDef = {
+	/** What is shown: a model by its file, a `programmable3d` of the file with its parameters, a shape. */
+	what:Attach3D,
+	/** `external(alias)`: the import the `programmable3d` is in, when it is not this file's. */
+	externalReference:Null<String>,
+	/** `size: n`: the pixels the thing's longest side is. One of `size` and `pixelsPerUnit` is needed. */
+	size:Null<ReferenceableValue>,
+	/** `pixelsPerUnit: n`: the pixels one unit of the thing is, in place of `size`. */
+	pixelsPerUnit:Null<ReferenceableValue>,
+	/** Degrees: round its up, the camera raised (0 level, 90 from above), round its nose, its nose lifted. */
+	turn:Null<ReferenceableValue>,
+	tilt:Null<ReferenceableValue>,
+	roll:Null<ReferenceableValue>,
+	pitch:Null<ReferenceableValue>,
+	/** `look: name`: a `look` of the file that lights it, in place of the light it has without one. */
+	look:Null<ReferenceableValue>,
+	/** `pixels: yes`: drawn at the screen's own pixels and not smoothed, to sit with pixel art. */
+	pixels:Null<ReferenceableValue>,
+	/** `pad: n`: pixels of room round the thing (2 when not written). */
+	pad:Null<ReferenceableValue>,
+	/** `center: yes`: the element's place is the middle of the thing, not its origin. */
+	center:Null<ReferenceableValue>,
+	/** `speed: n`: seconds of the thing's animations for each of the screen's (1; 0 stops them). */
+	speed:Null<ReferenceableValue>,
+	/** The line `model3d` is written on, for errors. */
+	line:Int,
+};
 
 /** What `view3d(…)` says. Every value may use the programmable's parameters and is set in place when one
  *  changes: another scene's name shows that scene, a size resizes the view. */
@@ -1964,6 +1999,24 @@ typedef View3DDef = {
 	/** The line `view3d` is written on, for errors. */
 	line:Int,
 };
+
+class Model3DTools {
+	/** Every value a `model3d(…)` is written with: what it shows and its settings. */
+	public static function values(def:Model3DDef):Array<ReferenceableValue> {
+		final all:Array<ReferenceableValue> = [];
+		switch def.what {
+			case A3Model(file, _): all.push(file);
+			case A3Thing(_, args):
+				for (v in args) all.push(v);
+			case A3Shape(_, sizes, color):
+				for (v in sizes) all.push(v);
+				if (color != null) all.push(color);
+		}
+		for (v in [def.size, def.pixelsPerUnit, def.turn, def.tilt, def.roll, def.pitch, def.look, def.pixels, def.pad, def.center, def.speed])
+			if (v != null) all.push(v);
+		return all;
+	}
+}
 
 /** What `#name particles3d { … }` says. The words of a 2D `particles` wherever they have no dimension. */
 typedef Particles3DDef = {
@@ -2020,21 +2073,21 @@ typedef Programmable3DDef = {
 	statements:Array<Statement3D>,
 	/** `sounds { step: "fx.step" }`: the sound an animation's event plays, by the event's name. */
 	sounds:Map<String, String>,
-	/** `sounds(near: 2, far: 40) { … }`: the sounds are heard from where the thing is, at their full
-	 *  volume within `near` units of the camera and not at all past `far`. Null (no brackets): played
+	/** `sounds(fullWithin: 2, silentPast: 40) { … }`: the sounds are heard from where the thing is, at their full
+	 *  volume within `fullWithin` units of the camera and not at all past `silentPast`. Null (no brackets): played
 	 *  as a 2D thing's are, wherever the thing is. */
-	?heard:Null<{near:Float, far:Float}>,
+	?heard:Null<{fullWithin:Float, silentPast:Float}>,
 	/** `metadata { radius: 0.4 }`: what a game reads of the thing, by key. */
 	metadata:Map<String, Metadata3D>,
 	line:Int,
 };
 
-/** `along: round, unit: 0.1, face: yes` after a scene's place: the `animatedPath` the thing goes
+/** `along: round, pathScale: 0.1, face: yes` after a scene's place: the `animatedPath` the thing goes
  *  along from there (`bh.multianim.Ride3D`), the units of the world one unit of the path is, and
  *  whether the path turns the thing (`yes`: the way it heads, `climb`: its nose up and down too). */
 typedef Along3D = {
 	path:ReferenceableValue,
-	unit:Null<ReferenceableValue>,
+	pathScale:Null<ReferenceableValue>,
 	face:Null<String>,
 };
 

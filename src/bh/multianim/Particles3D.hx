@@ -47,8 +47,8 @@ import bh.multianim.MultiAnimParser;
 	  where they were born, a trail behind what moves.
 
 	From code: `builder.buildParticles3D("sparks")` gives one to add to a scene or to a point;
-	`emitting = false` stops new pieces, `restart()` begins again, `onEnd` is told when a `loop: no`
-	one has no piece left. On a thing: `@(hit => true) particles hand: sparks`.
+	`emitting = false` stops new pieces, `finish()` stops them and takes it away when the last has
+	ended, `restart()` begins again, `onEnd` is told when a `loop: no` one has no piece left. On a thing: `@(hit => true) particles hand: sparks`.
 **/
 @:access(bh.multianim.MultiAnimBuilder)
 class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
@@ -66,6 +66,9 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 
 	/** Told once when a `loop: no` one has no piece left. */
 	public dynamic function onEnd():Void {}
+
+	/** After `finish()`: it takes itself out when the last piece in the air has ended. */
+	var finishing = false;
 
 	var parts:h3d.parts.Particles;
 	var count:Int;
@@ -248,8 +251,9 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				throw fail('colorStops needs at least 2 stops');
 			for (s in written) {
 				final c = builder.resolveAsColorInteger(s.color);
-				// a colour written with six digits is whole
-				final a = (c >>> 24) == 0 ? 1.0 : (c >>> 24) / 255;
+				// the top byte is how whole it is, as a 2D colour's: `#RRGGBB` and a named colour are whole,
+				// `transparent` and `#RRGGBB00` are not there at all
+				final a = (c >>> 24) / 255;
 				final curve:Null<bh.paths.Curve.ICurve> = s.inlineEasing != null || s.curveName != null ? builder.resolveParticleCurveRef({
 					curveName: s.curveName,
 					inlineEasing: s.inlineEasing
@@ -403,6 +407,18 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				onEnd();
 			}
 		}
+		if (finishing && alive == 0)
+			remove();
+	}
+
+	/** No new pieces, and it takes itself out of what it is on when the last one in the air has ended
+	 *  (at once when none is): what a thing does with the pieces of a `particles` line that holds no
+	 *  more. The pieces end as they would have, in a scene that is drawn. */
+	public function finish():Void {
+		emitting = false;
+		finishing = true;
+		if (alive == 0)
+			remove();
 	}
 
 	function born(abs:h3d.Matrix):h3d.parts.Particle {

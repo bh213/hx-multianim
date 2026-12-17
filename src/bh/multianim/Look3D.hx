@@ -113,14 +113,51 @@ class LookLights3D extends h3d.scene.fwd.LightSystem {
 	}
 }
 
+/** What a scene's shadow was drawn with before a look's `shadows` line set it. */
+private typedef ShadowWas3D = {size:Int, color:h3d.Vector, power:Float, bias:Float, soft:Float, on:Bool};
+
 private typedef LookHeld3D = {
 	scene:h3d.scene.Scene,
 	sun:Null<h3d.scene.fwd.DirLight>,
 	fog:Null<Fog3D>,
 	sky:Null<Sky3D>,
 	skyLight:Null<SkyLight3D>,
-	engine:Null<h3d.Engine>
+	engine:Null<h3d.Engine>,
+	// only its light: no sky behind what is in the scene and no fog over it (one thing shown alone)
+	lightOnly:Bool,
+	mark:LookMark3D,
+	// what the scene had before a line of the look set it, put back when no such line holds; null
+	// while the look sets none
+	ambientWas:Null<h3d.Vector>,
+	shadowsWas:Null<ShadowWas3D>,
+	backgroundWas:Null<Int>,
+	backgroundOf:Null<h3d.Engine>
 };
+
+/** In each scene a look lights: tells the look when the scene is drawn and when it no longer is (a
+ *  `view3d` out of its screen), which is when a hot reload reads the look again. */
+private class LookMark3D extends h3d.scene.Object {
+	final look:Look3D;
+
+	public function new(look:Look3D) {
+		super();
+		this.look = look;
+		name = "look";
+	}
+
+	override function onAdd() {
+		super.onAdd();
+		@:privateAccess look.listed();
+	}
+
+	override function onRemove() {
+		super.onRemove();
+		@:privateAccess look.listed();
+	}
+
+	public function lit():Bool
+		return allocated;
+}
 
 /**
 	`#name look(params) { … }` built: what a 3D scene is lit with. The sun and its shadow, the light
@@ -147,7 +184,9 @@ private typedef LookHeld3D = {
 	A later line that holds sets over an earlier one, argument by argument; `sun: none`, `shadows: none`,
 	`sky: none` and `fog: none` take one away. `sky` is a sky that goes from one colour overhead to
 	another at the horizon (the fog's, when it says none), with the sun in it; `ambient` with `ground`
-	lights what faces up and what faces down differently; `soft` blurs the shadow's edge. A scene with no line of a kind keeps what Heaps gives it. It is for
+	lights what faces up and what faces down differently; `soft` blurs the shadow's edge. A scene with
+	no line of a kind that holds keeps what it had: when a line stops holding, and when the look is
+	taken off, what the scene had before the look set it is put back. It is for
 	Heaps' forward renderer, and its fog is on what the lights are on (a material that is not lit, and a
 	line drawn with `h3d.scene.Graphics`, stay as they are).
 **/
@@ -189,23 +228,42 @@ class Look3D extends Block3D {
 	}
 
 	/** Lights a scene with this look, and goes on doing so as its parameters are set. With `engine`, the
-	 *  engine's own background colour follows the look's (a scene that fills the window). */
-	public function applyTo(scene:h3d.scene.Scene, ?engine:h3d.Engine):Void {
+	 *  engine's own background colour follows the look's (a scene that fills the window). `lightOnly`:
+	 *  its sun, its other light and its shadow, with no sky and no fog, for one thing shown with nothing
+	 *  round it (`bh.ui.ModelView3D`). */
+	public function applyTo(scene:h3d.scene.Scene, ?engine:h3d.Engine, lightOnly:Bool = false):Void {
 		for (held in scenes) {
 			if (held.scene == scene) {
 				if (engine != null)
 					held.engine = engine;
+				held.lightOnly = lightOnly;
 				put(held);
+				listed();
 				return;
 			}
 		}
-		final held:LookHeld3D = {scene: scene, sun: null, fog: null, sky: null, skyLight: null, engine: engine};
+		final held:LookHeld3D = {
+			scene: scene,
+			sun: null,
+			fog: null,
+			sky: null,
+			skyLight: null,
+			engine: engine,
+			lightOnly: lightOnly,
+			mark: new LookMark3D(this),
+			ambientWas: null,
+			shadowsWas: null,
+			backgroundWas: null,
+			backgroundOf: null
+		};
 		scenes.push(held);
-		Live3D.add(this);
+		scene.addChild(held.mark);
+		listed();
 		put(held);
 	}
 
-	/** Takes this look's sun, sky and fog off a scene; its other lights stay as the look left them. */
+	/** Takes this look off a scene: its sun, sky and fog go, and the scene's other light, its shadow and
+	 *  the engine's background are as they were before the look set them. */
 	public function removeFrom(scene:h3d.scene.Scene):Void {
 		for (held in scenes.copy()) {
 			if (held.scene != scene)
@@ -221,10 +279,58 @@ class Look3D extends Block3D {
 				lights.fog = null;
 			if (lights != null && lights.skyLight == held.skyLight)
 				lights.skyLight = null;
+			if (lights != null)
+				ambientBack(held, lights);
+			shadowsBack(held);
+			backgroundBack(held);
 			scenes.remove(held);
+			held.mark.remove();
 		}
-		if (scenes.length == 0)
-			Live3D.remove(this);
+		listed();
+	}
+
+	/** Listed for a hot reload while a scene it lights is drawn, as a thing is while it is in one: a
+	 *  scene that leaves (a `view3d` out of its screen, disposed) does not keep its look. */
+	function listed():Void {
+		for (held in scenes)
+			if (held.mark.lit()) {
+				Live3D.add(this);
+				return;
+			}
+		Live3D.remove(this);
+	}
+
+	static function ambientBack(held:LookHeld3D, lights:LookLights3D):Void {
+		final was = held.ambientWas;
+		if (was != null) {
+			lights.ambientLight.load(was);
+			held.ambientWas = null;
+		}
+	}
+
+	static function shadowsBack(held:LookHeld3D):Void {
+		final was = held.shadowsWas;
+		if (was == null)
+			return;
+		held.shadowsWas = null;
+		final pass = held.scene.renderer.getPass(h3d.pass.DefaultShadowMap);
+		if (pass == null)
+			return;
+		pass.enabled = was.on;
+		pass.size = was.size;
+		pass.color.load(was.color);
+		pass.power = was.power;
+		pass.bias = was.bias;
+		pass.blur.radius = was.soft;
+	}
+
+	static function backgroundBack(held:LookHeld3D):Void {
+		final was = held.backgroundWas;
+		final of = held.backgroundOf;
+		if (was != null && of != null)
+			of.backgroundColor = was;
+		held.backgroundWas = null;
+		held.backgroundOf = null;
 	}
 
 	/** The sun this look made in a scene, or null. */
@@ -357,6 +463,9 @@ class Look3D extends Block3D {
 
 	function put(held:LookHeld3D):Void {
 		final scene = held.scene;
+		// a scene that was emptied (`removeChildren`, a level cleared) has what the look keeps in it again
+		if (held.mark.parent != scene)
+			scene.addChild(held.mark);
 		final dir = sunDirection;
 		var sun = held.sun;
 		if (dir != null) {
@@ -364,6 +473,8 @@ class Look3D extends Block3D {
 				sun = new h3d.scene.fwd.DirLight(null, scene);
 				sun.name = "sun";
 				held.sun = sun;
+			} else if (sun.parent != scene) {
+				scene.addChild(sun);
 			}
 			sun.setDirection(dir);
 			sun.color.load(Block3D.vector(sunColor, sunPower));
@@ -393,12 +504,19 @@ class Look3D extends Block3D {
 				held.skyLight = more;
 			}
 			final up = Block3D.vector(amb), down = Block3D.vector(under);
+			if (held.ambientWas == null)
+				held.ambientWas = lights.ambientLight.clone();
 			lights.ambientLight.load(down);
 			more.over.set(up.x - down.x, up.y - down.y, up.z - down.z);
 			lights.skyLight = more;
 		} else {
-			if (amb != null)
+			if (amb != null) {
+				if (held.ambientWas == null)
+					held.ambientWas = lights.ambientLight.clone();
 				lights.ambientLight.load(Block3D.vector(amb));
+			} else {
+				ambientBack(held, lights);
+			}
 			if (held.skyLight != null) {
 				if (lights.skyLight == held.skyLight)
 					lights.skyLight = null;
@@ -406,12 +524,14 @@ class Look3D extends Block3D {
 			}
 		}
 
-		final dome = sky;
+		final dome = held.lightOnly ? null : sky;
 		var ball = held.sky;
 		if (dome != null) {
 			if (ball == null) {
 				ball = new Sky3D(scene);
 				held.sky = ball;
+			} else if (ball.parent != scene) {
+				scene.addChild(ball);
 			}
 			ball.shader.top.load(Block3D.vector(dome.top));
 			ball.shader.horizon.load(Block3D.vector(dome.horizon));
@@ -430,7 +550,7 @@ class Look3D extends Block3D {
 			held.sky = null;
 		}
 
-		final mist = fog;
+		final mist = held.lightOnly ? null : fog;
 		if (mist != null) {
 			var shader = held.fog;
 			if (shader == null) {
@@ -451,19 +571,36 @@ class Look3D extends Block3D {
 		if (shade != null) {
 			final pass = scene.renderer.getPass(h3d.pass.DefaultShadowMap);
 			if (pass != null) {
+				var was = held.shadowsWas;
+				if (was == null) {
+					was = {size: pass.size, color: pass.color.clone(), power: pass.power, bias: pass.bias, soft: pass.blur.radius, on: pass.enabled};
+					held.shadowsWas = was;
+				}
+				// `shadows: none`: the pass draws nothing (and its colour, white, darkens nothing)
+				pass.enabled = !shade.off;
 				pass.size = shade.size;
 				pass.color.load(Block3D.vector(shade.color));
 				pass.power = shade.power;
 				pass.bias = shade.bias;
+				// with no `soft` said, the edge the scene had: one said by a line that no longer holds does not stay
 				final soft = shade.soft;
-				if (soft != null)
-					pass.blur.radius = soft;
+				pass.blur.radius = soft != null ? soft : was.soft;
 			}
+		} else {
+			shadowsBack(held);
 		}
 
 		final engine = held.engine;
 		final back = background;
-		if (engine != null && back != null)
+		if (engine != null && back != null) {
+			if (held.backgroundOf != engine) {
+				backgroundBack(held);
+				held.backgroundWas = engine.backgroundColor;
+				held.backgroundOf = engine;
+			}
 			engine.backgroundColor = 0xFF000000 | back;
+		} else {
+			backgroundBack(held);
+		}
 	}
 }

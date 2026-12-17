@@ -17,11 +17,19 @@ enum InteractiveState {
 class UIRichInteractiveHelper {
 	public static inline final RESERVED_KEY = "autoStatus";
 
+	/** Given each warning of a helper (two copies that share an interactive's id): a trace, until a
+	 *  game or a test puts something else here. */
+	public static dynamic function warn(message:String):Void {
+		trace('Warning: ' + message);
+	}
+
 	final screen:UIComponentHost;
 	final bindings:Map<String, InteractiveBinding> = [];
 	/** The host, when it holds keys pressed (a jukebox's key while its track plays): such a key is
 	 *  shown `pressed` whatever state the pointer gives it. */
 	final heldKeys:Null<UIHeldKeys>;
+	/** The ids already warned of (`clash`): once for an id, not on every resync. */
+	final clashWarned:Map<String, Bool> = [];
 
 	public function new(screen:UIComponentHost) {
 		this.screen = screen;
@@ -56,7 +64,29 @@ class UIRichInteractiveHelper {
 		registerInternal(source, prefix, RESERVED_KEY);
 	}
 
+	/**
+	 * A binding is found by its interactive's id, so two interactives of one source with one id have
+	 * one binding. That is right for two areas of one thing (a head and a body, both `hero`), and
+	 * wrong for two copies of a thing with a fixed id (two `dynamicRef`s to one button, one
+	 * `programmable3d` twice in a scene): only one copy would follow the pointer, and their events
+	 * carry the same id. True for the second kind, which is warned of once for an id (`warn`). The
+	 * binding is one copy's, as before: the one listed last when registered, and after that the one
+	 * that has it (`resync`). Asked only when an id is met a second time in one pass.
+	 */
+	function clash(fullId:String, source:UIInteractiveSource, first:bh.base.MAObject, second:bh.base.MAObject, metadataKey:String):Bool {
+		if (ownerOf(source, first) == ownerOf(source, second))
+			return false;
+		if (!clashWarned.exists(fullId)) {
+			clashWarned.set(fullId, true);
+			warn('two interactives have the id "' + fullId + '" and ' + metadataKey + ', and they belong to two copies of a thing:'
+				+ ' only one copy follows the pointer, and events from both carry the same id.'
+				+ " Give each copy a different id from a parameter: interactive(..., $id, ...), with id => \"a\" where the copy is placed");
+		}
+		return true;
+	}
+
 	function registerInternal(source:UIInteractiveSource, prefix:Null<String>, metadataKey:String):Void {
+		final met = new Map<String, bh.base.MAObject>();
 		for (obj in source.getInteractives()) {
 			switch obj.multiAnimType {
 				case MAInteractive(_, _, identifier, meta):
@@ -65,6 +95,12 @@ class UIRichInteractiveHelper {
 						final paramName = brs.getStringOrDefault(metadataKey, "");
 						if (paramName != "") {
 							final fullId = prefix != null ? '$prefix.$identifier' : identifier;
+							// a second copy with the id of one met before is warned of
+							final before = met.get(fullId);
+							if (before == null)
+								met.set(fullId, obj);
+							else
+								clash(fullId, source, before, obj, metadataKey);
 							// Check for collision with screen's auto-helper
 							if (metadataKey != RESERVED_KEY) {
 								final autoHelper = screen.getAutoInteractiveHelper();
@@ -103,8 +139,9 @@ class UIRichInteractiveHelper {
 		final sourceHasDynamicRefs = Std.isOfType(source, bh.multianim.LiveProgrammable)
 			&& (cast source : bh.multianim.LiveProgrammable).getDynamicRefKeys().length > 0;
 		// 1. Walk current interactives, build expected id set + collect new bindings to add
-		final expectedIds = new Map<String, Bool>();
+		final expectedIds = new Map<String, bh.base.MAObject>();
 		final toAdd:Array<{id:String, paramName:String, obj:bh.base.MAObject}> = [];
+		var moves:Null<Map<String, {owner:UIInteractiveSource, paramName:String}>> = null;
 		for (obj in source.getInteractives()) {
 			switch obj.multiAnimType {
 				case MAInteractive(_, _, identifier, meta):
@@ -113,7 +150,18 @@ class UIRichInteractiveHelper {
 						final paramName = brs.getStringOrDefault(metadataKey, "");
 						if (paramName != "") {
 							final fullId = prefix != null ? '$prefix.$identifier' : identifier;
-							expectedIds.set(fullId, true);
+							// a second copy with the id of one met before (as in registerInternal) is
+							// warned of, and the copy that has the binding keeps it: it would go from
+							// one to the other at every resync
+							final before = expectedIds.get(fullId);
+							if (before == null)
+								expectedIds.set(fullId, obj);
+							else if (clash(fullId, source, before, obj, metadataKey)) {
+								final had = bindings.get(fullId);
+								if (moves != null && had != null && ownerOf(source, obj) == had.target)
+									moves.remove(fullId);
+								continue;
+							}
 							final existing = bindings.get(fullId);
 							if (existing == null)
 								toAdd.push({id: fullId, paramName: paramName, obj: obj});
@@ -121,16 +169,29 @@ class UIRichInteractiveHelper {
 								&& (sourceHasDynamicRefs || existing.target != source)) {
 								final owner = ownerOf(source, obj);
 								if (owner != existing.target) {
-									existing.target = owner;
-									existing.stateParam = paramName;
-									// A new result is built at its own default: it takes the state the binding holds
-									if (existing.currentState != Normal || isHeld(fullId))
-										show(fullId, existing, existing.currentState);
+									if (moves == null)
+										moves = new Map();
+									moves.set(fullId, {owner: owner, paramName: paramName});
 								}
 							}
 						}
 					}
 				default:
+			}
+		}
+
+		// The bindings whose interactive is another result's now follow it (not one whose own
+		// result is still there under the same id, beside a second copy)
+		if (moves != null) {
+			for (fullId => move in moves) {
+				final existing = bindings.get(fullId);
+				if (existing == null)
+					continue;
+				existing.target = move.owner;
+				existing.stateParam = move.paramName;
+				// A new result is built at its own default: it takes the state the binding holds
+				if (existing.currentState != Normal || isHeld(fullId))
+					show(fullId, existing, existing.currentState);
 			}
 		}
 
@@ -272,6 +333,15 @@ class UIRichInteractiveHelper {
 	 *  `source` (an interactive of its own, or of a staticRef target, which follows its params). */
 	@:allow(bh.ui.screens.UIScreenBase)
 	static function ownerOf(source:UIInteractiveSource, obj:bh.base.MAObject):UIInteractiveSource {
+		// an `interactive` line of a 3D thing a view shows (`bh.ui.View3D`): the parameter is the thing's
+		if (bh.ui.UIInteractives3D.made > 0) {
+			final layer:Null<bh.ui.UIInteractives3D> = Std.downcast(obj.parent, bh.ui.UIInteractives3D);
+			if (layer != null) {
+				final thing = layer.sourceOf(obj);
+				if (thing != null)
+					return thing;
+			}
+		}
 		final owner = findDynamicRefOwner(source, obj);
 		return owner != null ? owner : source;
 	}

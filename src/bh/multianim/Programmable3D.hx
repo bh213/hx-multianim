@@ -47,7 +47,11 @@ class Pin3D {
 	public var offsetY(default, null):Float = 0;
 
 	/** The distance at which it is its own size, smaller farther; 0, one size at any distance. */
-	public var near(default, null):Float = 0;
+	public var fullSizeAt(default, null):Float = 0;
+
+	/** How far into the camera's view its point was when `bh.ui.Pins3D` last placed it: the layer draws
+	 *  the farthest first. */
+	public var depth:Float = 0;
 
 	final programmable:String;
 	final given:Map<String, String> = [];
@@ -66,14 +70,14 @@ class Pin3D {
 **/
 class Beam3D extends h3d.scene.Graphics {
 	/** Pixels wide. */
-	public var width = 2.0;
+	public var pixelWidth = 2.0;
 
 	public var color = 0xFFFFFF;
 	public var alpha = 1.0;
 
-	/** The distance at which it is `width` pixels wide: thinner farther, wider nearer (up to twice), as a
-	 *  pin's `near`. 0 (as given): one width at any distance. */
-	public var near = 0.0;
+	/** The distance at which it is `pixelWidth` pixels wide: thinner farther, wider nearer (up to twice), as a
+	 *  pin's `fullSizeAt`. 0 (as given): one width at any distance. */
+	public var fullSizeAt = 0.0;
 
 	/** A picture laid along the beam, facing the camera, tinted by `color` and `alpha`; null (as given):
 	 *  a plain line. A picture file of its own, not a piece of a sheet: it is repeated along the beam. */
@@ -115,8 +119,8 @@ class Beam3D extends h3d.scene.Graphics {
 		this.y2 = y2;
 		this.z2 = z2;
 		// a picture, and a width that goes by the distance, are drawn where the camera is: each frame
-		if (texture == null && !(near > 0))
-			line(width);
+		if (texture == null && !(fullSizeAt > 0))
+			line(pixelWidth);
 	}
 
 	function line(pixels:Float):Void {
@@ -179,13 +183,13 @@ class Beam3D extends h3d.scene.Graphics {
 		return made;
 	}
 
-	/** How far a beam's middle is from a camera, and what `near` makes of its width there (1 with none). */
+	/** How far a beam's middle is from a camera, and what `fullSizeAt` makes of its width there (1 with none). */
 	function nearScale(camera:h3d.Camera, mx:Float, my:Float, mz:Float):Float {
-		if (!(near > 0))
+		if (!(fullSizeAt > 0))
 			return 1.0;
 		final dx = mx - camera.pos.x, dy = my - camera.pos.y, dz = mz - camera.pos.z;
 		final d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-		return d > 1e-6 ? hxd.Math.clamp(near / d, 0.05, 2) : 2;
+		return d > 1e-6 ? hxd.Math.clamp(fullSizeAt / d, 0.05, 2) : 2;
 	}
 
 	override function sync(ctx:h3d.scene.RenderContext) {
@@ -194,12 +198,25 @@ class Beam3D extends h3d.scene.Graphics {
 		place(ctx.camera, target != null ? target.height : ctx.engine.height, ctx.elapsedTime);
 	}
 
+	/** Lays the beam again in the frame its ends were set after its own sync (a `programmable3d` sets
+	 *  its beams' ends once its points are where they are this frame): the picture is where the ends
+	 *  are now, not where they were a frame ago, and it is not moved on a second time. */
+	public function relay(ctx:h3d.scene.RenderContext):Void {
+		final picture = ribbon;
+		if (picture == null && !(fullSizeAt > 0))
+			return;
+		final target = ctx.engine.getCurrentTarget();
+		place(ctx.camera, target != null ? target.height : ctx.engine.height, 0);
+		if (picture != null)
+			@:privateAccess picture.syncRec(ctx);
+	}
+
 	/** What `sync` does each frame, for a camera and a picture `viewHeight` pixels high: the line drawn
-	 *  as wide as `near` makes it, or the picture laid from end to end facing the camera and moved on
+	 *  as wide as `fullSizeAt` makes it, or the picture laid from end to end facing the camera and moved on
 	 *  by `dt` seconds. */
 	public function place(camera:h3d.Camera, viewHeight:Float, dt:Float):Void {
 		final picture = ribbon;
-		if (picture == null && !(near > 0))
+		if (picture == null && !(fullSizeAt > 0))
 			return;
 		final abs = getAbsPos();
 		final lx = (x1 + x2) / 2, ly = (y1 + y2) / 2, lz = (z1 + z2) / 2;
@@ -208,7 +225,7 @@ class Beam3D extends h3d.scene.Graphics {
 		final mz = lx * abs._13 + ly * abs._23 + lz * abs._33 + abs._43;
 		final k = nearScale(camera, mx, my, mz);
 		if (picture == null) {
-			line(width * k);
+			line(pixelWidth * k);
 			return;
 		}
 		// a pixel in units of the world, where the beam's middle is
@@ -224,7 +241,7 @@ class Beam3D extends h3d.scene.Graphics {
 		}
 		// in the beam's own space: how big it is in the world, and where the camera is
 		final size = Math.sqrt(abs._11 * abs._11 + abs._12 * abs._12 + abs._13 * abs._13);
-		final wide = size > 1e-9 ? width * k * unit / size : 0;
+		final wide = size > 1e-9 ? pixelWidth * k * unit / size : 0;
 		final inv = getInvPos();
 		final cx = camera.pos.x * inv._11 + camera.pos.y * inv._21 + camera.pos.z * inv._31 + inv._41;
 		final cy = camera.pos.x * inv._12 + camera.pos.y * inv._22 + camera.pos.z * inv._32 + inv._42;
@@ -295,6 +312,12 @@ class Interactive3D {
 	public var radius(default, null):Float = 0;
 	/** True for `mesh`: the model itself takes the pointer, and `box` is only the box round it. */
 	public var mesh(default, null):Bool = false;
+	/** True for `bounds` and `mesh`, the model's own shape; false for one written (`box(…)`, `sphere(…)`),
+	 *  which takes the pointer before the model's where a ray meets both. */
+	public var ofModel(default, null):Bool = false;
+	/** How far along the ray last asked about (`rayDistance`) the box or sphere is left again; -1 when
+	 *  the ray did not meet it. */
+	public var rayLeaves(default, null):Float = -1;
 	/** The box in the space's units: a `box(…)` line's, the model's for `bounds` and `mesh`, the one round a sphere. */
 	public final box:h3d.col.Bounds = new h3d.col.Bounds();
 
@@ -340,6 +363,7 @@ class Interactive3D {
 		var dx = ray.lx * inv._11 + ray.ly * inv._21 + ray.lz * inv._31;
 		var dy = ray.lx * inv._12 + ray.ly * inv._22 + ray.lz * inv._32;
 		var dz = ray.lx * inv._13 + ray.ly * inv._23 + ray.lz * inv._33;
+		rayLeaves = -1;
 		final length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		if (!(length > 0))
 			return -1;
@@ -348,6 +372,7 @@ class Interactive3D {
 		dz /= length;
 
 		var t:Float;
+		var out:Float;
 		if (sphere) {
 			final b = ox * dx + oy * dy + oz * dz;
 			final c = ox * ox + oy * oy + oz * oz - radius * radius;
@@ -359,6 +384,7 @@ class Interactive3D {
 			t = -b - Math.sqrt(d);
 			if (t < 0)
 				t = 0;
+			out = -b + Math.sqrt(d);
 		} else {
 			var near = 0.0;
 			var far = Math.POSITIVE_INFINITY;
@@ -379,10 +405,17 @@ class Interactive3D {
 			if (!slab(box.xMin, box.xMax, ox, dx) || !slab(box.yMin, box.yMax, oy, dy) || !slab(box.zMin, box.zMax, oz, dz))
 				return -1;
 			t = near;
+			out = far;
 		}
 
-		// that point in the world, and how far it is from where the ray starts
-		final hit = new h3d.col.Point(ox + dx * t, oy + dy * t, oz + dz * t);
+		// those points in the world, and how far they are from where the ray starts
+		rayLeaves = fromRayStart(ray, ox + dx * out, oy + dy * out, oz + dz * out);
+		return fromRayStart(ray, ox + dx * t, oy + dy * t, oz + dz * t);
+	}
+
+	/** How far a point of the shape's space is from where a ray of the world starts. */
+	function fromRayStart(ray:h3d.col.Ray, x:Float, y:Float, z:Float):Float {
+		final hit = new h3d.col.Point(x, y, z);
 		hit.transform(space.getAbsPos());
 		final wx = hit.x - ray.px;
 		final wy = hit.y - ray.py;
@@ -433,6 +466,29 @@ private class Triangles3D {
 		this.indexes = indexes;
 	}
 
+	/** Past so many primitives, those that no mesh in a scene draws are dropped (a game that makes a
+	 *  mesh for every shot would keep the triangles of each for ever); one drawn again is read again. */
+	static inline final KEPT = 256;
+
+	static var count = 0;
+	static var limit = KEPT;
+
+	public static function kept():Int {
+		return count;
+	}
+
+	static function sweep(but:h3d.prim.Primitive):Void {
+		final gone = [for (p in known.keys()) if (p != but && p.refCount <= 0) p];
+		for (p in gone)
+			known.remove(p);
+		final none = [for (p in unread.keys()) if (p != but && p.refCount <= 0) p];
+		for (p in none)
+			unread.remove(p);
+		count -= gone.length + none.length;
+		// when most are in use, not swept again at every new one
+		limit = count * 2 > KEPT ? count * 2 : KEPT;
+	}
+
 	/** A primitive's triangles, or null for one that cannot be read (its box is used then). */
 	public static function of(primitive:h3d.prim.Primitive):Null<Triangles3D> {
 		final had = known.get(primitive);
@@ -469,6 +525,8 @@ private class Triangles3D {
 			unread.set(primitive, true);
 		else
 			known.set(primitive, made);
+		if (++count > limit)
+			sweep(primitive);
 		return made;
 	}
 
@@ -504,6 +562,24 @@ private class Triangles3D {
 				best = t;
 		}
 		return best;
+	}
+}
+
+/** Holds the ribbon of a `trail` line that holds no more where its point was in the world (it grows
+ *  no more there), and takes it away when its time is over. */
+private class TrailOut3D extends h3d.scene.Object {
+	var left:Float;
+
+	public function new(parent:h3d.scene.Object, seconds:Float) {
+		super(parent);
+		left = seconds;
+	}
+
+	override function sync(ctx:h3d.scene.RenderContext) {
+		super.sync(ctx);
+		left -= ctx.elapsedTime;
+		if (left <= 0)
+			remove();
 	}
 }
 
@@ -548,7 +624,7 @@ private typedef Clip3D = {
 	now names another.
 **/
 @:access(bh.multianim.MultiAnimBuilder)
-class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
+class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D implements bh.base.TweenManager.TurnsKeeper3D {
 	/** The shaders a `shader` line may name, each with its inputs. */
 	public static var SHADERS(get, never):Map<String, Array<String>>;
 
@@ -569,6 +645,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		such a point is where its line writes it, flat. hx-multianim knows no height map: the game has
 		one, and this is how a thing's shadow or mark lies along it.
 
+		It is the ground of what is in the game's own scene. A `Scene3D` may have another for its things
+		(`scene.ground`), and a `bh.ui.View3D` has its own (`view.ground`, none as given): what a view
+		shows is never laid on this one unasked (`World3D`).
+
 		```haxe
 		Programmable3D.worldGround = (x, y, normal) -> {
 		    hills.normalAt(x, y, normal);
@@ -576,13 +656,40 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		};
 		```
 	**/
-	public static var worldGround:Null<(x:Float, y:Float, normal:h3d.Vector) -> Float> = null;
+	public static var worldGround:Null<World3D.Ground3D> = null;
 
-	/** This thing's own ground, in place of `worldGround` (a thing on a bridge, in another world). */
-	public var ground:Null<(x:Float, y:Float, normal:h3d.Vector) -> Float> = null;
+	/** This thing's own ground, in place of its scene's, its view's or `worldGround` (a thing on a bridge). */
+	public var ground:Null<World3D.Ground3D> = null;
 
 	/** Told of an animation's `event` as the animation reaches it. */
 	public dynamic function onEvent(name:String):Void {}
+
+	/** Given each warning of a thing (an event past its clip's end, found after the thing was built):
+	 *  a trace, until a game or a test puts something else here. */
+	public static dynamic function warn(message:String):Void {
+		trace('Warning: ' + message);
+	}
+
+	/** The angles it was last turned by (a tween's `Turn`, a scene's `turn:`), kept with it. */
+	var turns:Null<bh.base.TweenManager.Turns3D> = null;
+
+	public function turnsOf(thing:h3d.scene.Object):Null<bh.base.TweenManager.Turns3D> {
+		if (thing != this)
+			return null;
+		var t = turns;
+		if (t == null) {
+			t = new bh.base.TweenManager.Turns3D();
+			turns = t;
+		}
+		return t;
+	}
+
+	/** The warnings given, each once (`checkEvents`). */
+	static final warned = new Map<String, Bool>();
+	/** True once the thing is built: what is refused while it is built is a warning after. */
+	var built = false;
+	/** How long each clip asked about is, in seconds at its own speed; under 0 for one the model has not. */
+	final clipLengths:Map<String, Float> = [];
 
 	/** Told when an animation that does not loop reaches its end, by the animation's name. */
 	public dynamic function onAnimationEnd(name:String):Void {}
@@ -620,8 +727,14 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	final outlines:Array<{m:h3d.mat.Material, pass:h3d.mat.Pass, shader:h3d.shader.Outline}> = [];
 	/** What the `pin`, `particles`, `trail` and `beam` lines that hold now have made, by the line's place in the block. */
 	final pinned:Map<Int, Pin3D> = [];
+	/** The pins in the order written: listed once, and again when a pin line starts or stops holding. */
+	var pinsListed:Null<Array<Pin3D>> = null;
 	final sparks:Map<Int, {key:String, parts:Particles3D}> = [];
 	final trails:Map<Int, h3d.scene.Trail> = [];
+	/** What a `particles` or `trail` line that holds no more has left to run out, by the line's place:
+	 *  one for a line (`letSparksOut`, `letTrailOut`). */
+	final sparksOut:Map<Int, Particles3D> = [];
+	final trailsOut:Map<Int, TrailOut3D> = [];
 	final beams:Map<Int, {from:h3d.scene.Object, to:h3d.scene.Object, beam:Beam3D}> = [];
 	/** The points written `ground` that hold now, each with where its line writes it. */
 	final grounded:Array<{point:h3d.scene.Object, x:Float, y:Float, z:Float, rx:Float, ry:Float, rz:Float}> = [];
@@ -629,6 +742,11 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	var groundedAsWritten = true;
 	/** The textures `texture: drawn(…)` drew, by the line's place in the block. */
 	final drawnTextures:Map<Int, {key:String, texture:h3d.mat.Texture}> = [];
+	var outlineSaid:Null<{color:h3d.Vector, size:Float}> = null;
+	/** Out of its scene (or disposed) since it last drew: nothing is drawn; and a line waits to be. */
+	var drawnFreed = false;
+
+	var drawnWaits = false;
 
 	function new(builder:MultiAnimBuilder, name:String, node:Node, def:Programmable3DDef, ?parameters:Map<String, Dynamic>) {
 		super();
@@ -639,9 +757,12 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		this.def = def;
 		setup();
 		if (parameters != null)
-			for (key => value in parameters)
-				inputs.set(key, value);
+			for (key => value in parameters) {
+				Block3D.checkKnown(def.parameters, key, 'programmable3d #' + name);
+				inputs.set(key, Block3D.givenValue(def.parameters, key, value));
+			}
 		apply();
+		built = true;
 	}
 
 	/** What the block needs before any of its lines is read: the model, its items, its points, and
@@ -656,6 +777,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		} else builder.resourceLoader.loadModel(def.model);
 		final clips = def.clips;
 		clipSource = clips != null ? builder.resourceLoader.loadModel(clips) : source;
+		clipLengths.clear();
 		model = source.makeObject();
 		addChildAt(model, 0);
 		materials = model.getMaterials();
@@ -718,11 +840,47 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	override function onAdd() {
 		super.onAdd();
 		Live3D.add(this);
+		if (drawnFreed) {
+			// back in a scene that is drawn: the pictures freed when it left are drawn again
+			drawnFreed = false;
+			if (drawnWaits) {
+				drawnWaits = false;
+				apply();
+			}
+		}
 	}
 
 	override function onRemove() {
 		Live3D.remove(this);
+		freeDrawn();
+		// what a `particles` or `trail` line that holds no more left to run out goes with the thing
+		for (s in sparksOut)
+			s.remove();
+		sparksOut.clear();
+		for (t in trailsOut)
+			t.remove();
+		trailsOut.clear();
 		super.onRemove();
+	}
+
+	/** The pictures drawn for it (`texture: drawn(…)`) are freed when it leaves its scene, as Heaps frees
+	 *  what an object out of its scene holds on the GPU. */
+	function freeDrawn():Void {
+		// none is drawn until it is in a scene again: a parameter set meanwhile draws nothing that would stay
+		drawnFreed = true;
+		for (d in drawnTextures) {
+			drawnWaits = true;
+			if (!d.texture.isDisposed())
+				d.texture.dispose();
+		}
+	}
+
+	/** Takes the thing out of its scene and frees what it holds on the GPU: for one that is no longer
+	 *  wanted and was never in a scene that was drawn (one that was frees it as it leaves; Heaps tells
+	 *  a thing nothing when it leaves a scene that was never drawn). */
+	public function dispose():Void {
+		remove();
+		freeDrawn();
 	}
 
 	public function reloadSource():String {
@@ -787,12 +945,19 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		for (p in pinned)
 			p.object.remove();
 		pinned.clear();
+		pinsListed = null;
 		for (s in sparks)
 			s.parts.remove();
 		sparks.clear();
 		for (t in trails)
 			t.remove();
 		trails.clear();
+		for (s in sparksOut)
+			s.remove();
+		sparksOut.clear();
+		for (t in trailsOut)
+			t.remove();
+		trailsOut.clear();
 		for (b in beams)
 			b.beam.remove();
 		beams.clear();
@@ -850,24 +1015,50 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	// ---- parameters ----
 
 	/** Sets one parameter and reads the block again with it. An enum takes one of its values by name
-	 *  or by its index, as a 2D programmable's does. */
+	 *  or by its index, a number a number or its text, a colour a number or its name, as a 2D
+	 *  programmable's does. The value it has already changes nothing: the block is not read again. */
 	public function setParameter(name:String, value:Dynamic):Void {
+		Block3D.checkKnown(def.parameters, name, 'programmable3d #' + programmableName);
 		final given = Block3D.givenValue(def.parameters, name, value);
 		final before = inputs.get(name);
 		final had = inputs.exists(name);
+		if (had && Block3D.sameValue(before, given))
+			return;
 		inputs.set(name, given);
 		try {
 			apply();
 		} catch (e:Dynamic) {
-			// a refused value is not kept: the next set would report it again
+			// a refused value is not kept (the next set would report it again), and what the block made
+			// of the value before stands again
 			if (had) inputs.set(name, before) else inputs.remove(name);
+			try apply() catch (again:Dynamic) {}
 			throw e;
 		}
 	}
 
-	/** Sets several parameters and reads the block once. */
-	public function setParameters(values:Map<String, Dynamic>):Void {
+	/** Refuses a parameter no tween can move: one the block has not, and one that is no number. */
+	public function checkParameterNumber(name:String):Void {
+		Block3D.checkNumber(def.parameters, name, 'programmable3d #' + programmableName);
+	}
+
+	/** Sets a parameter to a number on its way to another, as a tween does every frame: a whole-number
+	 *  parameter takes the nearest whole number, within what it can hold (`Block3D.numberFor`). */
+	public function setParameterNumber(name:String, value:Float):Void {
+		setParameter(name, Block3D.numberFor(def.parameters, name, value));
+	}
+
+	/** Sets several parameters and reads the block once (not at all when each has that value already).
+	 *  Returns whether the block was read. */
+	public function setParameters(values:Map<String, Dynamic>):Bool {
+		for (key in values.keys())
+			Block3D.checkKnown(def.parameters, key, 'programmable3d #' + programmableName);
 		final given = [for (key => value in values) key => Block3D.givenValue(def.parameters, key, value)];
+		var changed = false;
+		for (key => value in given)
+			if (!inputs.exists(key) || !Block3D.sameValue(inputs.get(key), value))
+				changed = true;
+		if (!changed)
+			return false;
 		final before = inputs.copy();
 		for (key => value in given)
 			inputs.set(key, value);
@@ -877,8 +1068,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			inputs.clear();
 			for (key => value in before)
 				inputs.set(key, value);
+			try apply() catch (again:Dynamic) {}
 			throw e;
 		}
+		return true;
 	}
 
 	/** The value a parameter was given (null: never given, so its default). */
@@ -895,25 +1088,48 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	/** The number an input of a shader of this thing has now: `flash`'s `amount`, `outline`'s `size`.
 	 *  An error when no line of that shader holds, or the input is not a number. */
 	public function shaderInput(shader:String, input:String):Float {
+		final now = shaderInputNow(shader, input);
+		if (now == null)
+			throw builder.builderErrorAt(node, 'programmable3d #' + programmableName + ': no shader ' + shader + ' line holds now');
+		return now;
+	}
+
+	/** Refuses a shader's input no tween or code can set on this thing: an input the shader has not, and
+	 *  a shader the block has no line of at all (one whose line does not hold now is no error). */
+	public function checkShaderInput(shader:String, input:String):Void {
+		shaderInputNow(shader, input);
+		final kind = shader.toLowerCase();
+		for (line in def.statements) {
+			switch line.kind {
+				case S3Shader(k, _) if (k.toLowerCase() == kind): return;
+				default:
+			}
+		}
+		throw builder.builderErrorAt(node, 'programmable3d #' + programmableName + ' has no shader ' + shader + ' line');
+	}
+
+	/** `shaderInput`, or null while no line of that shader holds. An error when the shader has no such
+	 *  number input. */
+	public function shaderInputNow(shader:String, input:String):Null<Float> {
 		switch shader.toLowerCase() + "." + input.toLowerCase() {
 			case "flash.amount":
 				final s = shaders.get("flash");
-				if (s != null)
-					return cast(s, Flash3D).amount;
+				return s != null ? cast(s, Flash3D).amount : null;
 			case "outline.size":
-				if (outlines.length > 0)
-					return outlines[0].shader.size;
+				return outlines.length > 0 ? outlines[0].shader.size : null;
 			default:
 				throw builder.builderErrorAt(node, 'programmable3d #' + programmableName + ': shader ' + shader + ' has no number input "' + input
 					+ '" (flash: amount, outline: size)');
 		}
-		throw builder.builderErrorAt(node, 'programmable3d #' + programmableName + ': no shader ' + shader + ' line holds now');
 	}
 
 	/** Sets a number a shader of this thing takes, over what its line says, until the thing is read
-	 *  again (a parameter set): what a tween moves (`Tween3DProperty.ShaderInput`). */
+	 *  again (a parameter set): what a tween moves (`Tween3DProperty.ShaderInput`). Nothing while no
+	 *  line of that shader holds (a tween goes on over a line that stopped holding); an error when the
+	 *  shader has no such number input. */
 	public function setShaderInput(shader:String, input:String, value:Float):Void {
-		shaderInput(shader, input);
+		if (shaderInputNow(shader, input) == null)
+			return;
 		switch shader.toLowerCase() + "." + input.toLowerCase() {
 			case "flash.amount":
 				final s = shaders.get("flash");
@@ -970,13 +1186,21 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	/** The `pin` lines that hold now, in the order written, with those of the things attached. */
 	public function pinsNow(?into:Array<Pin3D>):Array<Pin3D> {
 		final out = into != null ? into : [];
-		final indexes = [for (i in pinned.keys()) i];
-		indexes.sort(Reflect.compare);
-		for (i in indexes) {
-			final pin = pinned.get(i);
-			if (pin != null)
-				out.push(pin);
+		var listed = pinsListed;
+		if (listed == null) {
+			// (asked every frame by the layer that places them: put in order once)
+			listed = [];
+			final indexes = [for (i in pinned.keys()) i];
+			indexes.sort(Reflect.compare);
+			for (i in indexes) {
+				final pin = pinned.get(i);
+				if (pin != null)
+					listed.push(pin);
+			}
+			pinsListed = listed;
 		}
+		for (pin in listed)
+			out.push(pin);
 		for (a in attached) {
 			final t = a.thing;
 			if (t != null)
@@ -997,6 +1221,15 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				out.push(s.parts);
 		}
 		return out;
+	}
+
+	/** Whether the block has an `interactive` line, one that holds now or not: a view gives such a
+	 *  thing's lines to its pointer layer. */
+	public function hasInteractives():Bool {
+		for (line in def.statements)
+			if (line.kind.match(S3Interactive(_, _, _, _, _)))
+				return true;
+		return false;
 	}
 
 	/** The `interactive` lines that hold now, in the order written: the shapes of the thing that take the
@@ -1063,8 +1296,61 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		}
 	}
 
+	/** The box round every mesh shown under `object`, in `object`'s own space, a skinned mesh as its
+	 *  joints hold it now (as it stands in its file when they have not been placed yet). Empty when
+	 *  nothing of it is shown. For what is no `programmable3d` too, a model's own object or a shape:
+	 *  `bh.ui.ModelView3D` sizes its picture by it. */
+	public static function boxOf(object:h3d.scene.Object):h3d.col.Bounds {
+		final all = new h3d.col.Bounds();
+		final inv = object.getInvPos();
+		meshesUnder(object, mesh -> {
+			final skin = Std.downcast(mesh, h3d.scene.Skin);
+			if (skin != null) {
+				final rest = Triangles3D.of(skin.primitive);
+				final reach = rest != null && weighted(skin, rest) ? rest.reach : null;
+				skin.getAbsPos();
+				@:privateAccess if (skin.jointsUpdated)
+					skin.syncJoints();
+				final palette = @:privateAccess skin.currentPalette;
+				if (reach != null && palette != null) {
+					final m = new h3d.Matrix();
+					var any = false;
+					for (b in 0...reach.length) {
+						final box = reach[b];
+						if (box == null || b >= palette.length)
+							continue;
+						m.multiply3x4(palette[b], inv);
+						final now = box.clone();
+						now.transform(m);
+						all.add(now);
+						any = true;
+					}
+					if (any)
+						return;
+				}
+			}
+			final own = try mesh.primitive.getBounds() catch (e:Dynamic) null;
+			if (own != null && !own.isEmpty()) {
+				final box = own.clone();
+				box.transform(mesh.getAbsPos());
+				box.transform(inv);
+				all.add(box);
+			}
+		});
+		return all;
+	}
+
+	/** How many primitives have their triangles kept now. */
+	static function trianglesKept():Int {
+		return Triangles3D.kept();
+	}
+
 	static function meshesUnder(o:h3d.scene.Object, each:h3d.scene.Mesh -> Void):Void {
 		if (!o.visible)
+			return;
+		// a beam (its line and its picture), a trail and particles are drawn from a thing and are no part
+		// of its model: a box or a ray that took them would reach as far as they do
+		if (Std.isOfType(o, Beam3D) || Std.isOfType(o, h3d.scene.Trail) || Std.isOfType(o, h3d.parts.Particles))
 			return;
 		final mesh = Std.downcast(o, h3d.scene.Mesh);
 		// a Graphics is an outline of our own (`debug`), or a game's: no part of the model
@@ -1292,7 +1578,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	public function layOnGround():Void {
 		if (grounded.length == 0)
 			return;
-		final hook = ground != null ? ground : worldGround;
+		final hook = ground != null ? ground : World3D.Worlds3D.groundOf(this);
 		if (hook == null) {
 			if (!groundedAsWritten) {
 				groundedAsWritten = true;
@@ -1395,6 +1681,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			a.transform(inv);
 			c.transform(inv);
 			b.beam.set(a.x, a.y, a.z, c.x, c.y, c.z);
+			// its own sync came before its ends were known: laid again, so it is not a frame behind
+			b.beam.relay(ctx);
 		}
 	}
 
@@ -1517,6 +1805,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		try {
 			builder.currentNode = node;
 			builder.builderParams = {callback: builder.defaultCallback};
+			for (key in inputs.keys())
+				Block3D.checkKnown(def.parameters, key, 'programmable3d #' + programmableName);
 			builder.updateIndexedParamsFromDynamicMap(node, inputs, def.parameters);
 			applyLines(held());
 		} catch (e:Dynamic) {
@@ -1548,6 +1838,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		final trailsKept = new Map<Int, Bool>();
 		final beamsKept = new Map<Int, Bool>();
 		final drawnKept = new Map<Int, Bool>();
+		outlineSaid = null;
 		boundsOf.resize(0);
 		grounded.resize(0);
 		groundedAsWritten = true;
@@ -1680,13 +1971,14 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				if (gone != null)
 					gone.object.remove();
 				pinned.remove(index);
+				pinsListed = null;
 			}
 		}
 		for (index in [for (i in sparks.keys()) i]) {
 			if (!sparksKept.exists(index)) {
 				final gone = sparks.get(index);
 				if (gone != null)
-					gone.parts.remove();
+					letSparksOut(index, gone.parts);
 				sparks.remove(index);
 			}
 		}
@@ -1694,7 +1986,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			if (!trailsKept.exists(index)) {
 				final gone = trails.get(index);
 				if (gone != null)
-					gone.remove();
+					letTrailOut(index, gone);
 				trails.remove(index);
 			}
 		}
@@ -1750,12 +2042,6 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				shaders.remove(kind);
 			}
 		}
-		if (!wanted.exists("outline") && outlines.length > 0) {
-			for (o in outlines)
-				o.m.removePass(o.pass);
-			outlines.resize(0);
-		}
-
 		for (index in [for (i in attached.keys()) i]) {
 			if (!kept.exists(index)) {
 				final gone = attached.get(index);
@@ -1764,7 +2050,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				attached.remove(index);
 			}
 		}
+		// once every line is read: what an attach line after the shader's brings is outlined too
+		putOutline();
 
+		checkEvents(clips);
 		applyPlay(play, clips);
 		// after the scale, the parts and what is attached: the model as it is shown now
 		refreshBounds();
@@ -1831,32 +2120,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				final size = sizeSaid != null ? builder.resolveAsNumber(sizeSaid) : 0.03;
 				if (!(size > 0))
 					throw fail(line.line, 'shader outline: size ' + size + ' is not a width (units of the model, over 0)');
-				final all = shaded();
-				for (o in outlines.copy()) {
-					if (all.indexOf(o.m) < 0) {
-						o.m.removePass(o.pass);
-						outlines.remove(o);
-					}
-				}
-				for (m in all) {
-					var on = null;
-					for (o in outlines)
-						if (o.m == m)
-							on = o;
-					if (on == null) {
-						final pass = new h3d.mat.Pass("default", null, m.mainPass);
-						pass.culling = Front;
-						pass.enableLights = false;
-						final outline = new h3d.shader.Outline();
-						pass.addShader(outline);
-						m.addPass(pass);
-						on = {m: m, pass: pass, shader: outline};
-						outlines.push(on);
-					}
-					on.shader.color.set(c.x, c.y, c.z, 1);
-					on.shader.size = size;
-					on.shader.distance = 0;
-				}
+				// put on when every line is read (`putOutline`): the materials it is on are known then
+				outlineSaid = {color: c, size: size};
 				return;
 			case "tint":
 				final tint = shader != null ? cast(shader, Tint3D) : new Tint3D();
@@ -1875,6 +2140,43 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			shaders.set(kind, shader);
 			for (m in shaded())
 				m.mainPass.addShader(shader);
+		}
+	}
+
+	/** The outline the lines that hold say, on every material it is for; none takes it off. */
+	function putOutline():Void {
+		final said = outlineSaid;
+		if (said == null) {
+			for (o in outlines)
+				o.m.removePass(o.pass);
+			outlines.resize(0);
+			return;
+		}
+		final all = shaded();
+		for (o in outlines.copy()) {
+			if (all.indexOf(o.m) < 0) {
+				o.m.removePass(o.pass);
+				outlines.remove(o);
+			}
+		}
+		for (m in all) {
+			var on = null;
+			for (o in outlines)
+				if (o.m == m)
+					on = o;
+			if (on == null) {
+				final pass = new h3d.mat.Pass("default", null, m.mainPass);
+				pass.culling = Front;
+				pass.enableLights = false;
+				final outline = new h3d.shader.Outline();
+				pass.addShader(outline);
+				m.addPass(pass);
+				on = {m: m, pass: pass, shader: outline};
+				outlines.push(on);
+			}
+			on.shader.color.set(said.color.x, said.color.y, said.color.z, 1);
+			on.shader.size = said.size;
+			on.shader.distance = 0;
 		}
 	}
 
@@ -1971,14 +2273,26 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		};
 	}
 
-	/** The values a line gives another block, worked out among this thing's parameters. */
+	/**
+		The values a line gives a 2D programmable (a `pin`, a `texture: drawn(…)`), worked out among
+		this thing's parameters. A colour with nothing in its top byte is given solid: 3D has no use for
+		that byte (a shape, a tint and a material show `0x3060C0` as it is), so a colour set from code
+		with six digits would be drawn by 2D, which reads the byte as how solid the colour is, as nothing
+		at all. `0` stays nothing, and a colour that says how see-through it is stays so.
+	**/
 	function valuesFor(defs:ParametersDefinitions, args:Map<String, ReferenceableValue>, line:Statement3D, what:String):Map<String, Dynamic> {
 		final values = new Map<String, Dynamic>();
 		for (arg => value in args) {
 			final argDef = defs.get(arg);
 			if (argDef == null)
 				throw fail(line.line, what + ': it has no parameter "' + arg + '"');
-			values.set(arg, builder.resolveAsParameterType(value, argDef.type, node));
+			var given:Dynamic = builder.resolveAsParameterType(value, argDef.type, node);
+			if (argDef.type.match(PPTColor) && Std.isOfType(given, Int)) {
+				final colour:Int = given;
+				if (colour >>> 24 == 0 && colour & 0xFFFFFF != 0)
+					given = colour | 0xFF000000;
+			}
+			values.set(arg, given);
 		}
 		return values;
 	}
@@ -2062,7 +2376,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 
 	/** `texture: drawn("name", w, h, …)`: the 2D programmable drawn into a texture, again only when
 	 *  what it is given changes. */
-	function drawnTexture(index:Int, drawn:Drawn3D, line:Statement3D):h3d.mat.Texture {
+	function drawnTexture(index:Int, drawn:Drawn3D, line:Statement3D):Null<h3d.mat.Texture> {
 		final w = Std.int(builder.resolveAsNumber(drawn.width)), h = Std.int(builder.resolveAsNumber(drawn.height));
 		if (w < 1 || h < 1 || w > 4096 || h > 4096)
 			throw fail(line.line, 'material: drawn ' + drawn.name + ', ' + w + ' by ' + h + ' is not a size in pixels (1 to 4096)');
@@ -2073,6 +2387,11 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		for (k in keys)
 			key += "\n" + k + "=" + Std.string(values.get(k));
 		final had = drawnTextures.get(index);
+		if (drawnFreed) {
+			// out of its scene: drawn when it is back in one, with the values it has then
+			drawnWaits = true;
+			return had != null ? had.texture : null;
+		}
 		if (had != null && had.key == key && !had.texture.isDisposed())
 			return had.texture;
 		if (had != null)
@@ -2098,6 +2417,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		if (pin == null) {
 			pin = new Pin3D(p, pinnedName, builder.buildWithParameters(pinnedName, values, null, null, true));
 			pinned.set(index, pin);
+			pinsListed = null;
 			for (k => v in values)
 				pin.given.set(k, Std.string(v));
 		} else {
@@ -2112,10 +2432,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		final offset = options.get("offset");
 		pin.offsetX = offset != null ? builder.resolveAsNumber(offset[0]) : 0;
 		pin.offsetY = offset != null ? builder.resolveAsNumber(offset[1]) : 0;
-		final near = options.get("near");
-		pin.near = near != null ? builder.resolveAsNumber(near[0]) : 0;
-		if (pin.near < 0)
-			throw fail(line.line, 'pin: near ' + pin.near + ' is under 0 (the distance at which it is its own size)');
+		final near = options.get("fullsizeat");
+		pin.fullSizeAt = near != null ? builder.resolveAsNumber(near[0]) : 0;
+		if (pin.fullSizeAt < 0)
+			throw fail(line.line, 'pin: fullSizeAt ' + pin.fullSizeAt + ' is under 0 (the distance at which it is its own size)');
 	}
 
 	/** A `particles` line that holds: the `particles3d` it names on its point, made when the line
@@ -2129,9 +2449,54 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			return;
 		final made = try builder.buildParticles3D(particlesName) catch (e:BuilderError) throw fail(line.line, 'particles: ' + e.message);
 		if (now != null)
-			now.parts.remove();
+			letSparksOut(index, now.parts);
 		p.addChild(made);
 		sparks.set(index, {key: particlesName, parts: made});
+	}
+
+	/** The pieces of a `particles` line that holds no more (or names another block now): no new ones,
+	 *  and those in the air end as they would have, on their point still, before it is taken away. A
+	 *  line that holds again meanwhile has pieces of its own, from nothing. One set runs out for a
+	 *  line: an older one goes when the next starts, so a line set many times in a scene that is not
+	 *  drawn keeps one. A thing in no scene has no frame to end them in: taken away at once. */
+	function letSparksOut(index:Int, parts:Particles3D):Void {
+		final older = sparksOut.get(index);
+		if (older != null) {
+			older.remove();
+			sparksOut.remove(index);
+		}
+		if (getScene() == null) {
+			parts.remove();
+			return;
+		}
+		parts.finish();
+		if (parts.parent != null)
+			sparksOut.set(index, parts);
+	}
+
+	/** The ribbon of a `trail` line that holds no more: left where its point was in the world, under
+	 *  the scene, so it grows no more as the thing goes on, and taken away when its `duration` is over
+	 *  (every part of it has run out by then). As `letSparksOut`: one for a line, and at once for a
+	 *  thing in no scene. */
+	function letTrailOut(index:Int, trail:h3d.scene.Trail):Void {
+		final older = trailsOut.get(index);
+		if (older != null) {
+			older.remove();
+			trailsOut.remove(index);
+		}
+		final scene = getScene();
+		if (scene == null) {
+			trail.remove();
+			return;
+		}
+		final at = trail.getAbsPos();
+		final hold = new TrailOut3D(scene, trail.duration);
+		hold.setPosition(at.tx, at.ty, at.tz);
+		final q = new h3d.Quat();
+		q.initRotateMatrix(at);
+		hold.setRotationQuat(q);
+		hold.addChild(trail);
+		trailsOut.set(index, hold);
 	}
 
 	/** A `trail` line that holds: a ribbon behind its point. */
@@ -2178,11 +2543,11 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			held.beam.name = "beam";
 			beams.set(index, held);
 		}
-		final widthSaid = args.get("width");
+		final widthSaid = args.get("pixelwidth");
 		final width = widthSaid != null ? builder.resolveAsNumber(widthSaid[0]) : 2.0;
 		if (!(width > 0))
-			throw fail(line.line, 'beam: width ' + width + ' is not a width (pixels, over 0)');
-		held.beam.width = width;
+			throw fail(line.line, 'beam: pixelWidth ' + width + ' is not a width (pixels, over 0)');
+		held.beam.pixelWidth = width;
 		final colorSaid = args.get("color");
 		held.beam.color = colorSaid != null ? builder.resolveAsColorInteger(colorSaid[0]) & 0xFFFFFF : 0xFFFFFF;
 		final alphaSaid = args.get("alpha");
@@ -2193,10 +2558,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			final v = args.get(name);
 			return v != null ? builder.resolveAsNumber(v[0]) : fallback;
 		}
-		final near = num("near", 0);
+		final near = num("fullsizeat", 0);
 		if (near < 0)
-			throw fail(line.line, 'beam: near ' + near + ' is not a distance (0 or more)');
-		held.beam.near = near;
+			throw fail(line.line, 'beam: fullSizeAt ' + near + ' is not a distance (0 or more)');
+		held.beam.fullSizeAt = near;
 		final file = args.get("texture");
 		if (file == null) {
 			held.beam.texture = null;
@@ -2269,10 +2634,12 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			case H3Mesh:
 				t.sphere = false;
 				t.mesh = true;
+				t.ofModel = true;
 				boundsOf.push(t);
 			case H3Bounds:
 				t.sphere = false;
 				t.mesh = false;
+				t.ofModel = true;
 				boundsOf.push(t);
 			case H3Box(x, y, z):
 				final sx = builder.resolveAsNumber(x), sy = builder.resolveAsNumber(y), sz = builder.resolveAsNumber(z);
@@ -2280,6 +2647,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 					throw fail(line.line, 'interactive: box(' + sx + ', ' + sy + ', ' + sz + ') is not a size (three numbers over 0)');
 				t.sphere = false;
 				t.mesh = false;
+				t.ofModel = false;
 				t.box.setMin(new h3d.col.Point(-sx / 2, -sy / 2, -sz / 2));
 				t.box.setMax(new h3d.col.Point(sx / 2, sy / 2, sz / 2));
 			case H3Sphere(radius):
@@ -2288,6 +2656,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 					throw fail(line.line, 'interactive: sphere(' + r + ') is not a size (a number over 0)');
 				t.sphere = true;
 				t.mesh = false;
+				t.ofModel = false;
 				t.radius = r;
 				t.box.setMin(new h3d.col.Point(-r, -r, -r));
 				t.box.setMax(new h3d.col.Point(r, r, r));
@@ -2375,6 +2744,43 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		playing = started;
 	}
 
+	/**
+	 * An event written past its clip's end is never reached, and was told at the end without a word.
+	 * Every `animation` line that holds is asked, played now or not (its clip is read for its length,
+	 * once for a thing): while the thing is built it is refused, with the line; after (a parameter
+	 * that sets the time, or makes the line hold) it is warned of once and told at the end as before,
+	 * since refusing a value in the middle of a game for it would be worse. A clip the model has
+	 * not is refused where it is played, as before.
+	 */
+	function checkEvents(clips:Map<String, Clip3D>):Void {
+		for (clip in clips) {
+			if (clip.events.length == 0)
+				continue;
+			var length = clipLengths.get(clip.clip);
+			if (length == null) {
+				final loaded = clipSource.loadAnimation(clip.clip);
+				length = loaded != null ? loaded.frameCount / loaded.sampling : -1.0;
+				clipLengths.set(clip.clip, length);
+			}
+			if (length < 0)
+				continue;
+			for (e in clip.events) {
+				if (e.seconds <= length + 1e-6)
+					continue;
+				final message = 'animation ' + clip.name + ': event ' + e.name + ' at ' + e.seconds + ' is past the end of clip "' + clip.clip
+					+ '" (' + (Math.round(length * 1000) / 1000) + ' seconds long)';
+				if (!built)
+					throw fail(clip.line, message);
+				final said = builder.sourceName + ': programmable3d #' + programmableName + ', line ' + clip.line + ': ' + message
+					+ ': it is told at the clip\'s end';
+				if (!warned.exists(said)) {
+					warned.set(said, true);
+					warn(said);
+				}
+			}
+		}
+	}
+
 	/** An instance's loop, speed and events as its line says them now. The events are set on the
 	 *  instance alone: the animation it was made from is every other thing's too. */
 	function configure(instance:h3d.anim.Animation, clip:Clip3D, baseSpeed:Float):Void {
@@ -2399,7 +2805,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			if (audio == null)
 				return;
 			final from = def.heard;
-			if (from == null || !hearFrom(from.near, from.far)) {
+			if (from == null || !hearFrom(from.fullWithin, from.silentPast)) {
 				// no place given, or no camera to hear it from: played as a 2D thing's is
 				audio.play(sound);
 			} else if (heardGain > 0) {
@@ -2410,8 +2816,10 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		}
 	}
 
-	/** The camera this thing's sounds are heard from, for `sounds(near:, far:)`: null (as given),
-	 *  the camera of the scene the thing is in. */
+	/** The camera the things of the game's own scene are heard from, for `sounds(fullWithin:, silentPast:)`: null
+	 *  (as given), the camera of the scene a thing is in. A `Scene3D` may have another for its things
+	 *  (`scene.listener`); what a `bh.ui.View3D` shows is heard from the view's camera, or from
+	 *  `view.listener`, never from this one (`World3D`). */
 	public static var listener:Null<h3d.Camera> = null;
 
 	/** The plays heard from this thing that still sound: placed again every frame as it and the camera move. */
@@ -2424,13 +2832,9 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	 *  of the camera it is on) and `heardGain` (1 within `near`, falling evenly to 0 at `far`). False
 	 *  when there is no camera to hear it from. */
 	function hearFrom(near:Float, far:Float):Bool {
-		var camera = listener;
-		if (camera == null) {
-			final scene = getScene();
-			if (scene == null)
-				return false;
-			camera = scene.camera;
-		}
+		final camera = World3D.Worlds3D.listenerOf(this);
+		if (camera == null)
+			return false;
 		final abs = getAbsPos();
 		final dx = abs.tx - camera.pos.x, dy = abs.ty - camera.pos.y, dz = abs.tz - camera.pos.z;
 		final d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -2453,7 +2857,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 				heardNow.pop();
 				continue;
 			}
-			if (hearFrom(from.near, from.far)) {
+			if (hearFrom(from.fullWithin, from.silentPast)) {
 				if (play.pan != heardPan)
 					play.setPan(heardPan);
 				if (play.gain != heardGain)

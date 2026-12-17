@@ -19,6 +19,7 @@ class Scene3DCodegenTest extends BuilderTestBase {
 	public function testAGeneratedScreenGivesItsViewTyped():Void {
 		final page = createMp().scenePage.create();
 		final view:bh.ui.View3D = page.getView3D("backdrop");
+		Assert.equals(0, view.background, "with no clear: nothing is drawn behind the scene, as the builder's has it");
 		Assert.equals(64, view.viewWidth);
 		Assert.equals(48, view.viewHeight);
 		Assert.equals("menu", view.sceneName);
@@ -41,6 +42,185 @@ class Scene3DCodegenTest extends BuilderTestBase {
 		var said = "";
 		try page.getView3D("label") catch (e:Dynamic) said = Std.string(e);
 		Assert.stringContains("no view3d element", said);
+	}
+
+	@Test
+	public function testAGeneratedScreenGivesAViewOfARepeatDrawnOrNot():Void {
+		final page = createMp().sceneRow.create();
+		final first = page.getView3D("cell", 0);
+		final second = page.getView3D("cell", 1);
+		Assert.equals(16, second.viewWidth);
+		Assert.isTrue(first != second, "one a turn of the repeat");
+		Assert.isTrue(page.getView3D("cell") == first, "by its name alone: the first");
+		final shape = page.getModel3D("shape", 1);
+		Assert.isTrue(shape != page.getModel3D("shape", 0));
+		// a screen that is not shown yet (or is hidden): its views are given all the same, as a built screen's are
+		page.visible = false;
+		Assert.isTrue(page.getView3D("cell", 1) == second, "a view that is not drawn now is still the screen's view");
+		Assert.isTrue(page.getView3D("cell", 0) == first);
+		Assert.isTrue(page.getView3D("cell") == first);
+		Assert.isTrue(page.getModel3D("shape", 1) == shape);
+		page.visible = true;
+		var said = "";
+		try page.getView3D("cell", 7) catch (e:Dynamic) said = Std.string(e);
+		Assert.stringContains("no view3d element", said);
+		said = "";
+		try page.getModel3D("cell", 1) catch (e:Dynamic) said = Std.string(e);
+		Assert.stringContains("no model3d element", said);
+
+		// a repeat as long as a parameter says
+		final long = createMp().sceneRowOf.create();
+		final third = long.getView3D("cell", 1);
+		Assert.equals(16, third.viewWidth);
+		long.visible = false;
+		Assert.isTrue(long.getView3D("cell", 1) == third);
+		Assert.isTrue(long.getView3D("cell", 0) != third);
+	}
+
+	@Test
+	public function testAGeneratedScreensViewGivesItsInteractives():Void {
+		final page = createMp().pickPage.create();
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		screen.getSceneRoot().addChild(page);
+		screen.addInteractives(page, "menu");
+		Assert.notNull(screen.getInteractive("menu.close"));
+		Assert.notNull(screen.getInteractive("menu.knob"), "what the view's scene shows is the screen's with the page's own");
+		Assert.notNull(screen.getInteractive("menu.lever"), "and what a model3d shows");
+		final view = page.getView3D("backdrop");
+		final scene = view.scene;
+		final knob = scene.programmable("first");
+
+		// the pointer over it: autoStatus sets the thing's own parameter
+		view.s3d.camera.screenRatio = 2;
+		scene.update(0, view.s3d.camera);
+		view.s3d.camera.update();
+		view.pointer.refresh();
+		final controller = screen.getController();
+		function move(x:Float, y:Float)
+			controller.handleMove(new h2d.col.Point(x, y), {
+				sourceEvent: new hxd.Event(EMove),
+				mousePoint: new h2d.col.Point(x, y),
+				scene: null,
+				pointer: bh.ui.controllers.UIController.Pointer.mouse
+			});
+		move(100, 50);
+		Assert.equals("hover", knob.getParameter("status"));
+		move(2, 2);
+		Assert.equals("normal", knob.getParameter("status"));
+
+		// a line of the thing that starts to hold, told to the screen by the view
+		knob.setParameter("extra", true);
+		Assert.notNull(screen.getInteractive("menu.dot"));
+		knob.setParameter("extra", false);
+		Assert.isNull(screen.getInteractive("menu.dot"));
+
+		// registered by hand, as code written before the view did it: the screen's once
+		final byHand = view.pointer.addThing(knob);
+		screen.addInteractives(byHand, "hand");
+		final object = byHand.getInteractives()[0];
+		var wrappers = 0;
+		for (w in @:privateAccess screen.interactiveWrappers)
+			if (w.interactive == object)
+				wrappers++;
+		Assert.equals(1, wrappers, "one wrapper for it");
+		Assert.notNull(screen.getInteractive("hand.knob"));
+		Assert.isNull(screen.getInteractive("menu.knob"));
+
+		Assert.equals(2, page.getInteractives().length, "the page's own and the model3d's: the one given by hand is not listed with them");
+	}
+
+	static function viewsUnder(o:h2d.Object, ?out:Array<bh.ui.View3D>):Array<bh.ui.View3D> {
+		final found = out != null ? out : [];
+		final view = Std.downcast(o, bh.ui.View3D);
+		if (view != null)
+			found.push(view);
+		for (i in 0...o.numChildren)
+			viewsUnder(o.getChildAt(i), found);
+		return found;
+	}
+
+	/** A page whose view is not its own field: the screen has the view's things, and is told when
+	 *  they are others. Gives how many times the page's listeners ran for one change. */
+	function nested(name:String, page:h2d.Object, source:bh.ui.UIInteractiveSource):bh.test.UITestHarness.UITestScreen {
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		screen.getSceneRoot().addChild(page);
+		screen.addInteractives(source, "menu");
+		var told = 0;
+		source.addRebuildListener(() -> told++);
+		Assert.notNull(screen.getInteractive("menu.knob"), name + ": the view's thing is the screen's");
+		final view = viewsUnder(page)[0];
+		view.scene.programmable("first").setParameter("extra", true);
+		Assert.equals(1, told, name + ": the page's listeners are told once");
+		Assert.notNull(screen.getInteractive("menu.dot"), name + ": a line that starts to hold is the screen's at once");
+		view.scene.programmable("first").setParameter("extra", false);
+		Assert.isNull(screen.getInteractive("menu.dot"), name);
+		view.scene.setParameter("two", true);
+		Assert.notNull(screen.getInteractive("menu.lever"), name + ": a thing the scene starts to show");
+		view.scene.setParameter("two", false);
+		Assert.isNull(screen.getInteractive("menu.lever"), name);
+		return screen;
+	}
+
+	@Test
+	public function testAGeneratedViewInARefAnArmOrARepeatTellsItsScreen():Void {
+		final mp = createMp();
+		final byRef = mp.pickByRef.create();
+		nested("staticRef", byRef, byRef);
+
+		final byArm = mp.pickByArm.create();
+		var screen = nested("@switch arm", byArm, byArm);
+		byArm.setParameter("m", "y");
+		Assert.isNull(screen.getInteractive("menu.knob"), "the arm away takes the view's things with it");
+		byArm.setParameter("m", "x");
+		Assert.notNull(screen.getInteractive("menu.knob"));
+		viewsUnder(byArm)[0].scene.programmable("first").setParameter("extra", true);
+		Assert.notNull(screen.getInteractive("menu.dot"), "the view of an arm built again tells too");
+
+		final byRepeat = mp.pickByRepeat.create();
+		screen = nested("repeat", byRepeat, byRepeat);
+		// (two views of one scene: two knobs with one id, which is warned of, and is not what is tried here)
+		final warn = bh.ui.UIRichInteractiveHelper.warn;
+		bh.ui.UIRichInteractiveHelper.warn = _ -> {};
+		byRepeat.setN(2);
+		bh.ui.UIRichInteractiveHelper.warn = warn;
+		final views = viewsUnder(byRepeat);
+		Assert.equals(2, views.length);
+		views[1].scene.programmable("first").setParameter("extra", true);
+		Assert.notNull(screen.getInteractive("menu.dot"), "the view of a repeat built again tells too");
+	}
+
+	@Test
+	public function testAGeneratedScreenGivesItsModelTyped():Void {
+		final page = createMp().modelPage.create();
+		final thing:bh.ui.ModelView3D = page.getModel3D("thing");
+		final crate = thing.programmable;
+		Assert.notNull(crate, "its programmable3d is built");
+		Assert.equals("crate", crate.programmableName);
+		Assert.equals(0x3060C0, (crate.getParameter("team") : Int) & 0xFFFFFF, "the page's parameter, given to the thing");
+		Assert.floatEquals(30.0, thing.pixelsPerUnit, "a box of 1 at 30 pixels");
+		Assert.floatEquals(90.0, thing.tilt);
+		Assert.equals("dusk", thing.lookKey);
+		Assert.notNull(thing.look);
+
+		page.setHeading(45);
+		page.setTeam(0x00FF00);
+		page.setPx(10);
+		Assert.isTrue(thing == page.getModel3D("thing"), "a parameter sets the view in place");
+		Assert.isTrue(crate == thing.programmable, "and leaves the thing it shows");
+		Assert.floatEquals(45.0, thing.turn);
+		Assert.equals(0x00FF00, (crate.getParameter("team") : Int) & 0xFFFFFF);
+		Assert.floatEquals(10.0, thing.pixelsPerUnit);
+
+		page.setBig(true);
+		final block = page.getModel3D("block");
+		Assert.floatEquals(4.0, block.pixelsPerUnit);
+		Assert.isTrue(block.pixelated);
+		final mesh = Std.downcast(block.thing, h3d.scene.Mesh);
+		Assert.notNull(mesh, "a shape");
+		Assert.isTrue(mesh.material.color.g > 0.99, "its colour from the page's parameter");
+		var said = "";
+		try page.getModel3D("label") catch (e:Dynamic) said = Std.string(e);
+		Assert.stringContains("no model3d element", said);
 	}
 
 	@Test

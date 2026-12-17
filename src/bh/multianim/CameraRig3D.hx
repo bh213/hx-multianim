@@ -20,11 +20,12 @@ import bh.multianim.MultiAnimParser;
 	- `orbit`: round the target at `distance`, `tilt` degrees over the ground and `turn` degrees round it;
 	  `spin` turns it by itself, degrees a second. `turnBy`, `tiltBy` and `zoomBy` are a player's drag.
 	- `follow`: behind and above what it follows, by the way that faces (`facing`, degrees round z).
-	- `eye`: from what it follows, `height` up, looking where `facing` and `pitch` say.
+	- `eye`: from what it follows, `height` up, looking the way `turn` and `tilt` say (along x and level
+	  with neither), with the game's `facing` and `pitch` added to them.
 
 	`along: sweep` sends the rig along an `animatedPath` of the file (`Ride3D`): a `fixed` rig's
 	`position` is where the path starts and the camera goes along it; any other rig's target does (what
-	it goes round, follows or looks from). `unit` is the units of the world one unit of the path is (1).
+	it goes round, follows or looks from). `pathScale` is the units of the world one unit of the path is (1).
 	`face: yes` adds the way the path heads to `facing` (a `follow` rig behind what moves, an `eye`
 	looking where it goes). `ride` is the ride, for the path's events and to start it again.
 
@@ -52,16 +53,23 @@ class CameraRig3D extends Block3D {
 	/** Where the rig looks, or what it goes round: the block's `target:`, or what `lookAt` gave. */
 	public final target = new h3d.Vector();
 
+	/** How far `tiltBy` tilts an `orbit` or a `follow`, degrees over the ground: a drag stops there
+	 *  (under the ground with `tiltMin` under 0). The block's own `tilt` is within reach whatever these say. */
+	public var tiltMin = 0.0;
+
+	public var tiltMax = 89.0;
+
 	/** Where a `fixed` rig stands. */
 	public final position = new h3d.Vector(6, 6, 4);
 
 	/** What the rig follows: its place in the world is the target every frame. Null: `target`. */
 	public var following:Null<h3d.scene.Object> = null;
 
-	/** The way what is followed faces, degrees round z (0 along x): a `follow` rig is behind it, an `eye` looks along it. */
+	/** The way what is followed faces, degrees round z (0 along x), added to the block's `turn`: a
+	 *  `follow` rig is behind it, an `eye` looks along it. */
 	public var facing = 0.0;
 
-	/** How far an `eye` looks up (down under 0), degrees. */
+	/** How far an `eye` looks up (down under 0), degrees, added to the block's `tilt`. */
 	public var pitch = 0.0;
 
 	/** Where the camera was put at the last `update`, and where it looked. */
@@ -74,15 +82,23 @@ class CameraRig3D extends Block3D {
 
 	var alongName:Null<String> = null;
 	var faceAlong = false;
-	var targetSaid = false;
+	/** The block's `target:` as its lines have it now (0, 0, 0 with none), and whether `lookAt` stands over it. */
+	final written = new h3d.Vector();
+
+	var lookGiven = false;
+	var positionSaid = false;
 	var turned = 0.0;
 	var tilted = 0.0;
 	var zoomed = 1.0;
 	var spun = 0.0;
 	var settled = false;
-	var shakeLeft = 0.0;
-	var shakeFor = 0.0;
-	var shakeBy = 0.0;
+	/** The shakes going on: each its strength, how long it is and how much of it is left. */
+	final shakes:Array<{by:Float, time:Float, left:Float}> = [];
+	var shakeX = 0.0;
+	var shakeY = 0.0;
+	var shakeZ = 0.0;
+	/** The same shakes in the same order shake the same way: a capture is repeatable. */
+	final shakeRandom = new hxd.Rand(0x5EED);
 
 	function new(builder:MultiAnimBuilder, name:String, node:Node, def:Block3DDef, ?parameters:Map<String, Dynamic>) {
 		super(builder, "camera", name, node, def, parameters);
@@ -99,20 +115,37 @@ class CameraRig3D extends Block3D {
 		following = thing;
 	}
 
-	/** Looks at a place of the world, and follows nothing. */
+	/** Looks at a place of the world, and follows nothing: it stands over the block's `target:`, also
+	 *  when the block is read again, until `lookAsWritten()`. */
 	public function lookAt(x:Float, y:Float, z:Float):Void {
 		following = null;
 		target.set(x, y, z);
-		targetSaid = true;
+		lookGiven = true;
 	}
 
-	/** A player's drag of an `orbit`: added to the block's `turn` and `tilt`, and kept when the block is read again. */
+	/** Looks where the block's `target:` says again, after a `lookAt`. */
+	public function lookAsWritten():Void {
+		lookGiven = false;
+		target.load(written);
+	}
+
+	/** A player's drag of an `orbit`, a `follow` or an `eye`: added to the block's `turn` and `tilt`, and kept when the block is read again. */
 	public function turnBy(degrees:Float):Void {
 		turned += degrees;
 	}
 
+	/** Stops at `tiltMin` and `tiltMax`: a drag past one is not kept, so the way back starts at once. */
 	public function tiltBy(degrees:Float):Void {
-		tilted += degrees;
+		final low = Math.min(tiltMin, tilt), high = Math.max(tiltMax, tilt);
+		tilted = hxd.Math.clamp(tilt + tilted + degrees, low, high) - tilt;
+	}
+
+	/** The tilt the camera is at: the block's, and with a drag kept the two within `tiltMin` and
+	 *  `tiltMax` (a block whose `tilt` falls after a drag down does not put the camera under the ground). */
+	function tiltNow():Float {
+		if (tilted == 0)
+			return tilt;
+		return hxd.Math.clamp(tilt + tilted, Math.min(tiltMin, tilt), Math.max(tiltMax, tilt));
 	}
 
 	/** Nearer (under 1) or farther (over 1) than the block's `distance`, times what it was. */
@@ -134,13 +167,13 @@ class CameraRig3D extends Block3D {
 		settled = false;
 	}
 
-	/** Shakes the camera: `strength` in units of the world, fading out over `seconds`. */
+	/** Shakes the camera: `strength` in units of the world, fading out over `seconds`. Of several going
+	 *  on at once the strongest at each moment is the one felt: a weak one does not cut a strong one
+	 *  short, and a long weak one goes on when a short strong one is over. */
 	public function shake(strength:Float, seconds:Float):Void {
 		if (!(seconds > 0) || !(strength > 0))
 			return;
-		shakeBy = strength;
-		shakeFor = seconds;
-		shakeLeft = seconds;
+		shakes.push({by: strength, time: seconds, left: seconds});
 	}
 
 	// ---- a hot reload: a camera is in use while it is updated ----
@@ -210,15 +243,15 @@ class CameraRig3D extends Block3D {
 				pz = position.z + az;
 			case "follow":
 				final yaw = hxd.Math.degToRad(facing + turn + turned);
-				final up = hxd.Math.degToRad(hxd.Math.clamp(tilt + tilted, -89, 89));
+				final up = hxd.Math.degToRad(hxd.Math.clamp(tiltNow(), -89, 89));
 				final d = distance * zoomed;
 				lz = tz + height;
 				px = lx - Math.cos(yaw) * Math.cos(up) * d;
 				py = ly - Math.sin(yaw) * Math.cos(up) * d;
 				pz = lz + Math.sin(up) * d;
 			case "eye":
-				final yaw = hxd.Math.degToRad(facing);
-				final up = hxd.Math.degToRad(hxd.Math.clamp(pitch, -89, 89));
+				final yaw = hxd.Math.degToRad(facing + turn + turned);
+				final up = hxd.Math.degToRad(hxd.Math.clamp(pitch + tiltNow(), -89, 89));
 				px = tx;
 				py = ty;
 				pz = tz + height;
@@ -227,7 +260,7 @@ class CameraRig3D extends Block3D {
 				lz = pz + Math.sin(up);
 			default:
 				final yaw = hxd.Math.degToRad(turn + turned + spun);
-				final up = hxd.Math.degToRad(hxd.Math.clamp(tilt + tilted, -89, 89));
+				final up = hxd.Math.degToRad(hxd.Math.clamp(tiltNow(), -89, 89));
 				final d = distance * zoomed;
 				lz = tz + height;
 				px = lx + Math.cos(yaw) * Math.cos(up) * d;
@@ -250,12 +283,27 @@ class CameraRig3D extends Block3D {
 			kept(at, looking);
 
 		var sx = 0.0, sy = 0.0, sz = 0.0;
-		if (shakeLeft > 0) {
-			final by = shakeBy * shakeLeft / shakeFor;
-			sx = (Math.random() * 2 - 1) * by;
-			sy = (Math.random() * 2 - 1) * by;
-			sz = (Math.random() * 2 - 1) * by;
-			shakeLeft -= dt;
+		if (shakes.length > 0) {
+			// with no time gone by (a pause), the camera stays where the shake had it
+			if (dt > 0) {
+				var by = 0.0;
+				var i = shakes.length;
+				while (i-- > 0) {
+					final s = shakes[i];
+					final now = s.by * s.left / s.time;
+					if (now > by)
+						by = now;
+					s.left -= dt;
+					if (!(s.left > 0))
+						shakes.splice(i, 1);
+				}
+				shakeX = (shakeRandom.rand() * 2 - 1) * by;
+				shakeY = (shakeRandom.rand() * 2 - 1) * by;
+				shakeZ = (shakeRandom.rand() * 2 - 1) * by;
+			}
+			sx = shakeX;
+			sy = shakeY;
+			sz = shakeZ;
 		}
 
 		camera.up.set(0, 0, 1);
@@ -337,27 +385,35 @@ class CameraRig3D extends Block3D {
 		ease = nextEase;
 		ortho = nextOrtho;
 		height = num("height", 0);
-		tilt = num("tilt", 20);
+		// (an eye with no tilt written looks level; the others are 20 degrees over the ground)
+		tilt = num("tilt", rigName == "eye" ? 0 : 20);
 		turn = num("turn", 0);
 		spin = num("spin", 0);
+		// a `target:` that no longer holds goes back to 0, 0, 0; what `lookAt` gave stands over either
 		final t = said.get("target");
-		if (t != null) {
-			target.set(number(t[0]), number(t[1]), number(t[2]));
-			targetSaid = true;
-		} else if (!targetSaid) {
-			target.set(0, 0, 0);
-		}
+		if (t != null)
+			written.set(number(t[0]), number(t[1]), number(t[2]));
+		else
+			written.set(0, 0, 0);
+		if (!lookGiven)
+			target.load(written);
 		final p = said.get("position");
-		if (p != null)
+		if (p != null) {
 			position.set(number(p[0]), number(p[1]), number(p[2]));
+			positionSaid = true;
+		} else if (positionSaid) {
+			// a `position:` that no longer holds: where a rig stands with none
+			position.set(6, 6, 4);
+			positionSaid = false;
+		}
 
 		final alongSaid = said.get("along");
 		final nextAlong = alongSaid != null ? builder.resolveAsString(alongSaid[0]) : null;
-		if (nextAlong == null && (said.exists("unit") || said.exists("face")))
-			throw fail(at(said.exists("unit") ? "unit" : "face"), 'unit and face go with along: (the animatedPath the camera goes along)');
-		final nextUnit = num("unit", 1);
+		if (nextAlong == null && (said.exists("pathscale") || said.exists("face")))
+			throw fail(at(said.exists("pathscale") ? "pathscale" : "face"), 'pathScale and face go with along: (the animatedPath the camera goes along)');
+		final nextUnit = num("pathscale", 1);
 		if (!(nextUnit > 0))
-			throw fail(at("unit"), 'unit: ' + nextUnit + ' is not a size (the units of the world one unit of the path is, over 0)');
+			throw fail(at("pathscale"), 'pathScale: ' + nextUnit + ' is not a size (the units of the world one unit of the path is, over 0)');
 		if (nextAlong != alongName) {
 			if (nextAlong != null) {
 				final found = builder.multiParserResult.nodes.get(nextAlong);
@@ -372,7 +428,7 @@ class CameraRig3D extends Block3D {
 		}
 		final going = ride;
 		if (going != null)
-			going.unit = nextUnit;
+			going.pathScale = nextUnit;
 		final faceSaid = said.get("face");
 		faceAlong = faceSaid != null && builder.resolveAsBool(faceSaid[0]);
 	}

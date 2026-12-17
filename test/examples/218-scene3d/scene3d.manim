@@ -43,3 +43,70 @@ version: 1.0
     @(fast => true) #quick view3d("bare", width: 8, height: 8, speed: 2): 70, 0
     #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
 }
+
+// Views in a repeat (Scene3DCodegenTest): each is asked for by its index, drawn now or not.
+#sceneRow programmable() {
+    repeatable($i, step(2, dx: 20)) {
+        #cell[$i] view3d("bare", width: 16, height: 16): 0, 0
+        #shape[$i] model3d(box(1, 1, 1), pixelsPerUnit: 4, color: #3060C0): 0, 20
+    }
+}
+
+#sceneRowOf programmable(n:uint=2) {
+    repeatable($i, step($n, dx: 20)) {
+        #cell[$i] view3d("bare", width: 16, height: 16): 0, 0
+    }
+}
+
+// A view whose scene's things take the pointer (Scene3DCodegenTest): they are the screen's with the page's own.
+#knob programmable3d(status:[normal, hover, pressed]=normal, extra:bool=false) {
+    model: box(1, 1, 1)
+    interactive(sphere(1), "knob", autoStatus => "status")
+    @(extra => true) interactive(sphere(0.2), "dot"): 0, 0, 3
+}
+
+#lever programmable3d() {
+    model: box(1, 1, 1)
+    interactive(sphere(1), "lever")
+}
+
+#knobs scene(two:bool=false) {
+    camera: shot
+    first: knob(): 0, 0, 0
+    @(two => true) second: lever(): 0, 3, 0
+}
+
+#pickPage programmable(open:bool=true) {
+    @(open => true) #backdrop view3d("knobs", width: 200, height: 100): 0, 0
+    #face model3d(lever(), size: 20): 30, 30
+    interactive(20, 10, "close"): 180, 90
+}
+
+// A view inside a staticRef, a @switch arm and a counted repeat (Scene3DCodegenTest)
+#knobView programmable() {
+    #v view3d("knobs", width: 100, height: 100): 0, 0
+}
+
+#pickByRef programmable() {
+    staticRef(knobView): 0, 0
+}
+
+#pickByArm programmable(m:[x, y]=x) {
+    @switch(m) {
+        x: #v view3d("knobs", width: 100, height: 100): 0, 0;
+        y: point: 0, 0;
+    }
+}
+
+#pickByRepeat programmable(n:int=1) {
+    repeatable($i, step($n, dx: 100)) {
+        view3d("knobs", width: 100, height: 100): 0, 0
+    }
+}
+
+// One 3D thing at a size in pixels (Model3DCodegenTest): a programmable3d with the page's parameters, and a shape.
+#modelPage programmable(heading:float=0, team:color=#3060C0, big:bool=false, px:int=30) {
+    #thing model3d(crate(team => $team, size => small), size: $px, turn: $heading, tilt: 90, look: "dusk"): 40, 40
+    @(big => true) #block model3d(box(1, 2, 3), pixelsPerUnit: 4, color: $team, pixels: yes, center: yes): 80, 40
+    #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
+}

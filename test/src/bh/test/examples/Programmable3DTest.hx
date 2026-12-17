@@ -523,6 +523,64 @@ class Programmable3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAnEventPastItsClipsEndIsRefused():Void {
+		// the knight's Throw is five frames at ten a second: half a second long
+		final late = "
+			#knight programmable3d(anim:[idle, throw]=idle) {
+				model: 'knight'
+				animation idle: 'Idle', loop: yes
+				animation throw: 'Throw' { event wind: 0.1 event release: 0.9 }
+				play: $anim
+			}
+		";
+		final said = errorOf(() -> builderOf(late).buildProgrammable3D("knight"));
+		Assert.stringContains("event release at 0.9 is past the end of clip \"Throw\" (0.5 seconds", said,
+			"refused when the thing is built, whether the animation plays then or not");
+		Assert.stringContains("line 6", said, "at the animation's line: " + said);
+		// at its end exactly is in it
+		final atEnd = builderOf(StringTools.replace(late, "0.9", "0.5")).buildProgrammable3D("knight", ["anim" => "throw"]);
+		final events = atEnd.model.currentAnimation.getEvents();
+		Assert.same(["release"], events[4], "an event at the clip's end is told on its last frame");
+
+		// a time from a parameter that goes past the end after the thing is built: said, not refused
+		final byParameter = "
+			#knight programmable3d(anim:[idle, throw]=throw, at:float=0.3, more:bool=false) {
+				model: 'knight'
+				animation idle: 'Idle', loop: yes
+				animation throw: 'Throw' { event release: $at }
+				@(more => true) animation wave: 'Walk' { event step: 4 }
+				play: $anim
+			}
+		";
+		final thing = builderOf(byParameter).buildProgrammable3D("knight");
+		final warned:Array<String> = [];
+		final before = Programmable3D.warn;
+		Programmable3D.warn = message -> warned.push(message);
+		try {
+			thing.setParameter("at", 0.9);
+			Assert.equals(1, warned.length, "a warning: " + warned.join(" | "));
+			if (warned.length > 0) {
+				Assert.stringContains("event release at 0.9 is past the end of clip \"Throw\" (0.5 seconds", warned[0]);
+				Assert.stringContains("test-3d: programmable3d #knight, line 6", warned[0]);
+			}
+			Assert.equals(0.9, thing.getParameter("at"), "the value is kept");
+			Assert.same(["release"], thing.model.currentAnimation.getEvents()[4], "and the event is told at the clip's end, as before");
+			thing.setParameter("anim", "idle");
+			thing.setParameter("anim", "throw");
+			Assert.equals(1, warned.length, "once for an event at a time, not at every read");
+			// a line that starts to hold later
+			thing.setParameter("more", true);
+			Assert.equals(2, warned.length);
+			if (warned.length > 1)
+				Assert.stringContains("event step at 4 is past the end of clip \"Walk\" (1 seconds", warned[1]);
+		} catch (e:Dynamic) {
+			Programmable3D.warn = before;
+			throw e;
+		}
+		Programmable3D.warn = before;
+	}
+
+	@Test
 	public function testAnEventPlaysItsSound():Void {
 		final builder = builderOf(KNIGHT);
 		final log = new bh.audio.LogBackend();
@@ -617,11 +675,11 @@ class Programmable3DTest extends BuilderTestBase {
 		Assert.stringContains("is not a size", build("scale: 0"));
 		Assert.stringContains("line 3", build("\n scale: -1"), "an error says its line");
 		Assert.stringContains("no model \"dragon\"", errorOf(() -> builderOf("#t programmable3d() { model: 'dragon' }").buildProgrammable3D("t")));
-		Assert.stringContains("does not match any parameter", build("", ["speed" => 2]));
+		Assert.stringContains("programmable3d #t has no parameter \"speed\" (anim)", build("", ["speed" => 2]), "by the block's own name");
 		final thing = knight();
 		Assert.stringContains("no point \"foot\" (hand, head, tip)", errorOf(() -> thing.point("foot")));
 		Assert.isFalse(thing.hasPoint("foot"));
-		Assert.stringContains("does not match any parameter", errorOf(() -> thing.setParameter("speed", 2)));
+		Assert.stringContains("programmable3d #knight has no parameter \"speed\" (anim, hat, hit, size, team, weapon)", errorOf(() -> thing.setParameter("speed", 2)));
 		Assert.isNull(thing.getParameter("speed"));
 	}
 
@@ -1190,6 +1248,45 @@ class Programmable3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testOfAThingsShapesTheNearestWrittenOneTakesThePointer():Void {
+		// rays along x from -5, through y and z as given; the model is a cube from 0 to 1 each way
+		final builder = builderOf("
+			#shapes programmable3d(order: [a, b] = a) {
+				model: 'axe'
+				@(order => a) interactive(box(1, 1, 1), 'front'): -2, 0, 0
+				@(order => a) interactive(sphere(0.5), 'back'): 2, 0, 0
+				@(order => b) interactive(sphere(0.5), 'back'): 2, 0, 0
+				@(order => b) interactive(box(1, 1, 1), 'front'): -2, 0, 0
+				interactive(bounds, 'body')
+				interactive(box(1, 1, 1), 'left'): 0, 0, 3
+				interactive(box(1, 1, 1), 'right'): 0, 0, 3
+				interactive(sphere(0.3), 'far'): 3, 0.8, 0.8
+				interactive(mesh, 'skin')
+			}
+		");
+		final doll = builder.buildProgrammable3D("shapes");
+		final scene = sceneOf([doll]);
+		final picks = new bh.ui.UIInteractives3D(scene.camera, 200, 100);
+		picks.addThing(doll);
+		picks.refresh();
+		picks.rayAt = (x, y) -> ray(-5, x, y, 1, 0, 0);
+		Assert.equals("front", picks.pick(0.2, 0.2).id, "the nearer of two written shapes, though the other is written after it");
+		Assert.floatEquals(2.5, picks.pickedDistance, "and how far it is");
+		doll.setParameter("order", "b");
+		picks.refresh();
+		Assert.equals("front", picks.pick(0.2, 0.2).id, "and when it is written after it");
+		// a written shape before the model's own (bounds, mesh), though the model is met first and written after
+		Assert.equals("far", picks.pick(0.8, 0.8).id);
+		Assert.isTrue(picks.pickedDistance > 7, "the ball's distance, not the model's: " + picks.pickedDistance);
+		// two in one place: the one written last, as the later of two 2D elements is on top
+		Assert.equals("right", picks.pick(0.2, 3).id);
+		// where no written shape is met, the model's: of bounds and mesh the one written last
+		Assert.equals("skin", picks.pick(0.6, 0.2).id);
+		Assert.floatEquals(5, picks.pickedDistance);
+		Assert.isNull(picks.pick(0.2, 8));
+	}
+
+	@Test
 	public function testTheNearestThingTakesThePointer():Void {
 		final builder = builderOf(CRATE);
 		final near = builder.buildProgrammable3D("ball");
@@ -1285,7 +1382,7 @@ class Programmable3DTest extends BuilderTestBase {
 		final picks = new bh.ui.UIInteractives3D(scene.camera, 200, 100);
 		picks.addThing(doll);
 		picks.refresh();
-		Assert.equals("core", picks.pick(100, 50).id, "the ray goes through both: the one written last");
+		Assert.equals("core", picks.pick(100, 50).id, "the ray goes through both, one inside the other: the one written last");
 		Assert.floatEquals(9.6, picks.pickedDistance, 0.1, "how far its own shape is");
 		Assert.equals("body", picks.pick(100, 42).id, "beside the core, through the body alone");
 		doll.setParameter("core", false);

@@ -8,37 +8,65 @@ import bh.multianim.Scene3D;
 /**
 	A 3D s3d of its own shown inside a 2D screen: drawn into a picture every frame, the picture a
 	bitmap, so it slides, layers and clips with the rest of the screen, and a screen that owns one takes
-	its 3D with it through a transition. The picture is as large as the pixels it covers, and `sharpness`
-	times that when there is room, which smooths its edges.
+	its 3D with it through a transition. The picture is as large as the screen's pixels it covers, and
+	`sharpness` times that when the whole of it fits in `maxPicture`, which smooths its edges.
 
 	```haxe
 	final view = new bh.ui.View3D(1280, 720, root);
 	view.show(builder.buildScene3D("menu"));      // its things, its look, its camera
 	view.add(builder.buildProgrammable3D("knight"));   // or things of the game's own, with their pointer shapes and pins
-	screen.addInteractives(view.pointer.addThing(knight));   // (add does not know the screen)
+	screen.addInteractives(view, "menu");         // what it shows takes the pointer: its `interactive` lines
 	```
 
 	In a `.manim` it is an element: `#backdrop view3d("menu", width: 1280, height: 720): 0, 0`, and
-	`result.getView3D("backdrop")` gives this.
+	`result.getView3D("backdrop")` gives this. The `interactive` lines of what it shows are then the
+	screen's with the result's own (`screen.addInteractives(result)`), and stay so as the scene swaps
+	a thing or a thing's line starts to hold: nothing is registered by hand. (A thing given by hand
+	all the same, `screen.addInteractives(view.pointer.addThing(thing), "name")`, is the screen's
+	under that name alone.)
 
 	`s3d` is an `h3d.scene.Scene`: add what you like to it. With a scene shown, the scene's camera rig
 	moves `s3d.camera` and the scene's look gives the background; with none, the camera and
 	`background` are the game's to set.
+
+	A view is a world apart from the game's: its things are heard from its own camera (`listener` for
+	another) and lie on no ground but the one it is given (`ground`), whatever
+	`Programmable3D.listener` and `Programmable3D.worldGround` are for the level behind it. A tween on
+	one of its things (`TweenManager.tween3D`) ends when the view leaves its screen.
 **/
-class View3D extends h2d.Bitmap implements DisposedWithSubtree {
+class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInteractiveSource {
 	public final s3d:h3d.scene.Scene;
 
 	/** What is behind everything (0xAARRGGBB; alpha 0 lets the 2D under the view show through). A shown
-	 *  scene's look's `background` stands in its place. */
+	 *  scene's look's `background` stands in its place. Black for a view made in code; a `.manim`'s
+	 *  `view3d(…)` sets it to nothing (0), and to black with `clear: no`. */
 	public var background:Int = 0xFF000000;
 
-	/** How many times the pixels it covers the picture is, up to `maxPicture` a side. */
+	/** How many times the screen's pixels it covers the picture is, when a picture that large fits in
+	 *  `maxPicture` both ways; when it does not, the picture is the pixels it covers (nothing between:
+	 *  a picture cut to fit is of an uneven size for its pixels, and blurred). Under 1 it is the game's
+	 *  to draw less. */
 	public var sharpness = 2.0;
 
-	public var maxPicture = 2048;
+	/** The most pixels a side the picture is. Only a view that covers more of the screen's pixels than
+	 *  this is drawn smaller than them. */
+	public var maxPicture = 4096;
+
+	/** Drawn at the view's own size in pixels, whatever the screen's zoom, and not smoothed when it is
+	 *  shown larger: a picture that sits with pixel art. `sharpness` is not read then. */
+	public var pixelated(default, set) = false;
 
 	/** Seconds of the scene for each of the screen's: 0 stops it. */
 	public var speed = 1.0;
+
+	/** The ground of what the view shows (`point name: ground`): null, as given, none, and such a point
+	 *  is where it is written. `view.ground = Programmable3D.worldGround` asks for the game's. A shown
+	 *  scene's own (`scene.ground`) and a thing's own stand in its place. */
+	public var ground:Null<bh.multianim.World3D.Ground3D> = null;
+
+	/** The camera what the view shows is heard from (`sounds(near:, far:)`): null, as given, the
+	 *  view's own. A shown scene's own (`scene.listener`) stands in its place. */
+	public var listener:Null<h3d.Camera> = null;
 
 	/** The scene shown, or null. */
 	public var scene(default, null):Null<Scene3D> = null;
@@ -61,15 +89,39 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 	public var sceneBuilder(default, null):Null<MultiAnimBuilder> = null;
 
 	var picture:Null<h3d.mat.Texture> = null;
+
+	/** The picture's size as the frame before asked it: while the two differ the size is on its way to another. */
+	var askedWidth = 0;
+
+	var askedHeight = 0;
+
+	/** Where in the picture, in the view's pixels, the view's own place is: 0, 0 for a view placed by its
+	 *  corner (`ModelView3D` is placed by what it shows). */
+	var originX = 0.0;
+
+	var originY = 0.0;
 	var pointerLayer:Null<UIInteractives3D> = null;
 	var pinsLayer:Null<Pins3D> = null;
+
+	/** The things given by `add`. */
+	final added:Array<Programmable3D> = [];
+
+	/** The things whose `interactive` lines the view gave its pointer layer. */
+	var pointed:Array<Programmable3D> = [];
+
+	final rebuildListeners:Array<Void -> Void> = [];
+
+	/** Told when the interactives of what the view shows are others than before (a thing swapped, a
+	 *  line that starts to hold): the builder sets it for a `view3d(…)` element, to tell the screen
+	 *  with the result's own. Code listens with `addRebuildListener`. */
+	public dynamic function onInteractivesChanged():Void {}
 
 	public function new(width:Int, height:Int, ?parent:h2d.Object) {
 		super(null, parent);
 		viewWidth = width;
 		viewHeight = height;
 		smooth = true;
-		s3d = new h3d.scene.Scene();
+		s3d = new ViewScene3D(this);
 		s3d.camera.up.set(0, 0, 1);
 		s3d.camera.fovY = 45;
 		s3d.camera.zNear = 0.1;
@@ -82,15 +134,91 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 		var layer = pointerLayer;
 		if (layer == null) {
 			layer = new UIInteractives3D(s3d.camera, viewWidth, viewHeight, this);
+			layer.setPosition(-originX, -originY);
+			layer.onOwnChange = interactivesChanged;
 			pointerLayer = layer;
 		}
 		return layer;
+	}
+
+	/** The things whose `interactive` lines the view gives the pointer are those it shows now: its
+	 *  scene's, and the ones added. */
+	function pointThings():Void {
+		final wanted:Array<Programmable3D> = [];
+		final now = scene;
+		if (now != null)
+			for (t in now.programmables())
+				if (t.hasInteractives())
+					wanted.push(t);
+		for (t in added)
+			if (t.hasInteractives() && wanted.indexOf(t) < 0)
+				wanted.push(t);
+		if (wanted.length == 0 && pointed.length == 0)
+			return;
+		final layer = pointer;
+		var changed = false;
+		for (t in pointed)
+			if (wanted.indexOf(t) < 0 && layer.disown(t))
+				changed = true;
+		for (t in wanted)
+			if (layer.own(t))
+				changed = true;
+		pointed = wanted;
+		if (changed)
+			interactivesChanged();
+	}
+
+	function interactivesChanged():Void {
+		for (fn in rebuildListeners.copy())
+			fn();
+		onInteractivesChanged();
+	}
+
+	// ---- UIInteractiveSource: `screen.addInteractives(view, prefix)` for a view made in code ----
+
+	/** The `interactive` lines of what the view shows, as a screen takes them: its scene's things' and
+	 *  those of the things added, but for one given by hand (`pointer.addThing`). */
+	public function getInteractives():Array<bh.base.MAObject> {
+		final layer = pointerLayer;
+		return layer != null ? layer.ownInteractives() : [];
+	}
+
+	public var isIncremental(get, never):Bool;
+
+	inline function get_isIncremental():Bool
+		return true;
+
+	public function addRebuildListener(fn:Void -> Void):Void {
+		rebuildListeners.push(fn);
+	}
+
+	public function removeRebuildListener(fn:Void -> Void):Void {
+		rebuildListeners.remove(fn);
+	}
+
+	/** A parameter of the scene shown. (A parameter an `interactive` line names, by `autoStatus` or
+	 *  `bind`, is its thing's, and is set there.) */
+	public function setParameter(name:String, value:Dynamic):Void {
+		final now = scene;
+		if (now == null)
+			throw 'view3d: it shows no scene, so it has no parameter "' + name + '"';
+		now.setParameter(name, value);
+	}
+
+	public function hasParameter(name:String):Bool {
+		final now = scene;
+		return now != null && now.hasParameter(name);
+	}
+
+	public function acceptsParameterValue(name:String, value:Dynamic):Bool {
+		return hasParameter(name);
 	}
 
 	function get_pins():Pins3D {
 		var layer = pinsLayer;
 		if (layer == null) {
 			layer = new Pins3D(s3d.camera, viewWidth, viewHeight, this);
+			layer.setPosition(-originX, -originY);
 			pinsLayer = layer;
 		}
 		return layer;
@@ -116,6 +244,37 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 			n.viewWidth = width;
 			n.viewHeight = height;
 		}
+	}
+
+	/** Where it is and how large is the view's from the start, before its picture is first drawn: what
+	 *  asks where an element is (a screen's bounds, a layout) is answered the same on any frame. */
+	override function getBoundsRec(relativeTo:h2d.Object, out:h2d.col.Bounds, forSize:Bool) {
+		super.getBoundsRec(relativeTo, out, forSize);
+		if (tile == null)
+			addBounds(relativeTo, out, -originX, -originY, viewWidth, viewHeight);
+	}
+
+	function set_pixelated(on:Bool):Bool {
+		smooth = !on;
+		return pixelated = on;
+	}
+
+	/** The picture's own place in the view's pixels (`originX`, `originY`): the picture and the layers over it
+	 *  are moved so that place is the view's. */
+	function setOrigin(x:Float, y:Float):Void {
+		originX = x;
+		originY = y;
+		final t = tile;
+		if (t != null) {
+			t.dx = -x;
+			t.dy = -y;
+		}
+		final p = pointerLayer;
+		if (p != null)
+			p.setPosition(-x, -y);
+		final n = pinsLayer;
+		if (n != null)
+			n.setPosition(-x, -y);
 	}
 
 	/** `show` for a scene a `.manim`'s `view3d(…)` names: what it was named and who built it are kept. */
@@ -161,45 +320,104 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 					any = true;
 		if (any)
 			pins.setSceneThings(things);
+		pointThings();
 	}
 
-	/** Adds a thing of the game's own to `s3d`, with its pins. */
+	/** Adds a thing of the game's own to `s3d`, with its pins and its `interactive` lines. */
 	public function add(thing:Programmable3D):Void {
 		s3d.addChild(thing);
 		if (pinsLayer != null || thing.hasPins())
 			pins.addThing(thing);
+		if (added.indexOf(thing) < 0)
+			added.push(thing);
+		pointThings();
+	}
+
+	/** Takes a thing out of `s3d`, and its pins off the picture: the other half of `add`. (After
+	 *  `thing.remove()` alone the view keeps the thing's pins, hidden, for when it is put back.) */
+	public function removeThing(thing:Programmable3D):Void {
+		if (thing.parent == s3d)
+			thing.remove();
+		final layer = pinsLayer;
+		if (layer != null)
+			layer.removeThing(thing);
+		added.remove(thing);
+		pointThings();
 	}
 
 	override function sync(ctx:h2d.RenderContext) {
 		final onScreen = getScene();
-		if (onScreen != null && visible)
+		if (onScreen != null && shown())
 			draw3D(ctx, onScreen);
 		super.sync(ctx);
+	}
+
+	/** False when the view is hidden, or anything it is under is: its scene is not drawn then, and
+	 *  stands still. */
+	function shown():Bool {
+		var o:h2d.Object = this;
+		while (o != null) {
+			if (!o.visible)
+				return false;
+			o = o.parent;
+		}
+		return true;
 	}
 
 	function draw3D(ctx:h2d.RenderContext, onScreen:h2d.Scene):Void {
 		// the pixels this view covers: its own scale and its parents', and the 2D scene's zoom
 		final zoom = Math.sqrt(matA * matA + matB * matB) * onScreen.viewportScaleX;
-		var k = zoom * sharpness;
+		var k = pixelated ? 1.0 : zoom * sharpness;
+		// the sharper picture only when the whole of it fits: else the screen's pixels, never fewer
+		if (!pixelated && sharpness > 1 && (viewWidth * k > maxPicture || viewHeight * k > maxPicture))
+			k = zoom;
 		if (!(k > 0))
 			k = 1;
+		// only a view that covers more pixels than a picture may have is drawn smaller than them
 		if (viewWidth * k > maxPicture)
 			k = maxPicture / viewWidth;
 		if (viewHeight * k > maxPicture)
 			k = maxPicture / viewHeight;
 		final w = Std.int(Math.max(16, Math.round(viewWidth * k)));
 		final h = Std.int(Math.max(16, Math.round(viewHeight * k)));
+		// a size on its way to another (a scale that is tweened, a window pulled wider): the picture is
+		// kept while it is no smaller than asked, no more than twice it and of the same shape, and a
+		// new one is made a quarter larger than asked, so that one is made now and then and not one a
+		// frame. At rest it is as large as asked.
+		final moving = !pixelated && (w != askedWidth || h != askedHeight);
+		askedWidth = w;
+		askedHeight = h;
 		var into = picture;
-		if (into == null || into.width != w || into.height != h || into.isDisposed()) {
+		if (into != null && into.isDisposed())
+			into = null;
+		var kept = into != null && into.width == w && into.height == h;
+		if (!kept && moving && into != null)
+			kept = into.width >= w && into.height >= h && into.width <= w * 2 && into.height <= h * 2
+				&& Math.abs(into.width * h - into.height * w) <= into.width + into.height;
+		if (into == null || !kept) {
+			var pw = w, ph = h;
+			if (moving && into != null) {
+				// one factor for both sides: with less room one way than the other (near `maxPicture`),
+				// the picture would be of another shape than the view
+				final f = Math.max(1, Math.min(1.25, Math.min(maxPicture / w, maxPicture / h)));
+				pw = Math.round(w * f);
+				ph = Math.round(h * f);
+			}
 			disposePicture();
-			into = new h3d.mat.Texture(w, h, [Target]);
-			into.depthBuffer = new h3d.mat.Texture(w, h, Depth24Stencil8);
+			into = new h3d.mat.Texture(pw, ph, [Target]);
+			into.depthBuffer = new h3d.mat.Texture(pw, ph, Depth24Stencil8);
 			picture = into;
 			tile = h2d.Tile.fromTexture(into);
 			tile.scaleToSize(viewWidth, viewHeight);
+			tile.dx = -originX;
+			tile.dy = -originY;
 		}
 
 		final dt = ctx.elapsedTime * speed;
+		// the picture's shape, before the camera's block is read: Heaps sets it only as it draws, so an
+		// `ortho` camera would be a frame behind (and in its first frame as wide as the window is)
+		s3d.camera.screenRatio = into.width / into.height;
+		beforeDraw(dt);
 		var clear = background;
 		final now = scene;
 		if (now != null) {
@@ -210,12 +428,19 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 				clear = 0xFF000000 | back;
 		}
 		s3d.setElapsedTime(dt);
+		// a view back in its screen: what is in its scene is told so before the picture is drawn into (a
+		// thing draws its `texture: drawn(…)` again then, into a target of its own)
+		@:privateAccess if (!s3d.allocated)
+			s3d.onAdd();
 		final engine = ctx.engine;
 		engine.pushTarget(into);
 		engine.clear(clear, 1);
 		s3d.render(engine);
 		engine.popTarget();
 	}
+
+	/** Before the picture is drawn, every frame it is: for a view that sets its own camera (`ModelView3D`). */
+	function beforeDraw(dt:Float):Void {}
 
 	function disposePicture():Void {
 		final old = picture;
@@ -235,6 +460,9 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 		// the GPU and is no longer read again by a hot reload (`Live3D`); drawn again, it is back
 		@:privateAccess if (s3d.allocated)
 			s3d.onRemove();
+		// and what its scene draws into on the way (its shadow's maps, megabytes a view): a screen of
+		// views that is gone keeps none of them, and they are made again when the view is drawn again
+		@:privateAccess s3d.ctx.textures.dispose();
 	}
 
 	/** Frees `s3d` and everything in it: call when the view is no longer wanted. */
@@ -269,5 +497,32 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree {
 					inTree = v;
 			}
 		return inTree ?? first;
+	}
+}
+
+/** A view's scene: answers what is in it with the view's ground and listener, and whether the view is
+ *  in a screen (`World3D`). */
+private class ViewScene3D extends h3d.scene.Scene implements bh.multianim.World3D {
+	final view:View3D;
+
+	public function new(view:View3D) {
+		super();
+		this.view = view;
+	}
+
+	public function groundOfWorld():Null<bh.multianim.World3D.Ground3D> {
+		return view.ground;
+	}
+
+	public function listenerOfWorld():Null<h3d.Camera> {
+		return view.listener;
+	}
+
+	public function isWorldApart():Bool {
+		return true;
+	}
+
+	public function isWorldShown():Bool {
+		return view.getScene() != null;
 	}
 }

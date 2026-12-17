@@ -107,6 +107,8 @@ class ProgrammableCodeGen {
 	static var extStatic:Map<String, Bool> = new Map();
 	// The fields of the programmable's `view3d(…)` elements (getView3D is generated when it has any)
 	static var view3DFields:Array<String> = [];
+	// The fields of the programmable's `model3d(…)` elements (getModel3D is generated when it has any)
+	static var model3DFields:Array<String> = [];
 	// An expression reads an ext the builder builds at run time: such updates run again after the visibility pass,
 	// which builds a @switch arm again or sets its inputs in place
 	static var lateExtUsed:Bool = false;
@@ -277,6 +279,7 @@ class ProgrammableCodeGen {
 		extIndexed = new Map();
 		extStatic = new Map();
 		view3DFields = [];
+		model3DFields = [];
 		lateExtUsed = false;
 		extLate = new Map();
 		extPoints = new Map();
@@ -1934,25 +1937,6 @@ class ProgrammableCodeGen {
 			], macro :Null<bh.multianim.Extensions.ExtElement>, [APublic], pos));
 		}
 
-		// 8e. 3D views: getView3D(name, ?index, ?indexY), as a BuilderResult's. Of several (one an arm, an
-		// iteration) the one drawn; else the first of the name's own fields that is one
-		if (subtreeHasView3D(rootNode)) {
-			final body:Array<Expr> = [
-				(macro final _d = this.getNamedDrawn(name, index, indexY)),
-				(macro if (_d != null && _d is bh.ui.View3D) return cast _d)
-			];
-			for (nm => fieldsList in namedElements)
-				for (f in fieldsList)
-					if (view3DFields.indexOf(f) >= 0)
-						body.push(macro if (name == $v{nm} && index == null && indexY == null && $p{["this", f]} != null) return $p{["this", f]});
-			body.push(macro throw bh.multianim.BuilderError.of('"' + name + '" is no view3d element drawn now', "view3d"));
-			instanceFields.push(makeMethod("getView3D", body, [
-				{name: "name", type: macro :String},
-				{name: "index", opt: true, type: macro :Null<Int>},
-				{name: "indexY", opt: true, type: macro :Null<Int>},
-			], macro :bh.ui.View3D, [APublic], pos));
-		}
-
 		// 8c. Slot accessors (on instance) — init expressions already pushed to constructorExprs in step 6
 		// Collect indexed slot base names and their entries
 		final indexedSlotGroups:Map<String, Array<{index:Int, fieldName:String}>> = new Map();
@@ -2504,6 +2488,71 @@ class ProgrammableCodeGen {
 				{name: "index", opt: true, type: macro :Null<Int>},
 				{name: "indexY", opt: true, type: macro :Null<Int>},
 			], macro :Null<h2d.Object>, [APublic], pos));
+		}
+
+		// 8e. 3D views: getView3D(name, ?index, ?indexY) and getModel3D(…), as a BuilderResult's. Every view
+		// built under the name (an arm's, a turn of a repeat's, drawn now or not) is gathered, and
+		// `View3D.drawnOf` picks among them as the builder's does: the one drawn, else the first in the
+		// screen's tree, else the first. So a screen that is hidden, or not shown yet, gives its views too.
+		if (subtreeHasView3D(rootNode) || subtreeHasModel3D(rootNode)) {
+			final isView = (f:String) -> view3DFields.indexOf(f) >= 0 || model3DFields.indexOf(f) >= 0;
+			final body:Array<Expr> = [macro final _out:Array<h2d.Object> = []];
+			for (nm => fieldsList in namedElements) {
+				final adds:Array<Expr> = [];
+				for (f in fieldsList)
+					if (isView(f)) {
+						final fieldRef = macro $p{["this", f]};
+						adds.push(macro if ($fieldRef != null) _out.push($fieldRef));
+					}
+				if (adds.length > 0)
+					body.push(macro if (name == $v{nm} && index == null && indexY == null) $b{adds});
+			}
+			for (nm => indexedList in indexedNamedElements) {
+				final adds:Array<Expr> = [];
+				for (entry in indexedList)
+					if (isView(entry.fieldName)) {
+						final fieldRef = macro $p{["this", entry.fieldName]};
+						adds.push(macro if (index == $v{entry.index} && $fieldRef != null) _out.push($fieldRef));
+					}
+				if (adds.length > 0)
+					body.push(macro if (name == $v{nm} && index != null && indexY == null) $b{adds});
+			}
+			for (nm => indexedList in indexed2DNamedElements) {
+				final adds:Array<Expr> = [];
+				for (entry in indexedList)
+					if (isView(entry.fieldName)) {
+						final fieldRef = macro $p{["this", entry.fieldName]};
+						adds.push(macro if (index == $v{entry.indexX} && indexY == $v{entry.indexY} && $fieldRef != null) _out.push($fieldRef));
+					}
+				if (adds.length > 0)
+					body.push(macro if (name == $v{nm} && index != null && indexY != null) $b{adds});
+			}
+			if (sinkFields.length > 0) {
+				body.push(macro final _key = bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY));
+				for (sf in sinkFields)
+					body.push(macro for (_o in $p{["this", sf]}.namedObjects(_key)) _out.push(_o));
+			}
+			body.push(macro return _out);
+			final args:Array<FunctionArg> = [
+				{name: "name", type: macro :String},
+				{name: "index", opt: true, type: macro :Null<Int>},
+				{name: "indexY", opt: true, type: macro :Null<Int>},
+			];
+			instanceFields.push(makeMethod("_views3DBuilt", body, args, macro :Array<h2d.Object>, [APrivate], pos));
+			if (subtreeHasView3D(rootNode))
+				instanceFields.push(makeMethod("getView3D", [
+					(macro final _v = bh.ui.View3D.drawnOf(this._views3DBuilt(name, index, indexY), this)),
+					(macro if (_v != null) return _v),
+					(macro throw bh.multianim.BuilderError.of('"' + bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY)
+						+ '" is no view3d element', "view3d"))
+				], args, macro :bh.ui.View3D, [APublic], pos));
+			if (subtreeHasModel3D(rootNode))
+				instanceFields.push(makeMethod("getModel3D", [
+					(macro final _v = bh.multianim.MultiAnimBuilder.asModelView3D(bh.ui.View3D.drawnOf(this._views3DBuilt(name, index, indexY), this))),
+					(macro if (_v != null) return _v),
+					(macro throw bh.multianim.BuilderError.of('"' + bh.multianim.LiveProgrammable.LiveProgrammableTools.namedKey(name, index, indexY)
+						+ '" is no model3d element', "model3d"))
+				], args, macro :bh.ui.ModelView3D, [APublic], pos));
 		}
 
 		// getSlotEntries(): every static slot whose handle was built, then what the sinks hold.
@@ -5331,6 +5380,9 @@ class ProgrammableCodeGen {
 				for (v in [def.scene, def.width, def.height, def.speed, def.clear])
 					if (v != null)
 						filterAndRecord(collectParamRefs(v), "param-dep repeat: view3d setting");
+			case MODEL3D(def):
+				for (v in Model3DTools.values(def))
+					filterAndRecord(collectParamRefs(v), "param-dep repeat: model3d setting");
 			default:
 		}
 		// Conditional refs: codegen rebuilds only on count change, so conditional gates inside
@@ -6082,6 +6134,9 @@ class ProgrammableCodeGen {
 			case VIEW3D(def):
 				generateView3DCreate(fieldName, def);
 
+			case MODEL3D(def):
+				generateModel3DCreate(fieldName, def);
+
 			default: null;
 		};
 	}
@@ -6146,7 +6201,7 @@ class ProgrammableCodeGen {
 
 		if (refs.length == 0) {
 			mapBuildExprs.push(macro {
-				final _result = this._pb.buildStaticRef($refNameExpr, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildStaticRef($refNameExpr, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg, this._fireRebuildListeners);
 				$fieldRef = _result != null ? _result.object : new h2d.Object();
 			});
 			// Its own children go inside it. Builder parity (MultiAnimBuilder STATIC_REF): a target
@@ -6179,7 +6234,7 @@ class ProgrammableCodeGen {
 		createExprs.push(macro $b{mapBuildExprs.concat([
 			macro {
 				final _name:String = $refNameExpr;
-				final _result = this._pb.buildStaticRef(_name, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+				final _result = this._pb.buildStaticRef(_name, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg, this._fireRebuildListeners);
 				final _container = new h2d.Object();
 				_container.addChild(_result != null ? _result.object : new h2d.Object());
 				$fieldRef = _container;
@@ -6201,7 +6256,7 @@ class ProgrammableCodeGen {
 								break;
 							}
 					if (!_same) {
-						final _result = this._pb.buildStaticRef(_name, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg);
+						final _result = this._pb.buildStaticRef(_name, _refParams, $extRefExpr, $v{currentProgrammableName}, $hiddenArg, $whereArg, this._fireRebuildListeners);
 						$fieldRef.removeChildren();
 						$fieldRef.addChild(_result != null ? _result.object : new h2d.Object());
 						$p{["this", valsField]} = _vals;
@@ -8706,7 +8761,7 @@ class ProgrammableCodeGen {
 		final clear = def.clear;
 		final fileExpr:Expr = def.externalReference != null ? macro $v{def.externalReference} : macro null;
 		final speedExpr:Expr = speed != null ? rvToExpr(speed) : macro 1.0;
-		final clearExpr:Expr = clear != null ? settingBoolExpr(clear) : macro false;
+		final clearExpr:Expr = clear != null ? settingBoolExpr(clear) : macro true;
 		final refs:Array<String> = [];
 		for (rv in [def.scene, def.width, def.height, speed, clear])
 			if (rv != null)
@@ -8715,12 +8770,99 @@ class ProgrammableCodeGen {
 		view3DFields.push(fieldName);
 		return {
 			fieldType: macro :bh.ui.View3D,
-			createExprs: [macro $fieldRef = this._pb.buildView3D($sceneExpr, $widthExpr, $heightExpr, $fileExpr, $speedExpr, $clearExpr)],
+			createExprs: [
+				macro $fieldRef = this._pb.buildView3D($sceneExpr, $widthExpr, $heightExpr, $fileExpr, $speedExpr, $clearExpr),
+				// the `interactive` lines of what it shows are this instance's (getInteractives walks to them)
+				macro $fieldRef.onInteractivesChanged = this._fireRebuildListeners,
+			],
 			isContainer: false,
 			exprUpdates: refs.length == 0 ? [] : [
 				{
 					fieldName: fieldName,
 					updateExpr: macro this._pb.setView3D($fieldRef, $sceneExpr, $widthExpr, $heightExpr, $fileExpr, $speedExpr, $clearExpr),
+					paramRefs: refs,
+				}
+			],
+		};
+	}
+
+	/** Whether a `model3d(…)` is written anywhere under the node, an arm built at run time included. */
+	static function subtreeHasModel3D(node:Node):Bool {
+		switch node.type {
+			case MODEL3D(_): return true;
+			case SWITCH(_, arms):
+				for (arm in arms)
+					for (c in arm.children)
+						if (subtreeHasModel3D(c)) return true;
+			default:
+		}
+		for (c in node.children)
+			if (subtreeHasModel3D(c)) return true;
+		return false;
+	}
+
+	/** `model3d(…)`: a `bh.ui.ModelView3D` made by the runtime builder from plain values and, when a value uses a
+	 *  parameter, set in place when one changes. Builder parity: MultiAnimBuilder.trackModel3D. */
+	static function generateModel3DCreate(fieldName:String, def:Model3DDef):CreateResult {
+		final fieldRef = macro $p{["this", fieldName]};
+		final shownExpr:Expr = switch def.what {
+			case A3Model(file, _):
+				final fileExpr = rvToExpr(file, true);
+				macro {kind: "model", name: $fileExpr};
+			case A3Thing(name, args):
+				final names = [for (k in args.keys()) k];
+				names.sort(Reflect.compare);
+				final pairs:Array<Expr> = [];
+				for (k in names) {
+					final valueExpr = rvToExpr(args.get(k));
+					pairs.push(macro $v{k} => ($valueExpr : Dynamic));
+				}
+				final argsExpr:Expr = pairs.length == 0 ? macro new Map<String, Dynamic>() : macro ($a{pairs} : Map<String, Dynamic>);
+				final ext = def.externalReference;
+				final extExpr:Expr = ext != null ? macro $v{ext} : macro (null : Null<String>);
+				macro {kind: "thing", name: $v{name}, args: $argsExpr, externalRef: $extExpr};
+			case A3Shape(kind, sizes, color):
+				final sizeExprs:Array<Expr> = [for (v in sizes) macro ($e{rvToExpr(v)} : Float)];
+				final colorExpr:Expr = color != null ? macro ($e{rvToExpr(color)} : Null<Int>) : macro (null : Null<Int>);
+				macro {kind: "shape", name: $v{kind}, sizes: $a{sizeExprs}, color: $colorExpr};
+		}
+		inline function number(rv:Null<ReferenceableValue>, missing:Expr):Expr
+			return rv != null ? macro ($e{rvToExpr(rv)} : Float) : missing;
+		inline function flag(rv:Null<ReferenceableValue>):Expr
+			return rv != null ? settingBoolExpr(rv) : macro false;
+		final none = macro (null : Null<Float>);
+		final sizeExpr = number(def.size, none);
+		final unitExpr = number(def.pixelsPerUnit, none);
+		final turnExpr = number(def.turn, macro 0.0);
+		final tiltExpr = number(def.tilt, macro 0.0);
+		final rollExpr = number(def.roll, macro 0.0);
+		final pitchExpr = number(def.pitch, macro 0.0);
+		final padExpr = number(def.pad, none);
+		final speedExpr = number(def.speed, none);
+		final look = def.look;
+		final lookExpr:Expr = look != null ? rvToExpr(look, true) : macro (null : Null<String>);
+		final pixelsExpr = flag(def.pixels);
+		final centerExpr = flag(def.center);
+		final settingsExpr = macro {
+			size: $sizeExpr, pixelsPerUnit: $unitExpr, turn: $turnExpr, tilt: $tiltExpr, roll: $rollExpr, pitch: $pitchExpr,
+			look: $lookExpr, pixels: $pixelsExpr, pad: $padExpr, center: $centerExpr, speed: $speedExpr
+		};
+		final refs:Array<String> = [];
+		for (rv in Model3DTools.values(def))
+			for (r in collectParamRefs(rv))
+				if (refs.indexOf(r) < 0) refs.push(r);
+		model3DFields.push(fieldName);
+		return {
+			fieldType: macro :bh.ui.ModelView3D,
+			createExprs: [
+				macro $fieldRef = this._pb.buildModel3D($shownExpr, $settingsExpr),
+				macro $fieldRef.onInteractivesChanged = this._fireRebuildListeners,
+			],
+			isContainer: false,
+			exprUpdates: refs.length == 0 ? [] : [
+				{
+					fieldName: fieldName,
+					updateExpr: macro this._pb.setModel3D($fieldRef, $shownExpr, $settingsExpr),
 					paramRefs: refs,
 				}
 			],
@@ -11990,6 +12132,10 @@ class ProgrammableCodeGen {
 					true;
 				case VIEW3D(def):
 					for (v in [def.scene, def.width, def.height, def.speed, def.clear])
+						value(v);
+					true;
+				case MODEL3D(def):
+					for (v in Model3DTools.values(def))
 						value(v);
 					true;
 				case FINAL_VAR(_, v):

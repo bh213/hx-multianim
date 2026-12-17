@@ -28,7 +28,8 @@ interface Reloadable3D {
 
 	- A `programmable3d` and a `particles3d` are listed while they are in a scene that is drawn.
 	- A `scene` while its `root` is.
-	- A `look` while it lights a scene (`applyTo` to `removeFrom`).
+	- A `look` while a scene it lights is drawn (from `applyTo` to `removeFrom`, and not while the
+	  scene is out of what draws it: a `view3d` out of its screen).
 	- A `camera` while it is updated (one not updated for `CAMERA_FRAMES` frames is dropped, and
 	  listed again by its next `update`).
 

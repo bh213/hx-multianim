@@ -7,7 +7,8 @@ import bh.multianim.Programmable3D.Interactive3D;
 /**
 	The `interactive` lines of 3D things, given to a screen as any interactive: the one under the pointer
 	is found by a ray from the camera through the pointer, and the nearest thing met takes it (of its
-	shapes the ray goes through, the one written last).
+	shapes the ray goes through, a written one, `box` or `sphere`, before the model's own; of two
+	written ones the nearer, and where they overlap the one written last).
 
 	An `h2d.Object` laid exactly over the picture of the 3D scene: its own (0, 0) is the picture's top
 	left, `viewWidth` by `viewHeight` its size in its own pixels. Each 3D interactive has a rectangle in
@@ -28,6 +29,11 @@ import bh.multianim.Programmable3D.Interactive3D;
 	A thing takes the pointer while it is in a scene and shown. `allows` leaves out what the game says
 	is out of reach or behind scenery; `rayAt` gives another ray than the pointer's (the middle of the
 	view, for a game that holds the pointer to look around).
+
+	A `bh.ui.View3D` has a layer of its own (`view.pointer`) and gives it the things it shows itself:
+	they are the screen's with the result the view is an element of (`addInteractives(result)`), or
+	with the view (`addInteractives(view)`, for one made in code). A thing given by hand with
+	`addThing` is the caller's to register, and is left out of those.
 **/
 class UIInteractives3D extends h2d.Object {
 	/** The camera the 3D picture is drawn with. */
@@ -37,8 +43,16 @@ class UIInteractives3D extends h2d.Object {
 	public var viewWidth:Float;
 	public var viewHeight:Float;
 
+	/** The layers ever made: what lists a result's interactives looks for layers only when there is one. */
+	public static var made(default, null) = 0;
+
 	final sources:Array<UIInteractives3DSource> = [];
 	var stamp = 0;
+
+	/** Told when what `ownInteractives` gives is not what it gave before: the view the layer is of
+	 *  tells the screen. */
+	@:allow(bh.ui.View3D)
+	var onOwnChange:Null<Void -> Void> = null;
 
 	// the last answer, kept while nothing moved: every interactive is asked about the same point
 	var askedX = Math.NaN;
@@ -55,6 +69,7 @@ class UIInteractives3D extends h2d.Object {
 		this.camera = camera;
 		this.viewWidth = viewWidth;
 		this.viewHeight = viewHeight;
+		made++;
 	}
 
 	/** The ray of the world through a point of the picture (in this object's pixels), or null for none:
@@ -73,12 +88,19 @@ class UIInteractives3D extends h2d.Object {
 	}
 
 	/** The interactives of one thing, to give a screen (`addInteractives(picks.addThing(thing), prefix)`).
-	 *  The same source when the thing was added before. */
+	 *  The same source when the thing was added before. The thing is the caller's to register from
+	 *  here on: one a view gave its layer itself is no longer among the view's (`ownInteractives`),
+	 *  so that it is not the screen's twice. */
 	public function addThing(thing:Programmable3D):UIInteractives3DSource {
 		for (s in sources)
-			if (s.thing == thing)
+			if (s.thing == thing) {
+				if (!s.byHand) {
+					@:privateAccess s.byHand = true;
+					ownChanged();
+				}
 				return s;
-		final source = @:privateAccess new UIInteractives3DSource(this, thing);
+			}
+		final source = @:privateAccess new UIInteractives3DSource(this, thing, true);
 		sources.push(source);
 		stamp++;
 		return source;
@@ -92,15 +114,88 @@ class UIInteractives3D extends h2d.Object {
 				sources.remove(s);
 				@:privateAccess s.dispose();
 				stamp++;
+				if (!s.byHand)
+					ownChanged();
 				return;
 			}
 		}
 	}
 
+	/** A thing the layer's view shows: its interactives are the view's to give a screen. True when it
+	 *  was not the layer's yet. One given by hand before stays the caller's. */
+	@:allow(bh.ui.View3D)
+	function own(thing:Programmable3D):Bool {
+		for (s in sources)
+			if (s.thing == thing)
+				return false;
+		sources.push(@:privateAccess new UIInteractives3DSource(this, thing, false));
+		stamp++;
+		return true;
+	}
+
+	/** A thing the layer's view shows no more. True when it was the view's (one given by hand is left). */
+	@:allow(bh.ui.View3D)
+	function disown(thing:Programmable3D):Bool {
+		for (s in sources) {
+			if (s.thing == thing) {
+				if (s.byHand)
+					return false;
+				sources.remove(s);
+				@:privateAccess s.dispose();
+				stamp++;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function ownChanged():Void {
+		final told = onOwnChange;
+		if (told != null)
+			told();
+	}
+
+	/** The interactives of the things the layer's view gave it, as a screen takes them: every one but
+	 *  those of a thing given by hand (`addThing`). Added to `into` when given, each once. */
+	public function ownInteractives(?into:Array<MAObject>):Array<MAObject> {
+		final out = into != null ? into : [];
+		for (s in sources) {
+			if (s.byHand)
+				continue;
+			for (o in s.getInteractives())
+				if (into == null || out.indexOf(o) < 0)
+					out.push(o);
+		}
+		return out;
+	}
+
+	/** The source of the thing an interactive's object is of, or null when it is not this layer's: a
+	 *  parameter set for the interactive (`autoStatus`, `bind`) is that thing's. */
+	public function sourceOf(object:MAObject):Null<UIInteractives3DSource> {
+		for (s in sources)
+			if (@:privateAccess s.holds(object))
+				return s;
+		return null;
+	}
+
+	/** Adds to `out` the interactives of every view's layer under `root` (`ownInteractives`), each once. */
+	public static function collectUnder(root:h2d.Object, out:Array<MAObject>):Void {
+		if (Std.isOfType(root, UIInteractives3D)) {
+			(cast root : UIInteractives3D).ownInteractives(out);
+			return;
+		}
+		for (i in 0...root.numChildren)
+			collectUnder(root.getChildAt(i), out);
+	}
+
 	/** The interactive a ray through a point of the picture meets, or null; `pickedDistance` says how
-	 *  far along the ray it is. In this object's pixels. The nearest thing met takes the pointer; of
-	 *  that thing's shapes the ray goes through, the one written last, as of two 2D elements the later
-	 *  is on top: a head's sphere written after the body's `bounds` is the head. */
+	 *  far along the ray it is. In this object's pixels. The nearest thing met takes the pointer. Of
+	 *  that thing's shapes the ray goes through, a written one (`box(…)`, `sphere(…)`) is before the
+	 *  model's own (`bounds`, `mesh`), wherever each is written: a head's sphere is the head, though
+	 *  the body's box is met first. Of two written shapes one behind the other, the nearer takes it;
+	 *  where they overlap along the ray (one inside the other, or run into each other), the one
+	 *  written last, as the later of two 2D elements is on top. Of `bounds` and `mesh`, the one
+	 *  written last. */
 	public function pick(x:Float, y:Float):Null<Interactive3D> {
 		pickedDistance = -1;
 		final ray = rayAt(x, y);
@@ -111,8 +206,11 @@ class UIInteractives3D extends h2d.Object {
 		var bestDistance = -1.0;
 		for (s in sources) {
 			var nearest = Math.POSITIVE_INFINITY;
-			var last:Null<Interactive3D> = null;
-			var lastDistance = -1.0;
+			// the thing's own choice: a written shape before the model's
+			var took:Null<Interactive3D> = null;
+			var tookDistance = -1.0;
+			var tookLeaves = -1.0;
+			var tookWritten = false;
 			for (t in @:privateAccess s.current) {
 				if (!t.isShown())
 					continue;
@@ -121,13 +219,20 @@ class UIInteractives3D extends h2d.Object {
 					continue;
 				if (d < nearest)
 					nearest = d;
-				last = t;
-				lastDistance = d;
+				final written = !t.ofModel;
+				// a later line takes it from an earlier one of its kind, but a written shape that begins
+				// only after the one before it has ended: that one is in front of it
+				if (took == null || (written && !tookWritten) || (written == tookWritten && (!written || d <= tookLeaves))) {
+					took = t;
+					tookDistance = d;
+					tookLeaves = t.rayLeaves;
+					tookWritten = written;
+				}
 			}
-			if (last != null && nearest < bestThing) {
-				best = last;
+			if (took != null && nearest < bestThing) {
+				best = took;
 				bestThing = nearest;
-				bestDistance = lastDistance;
+				bestDistance = tookDistance;
 			}
 		}
 		if (best != null)
@@ -210,14 +315,19 @@ class UIInteractives3D extends h2d.Object {
 class UIInteractives3DSource implements UIInteractiveSource {
 	public final thing:Programmable3D;
 
+	/** Given to the layer by `addThing`, for its caller to register; false for a thing the layer's view
+	 *  gave it, which the view gives the screen. */
+	public var byHand(default, null):Bool;
+
 	final layer:UIInteractives3D;
 	final objects:Map<Interactive3D, MAObject> = new Map();
 	final listeners:Array<Void -> Void> = [];
 	var current:Array<Interactive3D> = [];
 
-	function new(layer:UIInteractives3D, thing:Programmable3D) {
+	function new(layer:UIInteractives3D, thing:Programmable3D, byHand:Bool) {
 		this.layer = layer;
 		this.thing = thing;
+		this.byHand = byHand;
 		thing.addRebuildListener(rebuilt);
 		take();
 		place();
@@ -271,10 +381,21 @@ class UIInteractives3DSource implements UIInteractiveSource {
 		place();
 		for (fn in listeners.copy())
 			fn();
+		if (!byHand)
+			@:privateAccess layer.ownChanged();
+	}
+
+	function holds(object:MAObject):Bool {
+		for (o in objects)
+			if (o == object)
+				return true;
+		return false;
 	}
 
 	/** Each object where its shape is drawn now; hidden while the shape is, or out of view. */
 	function place():Void {
+		if (current.length == 0)
+			return;
 		// the model's box as it is posed now, for `bounds` and `mesh`
 		thing.refreshBounds();
 		for (t in current) {

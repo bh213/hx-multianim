@@ -65,6 +65,8 @@ class Scene3DTest extends BuilderTestBase {
 	static function single(name:String):h3d.scene.Object {
 		final cube = new h3d.prim.Cube();
 		cube.addNormals();
+		// a texture is drawn on it in a view: DirectX refuses a textured mesh with no uv
+		cube.addUVs();
 		final root = new h3d.scene.Object();
 		root.name = name;
 		final mesh = new h3d.scene.Mesh(cube, root);
@@ -185,6 +187,29 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.isNull(look.sunOf(s3d), "sun: none");
 		Assert.isNull(look.sunDirection);
 		Assert.equals("255,255,255", rgb(shadow.color), "shadows: none darkens nothing");
+		Assert.isFalse(shadow.enabled, "and the shadow's pass draws nothing");
+		// drawn with the pass off: nothing is refused
+		Shapes3D.make("box", [1, 1, 1], 0xFFFFFF, s3d);
+		final engine = h3d.Engine.getCurrent();
+		final into = new h3d.mat.Texture(16, 16, [Target]);
+		into.depthBuffer = new h3d.mat.Texture(16, 16, Depth24Stencil8);
+		s3d.camera.pos.set(0, -4, 0);
+		s3d.camera.target.set(0, 0, 0);
+		Assert.equals("", errorOf(() -> {
+			engine.pushTarget(into);
+			engine.clear(0xFF000000, 1);
+			s3d.render(engine);
+			engine.popTarget();
+		}));
+		Assert.isTrue((into.capturePixels().getPixel(8, 8) & 0xFF) > 40, "the box is drawn, lit by the light from everywhere");
+		into.depthBuffer.dispose();
+		into.dispose();
+		look.setParameter("dark", false);
+		Assert.isTrue(shadow.enabled, "the shadow is drawn again with its line");
+		look.setParameter("dark", true);
+		look.removeFrom(s3d);
+		Assert.isTrue(shadow.enabled, "and when the look is taken off");
+		look.applyTo(s3d);
 		Assert.isNull(Std.downcast(s3d.lightSystem, LookLights3D).fog, "fog: none");
 
 		// a look with no line of a kind leaves the scene what Heaps gave it
@@ -195,6 +220,161 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.isNull(bare.background);
 		Assert.equals(1024, other.renderer.getPass(h3d.pass.DefaultShadowMap).size);
 		Assert.equals("255,255,255", rgb(Std.downcast(other.lightSystem, LookLights3D).ambientLight));
+	}
+
+	@Test
+	public function testALookPutsBackWhatALineThatNoLongerHoldsSet():Void {
+		final builder = builderOf("
+			#sky look(time:[day, night]=day) {
+				sun: direction(0, 0, -1)
+				@(time => night) ambient: #101020
+				@(time => night) shadows: 512, color: #0000FF, power: 10, bias: 0.05, soft: 3
+				@(time => night) background: #101828
+			}
+			#soft look(blurred:bool=true) {
+				shadows: 256
+				@(blurred => true) shadows: soft: 7
+			}
+			#two look(split:bool=true) {
+				ambient: #808080
+				@(split => true) ambient: #808080, ground: #404040
+			}
+		");
+		final engine = h3d.Engine.getCurrent();
+		final engineWas = engine.backgroundColor;
+		engine.backgroundColor = 0xFF336699;
+		final s3d = new h3d.scene.Scene();
+		final shadow = s3d.renderer.getPass(h3d.pass.DefaultShadowMap);
+		// what Heaps gives a scene, and a game's own setting among it
+		shadow.power = 25;
+		final ambientWas = rgb(cast(s3d.lightSystem, h3d.scene.fwd.LightSystem).ambientLight);
+		final softWas = shadow.blur.radius;
+		final biasWas = shadow.bias;
+		final look = builder.buildLook3D("sky");
+		look.applyTo(s3d, engine);
+		final lights = Std.downcast(s3d.lightSystem, LookLights3D);
+		function asItWas(when:String):Void {
+			Assert.equals(ambientWas, rgb(lights.ambientLight), when + ": the light from everywhere");
+			Assert.equals(1024, shadow.size, when + ": the shadow's size");
+			Assert.equals("0,0,0", rgb(shadow.color), when + ": the shadow's colour");
+			near(25, shadow.power, when + ": the shadow's power");
+			near(biasWas, shadow.bias, when + ": the shadow's bias");
+			near(softWas, shadow.blur.radius, when + ": the shadow's edge");
+			Assert.equals(0xFF336699, engine.backgroundColor, when + ": the engine's background");
+		}
+		asItWas("by day, with no line of these");
+
+		look.setParameter("time", "night");
+		Assert.equals("16,16,32", rgb(lights.ambientLight));
+		Assert.equals(512, shadow.size);
+		Assert.equals("0,0,255", rgb(shadow.color));
+		near(10, shadow.power);
+		near(0.05, shadow.bias);
+		near(3, shadow.blur.radius);
+		Assert.equals(0xFF101828, engine.backgroundColor);
+
+		look.setParameter("time", "day");
+		asItWas("day again, the night's lines no longer holding");
+
+		// taken off the scene while its lines hold: as it was too
+		look.setParameter("time", "night");
+		Assert.equals(512, shadow.size);
+		look.removeFrom(s3d);
+		asItWas("the look taken off");
+		Assert.isNull(look.sunOf(s3d));
+
+		// one argument of a line: a `soft` that no longer holds does not stay
+		final soft = builder.buildLook3D("soft");
+		soft.applyTo(s3d);
+		near(7, shadow.blur.radius);
+		Assert.equals(256, shadow.size);
+		soft.setParameter("blurred", false);
+		near(softWas, shadow.blur.radius, "the edge the scene had");
+		Assert.equals(256, shadow.size, "the line that still holds stands");
+		soft.removeFrom(s3d);
+
+		// the light from the ground goes with its line, and the one colour is everywhere again
+		final two = builder.buildLook3D("two");
+		two.applyTo(s3d);
+		Assert.equals("64,64,64", rgb(lights.ambientLight));
+		Assert.notNull(lights.skyLight);
+		two.setParameter("split", false);
+		Assert.equals("128,128,128", rgb(lights.ambientLight));
+		Assert.isNull(lights.skyLight);
+		two.removeFrom(s3d);
+		asItWas("every look taken off");
+		engine.backgroundColor = engineWas;
+	}
+
+	@Test
+	public function testALookLeavesTheLiveListWithItsScene():Void {
+		final builder = builderOf(SET);
+		final s2d = new h2d.Scene();
+		@:privateAccess s2d.onAdd();
+		final view = new bh.ui.View3D(64, 48, s2d);
+		final scene = builder.buildScene3D("menu");
+		view.show(scene);
+		final look = scene.look;
+		Assert.notNull(look.sunOf(view.s3d), "it lights the view's scene from the start");
+		s2d.syncOnly(0.016);
+		Assert.isTrue(bh.multianim.Live3D.isListed(scene) && bh.multianim.Live3D.isListed(look), "listed while its scene is drawn");
+		view.remove();
+		Assert.isFalse(bh.multianim.Live3D.isListed(scene));
+		Assert.isFalse(bh.multianim.Live3D.isListed(look), "its view out of the screen: the look is not kept");
+		s2d.addChild(view);
+		s2d.syncOnly(0.016);
+		Assert.isTrue(bh.multianim.Live3D.isListed(look), "drawn again, it is back");
+		view.dispose();
+		Assert.isFalse(bh.multianim.Live3D.isListed(look), "and gone with a view that is disposed");
+
+		// a look the game put on a view's scene itself
+		final own = new bh.ui.View3D(8, 8, s2d);
+		final dusk = builder.buildLook3D("dusk");
+		dusk.applyTo(own.s3d);
+		s2d.syncOnly(0.016);
+		Assert.isTrue(bh.multianim.Live3D.isListed(dusk));
+		own.dispose();
+		Assert.isFalse(bh.multianim.Live3D.isListed(dusk));
+		@:privateAccess s2d.onRemove();
+
+		// a scene emptied (a level cleared): applied again, the look's sun is back and it is listed again
+		final s3d = drawnScene();
+		final again = builder.buildLook3D("dusk");
+		again.applyTo(s3d);
+		final sun = again.sunOf(s3d);
+		s3d.removeChildren();
+		Assert.isNull(sun.parent);
+		Assert.isFalse(bh.multianim.Live3D.isListed(again));
+		again.applyTo(s3d);
+		Assert.isTrue(sun == again.sunOf(s3d) && s3d == sun.parent, "its sun is in the scene again");
+		Assert.isTrue(bh.multianim.Live3D.isListed(again));
+		again.removeFrom(s3d);
+	}
+
+	@Test
+	public function testAViewUnderSomethingHiddenIsNotDrawn():Void {
+		final builder = builderOf(SET);
+		final s2d = new h2d.Scene();
+		final group = new h2d.Object(s2d);
+		final inner = new h2d.Object(group);
+		final view = new CountedView3D(16, 16, inner);
+		view.show(builder.buildScene3D("bare"));
+		group.visible = false;
+		for (i in 0...3)
+			s2d.syncOnly(0.016);
+		Assert.equals(0, view.drawn, "what it is under is hidden: its scene is not drawn");
+		Assert.isNull(view.tile);
+		group.visible = true;
+		s2d.syncOnly(0.016);
+		Assert.equals(1, view.drawn, "shown again, it is drawn");
+		view.visible = false;
+		s2d.syncOnly(0.016);
+		Assert.equals(1, view.drawn, "nor when the view itself is hidden");
+		view.visible = true;
+		inner.visible = false;
+		s2d.syncOnly(0.016);
+		Assert.equals(1, view.drawn);
+		view.dispose();
 	}
 
 	@Test
@@ -349,6 +529,21 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testASettingsOldNameSaysItsNewOne():Void {
+		final thing = "#a programmable3d() { model: box(1, 1, 1)  point a: 0, 0, 0  point b: 1, 0, 0  ";
+		Assert.stringContains("beam: width: is now pixelWidth:", parseError(thing + "beam a: b, width: 3 }"));
+		Assert.stringContains("beam: near: is now fullSizeAt:", parseError(thing + "beam a: b, pixelWidth: 3, near: 5 }"));
+		Assert.stringContains("pin: near: is now fullSizeAt:", parseError(thing + "pin a: tag(), near: 5 }"));
+		Assert.stringContains("camera: unit: is now pathScale:", parseError("#a camera() { along: walk, unit: 2 }"));
+		// the names that stay: a trail's width is in the world's units, a camera's near and far are what it draws between
+		Assert.equals("", parseError(thing + "trail a: duration: 0.4, width: 0.3 }"));
+		Assert.equals("", parseError("#a camera() { near: 0.5, far: 80 }"));
+		// and a list of what a line takes names them as they are written
+		Assert.stringContains("fullSizeAt", parseError(thing + "beam a: b, zzz: 3 }"));
+		Assert.stringContains("pixelWidth", parseError(thing + "beam a: b, zzz: 3 }"));
+	}
+
+	@Test
 	public function testTheOtherRigs():Void {
 		final builder = builderOf("
 			#still camera() { rig: fixed, position: 1, 2, 3, target: 4, 5, 6, near: 0.5, far: 80 }
@@ -413,6 +608,34 @@ class Scene3DTest extends BuilderTestBase {
 		eye.update(0.1, cam);
 		near(40, cam.fovY);
 
+		// an eye's turn and tilt aim it from the file, and what the game says is added to them
+		final aimed = builderOf(SET + "
+			#aimed camera(down:float=0) { rig: eye, height: 1, turn: 90, tilt: $down }
+			#level camera() { rig: eye, height: 1 }
+		");
+		final watch = aimed.buildCamera3D("aimed");
+		watch.update(0.1, cam);
+		near(0, cam.pos.x);
+		near(0, cam.target.x, "turn: 90 looks along y", 1e-3);
+		near(1, cam.target.y, "", 1e-3);
+		near(1, cam.target.z, "level with no tilt", 1e-3);
+		watch.setParameter("down", -30);
+		watch.update(0.1, cam);
+		near(1 - 0.5, cam.target.z, "tilt: -30 looks down", 1e-3);
+		watch.facing = 90;
+		watch.pitch = 30;
+		watch.update(0.1, cam);
+		near(-1, cam.target.x, "facing from code is added to the turn: 180", 1e-3);
+		near(1, cam.target.z, "and pitch to the tilt: level again", 1e-3);
+		watch.turnBy(-90);
+		watch.update(0.1, cam);
+		near(1, cam.target.y, "a drag turns it as it turns an orbit", 1e-3);
+		// with neither written an eye looks along x, level: its tilt is not an orbit's 20
+		final plain = aimed.buildCamera3D("level");
+		plain.update(0.1, cam);
+		near(1, cam.target.x, "", 1e-3);
+		near(1, cam.target.z, "", 1e-3);
+
 		final turning = builder.buildCamera3D("turning");
 		turning.update(0, cam);
 		near(2, cam.pos.x);
@@ -426,6 +649,75 @@ class Scene3DTest extends BuilderTestBase {
 		near(10, cam.orthoBounds.ySize, "so many units top to bottom");
 		still.update(0.1, cam);
 		Assert.isNull(cam.orthoBounds);
+	}
+
+	@Test
+	public function testACamerasDragStopsAndItsLookStands():Void {
+		final builder = builderOf("
+			#shot camera(far:bool=false, low:bool=false) {
+				rig: orbit, distance: 6, tilt: 20, turn: 0
+				@(far => true) target: 5, 0, 0
+				@(low => true) rig: fixed, position: 1, 2, 3
+			}
+		");
+		final rig = builder.buildCamera3D("shot");
+		final cam = new h3d.Camera();
+		rig.tiltBy(200);
+		rig.tiltBy(-10);
+		rig.update(0.016, cam);
+		near(6 * Math.sin(hxd.Math.degToRad(79)), cam.pos.z, "a drag past the top is not kept: the way back starts at once");
+		rig.tiltBy(-200);
+		rig.update(0.016, cam);
+		near(0, cam.pos.z, "and it stops at the ground");
+		rig.tiltMin = -30;
+		rig.tiltBy(-200);
+		rig.update(0.016, cam);
+		near(-3, cam.pos.z, "under it only when tiltMin says so");
+		rig.tiltMin = 0;
+		rig.reset();
+
+		// what lookAt gave stands when the block is read again, until lookAsWritten
+		rig.lookAt(50, 0, 0);
+		rig.setParameter("low", true);
+		near(50, rig.target.x);
+		rig.setParameter("far", true);
+		near(50, rig.target.x);
+		rig.lookAsWritten();
+		near(5, rig.target.x, "the block's target again");
+		// a line that no longer holds does not stay
+		rig.setParameter("far", false);
+		near(0, rig.target.x);
+		near(1, rig.position.x);
+		rig.setParameter("low", false);
+		near(6, rig.position.x);
+
+		// with no time gone by, the camera stays where the shake had it
+		rig.shake(0.5, 1);
+		rig.update(0.1, cam);
+		final x = cam.pos.x, y = cam.pos.y, z = cam.pos.z;
+		Assert.isTrue(x != rig.at.x || y != rig.at.y || z != rig.at.z);
+		rig.update(0, cam);
+		rig.update(0, cam);
+		Assert.isTrue(cam.pos.x == x && cam.pos.y == y && cam.pos.z == z, "a pause does not jitter");
+		// one weaker does not take a stronger one's place
+		rig.shake(0.001, 0.5);
+		rig.update(0.1, cam);
+		Assert.isTrue(Math.abs(cam.pos.x - rig.at.x) + Math.abs(cam.pos.y - rig.at.y) + Math.abs(cam.pos.z - rig.at.z) > 0.01, "the stronger shake goes on");
+		for (i in 0...10)
+			rig.update(0.1, cam);
+		near(rig.at.x, cam.pos.x, "and ends in its own time");
+
+		// the same shakes shake the same way: a capture is repeatable
+		final one = builder.buildCamera3D("shot"), two = builder.buildCamera3D("shot");
+		final c1 = new h3d.Camera(), c2 = new h3d.Camera();
+		one.shake(1, 1);
+		two.shake(1, 1);
+		for (i in 0...3) {
+			one.update(0.1, c1);
+			two.update(0.1, c2);
+			Assert.isTrue(c1.pos.x == c2.pos.x && c1.pos.y == c2.pos.y && c1.pos.z == c2.pos.z);
+		}
+		Assert.isTrue(c1.pos.x != one.at.x);
 	}
 
 	@Test
@@ -452,6 +744,42 @@ class Scene3DTest extends BuilderTestBase {
 		final above = CameraRig3D.screenOf(cam, 0, 0, 2, 200, 100);
 		Assert.isTrue(above.y < 50, "up in the world is up on the screen");
 		Assert.isNull(CameraRig3D.screenOf(cam, 20, 0, 1, 200, 100), "behind the camera is nowhere");
+	}
+
+	@Test
+	public function testACameraRefusesWhatItsRigDoesNotUse():Void {
+		// a setting the rig never reads was taken and did nothing
+		var said = parseError("#a camera() { rig: orbit, position: 1, 2, 3 }");
+		Assert.stringContains("position", said);
+		Assert.stringContains("orbit", said, "it names the rig: " + said);
+		Assert.stringContains("fixed", said, "and the rig the setting is for: " + said);
+		said = parseError("#a camera() { rig: fixed, position: 1, 2, 3, distance: 4 }");
+		Assert.stringContains("distance", said);
+		Assert.stringContains("fixed", said);
+		Assert.stringContains("position", parseError("#a camera() { position: 1, 2, 3 }"), "with no rig line it is an orbit");
+		Assert.stringContains("spin", parseError("#a camera() { rig: follow, distance: 4, spin: 3 }"));
+		Assert.stringContains("height", parseError("#a camera() { rig: fixed, position: 1, 2, 3, height: 2 }"));
+		Assert.stringContains("distance", parseError("#a camera() { rig: eye, distance: 4 }"));
+		Assert.stringContains("face", parseError("#a camera() { rig: orbit, along: walk, face: yes }"));
+		// on the line it is written
+		said = parseError("#a camera() {\n rig: orbit\n position: 1, 2, 3 }");
+		Assert.isTrue(said.indexOf(":3:") >= 0 || said.indexOf(":4:") >= 0, "the line of the setting, not the block's: " + said);
+
+		// under a condition a setting may be another arm's rig's: only what no rig the block can be uses is refused
+		Assert.equals("", parseError("#a camera(c:bool=false) { rig: orbit, distance: 5\n @(c => true) rig: fixed, position: 1, 2, 3 }"));
+		Assert.equals("", parseError("#a camera(c:bool=false) { rig: orbit, distance: 5, position: 1, 2, 3\n @(c => true) rig: fixed }"));
+		// with no rig line that always holds, an orbit is one of them
+		Assert.equals("", parseError("#a camera(c:bool=false) { distance: 5\n @(c => true) rig: fixed, position: 1, 2, 3 }"));
+		said = parseError("#a camera(c:bool=false) { rig: orbit\n @(c => true) rig: follow, position: 1, 2, 3 }");
+		Assert.stringContains("position", said);
+		Assert.stringContains("orbit, follow", said, "the rigs it can be: " + said);
+		// a rig from a parameter may be any
+		Assert.equals("", parseError("#a camera(r:string='orbit') { rig: $r, position: 1, 2, 3, spin: 2 }"));
+		// what every rig reads
+		Assert.equals("", parseError("#a camera() { rig: fixed, position: 1, 2, 3, target: 0, 0, 0, fov: 40, near: 1, far: 9, ease: 1, ortho: 4 }"));
+		Assert.equals("", parseError("#a camera() { rig: follow, distance: 4, tilt: 20, turn: 10, height: 1, along: walk, pathScale: 2, face: yes }"));
+		Assert.equals("", parseError("#a camera() { rig: eye, height: 1.6, target: 0, 0, 0, along: walk, face: yes }"));
+		Assert.equals("", parseError("#a camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, spin: 4, height: 1 }"));
 	}
 
 	@Test
@@ -538,6 +866,93 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("buildScene3D", errorOf(() -> builderOf(SET).buildWithParameters("menu", new Map())));
 	}
 
+	// ---- parameters ----
+
+	@Test
+	public function testWhatA3DBlockMakesOfAValue():Void {
+		final builder = builderOf("
+			#post programmable3d(h:float=1, n:int=3, tone:color=#FF0000, on:bool=false, lv:1..5=2) {
+				model: box(1, 1, 1)
+				point top: 0, 0, $h
+				scale: $h
+			}
+			#sun look(power:float=1) { sun: direction(0, 0, -1), power: $power }
+		");
+		final post = builder.buildProgrammable3D("post");
+		final look = builder.buildLook3D("sun");
+
+		// a refused value: what the block made of the value before stands again
+		post.setParameter("h", 1.5);
+		Assert.stringContains("is not a size", errorOf(() -> post.setParameter("h", -0.5)));
+		near(1.5, post.point("top").z, "the point's line was read with it before the scale's refused it");
+		near(1.5, post.getParameter("h"));
+		Assert.stringContains("is not a size", errorOf(() -> post.setParameters(["h" => -2, "n" => 4])));
+		near(1.5, post.point("top").z);
+		Assert.isNull(post.getParameter("n"));
+		look.setParameter("power", 2);
+		Assert.stringContains("is under 0", errorOf(() -> look.setParameter("power", -1)));
+		near(2, look.sunPower, "a look's too");
+
+		// kept as a 2D programmable keeps it
+		post.setParameter("n", 2.5);
+		Assert.isTrue(post.getParameter("n") == 2, "a whole number is kept whole: " + post.getParameter("n"));
+		post.setParameter("n", "7");
+		Assert.isTrue(post.getParameter("n") == 7 && !Std.isOfType(post.getParameter("n"), String));
+		Assert.stringContains("not a whole number", errorOf(() -> post.setParameter("n", "seven")));
+		Assert.isTrue(post.getParameter("n") == 7);
+		post.setParameter("tone", "red");
+		Assert.isTrue(post.getParameter("tone") == 0xFFFF0000, "a colour by its name is its number: " + post.getParameter("tone"));
+		post.setParameter("tone", "#00FF00");
+		Assert.isTrue(post.getParameter("tone") == 0xFF00FF00);
+		Assert.stringContains("not a colour", errorOf(() -> post.setParameter("tone", "reddish")));
+		post.setParameter("on", "yes");
+		Assert.isTrue(post.getParameter("on") == true);
+		post.setParameter("h", "2.5");
+		near(2.5, post.getParameter("h"));
+		Assert.stringContains("outside its range", errorOf(() -> post.setParameter("lv", 9)));
+		final built = builder.buildProgrammable3D("post", ["n" => 4.9, "tone" => "blue"]);
+		Assert.isTrue(built.getParameter("n") == 4 && built.getParameter("tone") == 0xFF0000FF, "and what it is built with");
+
+		// a parameter it has not is refused by the block's own name
+		Assert.stringContains("programmable3d #post has no parameter \"speed\" (h, lv, n, on, tone)", errorOf(() -> post.setParameter("speed", 2)));
+		Assert.stringContains("look #sun has no parameter \"time\" (power)", errorOf(() -> look.setParameter("time", 1)));
+		Assert.stringContains("programmable3d #post has no parameter \"speed\"", errorOf(() -> builder.buildProgrammable3D("post", ["speed" => 2])));
+		Assert.stringContains("look #sun has no parameter \"time\"", errorOf(() -> builder.buildLook3D("sun", ["time" => 1])));
+
+		// the value it has already: the block is not read again, and no one is told
+		var told = 0;
+		post.addRebuildListener(() -> told++);
+		post.setParameter("h", 2);
+		Assert.equals(1, told);
+		post.setParameter("h", 2);
+		post.setParameter("h", "2");
+		post.setParameters(["h" => 2, "n" => 7]);
+		Assert.equals(1, told, "set to what it is");
+		post.setParameters(["h" => 2, "n" => 8]);
+		Assert.equals(2, told);
+		var lookTold = 0;
+		look.addRebuildListener(() -> lookTold++);
+		look.setParameter("power", 2);
+		Assert.equals(0, lookTold);
+		look.setParameter("power", 3);
+		Assert.equals(1, lookTold);
+	}
+
+	@Test
+	public function testAnElseGoesOnFromALineWithACondition():Void {
+		Assert.stringContains("needs a line with a @() condition before it", parseError("#a programmable3d(x:bool=false) { model: 'a' @else scale: 2 }"));
+		Assert.stringContains("the line before it has no condition", parseError("#a programmable3d(x:bool=false) { model: 'a' scale: 1 @else scale: 2 }"));
+		Assert.stringContains("cannot follow a bare @else",
+			parseError("#a programmable3d(x:bool=false) { model: 'a' @(x => true) scale: 1 @else scale: 2 @else scale: 3 }"));
+		Assert.stringContains("cannot follow a bare @else",
+			parseError("#a programmable3d(x:bool=false) { model: 'a' @(x => true) scale: 1 @default scale: 2 @default scale: 3 }"));
+		Assert.stringContains("needs a line with a @() condition before it", parseError("#l look(x:bool=false) { @default ambient: #FFFFFF }"));
+		Assert.stringContains("the line before it has no condition", parseError("#c camera(x:bool=false) { distance: 3 @else distance: 4 }"));
+		Assert.equals("", parseError("#a programmable3d(x:bool=false, y:bool=false) { model: 'a' @(x => true) scale: 1 @else(y => true) scale: 2 @else scale: 3 }"));
+		// a particles3d has no parameters: a reference in it is refused where it is read
+		Assert.stringContains("unknown variable $n", parseError("#p programmable3d(n:int=3) { model: 'a' } #s particles3d { count: $n }"));
+	}
+
 	// ---- the view ----
 
 	@Test
@@ -582,7 +997,7 @@ class Scene3DTest extends BuilderTestBase {
 		final built = builder.buildWithParameters("screen", new Map(), null, null, true);
 		final view = built.getView3D("backdrop");
 		final menu = view.scene;
-		Assert.equals(0xFF000000, view.background);
+		Assert.equals(0xFF000000, view.background, "clear: no, from a parameter");
 		built.setParameter("w", 128);
 		Assert.isTrue(view == built.getView3D("backdrop"), "the same view, resized");
 		Assert.equals(128, view.viewWidth);
@@ -657,6 +1072,260 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("is not a size", Shapes3D.refused("sphere", [0]));
 		Assert.stringContains("at least twice its radius", Shapes3D.refused("capsule", [1, 1.5]));
 		Assert.isNull(Shapes3D.refused("capsule", [1, 2]));
+	}
+
+	@Test
+	public function testShapesNoLongerUsedAreNotKeptForEver():Void {
+		final s3d = drawnScene();
+		final used = Shapes3D.make("box", [9, 8, 7], 0xFFFFFF, s3d);
+		final before = @:privateAccess Shapes3D.count;
+		// a size that is tweened: a shape for every value it takes
+		for (i in 0...200)
+			Shapes3D.primitive("sphere", [10 + i * 0.01]);
+		final after = @:privateAccess Shapes3D.count;
+		Assert.isTrue(after <= Math.max(before, 64) + 1, "those in no scene are dropped: " + before + " to " + after);
+		Assert.isTrue(Shapes3D.primitive("box", [9, 8, 7]) == used.primitive, "one in a scene is kept");
+		used.remove();
+	}
+
+	@Test
+	public function testTrianglesOfMeshesNoLongerUsedAreNotKeptForEver():Void {
+		final crate = builderOf(SET).buildProgrammable3D("crate");
+		final s3d = drawnScene();
+		s3d.addChild(crate);
+		final ray = h3d.col.Ray.fromValues(10, 0, 0, -1, 0, 0);
+		near(9.5, crate.meshDistance(ray));
+		final before = @:privateAccess bh.multianim.Programmable3D.trianglesKept();
+		// meshes that come and go (what a game puts on a thing and takes off): each one's triangles are read
+		final many = 600 + before * 2;
+		for (i in 0...many) {
+			final mesh = new h3d.scene.Mesh(new h3d.prim.Cube(0.1, 0.1, 0.1), crate.model);
+			crate.meshDistance(ray);
+			mesh.remove();
+		}
+		final after = @:privateAccess bh.multianim.Programmable3D.trianglesKept();
+		Assert.isTrue(after <= Math.max(256, before * 2) + 1, "those of meshes in no scene are dropped: " + before + " to " + after);
+		near(9.5, crate.meshDistance(ray), "one in a scene is read as before");
+		crate.remove();
+	}
+
+	@Test
+	public function testWhatIsAttachedCountsByItsModelAlone():Void {
+		final builder = builderOf("
+			#ray programmable3d() {
+				model: box(1, 1, 1)
+				point a: 0, 0, 0
+				point b: 40, 0, 0
+				point tip: 0, 0, 0
+				beam a: b, pixelWidth: 10, texture: 'beam.png'
+				trail tip: duration: 0.4, width: 0.3
+			}
+			#holder programmable3d() {
+				model: box(1, 1, 1)
+				point side: 0, 0, 0
+				attach side: ray()
+				interactive(mesh, 'holder')
+			}
+		");
+		final holder = builder.buildProgrammable3D("holder");
+		final s3d = drawnScene();
+		s3d.addChild(holder);
+		final camera = s3d.camera;
+		camera.pos.set(20, -50, 0);
+		camera.target.set(20, 0, 0);
+		camera.update();
+		@:privateAccess s3d.ctx.frame++;
+		@:privateAccess holder.syncRec(s3d.ctx);
+		final ray:bh.multianim.Programmable3D = cast holder.attachments("side")[0];
+		final beam:Beam3D = cast ray.getObjectByName("beam");
+		Assert.isTrue(beam.ribbon.visible, "the beam's picture is laid, 40 units long");
+		var meshes = 0;
+		@:privateAccess bh.multianim.Programmable3D.meshesUnder(ray, mesh -> meshes++);
+		Assert.equals(1, meshes, "of what is attached its model counts: not its beam's picture, nor its trail");
+		holder.refreshBounds();
+		near(1, holder.interactives()[0].box.xSize, "the box is round the two models");
+		Assert.isTrue(holder.meshDistance(h3d.col.Ray.fromValues(10, -10, 0, 0, 1, 0)) < 0, "a ray through the beam meets no part of the thing");
+		near(9.5, holder.meshDistance(h3d.col.Ray.fromValues(0, -10, 0, 0, 1, 0)), "one through the models does");
+		holder.remove();
+	}
+
+	@Test
+	public function testAViewWithNoClearShowsThe2DBehindIt():Void {
+		final builder = builderOf(SET + "
+			#behind programmable(solid:bool=true) {
+				#plain view3d('bare', width: 16, height: 16): 0, 0
+				#asked view3d('bare', width: 16, height: 16, clear: yes): 20, 0
+				#black view3d('bare', width: 16, height: 16, clear: no): 40, 0
+				#lit view3d('menu', width: 16, height: 16): 60, 0
+				#set view3d('bare', width: 16, height: 16, clear: $solid): 80, 0
+			}
+		");
+		final built = builder.buildWithParameters("behind", new Map(), null, null, true);
+		Assert.equals(0, built.getView3D("plain").background, "nothing is drawn behind a scene that has nothing behind it");
+		Assert.equals(0, built.getView3D("asked").background);
+		Assert.equals(0xFF000000, built.getView3D("black").background, "clear: no is the way to ask for black behind it");
+		Assert.equals(0, built.getView3D("set").background);
+		built.setParameter("solid", false);
+		Assert.equals(0xFF000000, built.getView3D("set").background);
+		// a look's background is drawn whatever the view says (the menu's look has one)
+		Assert.notNull(built.getView3D("lit").scene.look.background);
+		// a view made in code is black behind until told otherwise, as it was
+		Assert.equals(0xFF000000, new bh.ui.View3D(8, 8).background);
+	}
+
+	@Test
+	public function testAViewWhoseSizeIsTweenedKeepsItsPicture():Void {
+		final builder = builderOf(SET);
+		final s2d = new h2d.Scene();
+		final view = new bh.ui.View3D(100, 60, s2d);
+		view.show(builder.buildScene3D("bare"));
+		s2d.syncOnly(0.016);
+		var last = @:privateAccess view.picture;
+		// pixels of the picture for one of the view, at a scale of 1
+		final per = last.width / 100;
+		var made = 0;
+		for (i in 1...21) {
+			view.setScale(1 + i * 0.02);
+			s2d.syncOnly(0.016);
+			final now = @:privateAccess view.picture;
+			if (now != last)
+				made++;
+			// (a view's picture is made before its place in the frame is worked out: by the scale of the frame before)
+			Assert.isTrue(now.width >= Math.round(100 * per * (1 + (i - 1) * 0.02)) - 1, "never less sharp than its size asks");
+			Assert.isTrue(Math.abs(now.width * 60 - now.height * 100) <= 320, "of the view's shape: " + now.width + " by " + now.height);
+			last = now;
+		}
+		Assert.isTrue(made <= 3, "a scale that is tweened makes a picture now and then, not one a frame: " + made + " in 20 frames");
+		near(100, view.tile.width, "shown at the view's size all the while");
+		// at rest it is as large as the pixels it covers, as before
+		for (i in 0...3)
+			s2d.syncOnly(0.016);
+		last = @:privateAccess view.picture;
+		near(Math.round(100 * per * 1.4), last.width, "at rest", 1);
+		near(Math.round(60 * per * 1.4), last.height, "at rest", 1);
+		// and smaller again
+		made = 0;
+		for (i in 1...21) {
+			view.setScale(1.4 - i * 0.02);
+			s2d.syncOnly(0.016);
+			final now = @:privateAccess view.picture;
+			if (now != last)
+				made++;
+			last = now;
+		}
+		Assert.isTrue(made <= 3, "nor when it is made smaller: " + made);
+		for (i in 0...3)
+			s2d.syncOnly(0.016);
+		near(Math.round(100 * per), @:privateAccess view.picture.width, "at rest", 1);
+		view.dispose();
+
+		// a view near the largest picture it takes: the room left is less one way than the other, and the
+		// picture is of the view's shape all the same (the 3D would be drawn narrow and shown wide). On
+		// the way its picture goes from twice the pixels it covers to those pixels (twice them fits no
+		// longer), and back: that is a picture or two more, not one a frame, and never fewer pixels than
+		// the screen's
+		final zoom = s2d.viewportScaleX;
+		final wide = new bh.ui.View3D(1600, 900, s2d);
+		wide.show(builder.buildScene3D("bare"));
+		s2d.syncOnly(0.016);
+		last = @:privateAccess wide.picture;
+		Assert.equals(Math.round(3200 * zoom), last.width, "twice its pixels while that fits");
+		made = 0;
+		for (i in 1...41) {
+			wide.setScale(1 + i * 0.01);
+			s2d.syncOnly(0.016);
+			final now = @:privateAccess wide.picture;
+			if (now != last)
+				made++;
+			last = now;
+			Assert.isTrue(now.width <= wide.maxPicture && now.height <= wide.maxPicture);
+			Assert.isTrue(now.width >= Math.round(1600 * zoom * (1 + (i - 1) * 0.01)) - 1, "never under the screen's pixels: " + now.width + " at " + i);
+			Assert.isTrue(Math.abs(now.width * 900 - now.height * 1600) <= 5000, "of the view's shape: " + now.width + " by " + now.height);
+		}
+		Assert.isTrue(made <= 4, "past what fits twice over, a picture now and then still: " + made + " in 40 frames");
+		for (i in 0...3)
+			s2d.syncOnly(0.016);
+		last = @:privateAccess wide.picture;
+		near(Math.round(1600 * zoom * 1.4), last.width, "at rest past it, the pixels it covers", 1);
+		made = 0;
+		for (i in 1...41) {
+			wide.setScale(1.4 - i * 0.01);
+			s2d.syncOnly(0.016);
+			final now = @:privateAccess wide.picture;
+			if (now != last)
+				made++;
+			last = now;
+			Assert.isTrue(now.width >= Math.round(1600 * zoom * (1.4 - (i - 1) * 0.01)) - 1, "never under the screen's pixels on the way back: " + now.width + " at " + i);
+		}
+		Assert.isTrue(made <= 4, "nor on the way back: " + made);
+		for (i in 0...3)
+			s2d.syncOnly(0.016);
+		Assert.equals(Math.round(3200 * zoom), @:privateAccess wide.picture.width, "and twice its pixels again at rest");
+		wide.dispose();
+	}
+
+	@Test
+	public function testACameraStaysOverTheGroundWhenItsBlocksTiltFalls():Void {
+		final builder = builderOf("
+			#shot camera(low:bool=false) {
+				rig: orbit, distance: 6, tilt: 20, turn: 0
+				@(low => true) tilt: 0
+			}
+		");
+		final rig = builder.buildCamera3D("shot");
+		final cam = new h3d.Camera();
+		rig.tiltBy(-200);
+		rig.update(0.016, cam);
+		near(0, cam.pos.z, "dragged down to the ground");
+		rig.setParameter("low", true);
+		rig.snap();
+		rig.update(0.016, cam);
+		near(0, cam.pos.z, "the block's tilt falls: the drag that was kept does not take it under");
+		rig.setParameter("low", false);
+		rig.snap();
+		rig.update(0.016, cam);
+		near(0, cam.pos.z, "and it is where the drag left it when the tilt is back");
+
+		// a short strong shake and a long weak one: the long one goes on when the short one is over
+		rig.shake(1, 0.2);
+		rig.shake(0.3, 3);
+		for (i in 0...5)
+			rig.update(0.1, cam);
+		final off = Math.abs(cam.pos.x - rig.at.x) + Math.abs(cam.pos.y - rig.at.y) + Math.abs(cam.pos.z - rig.at.z);
+		Assert.isTrue(off > 0.001 && off <= 0.9, "the weak one is felt after the strong one: " + off);
+		for (i in 0...30)
+			rig.update(0.1, cam);
+		near(rig.at.x, cam.pos.x, "over when the longest is");
+	}
+
+	@Test
+	public function testAColourGivenAsANumberPastAnInt():Void {
+		final post = builderOf("#post programmable3d(tone:color=#FF0000) { model: box(1, 1, 1), color: $tone }").buildProgrammable3D("post");
+		// 0xFFFF0000 as a file of numbers gives it: no Int holds it as written
+		post.setParameter("tone", 4294901760.0);
+		Assert.equals(0xFFFF0000, (post.getParameter("tone") : Int), "the colour with its alpha");
+		post.setParameter("tone", 255.0);
+		Assert.equals(255, (post.getParameter("tone") : Int));
+		Assert.stringContains("not a colour", errorOf(() -> post.setParameter("tone", 1e12)));
+	}
+
+	@Test
+	public function testAnOrthoCameraHasItsViewsShapeOnItsFirstFrame():Void {
+		final builder = builderOf("
+			#flat camera() { rig: orbit, distance: 5, ortho: 10 }
+			#wide scene() {
+				camera: flat
+				ground: plane(4, 4): 0, 0, 0
+			}
+		");
+		final s2d = new h2d.Scene();
+		final view = new bh.ui.View3D(200, 50, s2d);
+		view.show(builder.buildScene3D("wide"));
+		s2d.syncOnly(0.016);
+		final seen = view.s3d.camera.orthoBounds;
+		near(10, seen.ySize, "so many units top to bottom");
+		near(40, seen.xSize, "and four times that across a view four times as wide as it is high, in its first frame");
+		view.dispose();
 	}
 
 	@Test
@@ -785,6 +1454,128 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAColourGivenFromCodeShowsInA3DThings2DArt():Void {
+		// 0x3060C0 from code has nothing in its top byte, which 2D reads as see-through: a shape of the
+		// thing shows it all the same, so its drawn texture and its pin do too
+		final source = PAINTED + "
+			#flag programmable(tone:color=#FF0000) {
+				bitmap(generated(color(4, 4, $tone))): 0, 0
+			}
+			#bearer programmable3d(team:color=#C03030) {
+				model: 'knight'
+				point head: 0, 0, 2
+				pin head: flag(tone => $team)
+			}
+			#troop scene(side:color=#C03030) {
+				lead: hero(look => marked, team => $side): 0, 0, 0
+			}
+		";
+		final builder = builderOf(source);
+		function drawnBy(hero:Programmable3D):Int {
+			return hero.model.getObjectByName("knightMesh").getMaterials()[0].texture.capturePixels().getPixel(2, 2);
+		}
+		final hero = builder.buildProgrammable3D("hero", ["look" => "marked", "team" => 0x30C060]);
+		Assert.equals(0xFF30C060, drawnBy(hero), "given as the thing is built");
+		hero.setParameter("team", 0xC06030);
+		Assert.equals(0xFFC06030, drawnBy(hero), "and set after");
+		hero.setParameter("team", 0x80C06030);
+		Assert.equals(0x80, drawnBy(hero) >>> 24, "one that says how see-through it is stays so");
+		hero.setParameter("team", 0);
+		Assert.equals(0, drawnBy(hero) >>> 24, "and 0 is nothing at all");
+		// through a scene's parameter and its line
+		final scene = builder.buildScene3D("troop", ["side" => 0x30C060]);
+		final lead = scene.programmable("lead");
+		Assert.equals(0xFF30C060, lead != null ? drawnBy(lead) : 0);
+		// a pin
+		final bearer = builder.buildProgrammable3D("bearer", ["team" => 0x30C060]);
+		function pinned():Int {
+			return BuilderTestBase.findVisibleBitmapDescendants(bearer.pinsNow()[0].object)[0].tile.getTexture().capturePixels().getPixel(0, 0);
+		}
+		Assert.equals(0xFF30C060, pinned());
+		bearer.setParameter("team", 0xC06030);
+		Assert.equals(0xFFC06030, pinned());
+		// 2D by itself reads a colour as it did: the top byte is how solid it is
+		final flag = builder.buildWithParameters("flag", ["tone" => 0x30C060]);
+		Assert.equals(0, BuilderTestBase.findVisibleBitmapDescendants(flag.object)[0].tile.getTexture().capturePixels().getPixel(0, 0) >>> 24);
+	}
+
+	@Test
+	public function testADrawnTextureIsFreedWithItsThing():Void {
+		final builder = builderOf(PAINTED);
+		final s3d = drawnScene();
+		final hero = builder.buildProgrammable3D("hero", ["look" => "marked"]);
+		final body = hero.model.getObjectByName("knightMesh").getMaterials()[0];
+		s3d.addChild(hero);
+		final first = body.texture;
+		Assert.isFalse(first.isDisposed());
+		hero.remove();
+		Assert.isTrue(first.isDisposed(), "out of its scene, the picture drawn for it is freed");
+		s3d.addChild(hero);
+		final again = body.texture;
+		Assert.isTrue(again != null && !again.isDisposed(), "back in one, it is drawn again");
+		Assert.equals(0xFF3060C0, again.capturePixels().getPixel(2, 2));
+		hero.remove();
+		Assert.isTrue(again.isDisposed());
+
+		// many made and taken away leave none behind
+		final kept:Array<h3d.mat.Texture> = [];
+		for (i in 0...20) {
+			final one = builder.buildProgrammable3D("hero", ["look" => "marked"]);
+			s3d.addChild(one);
+			kept.push(one.model.getObjectByName("knightMesh").getMaterials()[0].texture);
+			one.remove();
+		}
+		Assert.equals(0, kept.filter(t -> !t.isDisposed()).length);
+
+		// a value set while it is out of its scene draws nothing that would stay
+		final out = builder.buildProgrammable3D("hero", ["look" => "marked"]);
+		final outSkin = out.model.getObjectByName("knightMesh").getMaterials()[0];
+		s3d.addChild(out);
+		out.remove();
+		final freed = outSkin.texture;
+		out.setParameter("lined", true);
+		Assert.isTrue(outSkin.texture == freed && freed.isDisposed(), "a parameter that leaves the picture as it is");
+		out.setParameter("w", 12);
+		Assert.isTrue(outSkin.texture == freed, "and one the picture is drawn from");
+		s3d.addChild(out);
+		Assert.isFalse(outSkin.texture.isDisposed(), "drawn when it is back, with the values it has then");
+		Assert.equals(0xFF3060C0, outSkin.texture.capturePixels().getPixel(10, 2));
+		out.remove();
+		Assert.isTrue(outSkin.texture.isDisposed());
+		// a line that starts to hold after it was disposed draws nothing either
+		final gone = builder.buildProgrammable3D("hero");
+		gone.dispose();
+		gone.setParameter("look", "marked");
+		Assert.isNull(gone.model.getObjectByName("knightMesh").getMaterials()[0].texture);
+
+		// one never put in a scene: disposed by name
+		final apart = builder.buildProgrammable3D("hero", ["look" => "marked"]);
+		final held = apart.model.getObjectByName("knightMesh").getMaterials()[0].texture;
+		apart.dispose();
+		Assert.isTrue(held.isDisposed());
+
+		// a view takes its things' pictures with it, and draws them again when it is back
+		final s2d = new h2d.Scene();
+		@:privateAccess s2d.onAdd();
+		final view = new bh.ui.View3D(16, 16, s2d);
+		final shown = builder.buildProgrammable3D("hero", ["look" => "marked"]);
+		final skin = shown.model.getObjectByName("knightMesh").getMaterials()[0];
+		view.add(shown);
+		s2d.syncOnly(0.016);
+		final inView = skin.texture;
+		Assert.isFalse(inView.isDisposed());
+		view.remove();
+		Assert.isTrue(inView.isDisposed());
+		s2d.addChild(view);
+		s2d.syncOnly(0.016);
+		Assert.isFalse(skin.texture.isDisposed(), "drawn again with its view");
+		final last = skin.texture;
+		view.dispose();
+		Assert.isTrue(last.isDisposed());
+		@:privateAccess s2d.onRemove();
+	}
+
+	@Test
 	public function testAnOutlineIsASecondPass():Void {
 		final hero = builderOf(PAINTED).buildProgrammable3D("hero");
 		final body = hero.model.getObjectByName("knightMesh").getMaterials()[0];
@@ -802,6 +1593,28 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.equals(2, body.getPasses().filter(p -> p.name == "default").length, "one pass, however often the block is read");
 		hero.setParameter("lined", false);
 		Assert.equals(1, body.getPasses().filter(p -> p.name == "default").length, "gone with its line");
+	}
+
+	@Test
+	public function testAnOutlineIsOnWhatIsAttachedAfterItsLine():Void {
+		final builder = builderOf("
+			#guard programmable3d(armed:bool=false) {
+				model: 'knight'
+				point hand: 1, 0, 1
+				shader outline(color: #FFD060, size: 0.05)
+				@(armed => true) attach hand: model('barrel')
+			}
+		");
+		function lines(o:h3d.scene.Object):Int
+			return o.getMaterials()[0].getPasses().filter(p -> p.name == "default").length;
+		final guard = builder.buildProgrammable3D("guard", ["armed" => true]);
+		Assert.equals(2, lines(guard.attachments("hand")[0]), "outlined when built, its line coming after the shader's");
+		Assert.equals(2, lines(guard.model));
+		guard.setParameter("armed", false);
+		guard.setParameter("armed", true);
+		Assert.equals(2, lines(guard.attachments("hand")[0]), "and when its line holds again");
+		Assert.equals(2, lines(guard.model), "one outline, however often the block is read");
+		near(0.05, guard.shaderInput("outline", "size"));
 	}
 
 	@Test
@@ -827,7 +1640,7 @@ class Scene3DTest extends BuilderTestBase {
 			model: 'knight'
 			point head: 0, 0, 2
 			pin head: bar(value => $hp), offset: -10, 4
-			@(named => true) pin head: bar(value => 7), near: 5
+			@(named => true) pin head: bar(value => 7), fullSizeAt: 5
 		}
 		#squad programmable3d() {
 			model: 'knight'
@@ -869,7 +1682,7 @@ class Scene3DTest extends BuilderTestBase {
 		layer.refresh();
 		final tag = knight.pinsNow()[1];
 		Assert.isTrue(layer == tag.object.parent);
-		near(0.5, tag.object.scaleX, "near: its own size at that distance, smaller farther");
+		near(0.5, tag.object.scaleX, "fullSizeAt: its own size at that distance, smaller farther");
 		cam.pos.set(1, 0, 2);
 		layer.refresh();
 		near(2, tag.object.scaleX, "and larger nearer, up to twice");
@@ -898,6 +1711,64 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testPinsAreDrawnNearestOnTop():Void {
+		final builder = builderOf(PINNED);
+		final s3d = new h3d.scene.Scene();
+		final cam = s3d.camera;
+		cam.up.set(0, 0, 1);
+		cam.pos.set(10, 0, 2);
+		cam.target.set(0, 0, 2);
+		cam.screenRatio = 2;
+		final layer = new bh.ui.Pins3D(cam, 200, 100);
+		final a = builder.buildProgrammable3D("knight");
+		final b = builder.buildProgrammable3D("knight");
+		final c = builder.buildProgrammable3D("knight");
+		for (t in [a, b, c]) {
+			s3d.addChild(t);
+			layer.addThing(t);
+		}
+		// added a, b, c; a is the nearest to the camera and c the farthest
+		a.setPosition(4, 0, 0);
+		b.setPosition(0, 1, 0);
+		c.setPosition(-5, -1, 0);
+		layer.refresh();
+		final pa = a.pinsNow()[0].object, pb = b.pinsNow()[0].object, pc = c.pinsNow()[0].object;
+		function order():String
+			return [for (i in 0...layer.numChildren) layer.getChildAt(i) == pa ? "a" : layer.getChildAt(i) == pb ? "b" : layer.getChildAt(i) == pc ? "c" : "?"].join("");
+		Assert.equals("cba", order(), "the farthest is drawn first and the nearest last, over the others");
+		// they move: c comes to the front
+		c.setPosition(8, 0, 0);
+		layer.refresh();
+		Assert.equals("bac", order());
+		// the camera goes round to the other side
+		c.setPosition(-5, -1, 0);
+		cam.pos.set(-10, 0, 2);
+		layer.refresh();
+		Assert.equals("abc", order(), "by where the camera is now");
+		// two as far as each other keep the order they were added in
+		cam.pos.set(10, 0, 2);
+		a.setPosition(0, -1, 0);
+		layer.refresh();
+		Assert.equals("cab", order());
+		// one whose point is behind the camera is hidden, and the rest are in order
+		a.setPosition(20, 0, 0);
+		layer.refresh();
+		Assert.isFalse(pa.visible);
+		Assert.isTrue(order().indexOf("c") < order().indexOf("b"));
+		// nothing is made a frame: the lists the layer and a thing keep are the same ones
+		final kept = @:privateAccess layer.found;
+		final listed = @:privateAccess a.pinsListed;
+		Assert.notNull(listed);
+		layer.refresh();
+		Assert.isTrue(kept == @:privateAccess layer.found);
+		Assert.isTrue(listed == @:privateAccess a.pinsListed, "a thing lists its pins once, until a pin line starts or stops holding");
+		a.setParameter("named", true);
+		Assert.equals(2, a.pinsNow().length);
+		a.setParameter("named", false);
+		Assert.equals(1, a.pinsNow().length);
+	}
+
+	@Test
 	public function testPinsOfWhatIsAttachedAndOfASceneInAView():Void {
 		final builder = builderOf(PINNED + "
 			#field scene() { knight(hp => 10): 0, 0, 0 }
@@ -914,6 +1785,34 @@ class Scene3DTest extends BuilderTestBase {
 		view.add(squad);
 		view.pins.refresh();
 		Assert.equals(2, view.pins.numChildren, "and of the things added to it");
+		// taken out of the scene to be used again (a pool's), its pin is hidden and kept; put back, it is shown
+		final kept = squad.pinsNow()[0].object;
+		Assert.isTrue(kept.visible);
+		squad.remove();
+		view.pins.refresh();
+		Assert.isFalse(kept.visible, "a thing out of its scene shows no pin");
+		view.s3d.addChild(squad);
+		view.pins.refresh();
+		Assert.isTrue(kept.visible && kept.parent == view.pins, "put back, its pin is there again with nothing said to the layer");
+		Assert.equals(2, view.pins.numChildren);
+		// removeThing is the other half of add
+		view.removeThing(squad);
+		view.pins.refresh();
+		Assert.isNull(squad.parent);
+		Assert.equals(1, view.pins.numChildren);
+		// one given to the layer before it is in a scene waits
+		final early = builder.buildProgrammable3D("knight");
+		view.pins.addThing(early);
+		view.pins.refresh();
+		Assert.equals(1, @:privateAccess view.pins.things.length);
+		view.s3d.addChild(early);
+		view.pins.refresh();
+		Assert.equals(2, view.pins.numChildren);
+		view.removeThing(early);
+		view.pins.refresh();
+		Assert.isNull(early.parent);
+		Assert.equals(1, view.pins.numChildren);
+		Assert.equals(0, @:privateAccess view.pins.things.length);
 		view.dispose();
 
 		Assert.stringContains("no point \"hat\"", parseError("#a programmable3d() { model: 'a' pin hat: bar() }"));
@@ -946,7 +1845,7 @@ class Scene3DTest extends BuilderTestBase {
 			point tip: 1, 0, 2
 			@(hit => true) particles hand: sparks
 			@(swing => true) trail tip: duration: 0.4, width: 0.3, color: #FFE080, blend: add
-			@(swing => true) beam hand: tip, width: 3, color: #FF4040
+			@(swing => true) beam hand: tip, pixelWidth: 3, color: #FF4040
 		}
 	";
 
@@ -992,6 +1891,21 @@ class Scene3DTest extends BuilderTestBase {
 		sparks.restart();
 		sparks.advance(0.001);
 		Assert.equals(10, sparks.alive, "begun again");
+	}
+
+	@Test
+	public function testAPieceFadesToAColourThatIsNotThere():Void {
+		final builder = builderOf("
+			#fade particles3d { count: 4, loop: no, maxLife: 1, speed: 0, emit: cone(0), emitSync: 1, fadeIn: 0, fadeOut: 1, colorStops: 0.0 #FFFFFF, 1.0 transparent }
+		");
+		final fade = builder.buildParticles3D("fade");
+		fade.advance(0.001);
+		final first = pieces(fade)[0];
+		near(1, first.a, "whole at first", 0.01);
+		fade.advance(0.5);
+		near(0.5, first.a, "half way to a colour that is not there", 0.02);
+		fade.advance(0.45);
+		Assert.isTrue(first.a < 0.1, "and nearly gone at its end: " + first.a);
 	}
 
 	@Test
@@ -1046,7 +1960,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.equals(h3d.mat.BlendMode.Add, trail.material.blendMode);
 		final beam = knight.findAll(o -> Std.downcast(o, Beam3D))[0];
 		Assert.notNull(beam, "a line between two points");
-		near(3, beam.width);
+		near(3, beam.pixelWidth);
 		Assert.equals(0xFF4040, beam.color);
 
 		knight.setParameter("hit", false);
@@ -1057,6 +1971,127 @@ class Scene3DTest extends BuilderTestBase {
 		knight.setParameter("swing", false);
 		Assert.isNull(trail.parent);
 		Assert.isNull(beam.parent);
+	}
+
+	@Test
+	public function testParticlesAndATrailRunOutWhenTheirLineHoldsNoMore():Void {
+		final builder = builderOf("
+			#smoke particles3d {
+				count: 10, maxLife: 1, speed: 1, emit: sphere(0.1), relative: yes
+			}
+			#torch programmable3d(lit:bool=false, swing:bool=false) {
+				model: box(1, 1, 1)
+				point top: 0, 0, 1
+				@(lit => true) particles top: smoke
+				@(swing => true) trail top: duration: 0.4, width: 0.3
+			}
+		");
+		final scene = new h3d.scene.Scene();
+		// (as a scene that has been drawn: Heaps tells a thing it left its scene only then)
+		@:privateAccess scene.onAdd();
+		final torch = builder.buildProgrammable3D("torch");
+		scene.addChild(torch);
+		final top = torch.point("top");
+		function trailsOn(o:h3d.scene.Object):Array<h3d.scene.Trail> {
+			return o.findAll(t -> Std.downcast(t, h3d.scene.Trail));
+		}
+
+		// the pieces of a line that holds no more
+		torch.setParameter("lit", true);
+		final first = torch.particlesOn("top")[0];
+		for (i in 0...20)
+			scene.syncOnly(0.1);
+		final inAir = first.alive;
+		Assert.isTrue(inAir > 2, "pieces in the air: " + inAir);
+		torch.setParameter("lit", false);
+		Assert.equals(0, torch.particlesOn("top").length, "its line holds no more");
+		Assert.equals(top, first.parent, "the pieces in the air stay on their point");
+		Assert.equals(inAir, first.alive, "none is taken away");
+		var last = first.alive, grew = false;
+		for (i in 0...2) {
+			scene.syncOnly(0.05);
+			if (first.alive > last)
+				grew = true;
+			last = first.alive;
+		}
+		Assert.isFalse(grew, "no new one is made");
+		Assert.isTrue(first.alive > 0, "some still in the air a tenth of a second on: " + first.alive);
+		// the line holds again before they are out: a new one from nothing, beside them
+		torch.setParameter("lit", true);
+		final second = torch.particlesOn("top")[0];
+		Assert.isTrue(second != first, "a line that holds again begins again");
+		Assert.equals(0, second.alive, "from nothing");
+		Assert.equals(top, first.parent, "beside the ones still in the air");
+		for (i in 0...15)
+			scene.syncOnly(0.1);
+		Assert.equals(0, first.alive);
+		Assert.isNull(first.parent, "taken away when the last has ended");
+		Assert.equals(top, second.parent);
+		Assert.isTrue(second.alive > 0);
+		// one line has one set running out: an older one goes when the next starts
+		torch.setParameter("lit", false);
+		torch.setParameter("lit", true);
+		final third = torch.particlesOn("top")[0];
+		for (i in 0...5)
+			scene.syncOnly(0.1);
+		torch.setParameter("lit", false);
+		Assert.isNull(second.parent, "the older of two goes at once");
+		Assert.equals(top, third.parent);
+
+		// a trail
+		torch.setParameter("swing", true);
+		final trail = trailsOn(top)[0];
+		for (i in 0...5) {
+			torch.x += 1;
+			scene.syncOnly(0.05);
+		}
+		torch.setParameter("swing", false);
+		Assert.equals(0, trailsOn(top).length, "its line holds no more");
+		Assert.equals(scene, trail.getScene(), "the ribbon is left to run out");
+		final at = trail.getAbsPos().tx;
+		near(5, at, "where its point was");
+		torch.x += 10;
+		scene.syncOnly(0.05);
+		// (what holds it is asked: Heaps' trail writes over its own place while it works its ribbon out)
+		near(at, trail.parent.getAbsPos().tx, "and it grows no more: it stays there as its thing goes on");
+		Assert.isFalse(trail.parent == top);
+		torch.setParameter("swing", true);
+		final again = trailsOn(top)[0];
+		Assert.isTrue(again != null && again != trail, "a line that holds again has a ribbon of its own");
+		Assert.equals(0, @:privateAccess again.points.length, "begun from nothing");
+		for (i in 0...10)
+			scene.syncOnly(0.05);
+		Assert.isNull(trail.getScene(), "gone when its time is over");
+		Assert.equals(1, trailsOn(scene).length, "one ribbon in the scene: the one whose line holds");
+		Assert.equals(top, again.parent);
+
+		// what is running out goes with a thing that leaves its scene
+		torch.setParameter("lit", true);
+		final lastSet = torch.particlesOn("top")[0];
+		for (i in 0...5)
+			scene.syncOnly(0.1);
+		torch.setParameter("lit", false);
+		torch.setParameter("swing", false);
+		Assert.equals(top, lastSet.parent);
+		Assert.equals(scene, again.getScene(), "a ribbon and pieces running out");
+		torch.remove();
+		Assert.isNull(lastSet.parent, "the pieces go with the thing");
+		Assert.isNull(again.getScene(), "and the ribbon left under the scene");
+		Assert.equals(0, trailsOn(scene).length);
+		scene.addChild(torch);
+		torch.setParameter("swing", true);
+		final again = trailsOn(top)[0];
+
+		// a thing that is in no scene has nothing to run out for
+		torch.remove();
+		final loose = torch.particlesOn("top").length;
+		torch.setParameter("lit", true);
+		final fourth = torch.particlesOn("top")[0];
+		torch.setParameter("lit", false);
+		Assert.isNull(fourth.parent, "out of a scene they are taken away at once");
+		torch.setParameter("swing", false);
+		Assert.isNull(again.parent);
+		Assert.equals(0, loose);
 	}
 
 	@Test
@@ -1130,6 +2165,8 @@ class Scene3DTest extends BuilderTestBase {
 			two: crate(): 0, 4, 0
 		}
 	";
+
+	// ---- a hot reload ----
 
 	/** A scene as one that has been drawn: what is in it knows it is in a scene. */
 	static function drawnScene():h3d.scene.Scene {
@@ -1418,14 +2455,51 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testABeamIsLaidInTheFrameItsEndsAreSet():Void {
+		final source = "
+			#ray programmable3d() {
+				model: box(1, 1, 1)
+				point a: 0, 0, 0
+				point b: 4, 0, 0
+				beam a: b, pixelWidth: 10, texture: 'beam.png', scroll: 0.5
+			}
+		";
+		final ray = builderOf(source).buildProgrammable3D("ray");
+		final s3d = drawnScene();
+		s3d.addChild(ray);
+		final camera = s3d.camera;
+		camera.pos.set(2, -10, 0);
+		camera.target.set(2, 0, 0);
+		camera.update();
+		final beam:Beam3D = cast ray.getObjectByName("beam");
+		final picture = beam.ribbon;
+		@:privateAccess ray.syncRec(s3d.ctx);
+		Assert.isTrue(picture.visible, "there on its first frame");
+		near(4, picture.getAbsPos()._11, "from end to end");
+		// an end moves: the picture is there in that frame, and moved on once
+		ray.point("b").setPosition(8, 0, 0);
+		s3d.setElapsedTime(1);
+		@:privateAccess s3d.ctx.frame++;
+		@:privateAccess ray.syncRec(s3d.ctx);
+		near(8, picture.getAbsPos()._11, "not a frame behind");
+		near(0.5, beam.moved, "its picture moved on by one frame's time");
+		ray.remove();
+
+		// a beam's picture is a file the block needs
+		final needs = bh.multianim.ManimNeeds.ManimNeedsTools.needsOf(bh.multianim.MacroManimParser.parseFile("version: 1.0\n"
+			+ StringTools.replace(source, "'", '"'), "test", null));
+		Assert.isTrue(needs.tiles.indexOf("beam.png") >= 0, "listed among its files: " + needs.tiles);
+	}
+
+	@Test
 	public function testAPictureAlongABeam():Void {
 		final builder = builderOf("
 			#ray programmable3d(lit:bool=true, rate:float=0.5) {
 				model: box(1, 1, 1)
 				point a: 0, 0, 0
 				point b: 4, 0, 0
-				@(lit => true) beam a: b, width: 10, texture: 'beam.png', every: 2, scroll: $rate, color: #FF8040, alpha: 0.5, blend: add
-				@(lit => false) beam a: b, width: 3, near: 5
+				@(lit => true) beam a: b, pixelWidth: 10, texture: 'beam.png', every: 2, scroll: $rate, color: #FF8040, alpha: 0.5, blend: add
+				@(lit => false) beam a: b, pixelWidth: 3, fullSizeAt: 5
 			}
 		");
 		final ray = builder.buildProgrammable3D("ray");
@@ -1474,7 +2548,7 @@ class Scene3DTest extends BuilderTestBase {
 		final plain:Beam3D = cast ray.getObjectByName("beam");
 		Assert.isTrue(plain != beam && beam.parent == null);
 		Assert.isNull(plain.ribbon);
-		near(5, plain.near);
+		near(5, plain.fullSizeAt);
 		camera.pos.set(2, -10, 0);
 		camera.update();
 		@:privateAccess ray.syncRec(s3d.ctx);
@@ -1488,5 +2562,480 @@ class Scene3DTest extends BuilderTestBase {
 			errorOf(() -> builderOf("#a programmable3d() { model: 'knight' point h: 0, 0, 0 point t: 1, 0, 0 beam h: t, texture: 'piece.png' }").buildProgrammable3D("a")));
 		Assert.stringContains("is not a number of times",
 			errorOf(() -> builderOf("#a programmable3d() { model: 'knight' point h: 0, 0, 0 point t: 1, 0, 0 beam h: t, texture: 'beam.png', repeat: 0 }").buildProgrammable3D("a")));
+	}
+
+	/** The pictures a view's scene keeps for what it draws on the way (its shadow's maps) that are still held. */
+	static function keptBy(view:bh.ui.View3D):Int {
+		var held = 0;
+		for (t in @:privateAccess view.s3d.ctx.textures.cache)
+			if (t != null && @:privateAccess t.t != null)
+				held++;
+		return held;
+	}
+
+	static inline final PICK = "
+		#shot camera() {
+			rig: orbit, target: 0, 0, 0, distance: 10, tilt: 0, turn: 0, fov: 50
+		}
+		#ball programmable3d(status:[normal, hover, pressed]=normal, extra:bool=false) {
+			model: box(1, 1, 1)
+			interactive(sphere(1), 'ball', autoStatus => 'status')
+			@(extra => true) interactive(sphere(0.2), 'dot'): 0, 0, 3
+		}
+		#cube programmable3d() {
+			model: box(1, 1, 1)
+			interactive(sphere(1), 'cube')
+		}
+		#plain programmable3d() {
+			model: box(1, 1, 1)
+		}
+		#pick scene(which:[ball, cube]=ball) {
+			camera: shot
+			@(which => ball) hero: ball(): 0, 0, 0
+			@(which => cube) hero: cube(): 0, 0, 0
+			prop: plain(): 0, 3, 0
+		}
+		#page programmable(open:bool=true) {
+			@(open => true) #backdrop view3d('pick', width: 200, height: 100): 0, 0
+			interactive(20, 10, 'close'): 180, 90
+		}
+		#card programmable() {
+			#face model3d(cube(), size: 40): 50, 50
+		}
+	";
+
+	/** The wrappers of a screen that wrap this object: one, or it would get every event twice. */
+	static function wrappersOf(screen:bh.test.UITestHarness.UITestScreen, object:bh.base.MAObject):Int {
+		var n = 0;
+		for (w in @:privateAccess screen.interactiveWrappers)
+			if (w.interactive == object)
+				n++;
+		return n;
+	}
+
+	@Test
+	public function testAScreenGetsAViewsInteractivesWithItsResult():Void {
+		final builder = builderOf(PICK);
+		final built = builder.buildWithParameters("page", new Map(), null, null, true);
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		screen.getSceneRoot().addChild(built.object);
+		screen.addInteractives(built, "menu");
+		Assert.notNull(screen.getInteractive("menu.close"));
+		Assert.notNull(screen.getInteractive("menu.ball"), "what the view's scene shows takes the pointer with the rest of the screen: nobody registers it by hand");
+
+		final view = built.getView3D("backdrop");
+		final scene = view.scene;
+		view.s3d.camera.screenRatio = 2;
+		scene.update(0, view.s3d.camera);
+		view.s3d.camera.update();
+		view.pointer.refresh();
+		final controller = screen.getController();
+		function wrap(kind:hxd.Event.EventKind, x:Float, y:Float):bh.ui.controllers.UIController.EventWrapper {
+			return {sourceEvent: new hxd.Event(kind), mousePoint: new h2d.col.Point(x, y), scene: null, pointer: bh.ui.controllers.UIController.Pointer.mouse};
+		}
+		function move(x:Float, y:Float) controller.handleMove(new h2d.col.Point(x, y), wrap(EMove, x, y));
+		function events():Array<String> {
+			final out:Array<String> = [];
+			for (e in screen.recordedEvents) {
+				switch e.event {
+					case UIInteractiveEvent(inner, id, _, _): out.push(Type.enumConstructor(inner) + " " + id);
+					default:
+				}
+			}
+			screen.clearEvents();
+			return out;
+		}
+		move(100, 50);
+		Assert.same(["UIEntering menu.ball"], events());
+		final ball = scene.programmable("hero");
+		Assert.equals("hover", ball.getParameter("status"), "autoStatus sets the thing's own parameter, not the screen's programmable's");
+		move(2, 2);
+		Assert.equals("normal", ball.getParameter("status"));
+		events();
+
+		// a line of the thing that starts to hold
+		ball.setParameter("extra", true);
+		Assert.notNull(screen.getInteractive("menu.dot"), "a line that starts to hold is the screen's at once");
+		ball.setParameter("extra", false);
+		Assert.isNull(screen.getInteractive("menu.dot"));
+
+		// the scene swaps the thing: the screen has the one shown now
+		scene.setParameter("which", "cube");
+		Assert.isNull(screen.getInteractive("menu.ball"), "a thing the scene shows no more is not the screen's");
+		Assert.notNull(screen.getInteractive("menu.cube"), "and the one in its place is");
+		scene.setParameter("which", "ball");
+		Assert.notNull(screen.getInteractive("menu.ball"));
+		Assert.isNull(screen.getInteractive("menu.cube"));
+		final again = scene.programmable("hero");
+		view.pointer.refresh();
+		move(100, 50);
+		Assert.equals("hover", again.getParameter("status"), "the thing made again is the one that is driven");
+		move(2, 2);
+
+		// code that registers a thing by hand, as before the view did: it is not the screen's twice
+		final byHand = view.pointer.addThing(again);
+		screen.addInteractives(byHand, "hand");
+		final object = byHand.getInteractives()[0];
+		Assert.equals(1, wrappersOf(screen, object), "one wrapper for it");
+		Assert.notNull(screen.getInteractive("hand.ball"));
+		Assert.isNull(screen.getInteractive("menu.ball"), "under the name it was given by hand, and not with the result too");
+
+		// the view hidden by its line: its things are not the screen's
+		scene.setParameter("which", "cube");
+		Assert.notNull(screen.getInteractive("menu.cube"));
+		built.setParameter("open", false);
+		Assert.isNull(screen.getInteractive("menu.cube"), "a view that is not shown gives nothing");
+		Assert.notNull(screen.getInteractive("menu.close"));
+		built.setParameter("open", true);
+		Assert.notNull(screen.getInteractive("menu.cube"));
+
+		// a model3d of a programmable3d: its lines too
+		final card = builder.buildWithParameters("card", new Map(), null, null, true);
+		screen.getSceneRoot().addChild(card.object);
+		screen.addInteractives(card, "card");
+		Assert.notNull(screen.getInteractive("card.cube"), "a model3d's thing takes the pointer with its result");
+	}
+
+	@Test
+	public function testAViewMadeInCodeIsGivenToAScreenItself():Void {
+		final builder = builderOf(PICK);
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		final view = new bh.ui.View3D(200, 100, screen.getSceneRoot());
+		Assert.equals(0, view.getInteractives().length);
+		screen.addInteractives(view, "v");
+		// a scene shown after: the screen is told
+		final scene = builder.buildScene3D("pick");
+		view.show(scene);
+		Assert.notNull(screen.getInteractive("v.ball"), "its scene's things");
+		Assert.equals(1, view.getInteractives().length, "a thing with no interactive line gives none");
+		// a thing of the game's own
+		final cube = builder.buildProgrammable3D("cube");
+		view.add(cube);
+		Assert.notNull(screen.getInteractive("v.cube"), "and the things added to it");
+		view.removeThing(cube);
+		Assert.isNull(screen.getInteractive("v.cube"));
+		view.show(null);
+		Assert.isNull(screen.getInteractive("v.ball"));
+		// its parameters are its scene's
+		view.show(scene);
+		Assert.isTrue(view.hasParameter("which"));
+		Assert.isFalse(view.hasParameter("nothing"));
+		view.setParameter("which", "cube");
+		Assert.notNull(screen.getInteractive("v.cube"));
+		view.dispose();
+	}
+
+	static inline final NESTED = "
+		#shot camera() {
+			rig: orbit, target: 0, 0, 0, distance: 10, tilt: 0, turn: 0, fov: 50
+		}
+		#ball programmable3d(extra:bool=false) {
+			model: box(1, 1, 1)
+			interactive(sphere(1), 'ball')
+			@(extra => true) interactive(sphere(0.2), 'dot'): 0, 0, 3
+		}
+		#pick scene(two:bool=false) {
+			camera: shot
+			hero: ball(): 0, 0, 0
+			@(two => true) other: ball(extra => true): 3, 0, 0
+		}
+		#inner programmable() {
+			#v view3d('pick', width: 100, height: 100): 0, 0
+		}
+		#viaStatic programmable() {
+			staticRef(inner): 0, 0
+		}
+		#viaDynamic programmable() {
+			dynamicRef(viaStatic): 0, 0
+		}
+		#viaSwitch programmable(m:[x, y]=x) {
+			@switch(m) {
+				x: #v view3d('pick', width: 100, height: 100): 0, 0;
+				y: point: 0, 0;
+			}
+		}
+		#viaRepeat programmable(n:int=1) {
+			repeatable($i, step($n, dx: 100)) {
+				view3d('pick', width: 100, height: 100): 0, 0
+			}
+		}
+	";
+
+	static function viewsUnder(o:h2d.Object, ?out:Array<bh.ui.View3D>):Array<bh.ui.View3D> {
+		final found = out != null ? out : [];
+		final view = Std.downcast(o, bh.ui.View3D);
+		if (view != null)
+			found.push(view);
+		for (i in 0...o.numChildren)
+			viewsUnder(o.getChildAt(i), found);
+		return found;
+	}
+
+	@Test
+	public function testAViewInsideARefAnArmOrARepeatTellsItsScreen():Void {
+		final builder = builderOf(NESTED);
+		for (name in ["inner", "viaStatic", "viaDynamic", "viaSwitch", "viaRepeat"]) {
+			final built = builder.buildWithParameters(name, new Map(), null, null, true);
+			final screen = new bh.test.UITestHarness.UITestScreen();
+			screen.getSceneRoot().addChild(built.object);
+			screen.addInteractives(built, "menu");
+			var told = 0;
+			built.addRebuildListener(() -> told++);
+			Assert.notNull(screen.getInteractive("menu.ball"), name + ": the view's thing is the screen's");
+			var view = viewsUnder(built.object)[0];
+
+			// a line of the thing that starts to hold
+			view.scene.programmable("hero").setParameter("extra", true);
+			Assert.equals(1, told, name + ": the result's listeners are told once");
+			Assert.notNull(screen.getInteractive("menu.dot"), name + ": a line that starts to hold is the screen's at once");
+			view.scene.programmable("hero").setParameter("extra", false);
+			Assert.equals(2, told, name);
+			Assert.isNull(screen.getInteractive("menu.dot"), name + ": and gone when it holds no more");
+
+			// the scene shows a second thing
+			view.scene.setParameter("two", true);
+			Assert.equals(3, told, name + ": told of a thing the scene starts to show");
+			Assert.notNull(screen.getInteractive("menu.dot"), name);
+			view.scene.setParameter("two", false);
+			Assert.isNull(screen.getInteractive("menu.dot"), name);
+
+			if (name == "viaSwitch") {
+				// the arm away and back: the view made again tells as the first did
+				built.setParameter("m", "y");
+				Assert.isNull(screen.getInteractive("menu.ball"), "the arm away takes the view's things with it");
+				built.setParameter("m", "x");
+				Assert.notNull(screen.getInteractive("menu.ball"));
+				view = viewsUnder(built.object)[0];
+				told = 0;
+				view.scene.programmable("hero").setParameter("extra", true);
+				Assert.equals(1, told, "the view of an arm built again tells too");
+				Assert.notNull(screen.getInteractive("menu.dot"));
+			}
+			if (name == "viaRepeat") {
+				// one more turn of the repeat: its view tells as the first does
+				built.setParameter("n", 2);
+				final views = viewsUnder(built.object);
+				Assert.equals(2, views.length);
+				told = 0;
+				views[1].scene.programmable("hero").setParameter("extra", true);
+				Assert.equals(1, told, "the view of a repeat built again tells too");
+				Assert.notNull(screen.getInteractive("menu.dot"));
+			}
+			built.object.remove();
+		}
+	}
+
+	@Test
+	public function testCopiesOfAThingThatShareAnIdAreWarnedOf():Void {
+		final builder = builderOf("
+			#shot camera() {
+				rig: orbit, target: 0, 0, 0, distance: 10, tilt: 0, turn: 0, fov: 50
+			}
+			#lever programmable3d(status:[normal, hover, pressed]=normal) {
+				model: box(1, 1, 1)
+				interactive(bounds, 'base', autoStatus => 'status')
+				interactive(sphere(0.2), 'base', autoStatus => 'status'): 0, 0, 1
+			}
+			#named programmable3d(id:string='x', status:[normal, hover, pressed]=normal) {
+				model: box(1, 1, 1)
+				interactive(bounds, $id, autoStatus => 'status')
+			}
+			#levers scene(two:bool=false) {
+				camera: shot
+				a: lever(): 0, -2, 0
+				@(two => true) b: lever(): 0, 2, 0
+			}
+			#apart scene() {
+				camera: shot
+				a: named(id => 'a'): 0, -2, 0
+				b: named(id => 'b'): 0, 2, 0
+			}
+			#page programmable() {
+				#v view3d('levers', width: 200, height: 100): 0, 0
+			}
+			#apartPage programmable() {
+				#v view3d('apart', width: 200, height: 100): 0, 0
+			}
+		");
+		function warningsOf(fn:Void -> Void):Array<String> {
+			final said:Array<String> = [];
+			final before = bh.ui.UIRichInteractiveHelper.warn;
+			bh.ui.UIRichInteractiveHelper.warn = message -> said.push(message);
+			try {
+				fn();
+			} catch (e:Dynamic) {
+				bh.ui.UIRichInteractiveHelper.warn = before;
+				throw e;
+			}
+			bh.ui.UIRichInteractiveHelper.warn = before;
+			return said;
+		}
+		final built = builder.buildWithParameters("page", new Map(), null, null, true);
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		screen.getSceneRoot().addChild(built.object);
+		var said = warningsOf(() -> screen.addInteractives(built, "menu"));
+		Assert.equals(0, said.length, "two shapes of one thing with one id are that thing's: " + said.join(" | "));
+		final view = built.getView3D("v");
+		final a = view.scene.programmable("a");
+		// its second copy appears
+		said = warningsOf(() -> view.scene.setParameter("two", true));
+		Assert.equals(1, said.length, "a second copy with the same id is warned of");
+		if (said.length > 0)
+			Assert.isTrue(said[0].indexOf("menu.base") >= 0, said[0]);
+		final helper = screen.getAutoInteractiveHelper();
+		Assert.notNull(helper);
+		if (helper != null) {
+			final bound = Std.downcast(helper.getSource("menu.base"), bh.ui.UIInteractives3D.UIInteractives3DSource);
+			Assert.notNull(bound);
+			if (bound != null)
+				Assert.equals(a, bound.thing, "the first copy keeps the binding");
+		}
+		said = warningsOf(() -> {
+			view.scene.setParameter("two", false);
+			view.scene.setParameter("two", true);
+		});
+		Assert.equals(0, said.length, "once for an id");
+
+		// the id from a parameter: each copy its own
+		final apart = builder.buildWithParameters("apartPage", new Map(), null, null, true);
+		final apartScreen = new bh.test.UITestHarness.UITestScreen();
+		apartScreen.getSceneRoot().addChild(apart.object);
+		said = warningsOf(() -> apartScreen.addInteractives(apart, "menu"));
+		Assert.equals(0, said.length, said.join(" | "));
+		Assert.notNull(apartScreen.getInteractive("menu.a"));
+		Assert.notNull(apartScreen.getInteractive("menu.b"));
+	}
+
+	@Test
+	public function testAViewIsAWorldApartFromTheGames():Void {
+		final builder = builderOf("
+			#unit programmable3d() {
+				model: box(1, 1, 1)
+				point shadow: ground, 1, 0, 0.5
+			}
+			#stand scene() {
+				hero: unit(): 0, 0, 0
+			}
+		");
+		Programmable3D.worldGround = (x, y, normal) -> 5;
+		// in the game's own scene: on the game's ground
+		final s3d = new h3d.scene.Scene();
+		final unit = builder.buildProgrammable3D("unit");
+		s3d.addChild(unit);
+		unit.layOnGround();
+		near(5.5, unit.point("shadow").getAbsPos().tz);
+		// a portrait in a view is not: nobody asked for the game's hills under it
+		final s2d = new h2d.Scene();
+		final view = new bh.ui.View3D(32, 32, s2d);
+		final portrait = builder.buildProgrammable3D("unit");
+		view.add(portrait);
+		portrait.layOnGround();
+		near(0.5, portrait.point("shadow").getAbsPos().tz, "where it is written: a view's things are not on the game's ground");
+		// a view's own ground, when it is given one
+		view.ground = (x, y, normal) -> 2;
+		portrait.layOnGround();
+		near(2.5, portrait.point("shadow").getAbsPos().tz, "on the view's ground");
+		// a scene shown in it: the view's, then its own over that, then a thing's own over both
+		final stand = builder.buildScene3D("stand");
+		view.show(stand);
+		final hero = stand.programmable("hero");
+		hero.layOnGround();
+		near(2.5, hero.point("shadow").getAbsPos().tz, "a scene's things are on its view's ground");
+		stand.ground = (x, y, normal) -> 3;
+		hero.layOnGround();
+		near(3.5, hero.point("shadow").getAbsPos().tz, "on the scene's own when it has one");
+		portrait.layOnGround();
+		near(2.5, portrait.point("shadow").getAbsPos().tz, "which is its things' alone");
+		hero.ground = (x, y, normal) -> 9;
+		hero.layOnGround();
+		near(9.5, hero.point("shadow").getAbsPos().tz, "a thing's own ground is over them all");
+		hero.ground = null;
+		stand.ground = null;
+		view.ground = null;
+		hero.layOnGround();
+		near(0.5, hero.point("shadow").getAbsPos().tz, "with none given, a view's scene has no ground");
+		// the game's ground for a view that asks for it
+		view.ground = Programmable3D.worldGround;
+		hero.layOnGround();
+		near(5.5, hero.point("shadow").getAbsPos().tz);
+
+		// a scene in the game's own scene: the game's ground, or the scene's
+		final yard = builder.buildScene3D("stand");
+		yard.addTo(s3d);
+		final guard = yard.programmable("hero");
+		guard.layOnGround();
+		near(5.5, guard.point("shadow").getAbsPos().tz, "a scene in the game's world is on the game's ground");
+		yard.ground = (x, y, normal) -> 1;
+		guard.layOnGround();
+		near(1.5, guard.point("shadow").getAbsPos().tz);
+		unit.layOnGround();
+		near(5.5, unit.point("shadow").getAbsPos().tz, "the scene's ground is not the game's other things'");
+		Programmable3D.worldGround = null;
+		view.dispose();
+	}
+
+	@Test
+	public function testAViewOutOfItsScreenKeepsNoShadowMaps():Void {
+		final builder = builderOf(SET);
+		final s2d = new h2d.Scene();
+		final view = new bh.ui.View3D(64, 48, s2d);
+		// its look has `shadows: 2048`
+		view.show(builder.buildScene3D("menu"));
+		s2d.syncOnly(0.016);
+		final maps = @:privateAccess view.s3d.ctx.textures.cache.copy();
+		Assert.isTrue(keptBy(view) > 0, "its shadow is drawn into maps of the view's own");
+		view.remove();
+		var left = 0;
+		for (t in maps)
+			if (t != null && @:privateAccess t.t != null)
+				left++;
+		Assert.equals(0, left, "out of its screen, a view holds none of them: a screen of views that is gone would keep them all");
+		Assert.equals(0, keptBy(view));
+		// and back in its screen it is drawn as before
+		s2d.addChild(view);
+		s2d.syncOnly(0.016);
+		Assert.isTrue(keptBy(view) > 0, "made again when the view is back");
+		view.dispose();
+	}
+
+	@Test
+	public function testAViewsPictureIsNeverUnderTheScreensPixels():Void {
+		final builder = builderOf(SET);
+		final s2d = new h2d.Scene();
+		final view = new bh.ui.View3D(1280, 720, s2d);
+		view.show(builder.buildScene3D("bare"));
+		// the screen's own pixels for one of the 2D scene's
+		final zoom = s2d.viewportScaleX;
+		inline function rested():h3d.mat.Texture {
+			for (i in 0...3)
+				s2d.syncOnly(0.016);
+			return @:privateAccess view.picture;
+		}
+		function sized(scale:Float, times:Float, what:String):Void {
+			view.setScale(scale / zoom);
+			final p = rested();
+			Assert.equals(Math.round(1280 * times), p.width, what + ": " + p.width + " by " + p.height);
+			Assert.equals(Math.round(720 * times), p.height, what + ": " + p.width + " by " + p.height);
+		}
+		Assert.equals(4096, view.maxPicture);
+		sized(1, 2, "twice its pixels, which fits whole");
+		sized(1.5, 3, "and at one and a half times the size");
+		sized(2, 2, "at twice the size its real pixels: twice those does not fit, and nothing between is taken");
+		sized(3, 3, "its real pixels still");
+		sized(4, 3.2, "only a view whose real pixels pass the largest picture is drawn smaller");
+		view.sharpness = 1;
+		sized(1, 1, "a sharpness of 1 is the pixels it covers");
+		view.sharpness = 0.5;
+		sized(1, 0.5, "and one a game set under 1 is the game's to have");
+		view.dispose();
+	}
+}
+
+/** A view that counts the times its scene is drawn. */
+private class CountedView3D extends bh.ui.View3D {
+	public var drawn = 0;
+
+	override function beforeDraw(dt:Float):Void {
+		drawn++;
 	}
 }

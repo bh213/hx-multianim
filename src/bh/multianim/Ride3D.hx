@@ -26,7 +26,7 @@ enum Ride3DFace {
 	```haxe
 	final ride = new Ride3D(builder.createAnimatedPath("shot"), arrow);
 	ride.setOrigin(bow.x, bow.y, bow.z);
-	ride.unit = 0.1;                    // ten units of the path are one of the world
+	ride.pathScale = 0.1;                    // ten units of the path are one of the world
 	ride.face = Climb;                  // nose along the arc
 	ride.path.onEvent = (name, _) -> if (name == "pathEnd") arrow.remove();
 	// every frame
@@ -49,14 +49,16 @@ class Ride3D {
 	/** What goes along the path, or null. */
 	public var target(default, null):Null<h3d.scene.Object>;
 
-	/** Where the path's start is, in the space of the target's parent. */
+	/** Where the path's 0, 0 is, in the space of the target's parent: 0, 0, 0 until `setOrigin`, so a
+	 *  path written in the world's own coordinates (`createProjectilePath(name, from, to)`) is gone
+	 *  along as written, and one written from 0, 0 is put where it starts by `setOrigin`. */
 	public var x = 0.0;
 
 	public var y = 0.0;
 	public var z = 0.0;
 
-	/** The units of the world one unit of the path is. A path is written in whole numbers. */
-	public var unit = 1.0;
+	/** The units of the world one unit of the path is: a path written for 2D is in pixels. */
+	public var pathScale = 1.0;
 
 	/** How the path turns the thing. `Keep` as given: 2D turns nothing along a path. */
 	public var face:Ride3DFace = Keep;
@@ -131,7 +133,7 @@ class Ride3D {
 	/** Puts the thing where the path has it now, without moving on. */
 	public function apply():Void {
 		final s = path.getState();
-		at.set(x + s.position.x * unit, y + s.position.y * unit, z + s.height * unit);
+		at.set(x + s.position.x * pathScale, y + s.position.y * pathScale, z + s.height * pathScale);
 		heading = hxd.Math.radToDeg(s.angle);
 		climb = hxd.Math.radToDeg(s.pitch);
 		final t = target;

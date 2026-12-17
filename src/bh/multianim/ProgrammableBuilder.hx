@@ -107,6 +107,12 @@ class ProgrammableBuilder {
 	}
 
 	static function collectInteractivesInto(obj:h2d.Object, out:Array<bh.base.MAObject>):Void {
+		// a view's pointer layer (`bh.ui.View3D`): the interactives of the things the view shows, but for
+		// one registered by hand, which is its caller's
+		if (bh.ui.UIInteractives3D.made > 0 && Std.isOfType(obj, bh.ui.UIInteractives3D)) {
+			(cast obj : bh.ui.UIInteractives3D).ownInteractives(out);
+			return;
+		}
 		if (Std.isOfType(obj, bh.base.MAObject)) {
 			out.push(cast obj);
 		}
@@ -272,13 +278,22 @@ class ProgrammableBuilder {
 
 	/** Build a sub-programmable via the builder (for STATIC_REF nodes). `fromProgrammable` is the
 	 *  programmable the instance builds: a ref back to it is circular, as in the builder. Only in
-	 *  its own file: another file's programmable of that name is another programmable. */
+	 *  its own file: another file's programmable of that name is another programmable.
+	 *  `onChildRebuilt`: the instance's rebuild listeners, which a `view3d` or `model3d` in what is
+	 *  built runs when its interactives are others than before (the build has no context to tell). */
 	public function buildStaticRef(name:String, parameters:Map<String, Dynamic>, ?externalRef:String, ?fromProgrammable:String,
-			?hidden:MultiAnimParser.HiddenLayers, ?where:String):BuilderResult {
+			?hidden:MultiAnimParser.HiddenLayers, ?where:String, ?onChildRebuilt:Void -> Void):BuilderResult {
 		final target = getBuilder().importedBuilder(externalRef);
 		target.checkRefArguments(name, parameters);
-		final result = target.buildingFrom(externalRef == null ? fromProgrammable : null,
-			() -> target.buildWithParameters(name, parameters, refBuilderParams()));
+		final savedRebuilt = target.outerRebuilt;
+		if (onChildRebuilt != null)
+			target.outerRebuilt = onChildRebuilt;
+		final result = try target.buildingFrom(externalRef == null ? fromProgrammable : null,
+			() -> target.buildWithParameters(name, parameters, refBuilderParams())) catch (e:Dynamic) {
+			target.outerRebuilt = savedRebuilt;
+			throw e;
+		}
+		target.outerRebuilt = savedRebuilt;
 		// `hide => [...]`: as the builder's STATIC_REF
 		if (hidden != null && result != null)
 			hideOrThrow(result.object, hidden, false, 'staticRef($name) on line ' + hidden.line, where);
@@ -398,15 +413,26 @@ class ProgrammableBuilder {
 		getBuilder().refillTilemap(map, terrain, cols, rows);
 	}
 
+	/** Make a `model3d(…)`: one 3D thing (a model's file, a `programmable3d` of this file, a shape) shown at a
+	 *  size in pixels. Used by generated code. */
+	public function buildModel3D(shown:bh.ui.ModelView3D.Model3DShown, settings:bh.ui.ModelView3D.Model3DSettings):bh.ui.ModelView3D {
+		return getBuilder().buildModel3D(shown, settings);
+	}
+
+	/** Put a `model3d(…)`'s values on its view again. Used by generated code when a parameter they use changes. */
+	public function setModel3D(view:bh.ui.ModelView3D, shown:bh.ui.ModelView3D.Model3DShown, settings:bh.ui.ModelView3D.Model3DSettings):Void {
+		getBuilder().setModel3D(view, shown, settings);
+	}
+
 	/** Make a `view3d(…)`: a 3D view of `width` by `height` pixels showing a `scene` of this file, or of an
 	 *  imported one. Used by generated code. */
-	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false):bh.ui.View3D {
+	public function buildView3D(scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = true):bh.ui.View3D {
 		return getBuilder().buildView3D(scene, width, height, externalRef, speed, clear);
 	}
 
 	/** Put a `view3d(…)`'s values on its view again; the same values leave it alone. Used by generated code when
 	 *  a parameter they use changes. */
-	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = false):Void {
+	public function setView3D(view:bh.ui.View3D, scene:String, width:Int, height:Int, ?externalRef:String, speed:Float = 1.0, clear:Bool = true):Void {
 		getBuilder().setView3D(view, scene, width, height, externalRef, speed, clear);
 	}
 

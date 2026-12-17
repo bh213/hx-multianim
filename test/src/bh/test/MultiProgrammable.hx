@@ -1394,4 +1394,28 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 
 	@:manim("test/examples/218-scene3d/scene3d.manim", "puff")
 	public var scenePuff;
+
+	// 3D views in a repeat, of a fixed length and of one a parameter gives (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "sceneRow")
+	public var sceneRow;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "sceneRowOf")
+	public var sceneRowOf;
+
+	// A view whose scene's things take the pointer (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "pickPage")
+	public var pickPage;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "pickByRef")
+	public var pickByRef;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "pickByArm")
+	public var pickByArm;
+
+	@:manim("test/examples/218-scene3d/scene3d.manim", "pickByRepeat")
+	public var pickByRepeat;
+
+	// One 3D thing at a size in pixels, in a generated screen (Scene3DCodegenTest)
+	@:manim("test/examples/218-scene3d/scene3d.manim", "modelPage")
+	public var modelPage;
 }
