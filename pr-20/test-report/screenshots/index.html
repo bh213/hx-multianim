@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-19 09:54:28</div>
+    <div class="timestamp">Generated: 2026-12-19 14:47:08</div>
     <div class="summary">
         <strong>Summary:</strong> 137 tests,         <span style="color: #4CAF50;">137 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 5.5s, visual 33s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 5.7s, visual 36.4s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>28923 assertions:</strong>             <span style="color: #4CAF50;">28923 passed</span>
+            <strong>29024 assertions:</strong>             <span style="color: #4CAF50;">29024 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -345,6 +345,9 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">AnimFilterRuntimeTest</div>
+                <div class="unit-method pass">testALoopGoesBackToTheAnimationsOwnFilterAndTint: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testALoopsFirstFrameHasTheAnimationsLookEveryTimeRound: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testAMachineMovedToOtherStatesSharesNothingWithTheMachinesAlreadyThere: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAddAnimationState: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnimLevelFilterOnPlay: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnimLevelTintOnPlay: OK <span class="dots">.</span></div>
@@ -360,6 +363,7 @@
                 <div class="unit-method pass">testGetExtraPointNames: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testGetExtraPointNamesBeforePlay: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testInfiniteLoopNeverFinishes: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testMachinesOfOneFileShareNoEventDataPointOrPlaylistFilter: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testMultipleSetFiltersSequence: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testNewPlayResetsFilter: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testNoLoopFinishes: OK <span class="dots">.</span></div>
@@ -470,6 +474,8 @@
                 <div class="unit-method pass">testAConstructsCenterIsTheUntrimmedFramesMiddle: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testAFileStartingWithAByteOrderMarkParses: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAFlippedAnimationsPointEventIsMirroredAsItsExtraPoint: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testASelectorThatIsNotTheFilesIsRefusedWhateverWasLoadedBefore: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAStatesValuePast255IsItsOwnMachineWhateverWasLoadedBefore: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAmbiguousAnimationSelectorErrorIsStructured: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testAnAnimFilesStatesKeepTheirOrder: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnAnimationsOwnCenterIsWhereItsFramesAreDrawnAbout: OK <span class="dots">.............................................</span></div>
@@ -624,8 +630,10 @@
                 <div class="unit-method pass">testPlaylistOffsetMovesTheFramesAndMirrorsWithFlip: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testReachablePlaylistWithNoExtraPointsStillPasses: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testStateWithoutTheAnimationLacksItInItsMachine: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testStatesNoConditionNamesAreNotGoneThroughToCheckTheFile: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testStringEscapesAreTheSameAsInManim: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testTheScreenManagersLoaderReadsAnAnimFromTheResources: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testTooManyCombinationsOfConditionedStatesIsSaidSo: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testTrimmedFramesKeepTheirPlaceWithoutACenter: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testUnreachablePlaylistWithNoExtraPointsDetected: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testUnterminatedBlockComment: OK <span class="dots">..</span></div>
@@ -669,6 +677,9 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">AnimatedPathTest</div>
+                <div class="unit-method pass">testALoopWithNoDurationOrLengthEndsItsUpdate: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testALoopingPathGoesThroughEveryCycleOfALongUpdate: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testAPingPongPathGoesThroughEveryLegOfALongUpdate: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testAddCustomCurveSegmentDeduplicatesBindingByName: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testAlphaCurve: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testAngleOnHorizontalPath: OK <span class="dots">.</span></div>
@@ -2621,6 +2632,7 @@
                 <div class="unit-method pass">testAnAnimFileNeedsOnlyTheFramesItsStatesLoad: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnAnimFileWithLayersAndNoSounds: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAnAnimFilesSheetFramesAndSounds: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAnAnimsNeedsGoThroughOnlyTheStatesThatDecideWhatIsLoaded: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnInteractiveThatDoesNotClickPlaysNoClick: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnimFiles: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAnimFilesBuiltFromParameters: OK <span class="dots">....</span></div>
@@ -3860,9 +3872,12 @@
                 <div class="unit-method pass">testAThingOfAnImportInAHand: OK <span class="dots">.............</span></div>
                 <div class="unit-method pass">testATrailRunningOutOfAThingWithASizeKeepsItsTurnAlone: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAViewDisposedHearsItsThingsNoMore: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAViewGivesThePointerTheInteractivesAThingGainsWhenItIsReadAgain: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAViewInsideARefAnArmOrARepeatTellsItsScreen: OK <span class="dots">...............................................</span></div>
                 <div class="unit-method pass">testAViewIsAWorldApartFromTheGames: OK <span class="dots">............</span></div>
                 <div class="unit-method pass">testAViewIsAnElementOfA2DScreen: OK <span class="dots">..............................</span></div>
+                <div class="unit-method pass">testAViewKeepsThePinsAThingGainsAfterItWasAdded: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testAViewKeepsThePinsAThingOfItsSceneGainsByItself: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAViewMadeInCodeIsGivenToAScreenItself: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testAViewOutOfItsScreenKeepsNoShadowMaps: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAViewShowsASceneInAScreen: OK <span class="dots">.......</span></div>
@@ -3877,12 +3892,13 @@
                 <div class="unit-method pass">testAnOutlineIsASecondPass: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testAnOutlineIsOnWhatIsAttachedAfterItsLine: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testCopiesOfAThingThatShareAnIdAreWarnedOf: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testManyPutBackInTheirSceneAreDrawnAgain: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testMaterialLinesSetOverTheFilesOwn: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testParticlesAndATrailRunOutWhenTheirLineHoldsNoMore: OK <span class="dots">.................................</span></div>
                 <div class="unit-method pass">testParticlesTrailsAndBeamsOnAThing: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testPiecesAreBornMoveAndEnd: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testPiecesHeldBackHaveNotEndedBeforeTheyBegin: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">............................................</span></div>
+                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">...........................................</span></div>
                 <div class="unit-method pass">testPiecesTurnAndGrowWithWhatTheyAreOn: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testPinsAreDrawnNearestOnTop: OK <span class="dots">...........</span></div>
                 <div class="unit-method pass">testPinsOfWhatIsAttachedAndOfASceneInAView: OK <span class="dots">....................</span></div>
@@ -4357,7 +4373,10 @@
             <div class="unit-class">
                 <div class="unit-class-name">TweenManagerTest</div>
                 <div class="unit-method pass">testACallbackThatThrowsLeavesEveryOtherTweenInOnce: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testAFadeOutStartedAfterClearInACallbackKeepsItsTargetUntilItEnds: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAFadeOutThatEndedRemovesItsOwnTargetWhenItsCallbackClearsAndStartsAnother: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAGroupAndASequenceWhoseTweensWereEachCancelledStillComplete: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testATweenStartedFromACompletionCallbackWaitsForTheNextUpdate: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAZeroDurationTweenInAGroupReachesItsEnd: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testAlreadyAtTarget: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testBasicAlphaTween: OK <span class="dots">..</span></div>
@@ -4394,6 +4413,7 @@
                 <div class="unit-method pass">testHasTweensIsFalseOnceATargetsTweenInARunningGroupFinished: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testHasTweensIsFalseOnceATargetsTweenInARunningSequenceFinished: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testHasTweensReturnsFalseForUnknownObject: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testInstantStepsOfASequenceLeaveTheFramesTimeToTheNextStep: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testInterruptedTweenPicksUpCurrentValue: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testLargeDtOvershoot: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testMoveTo: OK <span class="dots">..</span></div>
