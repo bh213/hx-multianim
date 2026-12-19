@@ -117,6 +117,9 @@ class AnimatedPath {
 	final mode:AnimatedPathMode;
 	final pathLength:Float;
 
+	/** The most cycles of a loop one `update` goes through; what is left of a longer time is the next update's. */
+	public static inline final MAX_CYCLES_PER_UPDATE = 100000;
+
 	public var loop:Bool = false;
 	public var pingPong:Bool = false;
 	/** Override the animatedPath's duration at runtime. Only applies to Time mode. */
@@ -307,61 +310,90 @@ class AnimatedPath {
 				modeComplete = timeRate >= 1.0;
 		}
 
-		// Fire events up to current progress. An event's atRate marks a PATH
-		// POSITION: in reversed (pingPong) cycles the position sweeps 1 -> 0,
-		// so events trigger in descending atRate order, each when the object
-		// actually passes its position — and the delivered state is computed
-		// at that position.
-		while (currentEventIndex < timedEvents.length) {
-			final ev = if (reversed) timedEvents[timedEvents.length - 1 - currentEventIndex] else timedEvents[currentEventIndex];
-			final triggerProgress = if (reversed) 1.0 - ev.atRate else ev.atRate;
-			if (pingPong && cycleCount > 0 && triggerProgress <= 0.0) {
-				// Once per pass: an event at the turnaround point was fired as the
-				// leg before arrived there; the leg leaving it does not fire it again.
-				currentEventIndex++;
-			} else if (triggerProgress <= rate) {
-				computeState(ev.atRate);
-				currentState.speed = effectiveSpeed;
-				currentState.cycle = cycleCount;
-				fireEvent(ev.eventName);
-				currentEventIndex++;
-			} else
+		// A long update may cross several cycles of a loop: each one's events, its end and the next
+		// one's start happen in order, and what is left of the time is spent in the last.
+		var wraps = 0;
+		while (true) {
+			// Fire events up to current progress. An event's atRate marks a PATH
+			// POSITION: in reversed (pingPong) cycles the position sweeps 1 -> 0,
+			// so events trigger in descending atRate order, each when the object
+			// actually passes its position — and the delivered state is computed
+			// at that position.
+			while (currentEventIndex < timedEvents.length) {
+				final ev = if (reversed) timedEvents[timedEvents.length - 1 - currentEventIndex] else timedEvents[currentEventIndex];
+				final triggerProgress = if (reversed) 1.0 - ev.atRate else ev.atRate;
+				if (pingPong && cycleCount > 0 && triggerProgress <= 0.0) {
+					// Once per pass: an event at the turnaround point was fired as the
+					// leg before arrived there; the leg leaving it does not fire it again.
+					currentEventIndex++;
+				} else if (triggerProgress <= rate) {
+					computeState(ev.atRate);
+					currentState.speed = effectiveSpeed;
+					currentState.cycle = cycleCount;
+					fireEvent(ev.eventName);
+					currentEventIndex++;
+				} else
+					break;
+			}
+
+			if (!modeComplete)
 				break;
-		}
 
-		if (modeComplete) {
-			if (loop || pingPong) {
-				// Complete this cycle
-				computeState(if (reversed) 0. else 1.0);
+			if (!(loop || pingPong)) {
+				computeState(1.0);
 				currentState.speed = effectiveSpeed;
 				currentState.cycle = cycleCount;
-				fireEvent("cycleEnd");
+				currentState.done = true;
+				fireEvent("pathEnd");
 				onUpdate(currentState);
+				isDone = true;
+				return currentState;
+			}
 
-				// Start new cycle
-				cycleCount++;
-				currentEventIndex = 0;
-				switch mode {
-					case Time(baseDuration): time -= if (durationOverride != null) durationOverride else baseDuration;
-					case Distance(_): distance -= pathLength;
-				}
-				if (pingPong) reversed = !reversed;
-				// cycleStart announces the NEW cycle: deliver its starting state
-				// (start-of-cycle position, new cycle index) — not the end state
-				// of the cycle that just finished.
-				computeState(if (reversed) 1.0 else 0.0);
-				currentState.speed = effectiveSpeed;
-				currentState.cycle = cycleCount;
-				fireEvent("cycleStart");
-				// Re-compute rate for remainder of this frame
-				switch mode {
-					case Distance(baseSpeed):
-						rate = getDistanceRate();
-					case Time(baseDuration):
-						var duration = if (durationOverride != null) durationOverride else baseDuration;
-						var timeRate = Math.min(time / duration, 1.0);
-						rate = if (progressCurveSegments.length > 0) evaluateCurveSlot(progressCurveSegments, timeRate) else timeRate;
-				}
+			// Complete this cycle
+			computeState(if (reversed) 0. else 1.0);
+			currentState.speed = effectiveSpeed;
+			currentState.cycle = cycleCount;
+			fireEvent("cycleEnd");
+			onUpdate(currentState);
+
+			// Start new cycle
+			cycleCount++;
+			currentEventIndex = 0;
+			switch mode {
+				case Time(baseDuration): time -= if (durationOverride != null) durationOverride else baseDuration;
+				case Distance(_): distance -= pathLength;
+			}
+			if (pingPong) reversed = !reversed;
+			// cycleStart announces the NEW cycle: deliver its starting state
+			// (start-of-cycle position, new cycle index) — not the end state
+			// of the cycle that just finished.
+			computeState(if (reversed) 1.0 else 0.0);
+			currentState.speed = effectiveSpeed;
+			currentState.cycle = cycleCount;
+			fireEvent("cycleStart");
+			// Re-compute rate for remainder of this frame. The time left may be another whole cycle,
+			// gone through in turn. A cycle that takes no time, or has no length, is never used up:
+			// one of those an update; and no more than MAX_CYCLES_PER_UPDATE of any, so that a time
+			// that is no number of seconds ends too.
+			wraps++;
+			var consumable:Bool;
+			switch mode {
+				case Distance(baseSpeed):
+					rate = getDistanceRate();
+					consumable = pathLength > 0;
+					modeComplete = rate >= 1.0;
+				case Time(baseDuration):
+					var duration = if (durationOverride != null) durationOverride else baseDuration;
+					var timeRate = Math.min(time / duration, 1.0);
+					rate = if (progressCurveSegments.length > 0) evaluateCurveSlot(progressCurveSegments, timeRate) else timeRate;
+					consumable = duration > 0;
+					// (Time mode is done when its time is, not when a progress curve passes 1)
+					modeComplete = timeRate >= 1.0;
+			}
+			if (modeComplete && (!consumable || wraps >= MAX_CYCLES_PER_UPDATE)) {
+				// at the new cycle's end and not to be gone round again now: its events and its end
+				// are the next update's
 				if (reversed) rate = 1.0 - rate;
 				computeState(rate);
 				currentState.speed = effectiveSpeed;
@@ -369,14 +401,6 @@ class AnimatedPath {
 				onUpdate(currentState);
 				return currentState;
 			}
-			computeState(1.0);
-			currentState.speed = effectiveSpeed;
-			currentState.cycle = cycleCount;
-			currentState.done = true;
-			fireEvent("pathEnd");
-			onUpdate(currentState);
-			isDone = true;
-			return currentState;
 		}
 
 		if (reversed) rate = 1.0 - rate;

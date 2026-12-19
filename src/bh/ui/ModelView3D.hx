@@ -167,7 +167,7 @@ class ModelView3D extends View3D {
 			if (gone != null) {
 				if (pinsLayer != null)
 					pins.removeThing(gone);
-				added.remove(gone);
+				dropAdded(gone);
 				// (one given the pointer by hand goes with the thing too)
 				if (pointerLayer != null)
 					pointer.removeThing(gone);
@@ -179,10 +179,8 @@ class ModelView3D extends View3D {
 		if (next != null && was != next) {
 			seat.addChild(next);
 			final made = Std.downcast(next, Programmable3D);
-			if (made != null && (pinsLayer != null || made.hasPins()))
-				pins.addThing(made);
 			if (made != null)
-				added.push(made);
+				keepAdded(made);
 		}
 		if (was != next)
 			pointThings();

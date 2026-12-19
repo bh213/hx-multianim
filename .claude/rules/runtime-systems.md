@@ -212,7 +212,9 @@ mgr.hasTweens(obj);
 **Key behaviors:**
 - `Tween.init()` captures current property values as "from" (auto-called on first step)
 - `skipFirstDt = true` — discard first `step()` dt to prevent jump after scene graph changes
-- Sequence overflow: when a tween finishes mid-step, leftover dt passes to the next tween
+- Sequence overflow: when a tween finishes mid-step, leftover dt passes to the next tween; a zero-duration step takes none of it
+- A tween started while the tweens are stepped (from an `onComplete`, a setter) takes its first step in the next `update()`: a callback that starts its own successor runs once a frame
+- What a tween does after its `onComplete` (`removeTargetOnComplete`) is done on its own target even when the callback cleared the manager and the pool gave the instance to a new tween
 - `finish()` jumps to final state immediately
 - Cancelled tweens do not fire `onComplete`
 - A `sequence()`/`group()` fires its `onComplete` unless the container itself is cancelled (`cancel(container)`, or `cancelAll`/`cancelAllChildren`/`cancelAll3D` when every tween of it is on the target): its tweens cancelled one by one are passed over and it still completes. One whose every tween ended because its 3D thing left its scene (`Tween.left3D`) ends with them, no `onComplete`. A group takes a 3D thing out at its end too (`removeTargetOnComplete`), and a `createTween3D` that is refused takes nothing from the pool

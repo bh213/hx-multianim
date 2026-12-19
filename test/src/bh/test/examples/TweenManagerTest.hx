@@ -1410,4 +1410,85 @@ class TweenManagerTest extends utest.Test {
 		Assert.floatEquals(10.0, after.x);
 		Assert.equals(2, @:privateAccess mgr.handles.length, "the two still running, each once");
 	}
+
+	@Test
+	public function testATweenStartedFromACompletionCallbackWaitsForTheNextUpdate():Void {
+		// A callback that starts the next tween: the new one is not stepped in the frame that started
+		// it, or each would end at once on the whole frame's time and start another, without end.
+		var mgr = new TweenManager();
+		var obj = createObject();
+		var count = 0;
+		function again():Void {
+			count++;
+			// (bounded, so that a failure is a count and not a frame that never returns)
+			if (count < 50)
+				mgr.moveTo(obj, count + 1, 0, 0.1).setOnComplete(again);
+		}
+		mgr.moveTo(obj, 1, 0, 0.1).setOnComplete(again);
+		mgr.update(0.11);
+		Assert.equals(1, count, "one tween ended in this frame, and its callback ran once");
+		Assert.isTrue(mgr.hasTweens(obj), "the tween the callback started is running");
+		mgr.update(0.05);
+		Assert.equals(1, count, "half way through the next one");
+		mgr.update(0.06);
+		Assert.equals(2, count, "a later update ends it");
+		mgr.clear();
+	}
+
+	@Test
+	public function testAFadeOutStartedAfterClearInACallbackKeepsItsTargetUntilItEnds():Void {
+		// clear() in a callback puts the completing tween back in the pool, and the fade started next
+		// takes that same instance: what the first tween does after its callback is not the second's
+		var mgr = new TweenManager();
+		var parent = createObject();
+		var child = new h2d.Object(parent);
+		mgr.fadeIn(createObject(), 0.1).setOnComplete(() -> {
+			mgr.clear();
+			mgr.fadeOut(child, 1.0, null, true);
+		});
+		mgr.update(0.2);
+		Assert.isTrue(child.parent == parent, "the new fade's target is in its parent until its own fade ends");
+		mgr.update(0.5);
+		Assert.isTrue(child.parent == parent);
+		mgr.update(0.6);
+		Assert.isNull(child.parent, "and is removed when it does");
+	}
+
+	@Test
+	public function testAFadeOutThatEndedRemovesItsOwnTargetWhenItsCallbackClearsAndStartsAnother():Void {
+		// The other way round: only the tween that ended asked for its target to be removed
+		var mgr = new TweenManager();
+		var parent = createObject();
+		var first = new h2d.Object(parent);
+		var second = new h2d.Object(parent);
+		mgr.fadeOut(first, 0.1, null, true).setOnComplete(() -> {
+			mgr.clear();
+			mgr.fadeIn(second, 1.0);
+		});
+		mgr.update(0.2);
+		Assert.isNull(first.parent, "the fade that ended removes its target");
+		Assert.isTrue(second.parent == parent, "the tween started in its callback removes nothing");
+		mgr.update(1.5);
+		Assert.isTrue(second.parent == parent);
+	}
+
+	@Test
+	public function testInstantStepsOfASequenceLeaveTheFramesTimeToTheNextStep():Void {
+		var mgr = new TweenManager();
+		var obj = createObject();
+		var snapped = 0;
+		mgr.sequence([
+			mgr.createTween(obj, 0, [X(10.0)]).setOnComplete(() -> snapped++),
+			mgr.createTween(obj, 0, [Y(5.0)]).setOnComplete(() -> snapped++),
+			mgr.createTween(obj, 1.0, [X(110.0)])
+		]);
+		mgr.update(0.5);
+		Assert.floatEquals(5.0, obj.y, "both instant steps are done");
+		Assert.equals(2, snapped);
+		Assert.floatEquals(60.0, obj.x, "and the step after them had the frame's half second");
+		mgr.update(0.5);
+		Assert.floatEquals(110.0, obj.x);
+		Assert.equals(2, snapped, "each instant step completed once");
+		Assert.isFalse(mgr.hasTweens(obj));
+	}
 }

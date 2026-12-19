@@ -24,6 +24,23 @@ class ManimNeedsTest extends utest.Test {
 		return ManimNeedsTools.animNeedsOf(AnimParser.parseString(source, "needs-test.anim", null).loaded());
 	}
 
+	@Test
+	public function testAnAnimsNeedsGoThroughOnlyTheStatesThatDecideWhatIsLoaded() {
+		// 32 states of two values: every combination of them is 2^32
+		final states = [for (i in 0...32) 'f$i(off, on)'].join(", ");
+		final n = animNeeds('
+sheet: "crew"
+states: $states
+fps: 10
+animation walk { playlist { sheet: "walk_$${f0}" } }
+animation idle {
+	playlist @(f1 => on) { sheet: "idle_on" }
+	playlist @default { sheet: "idle" }
+}
+');
+		Assert.same(["idle", "idle_on", "walk_off", "walk_on"], n.sheets.get("crew"));
+	}
+
 	static function cells(n:ManimNeeds, sheet:String):Null<Array<String>> {
 		Assert.isTrue(n.sheets.exists(sheet), 'sheet $sheet listed');
 		return n.sheets.get(sheet);

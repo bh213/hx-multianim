@@ -406,7 +406,7 @@ halfway: event("passedMiddle")
 
 ### Looping and Ping-Pong
 
-**`loop: true`** — the path repeats indefinitely. The `cycle` counter increments each time.
+**`loop: true`** — the path repeats indefinitely. The `cycle` counter increments each time. An `update(dt)` longer than a cycle goes round as many times as its time covers, firing each cycle's events, `cycleEnd` and `cycleStart` in order, and ends in the part of the last cycle it reaches (a ping-pong turns each time).
 
 **`pingPong: true`** — alternates forward and reverse on each cycle. Like `loop`, it repeats indefinitely; `loop: true` is not needed beside it. Useful for patrol routes, bobbing, oscillation.
 

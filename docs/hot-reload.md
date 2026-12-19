@@ -223,15 +223,20 @@ hotReload(?resource) called
   │   │   └─ Added param? → OK (recorded in report.paramsAdded)
   │   └─ Enum value changes within same type → OK
   │
-  ├─ 6. REPLACE CACHED BUILDER
-  │   ├─ builders.set(resource, newBuilder)
-  │   ├─ loader.replaceMultiAnim(path, newBuilder)
+  ├─ 6. TAKE ITS BLOCKS, THEN REPLACE CACHED BUILDER
+  │   ├─ names checked, nothing changed yet     (a sounds, music or cursor name another file has:
+  │   │                                           audio.clashOf, newBuilder.checkCursorNames)
   │   ├─ newBuilder.registerCursors()            (the file's cursor blocks, again; a cursor it
   │   │                                           dropped is unregistered, an OS name the OS cursor)
   │   ├─ audio.addBanks(newBuilder)             (its sounds, mix and music blocks, again; a bank
   │   │                                           of the same name replaced, a sounds or music
   │   │                                           block it dropped removed, its name free; the
   │   │                                           mix keeps its VCA levels and snapshots on)
+  │   ├─ On error → ReloadFailed, keep old builder (what was begun is put back: the old builder's
+  │   │                                           blocks again, an import only this read brought
+  │   │                                           dropped; the hash stays the last good text's)
+  │   ├─ builders.set(resource, newBuilder)
+  │   ├─ loader.replaceMultiAnim(path, newBuilder)
   │   └─ applyScreenAudio(mode)                 (when the file had any: the dialog snapshot and
   │                                               the screens' music, as a mode change applies them)
   │
@@ -436,6 +441,7 @@ The `object` field is deliberately overwritten back to the stable reference by t
 | File read | IO error | Skip file, continue |
 | Parse | Syntax error | Keep old builder, `ReloadFailed` event, retry on next save |
 | Signature | Incompatible change | Keep old state, `ReloadNeedsRestart` event |
+| Blocks | A `sounds`, `music` or cursor name another file has; a block that does not build; a cursor's tile | Keep old builder and its blocks, `ReloadFailed` event (error context `blocks`), retry on next save; the old text saved back is unchanged |
 | Build | Missing sheet, bad reference | Keep old objects for this handle, log error, continue to next |
 | Screen reload | Exception in `screen.load()` | Record in `failedScreens`, continue |
 | onReload callback | Exception | Caught and logged, doesn't break reload |

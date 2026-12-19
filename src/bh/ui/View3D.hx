@@ -106,6 +106,15 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 	/** The things given by `add`. */
 	final added:Array<Programmable3D> = [];
 
+	/** What the view listens to each thing given by `add` with, in the order of `added`. */
+	final addedWatch:Array<Watched3D> = [];
+
+	/** The same for its scene's things, as the scene had them when last read. */
+	final sceneWatch:Array<Watched3D> = [];
+
+	/** The pins layer has the scene's things as they are now. */
+	var scenePinned = false;
+
 	/** The things whose `interactive` lines the view gave its pointer layer. */
 	var pointed:Array<Programmable3D> = [];
 
@@ -166,6 +175,81 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 		pointed = wanted;
 		if (changed)
 			interactivesChanged();
+	}
+
+	/** Counts a thing among those added, gives it to the pins layer when it has pins (or the layer is
+	 *  there), and listens to it: read again, it may have a pin or an `interactive` line it had not. */
+	function keepAdded(thing:Programmable3D):Void {
+		final pinned = pinsLayer != null || thing.hasPins();
+		if (pinned)
+			pins.addThing(thing);
+		final at = added.indexOf(thing);
+		if (at >= 0) {
+			if (pinned)
+				addedWatch[at].pinned = true;
+			return;
+		}
+		added.push(thing);
+		addedWatch.push(watch(thing, false, pinned));
+	}
+
+	/** The other half of `keepAdded` (its pins are the caller's to take off). */
+	function dropAdded(thing:Programmable3D):Void {
+		final at = added.indexOf(thing);
+		if (at < 0)
+			return;
+		thing.removeRebuildListener(addedWatch[at].read);
+		added.splice(at, 1);
+		addedWatch.splice(at, 1);
+	}
+
+	function watch(thing:Programmable3D, ofScene:Bool, pinned:Bool):Watched3D {
+		final w = new Watched3D(thing, ofScene, pinned);
+		w.read = () -> thingRead(w);
+		thing.addRebuildListener(w.read);
+		return w;
+	}
+
+	/** Listens to the scene's things as they are now. Nothing is done while they are the same ones. */
+	function watchScene(things:Array<Programmable3D>):Void {
+		var same = things.length == sceneWatch.length;
+		if (same)
+			for (i in 0...things.length)
+				if (things[i] != sceneWatch[i].thing) {
+					same = false;
+					break;
+				}
+		if (same)
+			return;
+		for (w in sceneWatch)
+			w.thing.removeRebuildListener(w.read);
+		sceneWatch.resize(0);
+		for (t in things)
+			sceneWatch.push(watch(t, true, false));
+	}
+
+	/** A thing the view shows was read again (a parameter set, a reload): what it has now and had not
+	 *  is given where it goes. A pin (its own, or of what is attached to it): the thing to the pins
+	 *  layer, which from then on asks it each frame. An `interactive` line where its block had none,
+	 *  or none where it had some: to the pointer. Once it has both, nothing is looked for. */
+	function thingRead(w:Watched3D):Void {
+		if (w.ofScene) {
+			if (!scenePinned && w.thing.hasPins()) {
+				final now = scene;
+				if (now != null) {
+					scenePinned = true;
+					pins.setSceneThings(now.programmables());
+				}
+			}
+		} else if (!w.pinned && w.thing.hasPins()) {
+			w.pinned = true;
+			pins.addThing(w.thing);
+		}
+		final interactive = w.thing.hasInteractives();
+		if (interactive != w.interactive) {
+			w.interactive = interactive;
+			pointThings();
+		}
 	}
 
 	function interactivesChanged():Void {
@@ -320,16 +404,15 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 					any = true;
 		if (any)
 			pins.setSceneThings(things);
+		scenePinned = any;
+		watchScene(things);
 		pointThings();
 	}
 
 	/** Adds a thing of the game's own to `s3d`, with its pins and its `interactive` lines. */
 	public function add(thing:Programmable3D):Void {
 		s3d.addChild(thing);
-		if (pinsLayer != null || thing.hasPins())
-			pins.addThing(thing);
-		if (added.indexOf(thing) < 0)
-			added.push(thing);
+		keepAdded(thing);
 		pointThings();
 	}
 
@@ -341,7 +424,7 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 		final layer = pinsLayer;
 		if (layer != null)
 			layer.removeThing(thing);
-		added.remove(thing);
+		dropAdded(thing);
 		pointThings();
 	}
 
@@ -481,8 +564,8 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 		s3d.dispose();
 	}
 
-	/** What the view listens to, and what listens to it, no more: its scene, the things whose
-	 *  `interactive` lines it gave the pointer, and its scene's look off `s3d`. */
+	/** What the view listens to, and what listens to it, no more: its scene, the things it shows,
+	 *  those whose `interactive` lines it gave the pointer, and its scene's look off `s3d`. */
 	function letGo():Void {
 		final now = scene;
 		if (now != null) {
@@ -495,6 +578,13 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 		if (layer != null)
 			layer.letGo();
 		pointed = [];
+		for (w in addedWatch)
+			w.thing.removeRebuildListener(w.read);
+		for (w in sceneWatch)
+			w.thing.removeRebuildListener(w.read);
+		added.resize(0);
+		addedWatch.resize(0);
+		sceneWatch.resize(0);
 		rebuildListeners.resize(0);
 	}
 
@@ -544,5 +634,30 @@ private class ViewScene3D extends h3d.scene.Scene implements bh.multianim.World3
 
 	public function isWorldShown():Bool {
 		return view.getScene() != null;
+	}
+}
+
+/** A thing a `View3D` shows, and what the view knows of it: told when it is read again, the view
+ *  gives its pins layer and its pointer what the thing has gained. */
+private class Watched3D {
+	public final thing:Programmable3D;
+
+	/** One of the view's scene's things, not one given by `add`. */
+	public final ofScene:Bool;
+
+	/** The pins layer has it (a thing given by `add`; a scene's are given together). */
+	public var pinned:Bool;
+
+	/** Its block had an `interactive` line when last read. */
+	public var interactive:Bool;
+
+	/** What listens to the thing. */
+	public var read:Void -> Void = () -> {};
+
+	public function new(thing:Programmable3D, ofScene:Bool, pinned:Bool) {
+		this.thing = thing;
+		this.ofScene = ofScene;
+		this.pinned = pinned;
+		this.interactive = thing.hasInteractives();
 	}
 }

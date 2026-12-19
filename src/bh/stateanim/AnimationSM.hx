@@ -50,6 +50,7 @@ typedef AnimationDescriptor = {
 	final ?tintColor:Null<Int>; // (#12) animation-level tint color
 	final ?layers:Null<AnimationLayerFrames>; // a layered file's other layers
 	final ?frameOrdinals:Null<Array<Int>>; // per state: which frame of the timeline it is, or -1
+	final ?frameLooks:Bool; // its playlist has `filter` lines: a loop starts again with the animation's own look
 };
 
 /**
@@ -188,6 +189,12 @@ class AnimationSM extends h2d.Object {
 				}
 			ordinals = o;
 		}
+		var frameLooks = false;
+		for (s in states)
+			if (s.match(SetFilter(_, _))) {
+				frameLooks = true;
+				break;
+			}
 		var animDesc:AnimationDescriptor = {
 			name: name,
 			states: states,
@@ -197,6 +204,7 @@ class AnimationSM extends h2d.Object {
 			tintColor: tintColor,
 			layers: layers,
 			frameOrdinals: ordinals,
+			frameLooks: frameLooks,
 		};
 		animationStates.set(name, animDesc);
 	}
@@ -730,6 +738,13 @@ class AnimationSM extends h2d.Object {
 					if (loopsRemaining > 0)
 						loopsRemaining--;
 					currentStateIndex = 0;
+					// The look a playlist `filter` line left on is the last frames': the loop starts
+					// with the animation's own, as play() and a seek to its first frame do. A filter
+					// line that opens the playlist is then read again, as any state is.
+					if (current.frameLooks == true) {
+						setLookFilter(current.filter);
+						setLookTint(current.tintColor);
+					}
 				} else {
 					// Animation finished — fire once per playback, not once per
 					// subsequent update (handlers commonly spawn/free objects).

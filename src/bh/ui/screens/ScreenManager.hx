@@ -601,18 +601,43 @@ class ScreenManager {
 
 	// A method, not a local function of takeFileBlocks: a local function that calls itself fails
 	// null safety on a compilation server's second compile (test/compile-server/twice.sh).
-	function takeBlocksOf(b:MultiAnimBuilder, isImport:Bool, seen:Array<MultiAnimBuilder>):Int {
+	// An import is counted as taken once its blocks are: one whose take threw is taken again by the
+	// next file that names it. `cursorsBegun` and `soundsBegun`, when given, are told each builder as
+	// its cursors and its audio blocks start to be taken (what a reload that fails puts back).
+	function takeBlocksOf(b:MultiAnimBuilder, isImport:Bool, seen:Array<MultiAnimBuilder>, ?cursorsBegun:Array<MultiAnimBuilder>,
+			?soundsBegun:Array<MultiAnimBuilder>):Int {
 		if (seen.contains(b) || (isImport && importsTaken.contains(b)))
 			return 0;
 		seen.push(b);
-		if (isImport)
-			importsTaken.push(b);
 		var taken = 0;
 		for (imported in b.importedBuilders())
-			taken += takeBlocksOf(imported, true, seen);
+			taken += takeBlocksOf(imported, true, seen, cursorsBegun, soundsBegun);
+		if (cursorsBegun != null)
+			cursorsBegun.push(b);
 		b.registerCursors();
-		return taken + audio.addBanks(b);
+		if (soundsBegun != null)
+			soundsBegun.push(b);
+		taken += audio.addBanks(b);
+		if (isImport)
+			importsTaken.push(b);
+		return taken;
 	}
+
+	#if MULTIANIM_DEV
+	// The names a file read again and the imports it brings would take, checked before any is: a
+	// name another file has is refused with nothing changed. A method for the reason above.
+	function checkBlockNames(b:MultiAnimBuilder, isImport:Bool, seen:Array<MultiAnimBuilder>):Void {
+		if (seen.contains(b) || (isImport && importsTaken.contains(b)))
+			return;
+		seen.push(b);
+		for (imported in b.importedBuilders())
+			checkBlockNames(imported, true, seen);
+		b.checkCursorNames();
+		final clash = audio.clashOf(b);
+		if (clash != null)
+			throw clash;
+	}
+	#end
 
 	public function reload(?resource:hxd.res.Resource = null, throwOnError:Bool = true):{
 		success:Bool,
@@ -2056,21 +2081,57 @@ class ScreenManager {
 		// starts to hold is the import's block as it is now. Every builder in use, an import's too
 		// (listed before this file's builder is replaced: one only imported is reached through the old)
 		final importers = everyBuilder();
+		// Its blocks are taken before it is anyone's builder: a file that cannot take them (a name
+		// another file has, a block that cannot be built, a cursor's tile) is refused as one that does
+		// not parse is, the file as it was. The manager, the loader and the files that import it keep
+		// the builder they had, and the hash stays the accepted text's, so the file set back to it is
+		// unchanged and the next edit is read.
+		final importsWere = importsTaken.copy();
+		final cursorsBegun:Array<MultiAnimBuilder> = [];
+		final soundsBegun:Array<MultiAnimBuilder> = [];
+		var taken:Int;
+		try {
+			checkBlockNames(newBuilder, resource == null, []);
+			// an import's blocks are taken as an import's: once, whichever file names it next
+			if (resource == null && oldBuilder != null)
+				importsTaken.remove(oldBuilder);
+			taken = takeBlocksOf(newBuilder, resource == null, [], cursorsBegun, soundsBegun);
+		} catch (e:Dynamic) {
+			final report = makeHotReloadFailReport(path, e);
+			report.errors[0].context = "blocks";
+			try {
+				// what the refused file had begun to take is put back: its own blocks the old builder's
+				// again, an import it alone brought dropped (one in use before keeps what it has)
+				importsTaken.resize(0);
+				for (b in importsWere)
+					importsTaken.push(b);
+				for (b in cursorsBegun) {
+					if (b == newBuilder) {
+						if (oldBuilder != null)
+							oldBuilder.registerCursors();
+						else
+							bh.base.CursorManager.unregisterDroppedBy(b.sourceName, []);
+					} else if (!importers.contains(b))
+						bh.base.CursorManager.unregisterDroppedBy(b.sourceName, []);
+				}
+				for (b in soundsBegun) {
+					if (b == newBuilder && oldBuilder != null)
+						audio.addBanks(oldBuilder);
+					else if (b == newBuilder || !importers.contains(b))
+						audio.dropBlocksOf(b.sourceName);
+				}
+			} catch (again:Dynamic) {
+				report.errors.push(makeHotReloadFailError(path, "putting the file's blocks back", again));
+			}
+			notifyReloadListeners(bh.multianim.dev.HotReload.ReloadEvent.ReloadFailed(report));
+			return report;
+		}
 		if (resource != null)
 			builders.set(resource, newBuilder);
 		loader.replaceMultiAnim(path, newBuilder);
 		for (other in importers)
 			if (other != newBuilder)
 				other.importReplaced(path, oldBuilder, newBuilder);
-		var taken:Int;
-		if (resource != null)
-			taken = takeFileBlocks(newBuilder);
-		else {
-			// an import's blocks are taken as an import's: once, whichever file names it next
-			if (oldBuilder != null)
-				importsTaken.remove(oldBuilder);
-			taken = takeBlocksOf(newBuilder, true, []);
-		}
 		if (taken > 0)
 			applyScreenAudio(mode);
 

@@ -24954,11 +24954,73 @@ bh_stateanim_AnimFileParser.findBestStateMatch = function(items,stateSelector,am
 	}
 	return best;
 };
-bh_stateanim_AnimFileParser.createAllStates = function(statesDefinitions) {
+bh_stateanim_AnimFileParser.conditionedStates = function(animations) {
+	var named = [];
+	var _g = 0;
+	while(_g < animations.length) {
+		var anim = animations[_g];
+		++_g;
+		bh_stateanim_AnimFileParser.noteStates(anim.states,named);
+		var _g1 = 0;
+		var _g2 = anim.playlist;
+		while(_g1 < _g2.length) {
+			var pl = _g2[_g1];
+			++_g1;
+			bh_stateanim_AnimFileParser.noteStates(pl.states,named);
+		}
+		var h = anim.extraPoint.h;
+		var _g_h = h;
+		var _g_keys = Object.keys(h);
+		var _g_length = _g_keys.length;
+		var _g_current = 0;
+		while(_g_current < _g_length) {
+			var key = _g_keys[_g_current++];
+			var _g_key = key;
+			var _g_value = _g_h[key];
+			var _ = _g_key;
+			var points = _g_value;
+			var _g3 = 0;
+			while(_g3 < points.length) {
+				var point = points[_g3];
+				++_g3;
+				bh_stateanim_AnimFileParser.noteStates(point.states,named);
+			}
+		}
+		var layers = anim.layers;
+		if(layers != null) {
+			var _g4 = 0;
+			while(_g4 < layers.length) {
+				var layer = layers[_g4];
+				++_g4;
+				bh_stateanim_AnimFileParser.noteStates(layer.states,named);
+			}
+		}
+	}
+	return named;
+};
+bh_stateanim_AnimFileParser.noteStates = function(selector,into) {
+	if(selector == null) {
+		return;
+	}
+	var h = selector.h;
+	var key_h = h;
+	var key_keys = Object.keys(h);
+	var key_length = key_keys.length;
+	var key_current = 0;
+	while(key_current < key_length) {
+		var key = key_keys[key_current++];
+		if(into.indexOf(key) == -1) {
+			into.push(key);
+		}
+	}
+};
+bh_stateanim_AnimFileParser.createAllStates = function(statesDefinitions,only) {
 	var totalStates = 1;
 	var stateValuesCount = [];
 	var stateKeys = [];
 	var stateValues = [];
+	var fixedKeys = [];
+	var fixedValues = [];
 	var retVal = [];
 	var h = statesDefinitions.h;
 	var _g_h = h;
@@ -24971,6 +25033,14 @@ bh_stateanim_AnimFileParser.createAllStates = function(statesDefinitions) {
 		var _g_value = _g_h[key];
 		var key1 = _g_key;
 		var value = _g_value;
+		if(only != null && only.indexOf(key1) == -1 && value.length > 0) {
+			fixedKeys.push(key1);
+			fixedValues.push(value[0]);
+			continue;
+		}
+		if(value.length > 0 && totalStates > (65536 / value.length | 0)) {
+			throw haxe_Exception.thrown("too many combinations of states to go through: more than " + 65536 + ", of " + stateKeys.concat([key1]).join(", ") + (only != null ? " (the states its conditions name)" : "") + ". Name fewer states in conditions, or give them fewer values");
+		}
 		totalStates *= value.length;
 		stateValuesCount.push(value.length);
 		stateKeys.push(key1);
@@ -24989,6 +25059,12 @@ bh_stateanim_AnimFileParser.createAllStates = function(statesDefinitions) {
 			var vi = ci % stateValuesCount[ki];
 			ci = ci / stateValuesCount[ki] | 0;
 			x.h[stateKeys[ki]] = stateValues[ki][vi];
+		}
+		var _g4 = 0;
+		var _g5 = fixedKeys.length;
+		while(_g4 < _g5) {
+			var fi = _g4++;
+			x.h[fixedKeys[fi]] = fixedValues[fi];
 		}
 		retVal.push(x);
 	}
@@ -25422,7 +25498,18 @@ bh_stateanim_AnimFileParser.prototype = {
 				this.syntaxError("sounds: hold " + anim + ": no animation " + anim + " (" + this.animationNames.join(", ") + ")");
 			}
 		}
-		var allStates = bh_stateanim_AnimFileParser.createAllStates(this.definedStates);
+		var allStates;
+		try {
+			allStates = bh_stateanim_AnimFileParser.createAllStates(this.definedStates,bh_stateanim_AnimFileParser.conditionedStates(this.animations));
+		} catch( _g ) {
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			if(typeof(_g1) == "string") {
+				var e = _g1;
+				allStates = this.syntaxError(e);
+			} else {
+				throw _g;
+			}
+		}
 		var _g = 0;
 		while(_g < allStates.length) {
 			var state = allStates[_g];
@@ -31111,6 +31198,7 @@ bh_stateanim__$AnimParser_AnimLexerHC.keywordMap = (function($this) {
 	$r = _g;
 	return $r;
 }(this));
+bh_stateanim_AnimFileParser.MAX_STATE_COMBINATIONS = 65536;
 haxe_Int32._mul = Math.imul != null ? Math.imul : function(a,b) {
 	return a * (b & 65535) + (a * (b >>> 16) << 16 | 0) | 0;
 };

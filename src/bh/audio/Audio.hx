@@ -345,29 +345,71 @@ class Audio {
 		}
 	}
 
+	/** The error `addBanks(builder)` would end with for a name: a `music` or `sounds` block of the
+	 *  file named as one another file, or code, has (`RegisteredNames`); null when it has none.
+	 *  Nothing is changed. */
+	public function clashOf(builder:MultiAnimBuilder):Null<String> {
+		final source = builder.sourceName;
+		for (block in builder.musicBlockNames())
+			if (musicOwners.exists(block)) {
+				final clash = RegisteredNames.clash("music block", block, musicOwners.get(block), source);
+				if (clash != null)
+					return 'audio: $clash';
+			}
+		for (block in builder.soundBlockNames())
+			if (banks.exists(block)) {
+				final clash = RegisteredNames.clash("sounds block", block, bankOwners.get(block), source);
+				if (clash != null)
+					return 'audio: $clash';
+			}
+		return null;
+	}
+
 	/** Every `sounds`, `mix` and `music` block of a file; returns how many. The `sounds` and `music`
-	 *  blocks the file took before and has no more (a reload) are removed, their names free again. */
+	 *  blocks the file took before and has no more (a reload) are removed, their names free again.
+	 *  A name another file has, or a block that cannot be built, is an error before any is taken:
+	 *  what the file had taken before stays as it was. */
 	public function addBanks(builder:MultiAnimBuilder):Int {
+		final clash = clashOf(builder);
+		if (clash != null)
+			throw clash;
 		var n = 0;
 		final source = builder.sourceName;
-		for (block in builder.mixBlockNames()) {
-			addMix(block, builder.buildMix(block));
-			n++;
-		}
+		final mixBlocks = builder.mixBlockNames();
+		final mixes = [for (block in mixBlocks) builder.buildMix(block)];
 		final musicBlocks = builder.musicBlockNames();
-		for (block in musicBlocks) {
-			addMusic(block, builder.buildMusic(block), source);
+		final musics = [for (block in musicBlocks) builder.buildMusic(block)];
+		final soundBlocks = builder.soundBlockNames();
+		final sounds = [for (block in soundBlocks) builder.buildSounds(block)];
+		for (i in 0...mixBlocks.length) {
+			addMix(mixBlocks[i], mixes[i]);
 			n++;
 		}
-		final soundBlocks = builder.soundBlockNames();
-		for (block in soundBlocks) {
-			addBank(block, builder.buildSounds(block), source);
+		for (i in 0...musicBlocks.length) {
+			addMusic(musicBlocks[i], musics[i], source);
+			n++;
+		}
+		for (i in 0...soundBlocks.length) {
+			addBank(soundBlocks[i], sounds[i], source);
 			n++;
 		}
 		for (name in [for (name => owner in musicOwners) if (owner == source && !musicBlocks.contains(name)) name])
 			removeMusic(name);
 		for (name in [for (name => owner in bankOwners) if (owner == source && !soundBlocks.contains(name)) name])
 			removeBank(name);
+		return n;
+	}
+
+	/** Drops every `sounds` and `music` block the file `source` took, their names free again; returns
+	 *  how many. */
+	public function dropBlocksOf(source:String):Int {
+		var n = 0;
+		for (name in [for (name => owner in musicOwners) if (owner == source) name])
+			if (removeMusic(name))
+				n++;
+		for (name in [for (name => owner in bankOwners) if (owner == source) name])
+			if (removeBank(name))
+				n++;
 		return n;
 	}
 

@@ -387,10 +387,27 @@ class Tween {
 	    closure-on-onComplete behavior. */
 	public function runCompletionHooks():Void {
 		var cb = onComplete;
-		if (cb != null)
-			cb();
-		if (removeTargetOnComplete)
-			removeTarget();
+		if (cb == null) {
+			if (removeTargetOnComplete)
+				removeTarget();
+			return;
+		}
+		// The callback may clear() the manager and start a tween: this instance, back in the pool,
+		// is then that tween, with its target and its flag. What is removed is this tween's own.
+		final mine = generation;
+		final remove = removeTargetOnComplete;
+		final was = target;
+		final was3D = target3D;
+		cb();
+		if (generation == mine) {
+			if (removeTargetOnComplete)
+				removeTarget();
+		} else if (remove) {
+			if (was3D != null)
+				was3D.remove();
+			else
+				was.remove();
+		}
 	}
 
 	/** Takes what the tween moves out of its parent: its 3D thing, or its 2D target (a 3D tween's is
@@ -823,9 +840,12 @@ class TweenSequence {
 				currentIndex++;
 				continue;
 			}
+			// What is left of the frame for the step after it. An instant step takes none of it;
+			// read before the hooks, which may give the tween back to the pool (a clear())
+			if (current.duration > 0)
+				remainingDt = current.elapsed - current.duration;
 			current.runCompletionHooks();
 			currentIndex++;
-			remainingDt = current.elapsed - current.duration;
 			if (remainingDt <= 0)
 				break;
 		}
@@ -942,14 +962,19 @@ class TweenManager {
 		applied last (wins) when another one ends. Until the loop is over, the slots between
 		`kept` and `i` hold handles already moved down or recycled; `hasTweens` passes over a
 		recycled tween, and a callback that throws closes the list up before the error goes on.
+
+		A tween started while this runs (by a completion callback) is first stepped by the next
+		update(): stepped here it would take the whole frame's time again, and a callback that
+		starts the next tween of a chain would end every one of them in one frame.
 	**/
 	public function update(dt:Float):Void {
 		Turns3D.tick();
 		final clears = clearCount;
+		final end = handles.length;
 		var i = 0;
 		var kept = 0;
 		try {
-			while (i < handles.length) {
+			while (i < end) {
 				var handle = handles[i];
 				var done = false;
 				switch handle {
@@ -1000,6 +1025,9 @@ class TweenManager {
 			}
 			throw e;
 		}
+		// those started during this update, after the ones kept
+		for (j in end...handles.length)
+			handles[kept++] = handles[j];
 		handles.resize(kept);
 	}
 

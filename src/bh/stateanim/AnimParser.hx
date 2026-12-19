@@ -1209,7 +1209,9 @@ class AnimFileParser {
 		for (anim => _ in holds)
 			if (!animationNames.contains(anim))
 				syntaxError('sounds: hold $anim: no animation $anim (' + animationNames.join(", ") + ')');
-		final allStates = createAllStates(definedStates);
+		// Only the states a condition names decide what is picked: the others stay at their first
+		// value, so a file with many states and few conditions is checked in few steps
+		final allStates = try createAllStates(definedStates, conditionedStates(animations)) catch (e:String) syntaxError(e);
 		#if MULTIANIM_DEV
 		if (allStates.length > 50) {
 			trace('Warning: large number of states in AnimParser: ' + allStates.length);
@@ -2531,14 +2533,59 @@ class AnimFileParser {
 		return best;
 	}
 
-	/** Every combination of the states' values, one selector each. **/
-	public static function createAllStates(statesDefinitions:Map<String, Array<String>>):Array<AnimationStateSelector> {
+	/** The most combinations of states `createAllStates` makes: more is an error that says so. **/
+	public static inline final MAX_STATE_COMBINATIONS = 65536;
+
+	/** The states a condition of the animations names (on an animation, a playlist, an extra point,
+	 *  a layer): the ones whose values decide what a selector picks. **/
+	public static function conditionedStates(animations:Array<AnimationState>):Array<String> {
+		final named:Array<String> = [];
+		for (anim in animations) {
+			noteStates(anim.states, named);
+			for (pl in anim.playlist)
+				noteStates(pl.states, named);
+			for (_ => points in anim.extraPoint)
+				for (point in points)
+					noteStates(point.states, named);
+			final layers = anim.layers;
+			if (layers != null)
+				for (layer in layers)
+					noteStates(layer.states, named);
+		}
+		return named;
+	}
+
+	static function noteStates(selector:Null<AnimConditionalSelector>, into:Array<String>):Void {
+		if (selector == null)
+			return;
+		for (key in selector.keys())
+			if (!into.contains(key))
+				into.push(key);
+	}
+
+	/**
+		Every combination of the states' values, one selector each. With `only`, every combination
+		of those states alone, each other state at its first value in all of them. More than
+		`MAX_STATE_COMBINATIONS` is refused (a String thrown) before any is made.
+	**/
+	public static function createAllStates(statesDefinitions:Map<String, Array<String>>, ?only:Array<String>):Array<AnimationStateSelector> {
 		var totalStates = 1;
 		var stateValuesCount:Array<Int> = [];
 		var stateKeys:Array<String> = [];
 		var stateValues:Array<Array<String>> = [];
+		var fixedKeys:Array<String> = [];
+		var fixedValues:Array<String> = [];
 		var retVal:Array<AnimationStateSelector> = [];
 		for (key => value in statesDefinitions) {
+			if (only != null && !only.contains(key) && value.length > 0) {
+				fixedKeys.push(key);
+				fixedValues.push(value[0]);
+				continue;
+			}
+			// (checked before the product is made: in 32 bits it wraps, to 0 for 32 states of two values)
+			if (value.length > 0 && totalStates > Std.int(MAX_STATE_COMBINATIONS / value.length))
+				throw 'too many combinations of states to go through: more than $MAX_STATE_COMBINATIONS, of ' + stateKeys.concat([key]).join(", ")
+					+ (only != null ? ' (the states its conditions name)' : '') + '. Name fewer states in conditions, or give them fewer values';
 			totalStates *= value.length;
 			stateValuesCount.push(value.length);
 			stateKeys.push(key);
@@ -2552,6 +2599,8 @@ class AnimFileParser {
 				ci = Std.int(ci / stateValuesCount[ki]);
 				x.set(stateKeys[ki], stateValues[ki][vi]);
 			}
+			for (fi in 0...fixedKeys.length)
+				x.set(fixedKeys[fi], fixedValues[fi]);
 			retVal.push(x);
 		}
 		return retVal;
@@ -2565,7 +2614,7 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 	// Cache holds immutable parse data only — filters are stored as their
 	// DEFINITIONS and resolved per AnimationSM in load(); extraPoints are copied
 	// per SM there too. Never hand a cached mutable instance to an SM.
-	var cache:Map<String, Array<{name:String, states:Array<AnimationFrameState>, loopCount:Int, extraPoints:Map<String, h2d.col.IPoint>, filters:Null<Array<AnimFilterEntry>>, layers:Null<AnimationLayerFrames>}>> = [];
+	var cache:Map<String, Array<{name:String, states:Array<AnimationFrameState>, loopCount:Int, extraPoints:Map<String, h2d.col.IPoint>, filters:Null<Array<AnimFilterEntry>>, layers:Null<AnimationLayerFrames>, playlistFilters:Null<Array<AnimFilterType>>}>> = [];
 	final resourceLoader:bh.base.ResourceLoader;
 
 	/** `withSpans`: keep where each value is written, for a tool that changes one in place (`loaded().spans`). **/
@@ -2760,18 +2809,59 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 		return retVal;
 	}
 
-	function selectorToHex(selector:AnimationStateSelector):String {
-		if (selector.count() == 0) return "";
-		var indexes = Bytes.alloc(definedStatesIndexes.length);
-		indexes.fill(0, indexes.length, 255);
-		for (key => value in selector) {
-			final idx = definedStatesIndexes.indexOf(key);
-			if (idx == -1) throw 'invalid selector key $key';
-			final vals = definedStates.get(key);
-			if (vals == null) throw 'unknown state key: $key';
-			indexes.set(idx, vals.indexOf(value));
+	/** A selector's key in the cache: each state's value by its index, the states in the order
+	 *  written. Of a selector that is the file's (`validateStateSelector`). **/
+	function selectorKey(selector:AnimationStateSelector):String {
+		final key = new StringBuf();
+		for (name in definedStatesIndexes) {
+			final vals = definedStates.get(name);
+			final value = selector.get(name);
+			key.add(vals != null && value != null ? vals.indexOf(value) : -1);
+			key.addChar(",".code);
 		}
-		return indexes.toHex();
+		return key.toString();
+	}
+
+	/**
+		An animation's states for one machine. The frames are the cache's; what a handler is handed,
+		or the machine puts on its clip, is this machine's own: an event's point and data, and a
+		playlist filter (made from its definition, in the order the playlist writes them). An
+		animation with none of these (`playlistFilters` null) gives every machine the cached states.
+	**/
+	static function ownStates(states:Array<AnimationFrameState>, playlistFilters:Null<Array<AnimFilterType>>):Array<AnimationFrameState> {
+		if (playlistFilters == null)
+			return states;
+		final own:Array<AnimationFrameState> = [];
+		var filterIndex = 0;
+		for (s in states)
+			own.push(switch s {
+				case Event(PointEvent(name, p)): Event(PointEvent(name, new h2d.col.IPoint(p.x, p.y)));
+				case Event(TriggerData(name, meta)): Event(TriggerData(name, meta.copy()));
+				case SetFilter(_, tint): SetFilter(buildAnimFilter(playlistFilters[filterIndex++]), tint);
+				default: s;
+			});
+		return own;
+	}
+
+	/** The playlist's filters in the order written when a machine needs its states for itself
+	 *  (`ownStates`), else null. **/
+	static function playlistFiltersOf(anims:Array<AnimPlaylistFrames>, states:Array<AnimationFrameState>):Null<Array<AnimFilterType>> {
+		var needed = false;
+		for (s in states)
+			switch s {
+				case Event(PointEvent(_, _)) | Event(TriggerData(_, _)): needed = true;
+				case SetFilter(filter, _) if (filter != null): needed = true;
+				default:
+			}
+		if (!needed)
+			return null;
+		final types:Array<AnimFilterType> = [];
+		for (a in anims)
+			switch a {
+				case PlaylistFilter(type): types.push(type);
+				default:
+			}
+		return types;
 	}
 
 	// (#12) Build a Heaps filter from an AnimFilterType. Returns null for tint (handled separately) and none.
@@ -2874,7 +2964,10 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 	}
 
 	public function load(stateSelector:AnimationStateSelector, animSM:AnimationSM) {
-		var hex = selectorToHex(stateSelector);
+		// Before the cache is asked: a selector that is not the file's (a value a state has not, a
+		// state left out) has no key of its own
+		AnimFileParser.validateStateSelector(definedStates, stateSelector);
+		var hex = selectorKey(stateSelector);
 		if (!cache.exists(hex)) {
 			var cacheArray = [];
 			for (name in animationNames) {
@@ -2934,7 +3027,7 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 					];
 				final loopCount:Int = anim.loop ?? 0;
 				cacheArray.push({name: name, states: states, loopCount: loopCount, extraPoints: extraPoints, filters: anim.filters,
-					layers: layerFramesOf(anim, states, stateSelector)});
+					layers: layerFramesOf(anim, states, stateSelector), playlistFilters: playlistFiltersOf(playlist.anims, states)});
 			}
 			cache.set(hex, cacheArray);
 		}
@@ -2945,12 +3038,13 @@ class AnimParser extends AnimFileParser implements AnimParserResult {
 			// Filters and extra points are mutable runtime state — build/copy them
 			// per AnimationSM. Handing out the cached instances let one SM's
 			// mutations (moved points, tweaked filter params) corrupt every SM
-			// sharing this cache entry.
+			// sharing this cache entry. So are an event's point and data and a
+			// playlist's filters (ownStates); the frames are shared.
 			final pts = new Map<String, h2d.col.IPoint>();
 			for (k => p in e.extraPoints)
 				pts.set(k, new h2d.col.IPoint(p.x, p.y));
 			final resolved = resolveAnimFilters(e.filters, stateSelector);
-			animSM.addAnimationState(e.name, e.states, e.loopCount, pts, resolved.filter, resolved.tintColor, e.layers);
+			animSM.addAnimationState(e.name, ownStates(e.states, e.playlistFilters), e.loopCount, pts, resolved.filter, resolved.tintColor, e.layers);
 		}
 	}
 

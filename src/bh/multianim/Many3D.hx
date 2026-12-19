@@ -233,6 +233,13 @@ class Many3D extends h3d.scene.Object {
 		return parts.length;
 	}
 
+	/** Back in a scene: Heaps dropped the batches' passes when it was taken out, so every one is
+	 *  given to them again at the next sync, moved or not. */
+	override function onAdd() {
+		super.onAdd();
+		dirty = true;
+	}
+
 	override function sync(ctx:h3d.scene.RenderContext) {
 		super.sync(ctx);
 		final abs = getAbsPos();

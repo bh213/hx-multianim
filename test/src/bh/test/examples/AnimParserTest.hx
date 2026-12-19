@@ -3359,4 +3359,103 @@ animation idle { fps: 4 playlist { file: "c.png" frames: 0..1 } }
 		}
 		Assert.notNull(parsed.createAnimSM(["direction" => "l"]));
 	}
+
+	// ===== a selector's cache entry =====
+
+	/** An .anim with one state of `count` values (a0, a1, …) and, with `other`, a second one; the
+	 *  values in `special` have a playlist of their own that fires `special`. */
+	static function variantsAnim(count:Int, special:Array<Int>, other:Bool = false):String {
+		var source = "sheet: mock\nstates: variant(" + [for (i in 0...count) "a" + i].join(", ") + ")" + (other ? ", other(x, y)" : "") + "\n";
+		source += "animation test {\n\tfps: 10\n";
+		for (i in special)
+			source += "\tplaylist @(variant=>a" + i + ") {\n\t\tevent special 1,2\n\t\tfile: \"z.png\"\n\t}\n";
+		source += "\tplaylist @default { file: \"a.png\" }\n}\n";
+		return source;
+	}
+
+	static function variantsParser(source:String):AnimParserResult {
+		final loader = new bh.base.ResourceLoader.CachingResourceLoader();
+		loader.loadTileImpl = _ -> h2d.Tile.fromColor(0xFFFFFF, 10, 10);
+		return AnimParser.parseFile(byte.ByteData.ofString(source), "test-input", loader);
+	}
+
+	static function firesSpecial(sm:bh.stateanim.AnimationSM):Bool {
+		var fired = false;
+		sm.onAnimationEvent = e -> switch e {
+			case PointEvent("special", _): fired = true;
+			default:
+		};
+		sm.play("test");
+		return fired;
+	}
+
+	@Test
+	public function testAStatesValuePast255IsItsOwnMachineWhateverWasLoadedBefore() {
+		final source = variantsAnim(257, [256]);
+		Assert.isTrue(firesSpecial(variantsParser(source).createAnimSM(["variant" => "a256"])), "sanity: a256 alone has its own playlist");
+
+		final parsed = variantsParser(source);
+		Assert.isFalse(firesSpecial(parsed.createAnimSM(["variant" => "a0"])), "sanity: a0 plays the default");
+		Assert.isTrue(firesSpecial(parsed.createAnimSM(["variant" => "a256"])), "a256 after a0 plays its own playlist, not a0's");
+
+		final reversed = variantsParser(source);
+		Assert.isTrue(firesSpecial(reversed.createAnimSM(["variant" => "a256"])));
+		Assert.isFalse(firesSpecial(reversed.createAnimSM(["variant" => "a0"])), "a0 after a256 plays the default, not a256's");
+
+		final edge = variantsParser(variantsAnim(257, [255]));
+		Assert.isTrue(firesSpecial(edge.createAnimSM(["variant" => "a255"])));
+		Assert.isFalse(firesSpecial(edge.createAnimSM(["variant" => "a254"])));
+		Assert.isFalse(firesSpecial(edge.createAnimSM(["variant" => "a256"])));
+	}
+
+	@Test
+	public function testASelectorThatIsNotTheFilesIsRefusedWhateverWasLoadedBefore() {
+		// a value the state has not, and a state left out, are errors when another machine's
+		// animations are cached too: neither is given those of the selector it happens to look like
+		final parsed = variantsParser(variantsAnim(257, [255], true));
+		Assert.isTrue(firesSpecial(parsed.createAnimSM(["variant" => "a255", "other" => "x"])), "sanity");
+		var unknown:Null<String> = null;
+		try parsed.createAnimSM(["variant" => "nothing", "other" => "x"]) catch (e:Dynamic) unknown = Std.string(e);
+		Assert.notNull(unknown, "a value the state does not have is refused");
+		var missing:Null<String> = null;
+		try parsed.createAnimSM(["other" => "x"]) catch (e:Dynamic) missing = Std.string(e);
+		Assert.notNull(missing, "a selector with a state left out is refused");
+	}
+
+	// ===== more states than can be gone through =====
+
+	static function flagsAnim(count:Int, body:String):String {
+		return "sheet: mock\nstates: " + [for (i in 0...count) "flag" + i + "(on, off)"].join(", ") + "\n" + body;
+	}
+
+	@Test
+	public function testStatesNoConditionNamesAreNotGoneThroughToCheckTheFile() {
+		// 32 states of two values are 2^32 combinations, which is 0 in 32 bits: the one animation,
+		// which every one of them reaches, was reported as reached by none
+		final error = parseAnimExpectingError(flagsAnim(32, "animation test {\n\tfps: 10\n\tplaylist { file: \"a.png\" }\n}\n"));
+		Assert.isNull(error, "a file whose states no condition names is checked without going through them: " + error);
+		// conditions on two of the states: checked as before, the other thirty left alone
+		final ambiguous = parseAnimExpectingError(flagsAnim(32, "animation test {\n\tfps: 10\n"
+			+ "\tplaylist @(flag0=>on) { file: \"a.png\" }\n\tplaylist @(flag1=>on) { file: \"b.png\" }\n\tplaylist @default { file: \"c.png\" }\n}\n"));
+		Assert.notNull(ambiguous, "two playlists that both match flag0 on, flag1 on");
+		Assert.stringContains("ambiguous", ambiguous);
+		final unreachable = parseAnimExpectingError(flagsAnim(32, "animation test {\n\tfps: 10\n"
+			+ "\tplaylist @(flag0=>on) { file: \"a.png\" }\n\tplaylist @(flag0=>off) { file: \"b.png\" }\n\tplaylist @default { file: \"c.png\" }\n}\n"));
+		Assert.notNull(unreachable, "a playlist no states reach is still found");
+		Assert.stringContains("not reachable", unreachable);
+	}
+
+	@Test
+	public function testTooManyCombinationsOfConditionedStatesIsSaidSo() {
+		// every one of the 32 states is in a condition: too many to check, and the error says that,
+		// not that the animation cannot be reached
+		var body = "animation test {\n\tfps: 10\n";
+		for (i in 0...32)
+			body += "\tplaylist @(flag" + i + "=>on" + [for (j in 0...i) ", flag" + j + "=>off"].join("") + ") { file: \"a.png\" }\n";
+		body += "\tplaylist @default { file: \"c.png\" }\n}\n";
+		final error = parseAnimExpectingError(flagsAnim(32, body));
+		Assert.notNull(error);
+		Assert.isTrue(error.indexOf("not reachable") < 0, "not a wrong report of what is reached: " + error);
+		Assert.stringContains("combinations", error);
+	}
 }

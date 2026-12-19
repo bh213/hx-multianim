@@ -3542,6 +3542,137 @@ class Scene3DTest extends BuilderTestBase {
 		sized(1, 0.5, "and one a game set under 1 is the game's to have");
 		view.dispose();
 	}
+
+	// ---- what a thing gains after it is in a view, and many put back in their scene ----
+
+	static inline final LATE = "
+		#bar programmable() {
+			bitmap(generated(color(4, 4, #FFFFFF))): 0, 0
+		}
+		#unit programmable3d() {
+			model: box(1, 1, 1)
+			point head: 0, 0, 1
+			pin head: bar()
+		}
+		#squad programmable3d(extra:bool=false) {
+			model: box(1, 1, 1)
+			point side: 3, 0, 0
+			@(extra => true) attach side: unit()
+		}
+	";
+
+	static inline final LATE_CLICKABLE = "
+		#squad programmable3d() {
+			model: box(1, 1, 1)
+			interactive(sphere(1), 'ball')
+		}
+	";
+
+	@Test
+	public function testAViewKeepsThePinsAThingGainsAfterItWasAdded():Void {
+		final builder = builderOf(LATE, "late-view");
+		final squad = builder.buildProgrammable3D("squad");
+		final listening = @:privateAccess squad.rebuildListeners.length;
+		final view = new bh.ui.View3D(100, 100);
+		view.add(squad);
+		view.add(squad);
+		Assert.isFalse(squad.hasPins(), "sanity: nothing pinned when it is added");
+		squad.setParameter("extra", true);
+		view.pins.refresh();
+		Assert.equals(1, squad.pinsNow().length, "sanity: what is attached now has a pin");
+		Assert.equals(1, view.pins.numChildren, "the view keeps the pin of what was attached after the thing was added");
+		squad.setParameter("extra", false);
+		view.pins.refresh();
+		Assert.equals(0, view.pins.numChildren, "and it is gone with what it was on");
+		view.removeThing(squad);
+		Assert.equals(listening, @:privateAccess squad.rebuildListeners.length, "a thing taken out of the view is listened to no more");
+
+		// a thing shown alone, at a size in pixels
+		final alone = builder.buildProgrammable3D("squad");
+		final model = new bh.ui.ModelView3D();
+		model.setThing(alone);
+		alone.setParameter("extra", true);
+		model.pins.refresh();
+		Assert.equals(1, model.pins.numChildren, "a model3d's thing too");
+		model.setThing(null);
+		Assert.equals(listening, @:privateAccess alone.rebuildListeners.length);
+		model.dispose();
+
+		view.add(squad);
+		view.dispose();
+		Assert.equals(listening, @:privateAccess squad.rebuildListeners.length, "nor is one of a view that is gone");
+	}
+
+	@Test
+	public function testAViewKeepsThePinsAThingOfItsSceneGainsByItself():Void {
+		final builder = builderOf(LATE + "
+			#camp scene() {
+				lead: squad(): 0, 0, 0
+			}
+		", "late-scene");
+		final scene = builder.buildScene3D("camp");
+		final lead = scene.programmable("lead");
+		Assert.notNull(lead);
+		final listening = @:privateAccess lead.rebuildListeners.length;
+		final view = new bh.ui.View3D(100, 100);
+		view.show(scene);
+		Assert.isFalse(lead.hasPins(), "sanity: nothing pinned when the scene is shown");
+		// the thing's own parameter, set by the game: the scene is not read again
+		lead.setParameter("extra", true);
+		view.pins.refresh();
+		Assert.equals(1, lead.pinsNow().length, "sanity: what is attached now has a pin");
+		Assert.equals(1, view.pins.numChildren, "the view keeps the pin a thing of its scene gained");
+		view.show(null);
+		Assert.equals(listening, @:privateAccess lead.rebuildListeners.length, "a scene shown no more is listened to no more");
+		view.dispose();
+	}
+
+	@Test
+	public function testAViewGivesThePointerTheInteractivesAThingGainsWhenItIsReadAgain():Void {
+		final plain = builderOf(LATE, "late-view");
+		final clickable = builderOf(LATE_CLICKABLE, "late-view");
+		final squad = plain.buildProgrammable3D("squad");
+		final view = new bh.ui.View3D(100, 100);
+		var told = 0;
+		view.addRebuildListener(() -> told++);
+		view.add(squad);
+		Assert.equals(0, view.getInteractives().length, "sanity: no interactive line yet");
+		squad.reloadFrom(clickable);
+		Assert.isTrue(squad.hasInteractives(), "sanity: the block read again has one");
+		Assert.equals(1, view.getInteractives().length, "the view gives the pointer the line the thing has now");
+		Assert.equals(1, told, "and says so once, for a screen to take it");
+		squad.reloadFrom(plain);
+		Assert.equals(0, view.getInteractives().length, "a block with the line no more gives none");
+		view.dispose();
+	}
+
+	@Test
+	public function testManyPutBackInTheirSceneAreDrawnAgain():Void {
+		final s3d = drawnScene();
+		final many = bh.multianim.Many3D.of(Shapes3D.make("box", [1, 1, 1], 0xFFFFFF), s3d);
+		many.add(0, 0, 0);
+		s3d.camera.pos.set(0, -4, 0);
+		s3d.camera.target.set(0, 0, 0);
+		final engine = h3d.Engine.getCurrent();
+		final into = new h3d.mat.Texture(16, 16, [Target]);
+		into.depthBuffer = new h3d.mat.Texture(16, 16, Depth24Stencil8);
+		function drawn():Bool {
+			engine.pushTarget(into);
+			engine.clear(0xFF000000, 1);
+			s3d.render(engine);
+			engine.popTarget();
+			return (into.capturePixels().getPixel(8, 8) & 0xFFFFFF) != 0;
+		}
+		Assert.isTrue(drawn(), "sanity: the box is drawn");
+		many.remove();
+		Assert.isFalse(drawn(), "sanity: out of the scene it is not");
+		s3d.addChild(many);
+		Assert.isTrue(drawn(), "put back where it was, with nothing moved, it is drawn again");
+		Assert.isTrue(drawn(), "and in the frames after");
+		many.remove();
+		into.depthBuffer.dispose();
+		into.dispose();
+	}
 }
 
 /** A view that counts the times its scene is drawn. */

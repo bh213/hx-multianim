@@ -4,6 +4,7 @@ import utest.Assert;
 import bh.test.BuilderTestBase;
 import bh.paths.AnimatedPath;
 import bh.paths.AnimatedPath.AnimatedPathState;
+import bh.paths.AnimatedPath.AnimatedPathMode;
 import bh.paths.AnimatedPath.CustomCurveBinding;
 import bh.paths.MultiAnimPaths.Path;
 import bh.paths.MultiAnimPaths.SinglePath;
@@ -1018,5 +1019,70 @@ class AnimatedPathTest extends BuilderTestBase {
 		// And the seek still returns a value driven by both segments.
 		var state = ap.seek(0.75);
 		Assert.notNull(state.custom.get("shared"));
+	}
+
+	// ==================== Several cycles in one update ====================
+
+	/** What a looping path of 100 units, one a second, with an event at a tenth of it, comes to after
+	 *  the updates given: where it is and every event, with its cycle and place. */
+	static function loopedBy(mode:AnimatedPathMode, pingPong:Bool, steps:Array<Float>):{cycle:Int, rate:Float, x:Float, events:String} {
+		var ap = new AnimatedPath(createLinePath(), mode);
+		if (pingPong)
+			ap.pingPong = true;
+		else
+			ap.loop = true;
+		ap.addEvent(0.1, "hit");
+		var events:Array<String> = [];
+		ap.onEvent = (name, state) -> events.push(name + "@" + state.cycle + ":" + Math.round(state.position.x));
+		var cycle = -1, rate = -1.0, x = -1.0;
+		for (dt in steps) {
+			var state = ap.update(dt);
+			cycle = state.cycle;
+			rate = state.rate;
+			x = state.position.x;
+		}
+		return {cycle: cycle, rate: rate, x: x, events: events.join(",")};
+	}
+
+	@Test
+	public function testALoopingPathGoesThroughEveryCycleOfALongUpdate():Void {
+		var modes:Array<AnimatedPathMode> = [Time(1.0), Distance(100.0)];
+		for (mode in modes) {
+			var once = loopedBy(mode, false, [2.25]);
+			var stepped = loopedBy(mode, false, [for (_ in 0...9) 0.25]);
+			Assert.equals(2, stepped.cycle, "sanity: nine quarter seconds are two cycles and a quarter");
+			Assert.equals(2, once.cycle, mode + ": 2.25 s in one update is in the third cycle");
+			Assert.floatEquals(0.25, once.rate, mode + ": a quarter of the way along it");
+			Assert.floatEquals(25.0, once.x);
+			Assert.equals("pathStart@0:0,hit@0:10,cycleEnd@0:100,cycleStart@1:0,hit@1:10,cycleEnd@1:100,cycleStart@2:0,hit@2:10", once.events,
+				mode + ": every cycle's events, in the order they happen");
+			Assert.equals(stepped.events, once.events, mode + ": as the same time in small updates");
+		}
+	}
+
+	@Test
+	public function testAPingPongPathGoesThroughEveryLegOfALongUpdate():Void {
+		var modes:Array<AnimatedPathMode> = [Time(1.0), Distance(100.0)];
+		for (mode in modes) {
+			var once = loopedBy(mode, true, [2.25]);
+			var stepped = loopedBy(mode, true, [for (_ in 0...9) 0.25]);
+			Assert.equals(stepped.cycle, once.cycle, mode + ": the leg it is on");
+			Assert.floatEquals(stepped.rate, once.rate, mode + ": where on the path");
+			Assert.floatEquals(stepped.x, once.x);
+			Assert.equals(stepped.events, once.events, mode + ": the events of every leg, each way");
+		}
+	}
+
+	@Test
+	public function testALoopWithNoDurationOrLengthEndsItsUpdate():Void {
+		// nothing to consume: a cycle an update, never one that goes round for ever
+		var instant = new AnimatedPath(createLinePath(), Time(0.0));
+		instant.loop = true;
+		instant.update(1.0);
+		Assert.equals(1, instant.getState().cycle);
+		var point = new AnimatedPath(new Path([new SinglePath(new FPoint(5, 5), new FPoint(5, 5), Line)]), Distance(100.0));
+		point.loop = true;
+		point.update(1.0);
+		Assert.equals(1, point.getState().cycle);
 	}
 }

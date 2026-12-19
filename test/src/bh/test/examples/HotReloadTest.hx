@@ -1740,6 +1740,94 @@ class HotReloadTest extends BuilderTestBase {
 		Assert.equals(0, sm.hotReloadRegistry.getHandles("<eval>").length,
 			"an eval build must not stay registered as a live programmable");
 	}
+
+	@Test
+	public function testAReloadThatTakesAnotherFilesSoundsIsRefusedAndLeavesTheFileAsItWas():Void {
+		// A file edited to hold a `sounds` block another file has: the reload is refused, and what was
+		// loaded stays, in the manager and in the loader. Going back to the text it had is then no
+		// change, and a good edit after it is read.
+		final ownerName = "hotreload-bankowner-tmp.manim", otherName = "hotreload-bankother-tmp.manim";
+		final owner = 'version: 1.0\n#fx sounds { click { file: "sound/click.wav" } }\n';
+		final original = "version: 1.0\n#old programmable(value:uint=1) {}\n";
+		withTempManim(ownerName, owner, _ -> withTempManim(otherName, original, _ -> {
+			final sm = new bh.ui.screens.ScreenManager(bh.test.VisualTestBase.appInstance);
+			sm.audio.backend = new bh.audio.LogBackend();
+			sm.buildFromResourceName(ownerName, false);
+			final before = sm.buildFromResourceName(otherName, false);
+			final events:Array<String> = [];
+			sm.addReloadListener(event -> events.push(Type.enumConstructor(event)));
+
+			var report:Null<ReloadReport> = null;
+			var escaped:Null<String> = null;
+			try {
+				report = sm.hotReloadContent(otherName, owner);
+			} catch (e:Dynamic) {
+				escaped = Std.string(e);
+			}
+			Assert.isNull(escaped, "a refused reload is a report, not an error thrown at the caller: " + escaped);
+			Assert.isTrue(report != null && !report.success && report.errors.length > 0, "the reload failed, with what was wrong");
+			if (report != null && report.errors.length > 0)
+				Assert.stringContains("fx", report.errors[0].message, "the block that is taken is named");
+			Assert.same(["ReloadStarted", "ReloadFailed"], events);
+			Assert.isTrue(sm.buildFromResourceName(otherName, false) == before, "the manager has the file as it was");
+			Assert.isTrue(sm.loader.loadMultiAnim(otherName) == before, "and so has the loader");
+			Assert.same(["fx.click"], sm.audio.soundNames(), "the bank is its first file's still");
+
+			final reverted = sm.hotReloadContent(otherName, original);
+			Assert.isTrue(reverted != null && reverted.success, "the text it had before is read with no error");
+			final restored = sm.buildFromResourceName(otherName, false);
+			Assert.isTrue(restored.getParameterDefinitions("old").exists("value"), "its programmable is there");
+			Assert.isTrue(restored == sm.loader.loadMultiAnim(otherName), "the manager and the loader have one builder of it");
+
+			final edited = sm.hotReloadContent(otherName, "version: 1.0\n#old programmable(value:uint=1, more:uint=2) {}\n"
+				+ '#own sounds { tap { file: "sound/tap.wav" } }\n');
+			Assert.isTrue(edited != null && edited.success, "a good edit after it is read: " + (edited != null ? Std.string(edited.errors) : "no report"));
+			Assert.isTrue(sm.buildFromResourceName(otherName, false).getParameterDefinitions("old").exists("more"));
+			Assert.same(["fx.click", "own.tap"], sm.audio.soundNames(), "with its own sounds");
+			sm.dispose();
+		}));
+	}
+
+	@Test
+	public function testAReloadRefusedPartWayPutsBackWhatItHadTaken():Void {
+		// The names are free when the reload starts, so it begins: the file it now imports is taken
+		// first, with a `sounds` block of the name the file itself then asks for. What the import took
+		// is dropped, the file's own blocks are its old ones, and the import is not counted as taken:
+		// a good edit that imports it takes its sounds.
+		final kitName = "hotreload-bankkit-tmp.manim", fileName = "hotreload-bankfile-tmp.manim";
+		final kit = 'version: 1.0\n#nx sounds { tap { file: "sound/tap.wav" } }\n';
+		final own = '#old programmable(value:uint=1) {}\n#mine sounds { beep { file: "sound/click.wav" } }\n';
+		final original = "version: 1.0\n" + own;
+		final importing = "version: 1.0\nimport \"" + kitName + "\" as \"kit\"\n" + own;
+		withTempManim(kitName, kit, _ -> withTempManim(fileName, original, _ -> {
+			final sm = new bh.ui.screens.ScreenManager(bh.test.VisualTestBase.appInstance);
+			sm.audio.backend = new bh.audio.LogBackend();
+			final before = sm.buildFromResourceName(fileName, false);
+			Assert.same(["mine.beep"], sm.audio.soundNames(), "sanity: the file's own sounds");
+			final events:Array<String> = [];
+			sm.addReloadListener(event -> events.push(Type.enumConstructor(event)));
+
+			var report:Null<ReloadReport> = null;
+			var escaped:Null<String> = null;
+			try {
+				report = sm.hotReloadContent(fileName, importing + '#nx sounds { other { file: "sound/click.wav" } }\n');
+			} catch (e:Dynamic) {
+				escaped = Std.string(e);
+			}
+			Assert.isNull(escaped, "refused with a report: " + escaped);
+			Assert.isTrue(report != null && !report.success && report.errors.length == 1, "the reload failed, and what it had taken went back with no error");
+			if (report != null && report.errors.length > 0)
+				Assert.stringContains("nx", report.errors[0].message, "the block two files ask for is named");
+			Assert.same(["ReloadStarted", "ReloadFailed"], events);
+			Assert.isTrue(sm.buildFromResourceName(fileName, false) == before, "the manager has the file as it was");
+			Assert.same(["mine.beep"], sm.audio.soundNames(), "the sounds the import had taken are dropped, the file's own are there");
+
+			final good = sm.hotReloadContent(fileName, importing);
+			Assert.isTrue(good != null && good.success, "the edit with the import alone is read: " + (good != null ? Std.string(good.errors) : "no report"));
+			Assert.same(["mine.beep", "nx.tap"], sm.audio.soundNames(), "and the import's sounds are taken with it");
+			sm.dispose();
+		}));
+	}
 }
 
 /** Builds `item` from a shared file on every load, counting loads. */

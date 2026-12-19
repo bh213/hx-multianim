@@ -394,7 +394,10 @@ Reachability is also validated at parse time: every animation, playlist, and
 extra point must be selectable for at least one combination of declared state
 values. An entry fully shadowed by a more specific sibling (e.g. an
 unconditional `playlist { }` after a `playlist @(direction=>[l, r])` that wins
-for every state) is rejected with a `... not reachable` error.
+for every state) is rejected with a `... not reachable` error. Only the states
+a condition names are gone through (the others change nothing, so a file may
+declare any number of them); more than 65536 combinations of those
+(`AnimFileParser.MAX_STATE_COMBINATIONS`) is an error that names them.
 
 An animation need not exist for every combination of states. `animation run
 @(character != snake) { ... }` with no snake arm is fine: the snake's machine

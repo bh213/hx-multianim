@@ -14413,12 +14413,33 @@ class MultiAnimBuilder {
 	}
 	#end
 
+	/** The error `registerCursors` would end with for a name, thrown: a cursor of the file named as
+	 *  one another file, or code, registered (`name_taken`). Nothing is changed. */
+	public function checkCursorNames():Void {
+		for (name in cursorBlockNames()) {
+			final node = multiParserResult.nodes.get(name);
+			if (node == null)
+				continue;
+			switch node.type {
+				case CURSORS(cursors):
+					for (def in cursors) {
+						final clash = bh.base.CursorManager.clashOf(def.name, sourceName);
+						if (clash != null)
+							throw builderErrorAt(node, clash, "name_taken");
+					}
+				default:
+			}
+		}
+	}
+
 	/** Registers every cursor of every `cursor { }` block in the file with `CursorManager`, under
 	 *  its name, so `cursor => "name"` on an interactive and `CursorManager.getCursor(name)` find
 	 *  it. `ScreenManager.buildFromResource` does this when a file loads (and again on reload), for
 	 *  the files it imports too. A name another file (or code) registered is an error naming both;
-	 *  this file's own are replaced (`RegisteredNames`), and those it has no more are dropped. */
+	 *  this file's own are replaced (`RegisteredNames`), and those it has no more are dropped.
+	 *  Every name is checked before one is registered (`checkCursorNames`). */
 	public function registerCursors():Int {
+		checkCursorNames();
 		var count = 0;
 		final registered:Array<String> = [];
 		for (name in cursorBlockNames()) {
@@ -14429,9 +14450,6 @@ class MultiAnimBuilder {
 				case CURSORS(cursors):
 					for (def in cursors) {
 						this.currentNode = node;
-						final clash = bh.base.CursorManager.clashOf(def.name, sourceName);
-						if (clash != null)
-							throw builderErrorAt(node, clash, "name_taken");
 						final tile = loadTileSource(def.tile);
 						try {
 							bh.base.CursorManager.registerTileCursor(def.name, tile, def.hotX, def.hotY, sourceName);

@@ -230,7 +230,28 @@ class ManimNeedsTools {
 		for (anim in loaded.animations)
 			if (names.indexOf(anim.name) < 0)
 				names.push(anim.name);
-		for (state in AnimFileParser.createAllStates(loaded.states))
+		// Only the states that decide what is loaded are gone through: those a condition names and
+		// those a frame's name is written with (`"walk_${dir}"`); the others change nothing
+		final deciding = AnimFileParser.conditionedStates(loaded.animations);
+		function written(anims:Array<AnimPlaylistFrames>) {
+			for (a in anims)
+				switch a {
+					case SheetFrameAnim(name, _, _) | SheetFrameAnimWithIndex(name, _, _, _, _):
+						for (key in loaded.states.keys())
+							if (deciding.indexOf(key) < 0 && name.indexOf("${" + key + "}") >= 0)
+								deciding.push(key);
+					default:
+				}
+		}
+		for (anim in loaded.animations) {
+			for (playlist in anim.playlist)
+				written(playlist.anims);
+			final layers = anim.layers;
+			if (layers != null)
+				for (layer in layers)
+					written(layer.anims);
+		}
+		for (state in AnimFileParser.createAllStates(loaded.states, deciding))
 			for (name in names) {
 				// the parse rejected a tie, so none throws here
 				final anim = AnimFileParser.findAnimationInternal(name, state, loaded.animations);
