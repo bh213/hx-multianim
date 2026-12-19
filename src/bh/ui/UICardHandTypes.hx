@@ -3,6 +3,7 @@ package bh.ui;
 import bh.base.FPoint;
 import bh.multianim.MultiAnimBuilder.BuilderResolvedSettings;
 import bh.multianim.MultiAnimBuilder.BuilderResult;
+import bh.paths.MultiAnimPaths.Path;
 import bh.ui.screens.UIScreen.LayersEnum;
 
 typedef CardId = String;
@@ -94,6 +95,16 @@ typedef TargetHighlightCallback = (targetId:String, highlight:Bool, metadata:Bui
 /** Callback to filter which targets accept a card. Return true to accept. */
 typedef TargetAcceptsCallback = (cardId:CardId, targetId:String, metadata:BuilderResolvedSettings) -> Bool;
 
+/** A grid's part in a card hand's targeting (`UIMultiAnimGrid.registerAsCardTarget`), kept beside
+ *  the game's own `acceptsFilter` / `onTargetHighlight` rather than wrapped around them: `accepts`
+ *  decides for the targets `owns` claims (null leaves them to the game's filter), `highlight` hears
+ *  every highlight after the game's callback. */
+typedef TargetHook = {
+	var owns:(targetId:String) -> Bool;
+	var accepts:Null<TargetAcceptsCallback>;
+	var highlight:TargetHighlightCallback;
+}
+
 /** A rectangular zone that triggers targeting mode when the cursor enters it during drag.
  *  Multiple zones can be registered (e.g., one per panel that accepts cards).
  *  Coordinates are in handContainer's local space (same as anchor/layout positions). */
@@ -141,6 +152,13 @@ typedef CardHandConfig = {
 
 	// Path layout
 	var ?layoutPathName:String;
+	/** A path made in code, in place of `layoutPathName`'s (`setLayoutPath` changes it on a live hand). **/
+	var ?layoutPath:Path;
+	/**
+		PathLayout: `hoverNeighborSpread` is pixels along the path (each neighbour moved that far along
+		it). False (the default) keeps the old reading, 0.0025 of the path a pixel whatever its length.
+	**/
+	var ?pathSpreadInPixels:Bool;
 	var ?pathDistribution:PathDistribution;
 	var ?pathOrientation:PathOrientation;
 

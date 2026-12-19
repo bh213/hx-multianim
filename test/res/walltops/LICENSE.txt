@@ -1,0 +1,7 @@
+walltops.png
+  The top of a wall one cell thick as a connect16 set (16 pieces of 16x16 in a row, the index
+  N 1 | E 2 | S 4 | W 8: the sides it joins), and under them a floor (two), and the wall's brick face:
+  single, left, middle, right, inner left and inner right. Drawn for hx-multianim's tile map test of
+  walls with a face (test/examples/196-tilemapWallFaces), dedicated to the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

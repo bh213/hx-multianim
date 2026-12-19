@@ -2,8 +2,15 @@ name: Tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
+  workflow_call:
+    inputs:
+      skip-report-deploy:
+        description: 'Skip the GitHub Pages report deploy (used when called from the release workflow)'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: write
@@ -46,11 +53,135 @@ jobs:
     - name: Build library (JavaScript)
       run: haxe hx-multianim.hxml -js build/js-manim.js -D message.reporting=pretty -D resourcesPath=test/res
 
+    - name: Codegen compile checks
+      # Each host class in test/examples/152-codegenCompileErrors/hosts registers a
+      # .manim fixture that used to break compilation OF THE GENERATED CLASS
+      # (rvToExprInt / callback-default / hex-layout lowering bugs). They cannot live
+      # in the main test binary's MultiProgrammable.hx while red — one macro-breaking
+      # fixture takes down the whole build — so this gate compiles each host in
+      # isolation. Green = every host compiles. Local equivalent:
+      # test/examples/152-codegenCompileErrors/run-compile-checks.ps1
+      run: |
+        set -e
+        for f in test/examples/152-codegenCompileErrors/hosts/*.hx; do
+          host=$(basename "$f" .hx)
+          echo "== $host =="
+          haxe -lib heaps -cp src -cp test/examples/152-codegenCompileErrors/hosts \
+            -D resourcesPath=test/res --macro "bh.base.AtlasMacroInit.init()" \
+            -D message.reporting=pretty --no-output "$host"
+        done
+        echo "codegen compile checks: OK"
+
+    - name: LSP server drift gate
+      # vscode/server/server.js is a committed build artifact of lsp/lsp-server.hxml
+      # (the VS Code extension loads it directly). Rebuild and compare so a parser/LSP
+      # source change can't ship diagnostics that disagree with the real parser.
+      # Regenerate with `npm run build` in vscode/ and commit the result. The comparison
+      # (vscode/drift-check.js, also `npm run drift-check` in vscode/) ignores line endings,
+      # the files' own and "\r\n" escapes inside string literals, so a server regenerated on
+      # a CRLF checkout passes; a float constant the compiler folds (`-1.0 / 3.0`) still
+      # prints differently on Windows and Linux: write such constants as literals.
+      run: |
+        haxe lsp/lsp-server.hxml
+        node vscode/drift-check.js
+
+    - name: LSP unit tests
+      run: |
+        haxe lsp/test-lsp.hxml
+        node lsp/bin/test.js
+
     - name: Verify build output
       run: |
         test -f build/hl-manim.hl || (echo "ERROR: build/hl-manim.hl not found" && exit 1)
         test -f build/js-manim.js || (echo "ERROR: build/js-manim.js not found" && exit 1)
         echo "Build artifacts verified successfully"
+
+  build-order:
+    name: Build order (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Standard
+            extra-args: ""
+          - label: Dev
+            extra-args: "-D MULTIANIM_DEV"
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Haxe
+      uses: krdlab/setup-haxe@v1
+      with:
+        haxe-version: '4.3.6'
+
+    - name: Setup Lix
+      uses: lix-pm/setup-lix@5d98ddc5d00ee5ebf9bd3095dc36b1c9fb50a98f
+
+    - name: Cache Lix dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/haxe_libraries
+        key: ${{ runner.os }}-lix-${{ hashFiles('**/haxe_libraries/*.hxml') }}
+        restore-keys: |
+          ${{ runner.os }}-lix-
+
+    - name: Install dependencies
+      run: lix download
+
+    - name: Every module typed first
+      # Haxe can infer a type differently by the order it types modules in: a `??` local came
+      # out non-null in a game's build, and @:nullSafety failed there and nowhere here (f5ada56).
+      # This compiles, per module under src/, a program importing only it, beside a res folder.
+      # Local equivalent: test/build-order/sweep.sh [-D MULTIANIM_DEV] (Git Bash on Windows).
+      run: bash test/build-order/sweep.sh ${{ matrix.extra-args }}
+
+  compile-server:
+    name: Compile server (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Standard
+            extra-args: ""
+          - label: Dev
+            extra-args: "-D MULTIANIM_DEV"
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Haxe
+      uses: krdlab/setup-haxe@v1
+      with:
+        haxe-version: '4.3.6'
+
+    - name: Setup Lix
+      uses: lix-pm/setup-lix@5d98ddc5d00ee5ebf9bd3095dc36b1c9fb50a98f
+
+    - name: Cache Lix dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/haxe_libraries
+        key: ${{ runner.os }}-lix-${{ hashFiles('**/haxe_libraries/*.hxml') }}
+        restore-keys: |
+          ${{ runner.os }}-lix-
+
+    - name: Install dependencies
+      run: lix download
+
+    - name: Every module compiled three times on one server
+      # A compilation server (`haxe --wait`) keeps a module's typed code between compiles, and
+      # @:nullSafety refused on the second compile what it passed on the first: a local function
+      # that calls itself, an `@:nullSafety(Off)` block around a loop. A game built on a server
+      # failed there and no build here did, since none compiles twice on one server.
+      # Local equivalent: test/compile-server/twice.sh [-D MULTIANIM_DEV] (Git Bash on Windows).
+      run: bash test/compile-server/twice.sh ${{ matrix.extra-args }}
 
   test:
     name: Test (${{ matrix.label }})
@@ -163,14 +294,14 @@ jobs:
         # Disable Jekyll processing
         touch _report/.nojekyll
 
-    - name: Deploy test report to GitHub Pages (main)
-      if: always() && github.event_name == 'push' && matrix.mode == 'standard'
+    - name: Deploy test report to GitHub Pages (push; dev under dev/)
+      if: always() && github.event_name == 'push' && matrix.mode == 'standard' && !inputs.skip-report-deploy
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./_report
         publish_branch: gh-pages
-        destination_dir: test-report
+        destination_dir: ${{ github.ref_name == 'main' && 'test-report' || format('{0}/test-report', github.ref_name) }}
         keep_files: true
 
     - name: Deploy test report to GitHub Pages (PR)
@@ -195,10 +326,12 @@ jobs:
           const passed = '${{ steps.test-results.outputs.passed }}' === 'true';
           const result = `${{ steps.test-results.outputs.result }}`.trim();
 
-          const { data: comments } = await github.rest.issues.listComments({
+          // every page: one page is 30 comments, and the earlier report may be past it
+          const comments = await github.paginate(github.rest.issues.listComments, {
             owner: repoOwner,
             repo: repoName,
             issue_number: prNumber,
+            per_page: 100,
           });
 
           const botComment = comments.find(comment =>
@@ -239,3 +372,143 @@ jobs:
       run: |
         echo "${{ matrix.label }} tests failed"
         exit 1
+
+  tile3d:
+    # Tile maps drawn with tiles captured from 3D, compared with the 3D pixel by pixel; each category
+    # held to test/tile3d/baseline.txt. Local equivalent: test.bat 3d (report: build/tile3d/index.html).
+    name: Tile maps against 3D
+    runs-on: ubuntu-latest
+    # about 6.5 min on a fast desktop; a runner with software GL is slower
+    timeout-minutes: 40
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Haxe
+      uses: krdlab/setup-haxe@v1
+      with:
+        haxe-version: '4.3.6'
+
+    - name: Setup Lix
+      uses: lix-pm/setup-lix@5d98ddc5d00ee5ebf9bd3095dc36b1c9fb50a98f
+
+    - name: Cache Lix dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/haxe_libraries
+        key: ${{ runner.os }}-lix-${{ hashFiles('**/haxe_libraries/*.hxml') }}
+        restore-keys: |
+          ${{ runner.os }}-lix-
+
+    - name: Install Haxe dependencies
+      run: lix download
+
+    - name: Setup HashLink
+      uses: cedx/setup-hashlink@v8
+      with:
+        version: '1.15'
+
+    - name: Install display and rendering dependencies
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install --no-install-recommends -y \
+          libsdl2-2.0-0 \
+          libgl1-mesa-dri \
+          libopenal1 \
+          xvfb
+
+    - name: Compile
+      run: mkdir -p build && haxe test/tile3d/tile3d-ci.hxml
+
+    - name: Run
+      env:
+        SDL_AUDIODRIVER: dummy
+        LIBGL_ALWAYS_SOFTWARE: '1'
+      run: xvfb-run -a -s "-screen 0 1920x1080x24" hl build/tile3d.hl
+
+    - name: Upload report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: tile3d-report
+        path: build/tile3d/
+        if-no-files-found: warn
+
+  tile3d-publish:
+    # The tile3d report on GitHub Pages, as the test report is: tile3d-report/ on a push to main
+    # (dev/tile3d-report/ on one to dev),
+    # pr-<n>/tile3d-report/ on a pull request (with a comment linking it). After the test job,
+    # so the two never push gh-pages at once.
+    name: Publish tile maps report
+    needs: [tile3d, test]
+    if: always() && needs.tile3d.result != 'skipped' && needs.tile3d.result != 'cancelled' && ((github.event_name == 'push' && !inputs.skip-report-deploy) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Download report
+      uses: actions/download-artifact@v4
+      with:
+        name: tile3d-report
+        path: _tile3d
+
+    - name: Prepare report for deployment
+      id: report
+      run: |
+        # the generated tilesets and atlases the run read: no page shows them
+        rm -rf _tile3d/res
+        find _tile3d -name '*.manim' -delete
+        touch _tile3d/.nojekyll
+        RESULT=$(tail -n 1 _tile3d/result.txt 2>/dev/null || echo "The run produced no result (result.txt missing)")
+        echo "result=$RESULT" >> $GITHUB_OUTPUT
+
+    - name: Deploy report to GitHub Pages (push; dev under dev/)
+      if: github.event_name == 'push'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: ${{ github.ref_name == 'main' && 'tile3d-report' || format('{0}/tile3d-report', github.ref_name) }}
+        keep_files: true
+
+    - name: Deploy report to GitHub Pages (PR)
+      if: github.event_name == 'pull_request'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: pr-${{ github.event.pull_request.number }}/tile3d-report
+        keep_files: true
+
+    - name: Comment PR with the report
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      env:
+        RESULT: ${{ steps.report.outputs.result }}
+      with:
+        script: |
+          const prNumber = context.payload.pull_request.number;
+          const { owner, repo } = context.repo;
+          const reportUrl = `https://${owner}.github.io/${repo}/pr-${prNumber}/tile3d-report/index.html`;
+          const result = (process.env.RESULT || '').trim();
+          const passed = result.startsWith('PASS');
+          // every page: one page is 30 comments, and the earlier report may be past it
+          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 });
+          const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('## Tile Maps Against 3D'));
+          const body = [
+            '## Tile Maps Against 3D',
+            '',
+            `${passed ? ':white_check_mark:' : ':x:'} **Result:** ${result}`,
+            '',
+            `**[View Full Report](${reportUrl})**`,
+            '',
+            '_Each category against test/tile3d/baseline.txt; failing cases pictured with the 3D and the differing pixels._',
+            '_Note: GitHub Pages may take up to a minute to update after deployment._'
+          ].join('\n');
+          if (botComment)
+            await github.rest.issues.updateComment({ owner, repo, comment_id: botComment.id, body });
+          else
+            await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });

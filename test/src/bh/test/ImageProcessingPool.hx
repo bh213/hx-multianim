@@ -25,6 +25,8 @@ typedef WorkItem = {
 	var threshold:Float;
 	var ?macroThreshold:Float;
 	var ?errorMessage:String;
+	/** Shown on the report's card for a test that ran (an expected failure's reason). **/
+	var ?note:String;
 }
 
 typedef CompletedResult = {
@@ -246,7 +248,7 @@ class ImageProcessingPool {
 			actualPath: item.actualPath,
 			passed: overallPassed,
 			similarity: builderSim,
-			errorMessage: null,
+			errorMessage: item.note,
 			manimPath: manimPath,
 			manimContent: manimContent,
 			macroPath: item.macroPath,

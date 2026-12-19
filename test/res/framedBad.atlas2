@@ -1,0 +1,12 @@
+ui-0.png
+size: 1314, 60
+format: RGBA8888
+filter: Nearest,Nearest
+repeat: none
+jewel
+  rotate: false
+  xy: 0, 0
+  size: 16, 16
+  orig: 24, 24
+  offset: 4, 3
+  origin: sideways

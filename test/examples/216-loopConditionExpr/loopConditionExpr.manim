@@ -1,0 +1,16 @@
+version: 1.0
+
+// Conditions that are expressions of loop variables: every other piece, every third, past a point
+#loopConditionExpr programmable(n:uint=7) {
+    repeatable($b, range(0, 6)) {
+        @($b % 2 == 0) bitmap(generated(color(8, 8, #E0C040))): $b * 10, 0
+        @else bitmap(generated(color(8, 4, #4080E0))): $b * 10, 2
+    }
+    repeatable($c, range(0, $n)) {
+        @($c % 3 == 0) bitmap(generated(color(8, 8, #40C060))): $c * 10, 14
+        @($c * 2 + 1 > 9) bitmap(generated(color(4, 4, #C04040))): $c * 10 + 2, 24
+    }
+    repeatable($i, range(0, 4)) {
+        @($i == 2) bitmap(generated(color(6, 6, #FFFFFF))): $i * 10, 32
+    }
+}

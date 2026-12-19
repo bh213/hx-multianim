@@ -1,0 +1,49 @@
+version: 1.0
+
+// smooth: on an element sets how its pictures are sampled (Linear when yes, Nearest when no),
+// reaching the drawables inside a container, an inner element's own winning. test/res/smoothPage.atlas2
+// says `smooth: yes` (its pictures draw smoothed unless the element says otherwise); framed.atlas2
+// says nothing (Nearest, as before).
+
+#smoothElements programmable() {
+	bitmap(generated(color(4, 4, #f00))) {
+		smooth: yes
+		pos: 0, 0
+	}
+	bitmap(generated(color(4, 4, #0f0))): 10, 0
+	layers() {
+		smooth: yes
+		pos: 20, 0
+		bitmap(generated(color(4, 4, #00f))): 0, 0
+		bitmap(generated(color(4, 4, #ff0))) {
+			smooth: no
+			pos: 10, 0
+		}
+	}
+}
+
+#smoothAtlas programmable() {
+	bitmap(sheet("smoothPage", "dot")): 0, 0
+	bitmap(sheet("framed", "jewel")): 20, 0
+	bitmap(sheet("smoothPage", "dot")) {
+		smooth: no
+		pos: 40, 0
+	}
+}
+
+// A repeat whose count is a parameter, built again on every change of it: its pictures sampled as
+// the builder samples them, a container's yes on each and a picture's own no over it, after a
+// rebuild too.
+#smoothRepeat programmable(count:uint=2) {
+	layers() {
+		smooth: yes
+		pos: 0, 0
+		repeatable($i, step($count, dx: 10)) {
+			bitmap(generated(color(4, 4, #f00))): 0, 0
+			bitmap(generated(color(4, 4, #0f0))) {
+				smooth: no
+				pos: 0, 6
+			}
+		}
+	}
+}

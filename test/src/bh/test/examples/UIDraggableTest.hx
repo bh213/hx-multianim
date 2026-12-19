@@ -63,6 +63,27 @@ class UIDraggableTest extends BuilderTestBase {
 		drag.onEvent(bh.test.UITestHarness.createEventWrapper(OnRelease(button != null ? button : 0), control, pos));
 	}
 
+	// ============== Multi-touch: the first finger owns the drag ==============
+
+	@Test
+	public function testAnotherFingerDoesNothingToADrag():Void {
+		final drag = createDraggable();
+		final first = bh.test.UITestHarness.fingerControl(31);
+		final second = bh.test.UITestHarness.fingerControl(32);
+		bh.test.UITestHarness.simulatePush(drag, first, new Point(10, 10));
+		simulateMove(drag, first, new Point(30, 10));
+		final x = drag.getObject().x;
+		bh.test.UITestHarness.simulatePush(drag, second, new Point(80, 80));
+		simulateMove(drag, second, new Point(90, 90));
+		Assert.floatEquals(x, drag.getObject().x, "another finger's press and move leave the drag where the first finger put it");
+		simulateRelease(drag, second, new Point(90, 90));
+		Assert.isTrue(@:privateAccess drag.activeWrapper != null, "another finger's lift does not drop it");
+		simulateMove(drag, first, new Point(50, 10));
+		Assert.isTrue(drag.getObject().x > x, "the first finger still drags it");
+		simulateRelease(drag, first, new Point(50, 10));
+		Assert.isTrue(@:privateAccess drag.activeWrapper == null, "the first finger's lift drops it");
+	}
+
 	// ============== Bug 1.15: swap mode sourceSlot validation ==============
 
 	@Test
@@ -349,12 +370,9 @@ class UIDraggableTest extends BuilderTestBase {
 		drag.animApplyScale = true;
 		var completed = false;
 
-		// Need a real path with non-zero length for AnimatedPath
-		var from = new bh.base.FPoint(100, 100);
-		var to = new bh.base.FPoint(100, 100);
+		// The factory builds the zero-length from → to path it is handed
 		var factory:AnimatedPathFactory = (f, t) -> {
-			// Create a short path so AnimatedPath doesn't throw for zero length
-			var sp = new bh.paths.MultiAnimPaths.SinglePath(new bh.base.FPoint(0, 0), new bh.base.FPoint(10, 0), Line);
+			var sp = new bh.paths.MultiAnimPaths.SinglePath(f, t, Line);
 			var path = new bh.paths.MultiAnimPaths.Path([sp]);
 			return new bh.paths.AnimatedPath(path, Time(1.0));
 		};
@@ -372,7 +390,7 @@ class UIDraggableTest extends BuilderTestBase {
 		drag.animApplyAlpha = true;
 		var completed = false;
 		var factory:AnimatedPathFactory = (f, t) -> {
-			var sp = new bh.paths.MultiAnimPaths.SinglePath(new bh.base.FPoint(0, 0), new bh.base.FPoint(10, 0), Line);
+			var sp = new bh.paths.MultiAnimPaths.SinglePath(f, t, Line);
 			var path = new bh.paths.MultiAnimPaths.Path([sp]);
 			return new bh.paths.AnimatedPath(path, Time(1.0));
 		};
@@ -389,7 +407,7 @@ class UIDraggableTest extends BuilderTestBase {
 		drag.animApplyRotation = true;
 		var completed = false;
 		var factory:AnimatedPathFactory = (f, t) -> {
-			var sp = new bh.paths.MultiAnimPaths.SinglePath(new bh.base.FPoint(0, 0), new bh.base.FPoint(10, 0), Line);
+			var sp = new bh.paths.MultiAnimPaths.SinglePath(f, t, Line);
 			var path = new bh.paths.MultiAnimPaths.Path([sp]);
 			return new bh.paths.AnimatedPath(path, Time(1.0));
 		};
@@ -397,6 +415,89 @@ class UIDraggableTest extends BuilderTestBase {
 		@:privateAccess drag.startAnimation(100, 100, 100, 100, factory, () -> completed = true);
 		Assert.isFalse(completed);
 		@:privateAccess Assert.isTrue(drag.state == Animating);
+	}
+
+	// ============== Click without moving: builder path factories (Stretch(from, from)) ==============
+
+	static final ANIM_PATH_MANIM = "
+		paths {
+			#line path { lineTo(100, 0) }
+		}
+		curves {
+			#pop curve { points: [(0, 1.0), (0.5, 1.5), (1, 1.0)] }
+		}
+		#settle animatedPath {
+			path: line
+			type: time
+			duration: 0.2
+			0.0: scaleCurve: pop, alphaCurve: pop
+		}
+		#dummy programmable() { bitmap(generated(color(1, 1, #000))): 0,0 }
+	";
+
+	@Test
+	public function testClickWithoutMovingAnimatedDraggableReturnsInPlace():Void {
+		// Push and release on the spot with a return path and animApplyScale: the return
+		// animation runs from the origin to the origin — Stretch(from, from).
+		var builder = BuilderTestBase.builderFromSource(ANIM_PATH_MANIM);
+		var content = createContentObject("content");
+		var drag = new UIMultiAnimDraggable(content);
+		drag.animApplyScale = true;
+		drag.setReturnAnimPath(builder, "settle");
+		drag.getObject().setPosition(40, 40);
+
+		var threw:Null<Dynamic> = null;
+		try {
+			var ctx = startDrag(drag, new Point(40, 40));
+			simulateRelease(drag, ctx.control, new Point(40, 40));
+		} catch (e:Dynamic) {
+			threw = e;
+		}
+		Assert.isNull(threw, 'releasing an animated draggable where it was pushed must not throw, got: $threw');
+		Assert.isTrue(drag.isAnimating(), "the in-place return animation plays (scale curve)");
+
+		drag.update(0.3);
+		@:privateAccess Assert.isTrue(drag.state == Idle, "the return animation completes");
+		Assert.floatEquals(40.0, drag.getObject().x);
+		Assert.floatEquals(40.0, drag.getObject().y);
+		Assert.floatEquals(1.0, content.scaleX, null, "scale restored after the animation");
+	}
+
+	@Test
+	public function testClickWithoutMovingAnimatedDraggableSnapsInPlace():Void {
+		// Same with a snap path: released on a zone whose snap point is where the draggable is.
+		var builder = BuilderTestBase.builderFromSource(ANIM_PATH_MANIM);
+		var content = createContentObject("content");
+		var drag = new UIMultiAnimDraggable(content);
+		drag.animApplyAlpha = true;
+		drag.setSnapAnimPath(builder, "settle");
+		drag.getObject().setPosition(40, 40);
+		drag.addDropZone({
+			id: Named("here"),
+			bounds: createBoundsAt(0, 0, 100, 100),
+			snapX: 40.0,
+			snapY: 40.0,
+		});
+		var snapped = false;
+		drag.onDragEvent = (e, _, _) -> {
+			switch e {
+				case DragSnapComplete: snapped = true;
+				default:
+			}
+		};
+
+		var threw:Null<Dynamic> = null;
+		try {
+			var ctx = startDrag(drag, new Point(40, 40));
+			simulateRelease(drag, ctx.control, new Point(40, 40));
+		} catch (e:Dynamic) {
+			threw = e;
+		}
+		Assert.isNull(threw, 'dropping an animated draggable onto its own spot must not throw, got: $threw');
+
+		drag.update(0.3);
+		Assert.isTrue(snapped, "the in-place snap animation completes");
+		Assert.floatEquals(40.0, drag.getObject().x);
 	}
 
 	// ============== swapMode validation ==============

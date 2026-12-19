@@ -1,5 +1,6 @@
 package bh.ui;
 
+import bh.base.CursorManager;
 import bh.base.FPoint;
 import bh.multianim.MultiAnimBuilder;
 import bh.multianim.MultiAnimBuilder.BuilderResult;
@@ -18,6 +19,8 @@ import bh.ui.UIInteractiveWrapper;
 import bh.ui.UIComponentHost;
 import bh.ui.UIRichInteractiveHelper;
 import bh.ui.screens.UIScreen.LayersEnum;
+import bh.ui.controllers.UIController.Pointer;
+import bh.ui.controllers.UIController.PointerEvent;
 
 private class CardEntry {
 	public var descriptor:CardDescriptor;
@@ -29,11 +32,21 @@ private class CardEntry {
 	/** Deferred enable: if card is disabled during animation and re-enabled before it completes,
 	 *  this flag causes the onComplete handler to restore InHand instead of staying Disabled. */
 	public var enableAfterAnimation:Bool = false;
+	/** Set by drawCard for a card built disabled: it animates as Animating (layout and hit tests
+	 *  skip it like any card in flight) and the onComplete handler lands it Disabled, not InHand. */
+	public var disableAfterAnimation:Bool = false;
 	/** Rebuild listener installed on the card's BuilderResult so that any `@switch` arm flip
 	 *  or other structural rebuild inside the card resyncs `interactiveHelper`'s bindings.
 	 *  Stored here so it can be removed when the card is discarded. Null if the card's result
 	 *  is not in incremental mode. */
 	public var rebuildListener:Null<Void -> Void> = null;
+	/** Ids of the card's `bind` bindings in `interactiveHelper`. `register(result, interactiveId)`
+	 *  keys them `'<interactiveId>.<identifier>'`, so card-level state changes go to each of these.
+	 *  Read through `UICardHandHelper.boundIdsOf()`, which refreshes them when `boundIdsStale`. */
+	public final boundIds:Array<String> = [];
+	/** Set by `rebuildListener` instead of refilling `boundIds` there: a state change rebuilds
+	 *  the card from inside a loop over `boundIds`, and refilling it mid-loop skips entries. */
+	public var boundIdsStale:Bool = true;
 
 	public function new(descriptor:CardDescriptor, result:BuilderResult, container:h2d.Object, interactiveId:String) {
 		this.descriptor = descriptor;
@@ -88,28 +101,49 @@ private class ActiveAnimation {
  *
  *  The game provides a `.manim` file with:
  *  ```manim
- *  paths { #drawArc lineTo(0, -30), bezier(100, 0, 50, -60) }
+ *  paths {
+ *      #drawArc path {
+ *          lineTo(0, -30)
+ *          bezier(100, 0, 50, -60)
+ *      }
+ *      #arrowCurve path { bezier(100, 0, 50, -30) }
+ *  }
  *  #drawPath animatedPath {
- *      path: drawArc, type: time, duration: 0.3, easing: easeOutBack
+ *      path: drawArc
+ *      type: time
+ *      duration: 0.3
+ *      easing: easeOutBack
  *      0.0: scaleCurve: easeOutBack       // card grows from 0→1 during draw
  *      0.0: alphaCurve: easeOutQuad        // card fades in during draw
  *  }
  *  #discardPath animatedPath {
- *      path: drawArc, type: time, duration: 0.25, easing: easeInQuad
+ *      path: drawArc
+ *      type: time
+ *      duration: 0.25
+ *      easing: easeInQuad
  *      0.0: alphaCurve: easeInQuad         // card fades out during discard (curve 0→1 maps to alpha 0→1; reverse path handles direction)
  *  }
- *  #returnPath animatedPath { path: drawArc, type: time, duration: 0.2, easing: easeOutCubic }
- *  #rearrangePath animatedPath { path: drawArc, type: time, duration: 0.15, easing: easeInOutCubic }
+ *  #returnPath animatedPath {
+ *      path: drawArc
+ *      type: time
+ *      duration: 0.2
+ *      easing: easeOutCubic
+ *  }
+ *  #rearrangePath animatedPath {
+ *      path: drawArc
+ *      type: time
+ *      duration: 0.15
+ *      easing: easeInOutCubic
+ *  }
  *
- *  paths { #arrowCurve path { bezier(100, 0, 50, -30) } }
  *  #arrowSegment programmable(valid:bool=false) { ... }  // body segment
  *  #arrowHead programmable(valid:bool=false) { ... }      // arrowhead at end
  *
  *  #card programmable(status:[normal,hover,pressed,disabled]=normal, name:string="", cost:uint=0) {
- *      interactive(80, 110, "card", bind => "status", events: [hover, click, push])
- *      @(status=>normal) ninepatch(cards, cardBg, 80, 110): 0, 0
- *      @(status=>hover) filter: glow(#FFFF00, 0.6, 10)
- *      @(status=>disabled) filter: group(brightness(0.5), grayscale(0.8))
+ *      interactive(80, 110, "card", bind => "status", events: [hover, click, push]): 0, 0
+ *      ninepatch(cards, cardBg, 80, 110): 0, 0
+ *      @(status=>hover) apply { filter: glow(#FFFF00, 0.6, 10) }
+ *      @(status=>disabled) apply { filter: group(brightness(0.5), grayscale(0.8)) }
  *      // ... card content
  *  }
  *  ```
@@ -156,9 +190,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	final fanMaxAngle:Float;
 	final linearSpacing:Float;
 	final linearMaxWidth:Float;
-	final hoverPopDistance:Float;
-	final hoverScale:Float;
-	final hoverNeighborSpread:Float;
+	/** Pixels the hovered card pops toward the hand's inside; set on a live hand, the hand is laid out again. **/
+	public var hoverPopDistance(default, set):Float;
+	/** The hovered card's scale; set on a live hand, the hand is laid out again. **/
+	public var hoverScale(default, set):Float;
+	/**
+		Pixels the hovered card's neighbours move apart (Fan: along the arc; Linear: sideways; PathLayout:
+		along the path with `pathSpreadInPixels`, else 0.0025 of the path a pixel); set on a live hand,
+		the hand is laid out again.
+	**/
+	public var hoverNeighborSpread(default, set):Float;
+	/** PathLayout: `hoverNeighborSpread` is pixels along the path (config `pathSpreadInPixels`). **/
+	public var pathSpreadInPixels(default, set):Bool;
+	/** Pixels between the targeting arrow's segments (config `arrowSegmentSpacing`); above 0. **/
+	public var arrowSegmentSpacing(get, set):Float;
 	final targetingThresholdY:Float;
 	var targetingZones:Array<TargetingZone>;
 	final allowCardToCard:Bool;
@@ -172,11 +217,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	final dragLayer:LayersEnum;
 	final interactivePrefix:String;
 
+	// Per-helper instance id, used to disambiguate the default `interactivePrefix` across
+	// multiple helpers sharing a screen. Without it, two helpers both default to "card" and
+	// their per-helper `nextCardSeq` (both starting at 0) produce colliding ids like
+	// "card_0.<identifier>" — which silently overwrite each other in screen.interactiveMap.
+	static var helperInstanceCounter:Int = 0;
+	final helperInstanceId:Int;
+
 	// Path layout config
 	final layoutPathName:Null<String>;
 	final pathDistribution:PathDistribution;
 	final pathOrientation:PathOrientation;
 	var resolvedPath:Null<Path> = null;
+	// A path given by code (config `layoutPath`, `setLayoutPath`): used in place of layoutPathName's
+	var codeLayoutPath:Null<Path> = null;
 
 	// Card content customization
 	final onCardBuilt:Null<(cardId:CardId, result:BuilderResult, container:h2d.Object) -> Void>;
@@ -195,6 +249,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 	/** When true, the system cursor is hidden while in targeting mode (arrow replaces cursor). */
 	public var hideCursorWhileTargeting:Bool = false;
+	// The hand hid the cursor (hideCursor) and has not shown it again
+	var cursorHidden = false;
 
 	// Scene graph
 	final handContainer:h2d.Layers;
@@ -205,6 +261,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	// after array mutations (splice/insert)
 	var cards:Array<CardEntry> = [];
 	var isDragging:Bool = false;
+	/** The pointer that started the drag: only its moves and release move and end it. */
+	var dragPointer:Pointer = Pointer.mouse;
 	var isTargeting:Bool = false;
 	var hoveredEntry:Null<CardEntry> = null;
 	var draggedEntry:Null<CardEntry> = null;
@@ -224,6 +282,12 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	var cardToCardTarget:Null<CardEntry> = null;
 	var currentTargetId:Null<String> = null;
 	var nextCardSeq:Int = 0;
+	// Cached TargetingResult for the per-frame canPlayCard feedback check in updateDrag.
+	// TargetZone carries a String arg, so each construction allocates; while dragging over
+	// the same target currentTargetId is unchanged frame-to-frame, so the instance is reused.
+	// NoTarget is a parameterless singleton (no allocation).
+	var cachedTargetResult:TargetingResult = NoTarget;
+	var cachedTargetResultId:Null<String> = null;
 
 	// Animations
 	var activeAnimations:Array<ActiveAnimation> = [];
@@ -288,10 +352,15 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		discardPilePosition = config != null && config.discardPilePosition != null ? config.discardPilePosition : new FPoint(1230, 680);
 		handLayer = config != null && config.handLayer != null ? config.handLayer : DefaultLayer;
 		dragLayer = config != null && config.dragLayer != null ? config.dragLayer : ModalLayer;
-		interactivePrefix = config != null && config.interactivePrefix != null ? config.interactivePrefix : "card";
+		helperInstanceId = helperInstanceCounter++;
+		interactivePrefix = config != null && config.interactivePrefix != null ? config.interactivePrefix : 'card$helperInstanceId';
 
 		// Path layout
 		layoutPathName = config != null ? config.layoutPathName : null;
+		codeLayoutPath = config != null ? config.layoutPath : null;
+		if (codeLayoutPath != null && layoutMode != PathLayout)
+			throw 'CardHandConfig.layoutPath: the hand is laid out ' + layoutMode + ', not PathLayout (config layoutMode), so the path would go unused';
+		pathSpreadInPixels = config != null && config.pathSpreadInPixels == true;
 		pathDistribution = config != null && config.pathDistribution != null ? config.pathDistribution : EvenArcLength;
 		pathOrientation = config != null && config.pathOrientation != null ? config.pathOrientation : Tangent;
 
@@ -344,13 +413,18 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  are drawn/discarded during the animation, the endpoint updates dynamically. */
 	public function drawCard(descriptor:CardDescriptor, insertIndex:Int = -1):Void {
 		var entry = buildCardEntry(descriptor);
+		// A card built disabled (`enabled: false`) flies in like any drawn card and lands Disabled
+		entry.disableAfterAnimation = entry.state == Disabled;
 		entry.state = Animating;
 
-		if (insertIndex < 0 || insertIndex >= cards.length)
-			cards.push(entry)
-		else
+		if (insertIndex < 0 || insertIndex >= cards.length) {
+			cards.push(entry);
+			addToHandLayer(entry);
+		} else {
 			cards.insert(insertIndex, entry);
-		addToHandLayer(entry);
+			// Everything from the insert point on moved up one index: re-layer it all
+			restoreHandLayers(insertIndex);
+		}
 
 		// Compute layout so entry.layoutPos is set for all cards (including the new one)
 		var positions = computeLayout(-1);
@@ -446,13 +520,18 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		if (!enabled && draggedEntry == entry)
 			cancelDrag();
 
+		// Disabling the hovered card ends its hover (CardHoverEnd, own layer, no pop)
+		if (!enabled && hoveredEntry == entry)
+			setHoveredEntry(null);
+
 		// During animation or disabled-while-animating: defer state changes
 		if (entry.state == Animating) {
+			entry.disableAfterAnimation = false;
 			if (!enabled) {
 				entry.state = Disabled;
 				entry.enableAfterAnimation = false;
 			} else {
-				// Already animating and enabled — no state change needed
+				// Already animating and enabled — lands InHand
 				entry.enableAfterAnimation = false;
 			}
 		} else if (entry.state == Disabled && isAnimatingEntry(entry)) {
@@ -463,7 +542,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			entry.enableAfterAnimation = false;
 		}
 
-		interactiveHelper.setDisabled(entry.interactiveId, !enabled);
+		for (id in boundIdsOf(entry))
+			interactiveHelper.setDisabled(id, !enabled);
 	}
 
 	/** Get the number of cards in hand. */
@@ -612,9 +692,67 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		applyLayout(false);
 	}
 
-	/** Invalidate cached layout path (for hot-reload when .manim paths change). */
+	/** Invalidate cached layout path (for hot-reload when .manim paths change). A path given by code stays. */
 	public function invalidateLayoutCache():Void {
 		resolvedPath = null;
+	}
+
+	/**
+		The path a PathLayout hand lays its cards along, made in code (a design's numbers: its ends, its
+		rise), in place of `layoutPathName`'s; null goes back to that one. The hand is laid out again.
+		Path coordinates are relative to the anchor, as a `.manim` path's are.
+	**/
+	public function setLayoutPath(path:Null<Path>):Void {
+		if (layoutMode != PathLayout)
+			throw 'setLayoutPath: the hand is laid out ' + layoutMode + ', not PathLayout (config layoutMode)';
+		codeLayoutPath = path;
+		relayout();
+	}
+
+	// A value set again as it is changes nothing: a game may write these every frame, and laying the
+	// hand out again would snap the cards still sliding to their places.
+	function set_hoverPopDistance(v:Float):Float {
+		if (v == hoverPopDistance)
+			return v;
+		hoverPopDistance = v;
+		relayout();
+		return v;
+	}
+
+	function set_hoverScale(v:Float):Float {
+		if (v == hoverScale)
+			return v;
+		hoverScale = v;
+		relayout();
+		return v;
+	}
+
+	function set_hoverNeighborSpread(v:Float):Float {
+		if (v == hoverNeighborSpread)
+			return v;
+		hoverNeighborSpread = v;
+		relayout();
+		return v;
+	}
+
+	function set_pathSpreadInPixels(v:Bool):Bool {
+		if (v == pathSpreadInPixels)
+			return v;
+		pathSpreadInPixels = v;
+		relayout();
+		return v;
+	}
+
+	function get_arrowSegmentSpacing():Float
+		return targeting.segmentSpacing;
+
+	function set_arrowSegmentSpacing(v:Float):Float
+		return targeting.segmentSpacing = v;
+
+	/** A setting changed on a live hand: its cards laid out again where they rest (none while it is made). */
+	function relayout():Void {
+		if (cards.length > 0)
+			applyLayout(false);
 	}
 
 	// === Event Routing ===
@@ -626,14 +764,14 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  when the hovered card is brought to the top layer for rendering. */
 	public function handleScreenEvent(event:UIScreenEvent):Bool {
 		switch event {
-			case UIInteractiveEvent(innerEvent, id, meta):
+			case UIInteractiveEvent(innerEvent, id, meta, pointer):
 				var entry = findCardByInteractiveId(id);
 				if (entry == null)
 					return false;
 
 				switch innerEvent {
 					case UIPush:
-						if (!isDragging) {
+						if (!isDragging) { // UIPush is the left button's alone (UI-44)
 							// Hover hit-test (getCardAtBasePosition) uses the base layout to
 							// avoid the popped card masking neighbors. Heaps routes UIPush to
 							// whichever Interactive physically contains the cursor — i.e.
@@ -644,7 +782,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 							// as hover; fall back to the routed entry when nothing is
 							// hovered.
 							var dragEntry = hoveredEntry != null ? hoveredEntry : entry;
-							return startDragFromInteractive(dragEntry);
+							return startDragFromInteractive(dragEntry, pointer);
 						}
 					default:
 				}
@@ -659,6 +797,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  so targeting, drag offsets, and bounds checks work correctly when the hand is inside
 	 *  a tab panel or other offset container. */
 	public function onMouseMove(screenX:Float, screenY:Float):Bool {
+		// One drag at a time, the pointer that started it its owner: another finger moves nothing
+		if (isDragging && PointerEvent.current != dragPointer)
+			return false;
 		sceneCursorX = screenX;
 		sceneCursorY = screenY;
 		scratchPoint.x = screenX;
@@ -681,8 +822,13 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		return hoveredEntry != null;
 	}
 
-	/** Handle mouse release for ending drags. Call from screen's mouse handling. */
-	public function onMouseRelease(screenX:Float, screenY:Float):Bool {
+	/** Handle mouse release for ending drags. Call from screen's mouse handling.
+	 *  `button` (null = left): a drag is a left-button drag, so other buttons don't end it. */
+	public function onMouseRelease(screenX:Float, screenY:Float, ?button:Int):Bool {
+		if (button != null && button != 0)
+			return false;
+		if (isDragging && PointerEvent.current != dragPointer)
+			return false;
 		sceneCursorX = screenX;
 		sceneCursorY = screenY;
 		scratchPoint.x = screenX;
@@ -697,7 +843,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		return false;
 	}
 
-	/** Route mouse click events. Card hand does not consume raw click events. */
+	/** Route mouse click events. Card hand does not consume raw click events: a drag starts from a
+	 *  card's UIPush, which only the left button sends. Kept for `UIHigherOrderComponent`. */
 	public function onMouseClick(sceneX:Float, sceneY:Float, button:Int):Bool {
 		return false;
 	}
@@ -726,10 +873,11 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				var rawEp = anim.rawEndpoint;
 				var rawDist = Math.sqrt(rawEp.x * rawEp.x + rawEp.y * rawEp.y);
 				if (rawDist < 1e-10) {
-					// Degenerate path — lerp directly
+					// A closed path (it ends where it starts): its shape, as drawn, rides on the
+					// straight flight to the slot — the card loops and still lands in the slot
 					anim.entry.container.setPosition(
-						from.x + (target.x - from.x) * rate,
-						from.y + (target.y - from.y) * rate
+						from.x + (target.x - from.x) * rate + state.position.x,
+						from.y + (target.y - from.y) * rate + state.position.y
 					);
 				} else {
 					var targetDist = Math.sqrt((target.x - from.x) * (target.x - from.x) + (target.y - from.y) * (target.y - from.y));
@@ -764,7 +912,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				if (completed == null)
 					completed = [];
 				completed.push(anim);
-				activeAnimations.splice(i, 1);
+				activeAnimations.remove(anim); // at i; a splice makes an array of what it removes
 			}
 			i--;
 		}
@@ -805,7 +953,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		pivotWrapper.addChild(result.object);
 
 		// Generate unique interactive ID and register with screen
-		var interactiveId = '${interactivePrefix}_${nextCardSeq}';
+		var interactiveId = interactivePrefix + '_$nextCardSeq';
 		nextCardSeq++;
 
 		// Register interactives from the card's BuilderResult
@@ -822,7 +970,10 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		// `screen.addInteractives` above. Skip on non-incremental results — those can't rebuild.
 		if (result.isIncremental) {
 			final capturedEntry = entry;
-			final listener = () -> interactiveHelper.resync(capturedEntry.result, capturedEntry.interactiveId);
+			final listener = () -> {
+				interactiveHelper.resync(capturedEntry.result, capturedEntry.interactiveId);
+				capturedEntry.boundIdsStale = true;
+			};
 			result.addRebuildListener(listener);
 			entry.rebuildListener = listener;
 		}
@@ -831,7 +982,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		var enabled = descriptor.enabled != null ? descriptor.enabled : true;
 		if (!enabled) {
 			entry.state = Disabled;
-			interactiveHelper.setDisabled(interactiveId, true);
+			for (id in boundIdsOf(entry))
+				interactiveHelper.setDisabled(id, true);
 		}
 
 		// Allow game code to customize the card (add buttons, slots, custom content)
@@ -845,7 +997,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  removal site (discard, hand clear, play). Does NOT remove the card from `cards` or touch
 	 *  the scene graph — callers handle those site-specific steps around this call. */
 	function unregisterCardEntry(entry:CardEntry):Void {
-		interactiveHelper.unbind(entry.interactiveId);
+		interactiveHelper.unregisterByPrefix(entry.interactiveId);
+		entry.boundIds.resize(0);
+		entry.boundIdsStale = false;
 		screen.removeInteractives(entry.interactiveId);
 		if (entry.rebuildListener != null) {
 			entry.result.removeRebuildListener(entry.rebuildListener);
@@ -856,7 +1010,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	function clearHand():Void {
 		if (isTargeting) {
 			if (hideCursorWhileTargeting)
-				hxd.System.setCursor(Default);
+				restoreCursor();
 			// Hide the arrow visual and clear any lingering target highlight — otherwise
 			// the arrow stays visible and `activeTargetId` outlives the cards it tracked.
 			targeting.clearLine();
@@ -891,6 +1045,13 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		draggedEntry = null;
 		isDragging = false;
 		isTargeting = false;
+		// The drag's targets went with the old hand: a card-to-card target left set would be put
+		// back on screen by the next re-layering (restoreHandLayers)
+		cardToCardTarget = null;
+		currentTargetId = null;
+		cachedTargetResult = NoTarget;
+		cachedTargetResultId = null;
+		targeting.forceValid = null;
 	}
 
 	// === Internal: Layout ===
@@ -906,10 +1067,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				return UICardHandLayout.computeLinearLayout(cards.length, anchorX, anchorY, cardWidth, linearSpacing, linearMaxWidth, hoverIdx,
 					hoverPopDistance, hoverScale, hoverNeighborSpread);
 			case PathLayout:
-				// Convert pixel spread to rate: 20px → ~0.05 rate (path is typically ~400px)
-				var spreadRate = hoverNeighborSpread * 0.0025;
-				var positions = UICardHandLayout.computePathLayout(cards.length, getLayoutPath(), pathDistribution, pathOrientation, hoverIdx,
-					hoverPopDistance, hoverScale, spreadRate);
+				final path = getLayoutPath();
+				var positions = UICardHandLayout.computePathLayout(cards.length, path, pathDistribution, pathOrientation, hoverIdx,
+					hoverPopDistance, hoverScale, pathSpreadRate(path));
 				// Offset path-local coordinates by anchor so path (0,0) maps to (anchorX, anchorY)
 				for (pos in positions) {
 					pos.x += anchorX;
@@ -932,9 +1092,9 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				UICardHandLayout.computeLinearLayoutInto(out, cards.length, anchorX, anchorY, cardWidth, linearSpacing, linearMaxWidth, hoverIdx,
 					hoverPopDistance, hoverScale, hoverNeighborSpread);
 			case PathLayout:
-				var spreadRate = hoverNeighborSpread * 0.0025;
-				UICardHandLayout.computePathLayoutInto(out, cards.length, getLayoutPath(), pathDistribution, pathOrientation, hoverIdx,
-					hoverPopDistance, hoverScale, spreadRate);
+				final path = getLayoutPath();
+				UICardHandLayout.computePathLayoutInto(out, cards.length, path, pathDistribution, pathOrientation, hoverIdx,
+					hoverPopDistance, hoverScale, pathSpreadRate(path));
 				// Offset path-local coordinates by anchor so path (0,0) maps to (anchorX, anchorY)
 				for (i in 0...out.length) {
 					out[i].x += anchorX;
@@ -943,10 +1103,20 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		}
 	}
 
+	/** The neighbour spread as a share of the path: pixels along it, or the old 0.0025 of it a pixel. */
+	function pathSpreadRate(path:Path):Float {
+		if (!pathSpreadInPixels)
+			return hoverNeighborSpread * 0.0025; // 20px → 0.05 rate (a path of ~400px)
+		return path.totalLength > 0 ? hoverNeighborSpread / path.totalLength : 0.0;
+	}
+
 	function getLayoutPath():Path {
+		final fromCode = codeLayoutPath;
+		if (fromCode != null)
+			return fromCode;
 		if (resolvedPath == null) {
 			if (layoutPathName == null)
-				throw "PathLayout mode requires layoutPathName in config";
+				throw "PathLayout mode requires layoutPathName or layoutPath in config (or setLayoutPath)";
 			resolvedPath = builder.getPaths().getPath(layoutPathName);
 		}
 		return resolvedPath;
@@ -963,8 +1133,17 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			var pos = positions[i];
 			entry.layoutPos = pos;
 
-			if (entry.state == Dragging || entry.state == Targeting)
+			if (entry.state == Dragging)
 				continue;
+			if (entry.state == Targeting) {
+				// it stands raised on its slot, the arrow starting there: it goes with the slot (as in
+				// rearrangeCards), at the hover's distance and scale as they are now
+				entry.container.setPosition(pos.x + pos.normalX * hoverPopDistance, pos.y + pos.normalY * hoverPopDistance);
+				entry.container.rotation = pos.rotation;
+				entry.container.scaleX = hoverScale;
+				entry.container.scaleY = hoverScale;
+				continue;
+			}
 
 			if (animated && entry.state == InHand) {
 				animateCardTo(entry, entry.container.x, entry.container.y, pos.x, pos.y, entry.container.rotation,
@@ -985,11 +1164,19 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			if (i == skipIndex || i >= positions.length)
 				continue;
 			var entry = cards[i];
-			if (entry.state == Dragging || entry.state == Targeting || entry.state == Animating)
+			var pos = positions[i];
+			// Every card learns its new slot, a card still flying too: a draw or a return tracks it
+			entry.layoutPos = pos;
+			if (entry.state == Targeting) {
+				// The targeting card stands raised on its slot and the arrow starts there: it moves
+				// with the slot, so card and arrow stay together
+				entry.container.setPosition(pos.x + pos.normalX * hoverPopDistance, pos.y + pos.normalY * hoverPopDistance);
+				entry.container.rotation = pos.rotation;
+				continue;
+			}
+			if (entry.state == Dragging || entry.state == Animating)
 				continue;
 
-			var pos = positions[i];
-			entry.layoutPos = pos;
 			// Null onComplete to skip allocating a closure per card per rearrange. The
 			// closure used to set scale (redundant — pos.scale is always 1.0 here since
 			// callers pass computeLayout(-1), and state.scale settles to 1.0 from the
@@ -1011,7 +1198,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		if (hoveredEntry != null) {
 			if (hoveredEntry.state == Hovered) {
 				hoveredEntry.state = InHand;
-				interactiveHelper.resetState(hoveredEntry.interactiveId); // Visual: normal
+				for (id in boundIdsOf(hoveredEntry))
+					interactiveHelper.resetState(id); // Visual: normal
 				addToHandLayer(hoveredEntry); // Restore z-order
 				emitEvent(CardHoverEnd(hoveredEntry.descriptor.id));
 			}
@@ -1023,7 +1211,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		if (hoveredEntry != null) {
 			if (hoveredEntry.state == InHand) {
 				hoveredEntry.state = Hovered;
-				interactiveHelper.setHoverState(hoveredEntry.interactiveId); // Visual: hover
+				for (id in boundIdsOf(hoveredEntry))
+					interactiveHelper.setHoverState(id); // Visual: hover
 				handContainer.add(hoveredEntry.container, cards.length); // Bring to top
 				emitEvent(CardHoverStart(hoveredEntry.descriptor.id));
 			}
@@ -1034,7 +1223,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 	// === Internal: Drag ===
 
-	function startDragFromInteractive(entry:CardEntry):Bool {
+	/** `pointer`: the drag's owner, the pointer of the event being handled when left out. */
+	function startDragFromInteractive(entry:CardEntry, ?pointer:Pointer):Bool {
 		if (isDragging)
 			return false;
 
@@ -1044,20 +1234,25 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		if (canDragCard != null && !canDragCard(entry.descriptor.id))
 			return false;
 
+		final wasHovered = entry.state == Hovered;
 		draggedEntry = entry;
 		dragOffsetX = entry.container.x - cursorX;
 		dragOffsetY = entry.container.y - cursorY;
 
 		entry.state = Dragging;
 		// Reset "pressed" visual state — drag doesn't need pressed appearance
-		interactiveHelper.resetState(entry.interactiveId);
+		for (id in boundIdsOf(entry))
+			interactiveHelper.resetState(id);
 		entry.container.rotation = 0;
 
 		// Reparent to drag container (same local space, higher z-layer)
 		dragContainer.addChild(entry.container);
 
 		isDragging = true;
+		dragPointer = pointer != null ? pointer : PointerEvent.current;
 		hoveredEntry = null;
+		if (wasHovered)
+			emitEvent(CardHoverEnd(entry.descriptor.id));
 		emitEvent(CardDragStart(entry.descriptor.id));
 
 		applyLayout(true);
@@ -1157,6 +1352,13 @@ class UICardHandHelper implements UIHigherOrderComponent {
 				if (isTargeting) {
 					targeting.clearLine();
 					exitTargetingMode(entry);
+					// The arrow's target goes with it: left set, canPlayCard heard of it on every
+					// move outside the zones after this card (no arrow there to show it).
+					currentTargetId = null;
+				} else if (currentTargetId != null) {
+					// A plain drag's highlight (the arrow off, or a card that does not target) goes too
+					targeting.clearLine();
+					currentTargetId = null;
 				}
 				return;
 			}
@@ -1170,7 +1372,11 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			// Card stays at hand position, arrow points from card to cursor
 			var originX = entry.layoutPos.x + entry.layoutPos.normalX * hoverPopDistance;
 			var originY = entry.layoutPos.y + entry.layoutPos.normalY * hoverPopDistance;
+			// Whether the card can be played on the target under the cursor is settled before the arrow
+			// is drawn, so its colour and snap are this move's, not the move before's.
+			checkPlayable(targeting.hitTestTargets(sceneCursorX, sceneCursorY, entry.descriptor.id));
 			currentTargetId = targeting.updateTargetingLine(originX, originY, cursorX, cursorY, sceneCursorX, sceneCursorY, entry.descriptor.id);
+			return;
 		} else {
 			// Normal drag — card follows cursor
 			entry.container.setPosition(cursorX + dragOffsetX, cursorY + dragOffsetY);
@@ -1183,12 +1389,22 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			if (!targeting.arrowEnabled || !cardCanTarget)
 				currentTargetId = targeting.updateHighlight(sceneCursorX, sceneCursorY, entry.descriptor.id);
 		}
-		// Override the arrow's valid color via canPlayCard check, so the player
-		// gets immediate red feedback over invalid targets (e.g. unboardable
-		// tiles for shuttle cards). null = use default hover detection.
+		checkPlayable(currentTargetId);
+	}
+
+	/** Override the arrow's valid color via canPlayCard check, so the player
+	 *  gets immediate red feedback over invalid targets (e.g. unboardable
+	 *  tiles for shuttle cards). null = use default hover detection. */
+	function checkPlayable(targetId:Null<String>):Void {
 		if (canPlayCard != null && draggedEntry != null) {
-			var result:TargetingResult = currentTargetId != null ? TargetZone(currentTargetId) : NoTarget;
-			targeting.forceValid = canPlayCard(draggedEntry.descriptor.id, result);
+			if (targetId == null) {
+				cachedTargetResult = NoTarget;
+				cachedTargetResultId = null;
+			} else if (targetId != cachedTargetResultId) {
+				cachedTargetResultId = targetId;
+				cachedTargetResult = TargetZone(targetId);
+			}
+			targeting.forceValid = canPlayCard(draggedEntry.descriptor.id, cachedTargetResult);
 		} else {
 			targeting.forceValid = null;
 		}
@@ -1206,7 +1422,22 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		entry.container.scaleY = hoverScale;
 		// Arrow is already in dragContainer — no reparenting needed
 		if (hideCursorWhileTargeting)
-			hxd.System.setCursor(Hide);
+			hideCursor();
+	}
+
+	/** Hides the cursor while the arrow targets, through `CursorManager`'s override, so an element hovered meanwhile (a target) does not show its own. **/
+	function hideCursor():Void {
+		cursorHidden = true;
+		CursorManager.setOverrideCursor(hxd.Cursor.Hide);
+	}
+
+	/** The cursor back, if the hand hid it: the override cleared; a controller shows the cursor of what is hovered again. **/
+	function restoreCursor():Void {
+		if (!cursorHidden)
+			return;
+		cursorHidden = false;
+		CursorManager.setOverrideCursor(null);
+		hxd.System.setCursor(Default);
 	}
 
 	function exitTargetingMode(entry:CardEntry):Void {
@@ -1216,7 +1447,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		dragContainer.addChild(entry.container);
 		entry.container.rotation = 0;
 		if (hideCursorWhileTargeting)
-			hxd.System.setCursor(Default);
+			restoreCursor();
 	}
 
 	function endDrag():Bool {
@@ -1230,53 +1461,54 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		targeting.clearLine();
 		entry.container.alpha = 1.0;
 		if (wasTargeting && hideCursorWhileTargeting)
-			hxd.System.setCursor(Default);
+			restoreCursor();
 
 		// Un-highlight card-to-card target
 		restoreCardToCardEffects();
 
 		var result:TargetingResult = NoTarget;
-		var cardPlayed = false;
+		var playEvent:Null<CardHandEvent> = null;
 
 		if (cardToCardTarget != null) {
 			var targetId = cardToCardTarget.descriptor.id;
 			var canCombine = entry.descriptor.canCombineWith;
-			if (canCombine == null || canCombine(targetId)) {
-				emitEvent(CardCombined(cardId, targetId));
-				cardPlayed = true;
-			}
+			if (canCombine == null || canCombine(targetId))
+				playEvent = CardCombined(cardId, targetId);
 		} else if (wasTargeting) {
 			result = if (currentTargetId != null) TargetZone(currentTargetId) else NoTarget;
-			if (canPlayCard == null || canPlayCard(cardId, result)) {
-				emitEvent(CardPlayed(cardId, result));
-				cardPlayed = true;
-			}
+			if (canPlayCard == null || canPlayCard(cardId, result))
+				playEvent = CardPlayed(cardId, result);
 		} else {
 			// Direct drag mode (arrow disabled or card canTarget=false) — check drop target or threshold
 			var dropTarget = targeting.hitTestTargets(sceneCursorX, sceneCursorY, cardId);
 			if (dropTarget != null) {
 				result = TargetZone(dropTarget);
-				if (canPlayCard == null || canPlayCard(cardId, result)) {
-					emitEvent(CardPlayed(cardId, result));
-					cardPlayed = true;
-				}
+				if (canPlayCard == null || canPlayCard(cardId, result))
+					playEvent = CardPlayed(cardId, result);
 			} else if (isInTargetingZone(cursorX, cursorY)) {
 				// Card dragged past threshold without a specific target — play with NoTarget
 				result = NoTarget;
-				if (canPlayCard == null || canPlayCard(cardId, result)) {
-					emitEvent(CardPlayed(cardId, result));
-					cardPlayed = true;
-				}
+				if (canPlayCard == null || canPlayCard(cardId, result))
+					playEvent = CardPlayed(cardId, result);
 			}
 		}
+		final cardPlayed = playEvent != null;
 
+		// The drag is over before any handler runs: a CardPlayed / CardCombined handler may
+		// discard the card or reset the hand, and must not find it still being dragged
 		cardToCardTarget = null;
 		currentTargetId = null;
 		draggedEntry = null;
 		isDragging = false;
 		isTargeting = false;
 
+		if (playEvent != null)
+			emitEvent(playEvent);
 		emitEvent(CardDragEnd(cardId));
+
+		// A handler already took the card out of the hand (discardCard, setHand)
+		if (cards.indexOf(entry) < 0)
+			return true;
 
 		if (cardPlayed) {
 			entry.state = Animating;
@@ -1309,14 +1541,27 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			}
 			// If wasTargeting, card is already in handContainer from enterTargetingMode
 
-			var targetPos = entry.layoutPos;
-			animateCardTo(entry, entry.container.x, entry.container.y, targetPos.x, targetPos.y,
-				entry.container.rotation, targetPos.rotation, returnPathName, () -> {
-					resolveAnimationComplete(entry);
-					entry.container.scaleX = targetPos.scale;
-					entry.container.scaleY = targetPos.scale;
-					interactiveHelper.resetState(entry.interactiveId);
-				});
+			final onReturned = () -> {
+				resolveAnimationComplete(entry);
+				entry.container.scaleX = entry.layoutPos.scale;
+				entry.container.scaleY = entry.layoutPos.scale;
+				for (id in boundIdsOf(entry))
+					interactiveHelper.resetState(id);
+			};
+			final fromX = entry.container.x;
+			final fromY = entry.container.y;
+			final dx = entry.layoutPos.x - fromX;
+			final dy = entry.layoutPos.y - fromY;
+			if (returnPathName != null && dx * dx + dy * dy >= 1.0) {
+				// Tracks the card's slot as it flies, like a draw: a card drawn or discarded
+				// meanwhile moves the slot, and the card lands in the new one
+				animateCardToTracking(entry, new FPoint(fromX, fromY), entry.container.rotation, entry.layoutPos.rotation, returnPathName,
+					onReturned);
+			} else {
+				// Already there, or no path: snaps
+				animateCardTo(entry, fromX, fromY, entry.layoutPos.x, entry.layoutPos.y, entry.container.rotation, entry.layoutPos.rotation,
+					returnPathName, onReturned);
+			}
 		}
 
 		return true;
@@ -1331,7 +1576,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 		targeting.clearLine();
 		if (isTargeting && hideCursorWhileTargeting)
-			hxd.System.setCursor(Default);
+			restoreCursor();
 
 		// Un-highlight card-to-card target
 		restoreCardToCardEffects();
@@ -1427,7 +1672,7 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 	function validatePathName(name:Null<String>, configField:String):Void {
 		if (name != null && !builder.hasNode(name))
-			throw 'CardHandHelper: ${configField} "${name}" not found in .manim';
+			throw 'CardHandHelper: $configField "$name" not found in .manim';
 	}
 
 	// === Internal: Animation via .manim paths ===
@@ -1439,8 +1684,8 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 		var dx = toX - fromX;
 		var dy = toY - fromY;
-		// Snap if positions are close — avoids degenerate Stretch-normalized paths
-		// that produce NaN when from≈to (e.g. quick click-release)
+		// Snap if positions are close (e.g. quick click-release): there is no motion worth
+		// animating, so finish at once instead of playing the path in place
 		if (dx * dx + dy * dy < 1.0) {
 			entry.container.setPosition(toX, toY);
 			entry.container.rotation = endRotation;
@@ -1488,6 +1733,16 @@ class UICardHandHelper implements UIHigherOrderComponent {
 			if (durationOv > 0)
 				ap.durationOverride = durationOv;
 			var rawEndpoint = ap.path.getEndpoint();
+			// The raw path is drawn stretched to the flight (update below): a distance-mode path's
+			// speed is in screen units, so a longer flight takes longer
+			final rawLength = ap.path.totalLength;
+			if (rawLength > 0) {
+				final travel = Math.sqrt((entry.layoutPos.x - from.x) * (entry.layoutPos.x - from.x)
+					+ (entry.layoutPos.y - from.y) * (entry.layoutPos.y - from.y));
+				final rawDist = Math.sqrt(rawEndpoint.x * rawEndpoint.x + rawEndpoint.y * rawEndpoint.y);
+				final scale = rawDist < 1e-10 ? (rawLength + travel) / rawLength : travel / rawDist;
+				ap.distanceScale = Math.max(scale, 1e-6);
+			}
 			var anim = new ActiveAnimation(entry, ap, startRotation, endRotation, onComplete);
 			anim.trackingFrom = from;
 			anim.rawEndpoint = rawEndpoint;
@@ -1504,9 +1759,12 @@ class UICardHandHelper implements UIHigherOrderComponent {
 
 	/** Emit event to all listeners (including chained grid listeners). */
 	function emitEvent(event:CardHandEvent):Void {
-		// Notify chained listeners first (grids that convert CardPlayed → CellCardPlayed)
-		for (listener in chainedListeners)
-			listener(event);
+		// Notify chained listeners first (grids that convert CardPlayed → CellCardPlayed). Over a
+		// snapshot: a listener's handler may unregister or dispose a grid (taking its listener
+		// out), and the live array would then skip the listener after it.
+		if (chainedListeners.length > 0)
+			for (listener in chainedListeners.copy())
+				listener(event);
 		if (onCardEvent != null)
 			onCardEvent(event);
 	}
@@ -1519,11 +1777,13 @@ class UICardHandHelper implements UIHigherOrderComponent {
 	 *  Handles deferred enable/disable from setCardEnabled called during animation. */
 	function resolveAnimationComplete(entry:CardEntry):Void {
 		if (entry.state == Animating) {
-			entry.state = InHand;
+			entry.state = entry.disableAfterAnimation ? Disabled : InHand;
+			entry.disableAfterAnimation = false;
 		} else if (entry.state == Disabled && entry.enableAfterAnimation) {
 			entry.state = InHand;
 			entry.enableAfterAnimation = false;
-			interactiveHelper.setDisabled(entry.interactiveId, false);
+			for (id in boundIdsOf(entry))
+				interactiveHelper.setDisabled(id, false);
 		}
 		// If Disabled without enableAfterAnimation, stay Disabled
 	}
@@ -1554,11 +1814,12 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		var displaced:Array<ActiveAnimation> = null;
 		var i = activeAnimations.length - 1;
 		while (i >= 0) {
-			if (activeAnimations[i].entry == entry) {
+			final anim = activeAnimations[i];
+			if (anim.entry == entry) {
 				if (displaced == null)
 					displaced = [];
-				displaced.push(activeAnimations[i]);
-				activeAnimations.splice(i, 1);
+				displaced.push(anim);
+				activeAnimations.remove(anim);
 			}
 			i--;
 		}
@@ -1596,11 +1857,34 @@ class UICardHandHelper implements UIHigherOrderComponent {
 		handContainer.add(entry.container, cards.indexOf(entry));
 	}
 
+	/** Re-apply the layer of every card from `fromIndex` on, after their indices shifted. The
+	 *  hovered card and a card-to-card target go back on top; dragged cards (in dragContainer)
+	 *  are left where they are. */
+	function restoreHandLayers(fromIndex:Int):Void {
+		for (i in fromIndex...cards.length)
+			if (cards[i].container.parent == null || cards[i].container.parent == handContainer)
+				addToHandLayer(cards[i]);
+		if (hoveredEntry != null && hoveredEntry.state == Hovered)
+			handContainer.add(hoveredEntry.container, cards.length);
+		if (cardToCardTarget != null)
+			handContainer.add(cardToCardTarget.container, cards.length);
+	}
+
 	function findCardIndex(cardId:CardId):Int {
 		for (i in 0...cards.length)
 			if (cards[i].descriptor.id == cardId)
 				return i;
 		return -1;
+	}
+
+	/** The card's binding ids, re-read if a rebuild marked them stale. Take the array once per
+	 *  loop (`for (id in boundIdsOf(entry))`): a rebuild during the loop only marks it stale. */
+	function boundIdsOf(entry:CardEntry):Array<String> {
+		if (entry.boundIdsStale) {
+			interactiveHelper.getBindingIds(entry.interactiveId, entry.boundIds);
+			entry.boundIdsStale = false;
+		}
+		return entry.boundIds;
 	}
 
 	function findCardByInteractiveId(id:String):Null<CardEntry> {

@@ -154,37 +154,37 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testRegisterFindsBindMetadata():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// handleEvent should return true for bound interactive
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testRegisterIgnoresInteractiveWithoutBind():Void {
 		var ctx = createHelper(UNBOUND_MANIM, "unbound");
 		// handleEvent should return false for unbound interactive
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnNoBind", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnNoBind", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testRegisterWithPrefix():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound", "pfx");
 		// With prefix, full id is "pfx.btn1"
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "pfx.btn1", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "pfx.btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 		// Without prefix should not match
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testRegisterMultipleInteractives():Void {
 		var ctx = createHelper(MULTI_BOUND_MANIM, "multi");
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null)));
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null, bh.ui.controllers.UIController.Pointer.mouse)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testRegisterCustomBindParam():Void {
 		var ctx = createHelper(CUSTOM_BIND_MANIM, "custom");
 		// Should bind to "myState" parameter — handleEvent returns true
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnCustom", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnCustom", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	// ============== handleEvent() state machine ==============
@@ -193,7 +193,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testEnterSetsHover():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		assertState(ctx.helper, "btn1", Normal);
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(handled);
 		assertState(ctx.helper, "btn1", Hover);
 	}
@@ -201,9 +201,9 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	@Test
 	public function testPushAfterEnterSetPressed():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(handled);
 		assertState(ctx.helper, "btn1", Pressed);
 	}
@@ -211,10 +211,10 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	@Test
 	public function testClickAfterPushReturnsToHover():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(handled);
 		assertState(ctx.helper, "btn1", Hover);
 	}
@@ -222,19 +222,19 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	@Test
 	public function testLeaveFromHoverReturnsToNormal():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
-		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Normal);
 	}
 
 	@Test
 	public function testLeaveFromPressedReturnsToNormal():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
-		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Normal);
 	}
 
@@ -242,7 +242,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testPushFromNormalGoesToPressed():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// Push without prior Enter (touch input path) — should go to Pressed
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
 	}
 
@@ -252,9 +252,9 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		// Touch tap: no prior hover. Push from Normal → Pressed, Click → Normal.
 		// (Mouse path returns to Hover; touch path must not leave element stuck "hovered".)
 		assertState(ctx.helper, "btn1", Normal);
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
-		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Normal,
 			"Click from touch-initiated Pressed (no prior Hover) should return to Normal, not Hover");
 	}
@@ -262,10 +262,10 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	@Test
 	public function testClickWithoutPushIsIgnored():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
 		// Click without Push — requires Pressed state
-		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		// Should still be in Hover (click ignored from Hover)
 		assertState(ctx.helper, "btn1", Hover);
 	}
@@ -275,20 +275,20 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// Full interaction cycle: Normal → Hover → Pressed → Hover → Normal
 		assertState(ctx.helper, "btn1", Normal);
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
-		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
-		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Normal);
 	}
 
 	@Test
 	public function testUnknownInteractiveReturnsFalse():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "unknown", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "unknown", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
@@ -301,13 +301,13 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testMultipleInteractivesIndependent():Void {
 		var ctx = createHelper(MULTI_BOUND_MANIM, "multi");
 		// Enter A — should not affect B
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null, bh.ui.controllers.UIController.Pointer.mouse));
 		// B can still enter independently
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null, bh.ui.controllers.UIController.Pointer.mouse)));
 		// Leave A
-		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btnA", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btnA", null, bh.ui.controllers.UIController.Pointer.mouse));
 		// B should still respond (still in Hover)
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btnB", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btnB", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	// ============== setDisabled ==============
@@ -318,7 +318,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		ctx.helper.setDisabled("btn1", true);
 		assertState(ctx.helper, "btn1", Disabled);
 		// Events should return true (bound) but not change state
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(handled); // Still returns true because it IS bound
 		assertState(ctx.helper, "btn1", Disabled); // State unchanged
 	}
@@ -329,9 +329,9 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		ctx.helper.setDisabled("btn1", true);
 		ctx.helper.setDisabled("btn1", false);
 		// Should work normally after re-enabling
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null)));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
@@ -346,18 +346,18 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testDisabledDoesNotTransitionOnEnter():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// Enter first, then disable
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
 		ctx.helper.setDisabled("btn1", true);
 		assertState(ctx.helper, "btn1", Disabled);
 		// Push should be blocked (disabled state)
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Disabled);
 		// Re-enable — state was reset to Normal by setDisabled(false)
 		ctx.helper.setDisabled("btn1", false);
 		assertState(ctx.helper, "btn1", Normal);
 		// After re-enable, entering should work from Normal
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
 	}
 
@@ -390,29 +390,29 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var helper = new UIRichInteractiveHelper(screen);
 		// Manually bind the unbound interactive
 		helper.bind("btnNoBind", result, "status");
-		Assert.isTrue(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnNoBind", null)));
+		Assert.isTrue(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnNoBind", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testUnbind():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		ctx.helper.unbind("btn1");
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testUnbindAll():Void {
 		var ctx = createHelper(MULTI_BOUND_MANIM, "multi");
 		ctx.helper.unbindAll();
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null)));
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnA", null, bh.ui.controllers.UIController.Pointer.mouse)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnB", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
 	public function testUnregister():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		ctx.helper.unregister(ctx.result);
-		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
+		Assert.isFalse(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	@Test
@@ -430,8 +430,8 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 
 		// Unregister only result1
 		helper.unregister(result1);
-		Assert.isFalse(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
-		Assert.isTrue(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnCustom", null)));
+		Assert.isFalse(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
+		Assert.isTrue(helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnCustom", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	// ============== getResult ==============
@@ -440,6 +440,33 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testGetResultReturnsBoundResult():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		Assert.equals((ctx.result : bh.ui.UIInteractiveSource), ctx.helper.getSource("btn1"));
+	}
+
+	@Test
+	public function testUnnamedDynamicRefsInARepeatDriveTheirOwnStatus():Void {
+		// Each iteration's dynamicRef places its own button: its bind drives that child's status,
+		// not the host's (unnamed sites in a repeat share one key, which getDynamicRef refuses)
+		var ctx = createHelper("
+			#btn programmable(status:[normal,hover,pressed]=normal, n:int=0) {
+				interactive(10, 10, $n, bind => \"status\"): 0, 0
+			}
+			#host programmable() {
+				repeatable($i, step(2, dx: 20)) {
+					dynamicRef(btn, n => $i): 0, 0
+				}
+			}
+		", "host");
+		for (id in ["0", "1"]) {
+			final owner = ctx.helper.getSource(id);
+			Assert.notNull(owner, "button " + id + " is bound");
+			Assert.notEquals((ctx.result : bh.ui.UIInteractiveSource), owner, "button " + id + " is driven through its own child");
+		}
+		var thrown:Null<Dynamic> = null;
+		try ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "1", null, bh.ui.controllers.UIController.Pointer.mouse)) catch (e:Dynamic) thrown = e;
+		Assert.isNull(thrown, "hovering a button sets its child's status");
+		final owner = ctx.helper.getSource("1");
+		if (owner != null && thrown == null && Std.isOfType(owner, BuilderResult))
+			Assert.equals("hover", (cast owner : BuilderResult).getParameterValues().get("status"), "the hovered child shows hover");
 	}
 
 	@Test
@@ -482,13 +509,13 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// Run multiple interaction cycles
 		for (_ in 0...3) {
-			ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
-			ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
-			ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null));
-			ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null));
+			ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+			ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+			ctx.helper.handleEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+			ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		}
 		// Should still work after multiple cycles
-		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null)));
+		Assert.isTrue(ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)));
 	}
 
 	// ============== Event filtering ==============
@@ -533,7 +560,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.equals(10, Std.int(bitmaps[0].tile.width));
 
 		// Enter → hover → should now show 20px wide bitmap
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnVis", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnVis", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btnVis", Hover);
 		bitmaps = findVisibleBitmapDescendants(ctx.result.object);
 		Assert.equals(1, bitmaps.length);
@@ -544,17 +571,17 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testBindAutoWiringFullCycleVisual():Void {
 		var ctx = createHelper(VISUAL_BIND_MANIM, "visual");
 		// Enter → 20px
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnVis", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnVis", null, bh.ui.controllers.UIController.Pointer.mouse));
 		var bitmaps = findVisibleBitmapDescendants(ctx.result.object);
 		Assert.equals(20, Std.int(bitmaps[0].tile.width));
 
 		// Push → pressed → 30px
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btnVis", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btnVis", null, bh.ui.controllers.UIController.Pointer.mouse));
 		bitmaps = findVisibleBitmapDescendants(ctx.result.object);
 		Assert.equals(30, Std.int(bitmaps[0].tile.width));
 
 		// Leave → normal → 10px
-		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btnVis", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UILeaving, "btnVis", null, bh.ui.controllers.UIController.Pointer.mouse));
 		bitmaps = findVisibleBitmapDescendants(ctx.result.object);
 		Assert.equals(10, Std.int(bitmaps[0].tile.width));
 	}
@@ -571,7 +598,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 
 		// Simulate hover enter — set wrapper.hovered directly since handleEvent
 		// processes screen-level events (wrapper.hovered is set by UIInteractiveWrapper.onEvent)
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Hover);
 		@:privateAccess wrapper.hovered = true;
 		Assert.isTrue(wrapper.hovered);
@@ -592,12 +619,12 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	public function testClickOutsideDoesNotChangeState():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
 		// Enter to set Hover, then push to set Pressed
-		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null));
-		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
+		ctx.helper.handleEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(ctx.helper, "btn1", Pressed);
 
 		// UIClickOutside should not change state (falls through to default in inner switch)
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClickOutside, "btn1", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClickOutside, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isTrue(handled, "Should return true (interactive is registered)");
 		assertState(ctx.helper, "btn1", Pressed, "UIClickOutside should not change state");
 	}
@@ -605,7 +632,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	@Test
 	public function testClickOutsideOnUnregisteredReturnsFalse():Void {
 		var ctx = createHelper(BOUND_MANIM, "bound");
-		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClickOutside, "unknown", null));
+		var handled = ctx.helper.handleEvent(UIInteractiveEvent(UIClickOutside, "unknown", null, bh.ui.controllers.UIController.Pointer.mouse));
 		Assert.isFalse(handled, "UIClickOutside for unknown ID should return false");
 	}
 
@@ -630,7 +657,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var autoHelper = screen.getAutoInteractiveHelper();
 		Assert.notNull(autoHelper);
 		// Simulate event via dispatchScreenEvent (as controller would)
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Hover);
 	}
 
@@ -642,13 +669,13 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var autoHelper = screen.getAutoInteractiveHelper();
 		Assert.notNull(autoHelper);
 		// Full cycle via dispatchScreenEvent
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Hover);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Pressed);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIClick, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Hover);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UILeaving, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UILeaving, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Normal);
 	}
 
@@ -658,8 +685,8 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var result = BuilderTestBase.buildFromSource(AUTO_STATUS_MANIM, "autoBtn", null, Incremental);
 		screen.addInteractives(result);
 		// dispatchScreenEvent should call onScreenEvent too
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
-		Assert.isTrue(screen.hasEvent(UIInteractiveEvent(UIEntering(), "btn1", null)),
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
+		Assert.isTrue(screen.hasEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse)),
 			"Event should still reach screen's onScreenEvent");
 	}
 
@@ -673,7 +700,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.equals(1, bitmaps.length);
 		Assert.equals(10, Std.int(bitmaps[0].tile.width));
 		// Hover → 20px wide
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		bitmaps = findVisibleBitmapDescendants(result.object);
 		Assert.equals(1, bitmaps.length);
 		Assert.equals(20, Std.int(bitmaps[0].tile.width));
@@ -819,7 +846,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var autoHelper = screen.getAutoInteractiveHelper();
 		Assert.notNull(autoHelper);
 		// Hover on first should not affect second
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "a.btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "a.btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "a.btn1", Hover);
 		assertState(autoHelper, "b.btn2", Normal, "Second interactive should remain Normal");
 	}
@@ -843,8 +870,8 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var result = BuilderTestBase.buildFromSource(MIXED_MANIM, "mixed", null, Incremental);
 		screen.addInteractives(result);
 		// plainBtn events should still reach screen even though autoHelper exists
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "plainBtn", null), null);
-		Assert.isTrue(screen.hasEvent(UIInteractiveEvent(UIEntering(), "plainBtn", null)),
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "plainBtn", null, bh.ui.controllers.UIController.Pointer.mouse), null);
+		Assert.isTrue(screen.hasEvent(UIInteractiveEvent(UIEntering(), "plainBtn", null, bh.ui.controllers.UIController.Pointer.mouse)),
 			"plainBtn event should reach screen's onScreenEvent");
 	}
 
@@ -860,7 +887,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		autoHelper.setDisabled("btn1", true);
 		assertState(autoHelper, "btn1", Disabled);
 		// Events should not change state while disabled
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Disabled, "Disabled should block hover via auto-wiring");
 	}
 
@@ -875,7 +902,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		autoHelper.setDisabled("btn1", false);
 		assertState(autoHelper, "btn1", Normal);
 		// Should respond to events again
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Hover, "Re-enabled interactive should respond to hover");
 	}
 
@@ -896,7 +923,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.notNull(autoHelper, "Re-adding autoStatus interactives should recreate helper");
 		Assert.isTrue(autoHelper.hasBinding("btn1"));
 		// Should work normally
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Hover);
 	}
 
@@ -997,8 +1024,8 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var autoHelper = screen.getAutoInteractiveHelper();
 		Assert.notNull(autoHelper);
 		// Drive to Pressed state
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btn1", Pressed);
 		// Reset
 		autoHelper.resetState("btn1");
@@ -1013,8 +1040,8 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		var result = BuilderTestBase.buildFromSource(AUTO_STATUS_MANIM, "autoBtn", null, Incremental);
 		screen.addInteractives(result);
 		// Drive to Pressed → should show 30px wide bitmap
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null), null);
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIPush, "btn1", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		var bitmaps = findVisibleBitmapDescendants(result.object);
 		Assert.equals(1, bitmaps.length);
 		Assert.equals(30, Std.int(bitmaps[0].tile.width), "Pressed should show 30px bitmap");
@@ -1094,7 +1121,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		helper.register(result);
 
 		// Drive "stable" into Hover state
-		helper.handleEvent(UIInteractiveEvent(UIEntering(), "stable", null));
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "stable", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(helper, "stable", Hover);
 
 		// Switch arm — stable's state must be preserved across resync
@@ -1104,6 +1131,29 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		assertState(helper, "stable", Hover, "stable's Hover state preserved across resync");
 		Assert.isFalse(helper.hasBinding("armA"));
 		Assert.isTrue(helper.hasBinding("armB"));
+	}
+
+	@Test
+	public function testABindingWhoseArmWasHiddenComesBackAtNormal():Void {
+		// DEC-5: a hidden arm's interactive is not listed, so resync drops its binding; shown again it
+		// is bound afresh, at normal, whatever state it had before.
+		var screen = new UITestScreen();
+		var result = BuilderTestBase.buildFromSource(SWITCH_BIND_MANIM, "switchBound", null, Incremental);
+		screen.addInteractives(result);
+		var helper = new UIRichInteractiveHelper(screen);
+		helper.register(result);
+
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "hitA", null, bh.ui.controllers.UIController.Pointer.mouse));
+		assertState(helper, "hitA", Hover);
+
+		result.setParameter("mode", "b");
+		helper.resync(result);
+		Assert.isFalse(helper.hasBinding("hitA"), "hidden: hitA unbound");
+
+		result.setParameter("mode", "a");
+		helper.resync(result);
+		Assert.isTrue(helper.hasBinding("hitA"), "shown again: hitA bound");
+		assertState(helper, "hitA", Normal, "shown again: hitA starts at normal");
 	}
 
 	// ============== Auto-resync via screen rebuild listener ==============
@@ -1150,7 +1200,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.isTrue(autoHelper.hasBinding("hitB"), "after flip: hitB auto-bound");
 
 		// Drive hitB through hover via the screen — should reach the new binding
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "hitB", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "hitB", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "hitB", Hover, "hitB should respond to hover after resync");
 
 		// Flip back to arm a
@@ -1344,19 +1394,19 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		helper.register(btn);
 		assertState(helper, "btnBound", Normal, "initial state");
 
-		helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnBound", null));
+		helper.handleEvent(UIInteractiveEvent(UIEntering(), "btnBound", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(helper, "btnBound", Hover, "after hover");
 		Assert.equals(1, @:privateAccess btn._status, "helper should have called setParameter('status', 'hover') → setStatus(1)");
 
-		helper.handleEvent(UIInteractiveEvent(UIPush, "btnBound", null));
+		helper.handleEvent(UIInteractiveEvent(UIPush, "btnBound", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(helper, "btnBound", Pressed);
 		Assert.equals(2, @:privateAccess btn._status);
 
-		helper.handleEvent(UIInteractiveEvent(UIClick, "btnBound", null));
+		helper.handleEvent(UIInteractiveEvent(UIClick, "btnBound", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(helper, "btnBound", Hover);
 		Assert.equals(1, @:privateAccess btn._status);
 
-		helper.handleEvent(UIInteractiveEvent(UILeaving, "btnBound", null));
+		helper.handleEvent(UIInteractiveEvent(UILeaving, "btnBound", null, bh.ui.controllers.UIController.Pointer.mouse));
 		assertState(helper, "btnBound", Normal);
 		Assert.equals(0, @:privateAccess btn._status);
 	}
@@ -1374,7 +1424,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.isTrue(autoHelper.hasBinding("btnAuto"));
 
 		// Drive via dispatchScreenEvent (controller path)
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btnAuto", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "btnAuto", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "btnAuto", Hover);
 		Assert.equals(1, @:privateAccess btn._status);
 	}
@@ -1404,7 +1454,7 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 		Assert.isTrue(autoHelper.hasBinding("armHitB"));
 
 		// Drive arm b's autoStatus end-to-end to confirm the new binding is live
-		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "armHitB", null), null);
+		screen.dispatchScreenEvent(UIInteractiveEvent(UIEntering(), "armHitB", null, bh.ui.controllers.UIController.Pointer.mouse), null);
 		assertState(autoHelper, "armHitB", Hover);
 		Assert.equals(1, @:privateAccess btn._status);
 
@@ -1470,22 +1520,17 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 	}
 
 	@Test
-	public function testCodegenSetParameterStringRejectsNonString():Void {
-		// PPTString previously did `cast _value` — a Dynamic Int/Float would silently pass.
-		// Now it type-checks.
+	public function testCodegenSetParameterStringStringifiesNonString():Void {
+		// PPTString once did `cast _value` — a Dynamic Int left an Int in a String field. Now any
+		// value is made text, as the builder does (DEC-4).
 		final mp = createMp();
 		final inst = mp.codegenTypedParams.create();
 
 		inst.setParameter("label", "world"); // happy path
 		Assert.equals("world", @:privateAccess inst._label);
 
-		var threw = false;
-		try {
-			inst.setParameter("label", 42);
-		} catch (e:Dynamic) {
-			threw = true;
-		}
-		Assert.isTrue(threw, "Int into String param should throw");
+		inst.setParameter("label", 42);
+		Assert.equals("42", @:privateAccess inst._label, "an Int into a String param is made text");
 	}
 
 	@Test
@@ -1554,8 +1599,12 @@ class UIRichInteractiveHelperTest extends BuilderTestBase {
 
 		inst.setParameter("enabled", 0);
 		Assert.equals(0, @:privateAccess inst._enabled);
-		inst.setParameter("enabled", 5); // non-zero Int → true
+		inst.setParameter("enabled", 1);
 		Assert.equals(1, @:privateAccess inst._enabled);
+		var code:Null<String> = null;
+		try inst.setParameter("enabled", 5) catch (e:bh.multianim.BuilderError) code = e.code;
+		Assert.equals("invalid_param_value", code, "a bool takes 0 or 1, not 5, as in the builder (DEC-4)");
+		Assert.equals(1, @:privateAccess inst._enabled, "the refused value changed nothing");
 	}
 
 	// ==================== No-op rebuild-listener guard (Issue 2) ====================
