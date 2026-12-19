@@ -215,6 +215,7 @@ mgr.hasTweens(obj);
 - Sequence overflow: when a tween finishes mid-step, leftover dt passes to the next tween
 - `finish()` jumps to final state immediately
 - Cancelled tweens do not fire `onComplete`
+- A `sequence()`/`group()` fires its `onComplete` unless the container itself is cancelled (`cancel(container)`, or `cancelAll`/`cancelAllChildren`/`cancelAll3D` when every tween of it is on the target): its tweens cancelled one by one are passed over and it still completes. One whose every tween ended because its 3D thing left its scene (`Tween.left3D`) ends with them, no `onComplete`. A group takes a 3D thing out at its end too (`removeTargetOnComplete`), and a `createTween3D` that is refused takes nothing from the pool
 - `Tween` instances are pooled: a finished or cancelled tween is reused by the next `tween()`. Code that keeps a `Tween` past its end records `tween.generation` when it starts and cancels through `Tween.cancelIfCurrent(tween, generation)` — a plain `cancel()` on a stale reference cancels whatever animation now reuses the instance. A finished `TweenSequence`/`TweenGroup` no longer reaches its tweens
 - `clear()` is safe from an `onComplete` callback: `update()` stops after that callback, and tweens started after the clear run from the next `update()`
 - Tweens run in the order they were started, every frame: of two tweens driving one property the later one wins, and keeps winning when another tween ends (finished ones leave the list in order, not by swapping in the last). A callback that throws leaves the list whole

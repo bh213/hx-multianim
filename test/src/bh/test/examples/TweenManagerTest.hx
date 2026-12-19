@@ -518,6 +518,34 @@ class TweenManagerTest extends utest.Test {
 			"Non-cancelled tween in a still-alive group should fire onComplete on group.finish().");
 	}
 
+	@Test
+	public function testAGroupAndASequenceWhoseTweensWereEachCancelledStillComplete():Void {
+		var mgr = new TweenManager();
+		var objA = createObject();
+		var objB = createObject();
+		var groupDone = 0;
+		var sequenceDone = 0;
+
+		// Each tween cancelled by itself, the container never: the container has nothing left to
+		// do and says so, a group as a sequence does.
+		var g1 = mgr.createTween(objA, 0.5, [Alpha(0.0)]);
+		var g2 = mgr.createTween(objB, 0.5, [X(100.0)]);
+		mgr.group([g1, g2]).setOnComplete(() -> groupDone++);
+		var s1 = mgr.createTween(objA, 0.5, [Y(50.0)]);
+		var s2 = mgr.createTween(objB, 0.5, [Y(50.0)]);
+		mgr.sequence([s1, s2]).setOnComplete(() -> sequenceDone++);
+
+		g1.cancel();
+		g2.cancel();
+		s1.cancel();
+		s2.cancel();
+		mgr.update(0.1);
+		mgr.update(0.1);
+
+		Assert.equals(1, groupDone, "a group whose tweens were each cancelled is done, and says so once");
+		Assert.equals(1, sequenceDone, "as a sequence does");
+	}
+
 	// ==================== Sequence ====================
 
 	@Test

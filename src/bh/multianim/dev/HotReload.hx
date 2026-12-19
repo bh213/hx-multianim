@@ -122,6 +122,11 @@ class FileChangeDetector {
 		contentHashes.remove(path);
 	}
 
+	/** Whether the file's text was taken note of: one that was not counts as changed. */
+	public function knows(path:String):Bool {
+		return contentHashes.exists(path);
+	}
+
 	public function storeInitialHash(path:String, content:String):Void {
 		if (!contentHashes.exists(path))
 			contentHashes.set(path, computeHash(content));

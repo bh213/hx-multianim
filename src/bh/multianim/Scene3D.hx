@@ -106,7 +106,7 @@ class Scene3D extends Block3D {
 	 *  the block is another). `root` stays, in the scene it is in. */
 	override function forget():Void {
 		for (p in placed)
-			p.object.remove();
+			letGo(p);
 		placed.clear();
 		rides.clear();
 		final was = look;
@@ -316,7 +316,7 @@ class Scene3D extends Block3D {
 			if (!kept.exists(index)) {
 				final gone = placed.get(index);
 				if (gone != null)
-					gone.object.remove();
+					letGo(gone);
 				placed.remove(index);
 				rides.remove(index);
 			}
@@ -339,6 +339,16 @@ class Scene3D extends Block3D {
 		}
 	}
 
+	/** What stood on a line that holds no more goes: a thing of the file with what it holds on the GPU,
+	 *  which Heaps frees only for what leaves a scene that was drawn. */
+	static function letGo(gone:{object:h3d.scene.Object, thing:Null<Programmable3D>}):Void {
+		final thing = gone.thing;
+		if (thing != null)
+			thing.dispose();
+		else
+			gone.object.remove();
+	}
+
 	/** A line that holds: what it names stands there, made when the line starts to hold (or names
 	 *  another file or shape), kept while it does. */
 	function place(index:Int, name:Null<String>, what:Attach3D, line:Statement3D):h3d.scene.Object {
@@ -357,7 +367,8 @@ class Scene3D extends Block3D {
 			case A3Model(file, _):
 				final fileName = builder.resolveAsString(file);
 				return put("model:" + fileName, () -> {
-					final made = builder.resourceLoader.loadModel(fileName).makeObject();
+					// a file the loader cannot give is the line's error
+					final made = try builder.resourceLoader.loadModel(fileName).makeObject() catch (e:BuilderError) throw e catch (e:Dynamic) throw fail(line.line, Std.string(e));
 					Look3D.FogMark3D.putOnUnlit(made);
 					return made;
 				});

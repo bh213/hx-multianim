@@ -2422,13 +2422,18 @@ class MacroManimParser {
 					expect(TColon);
 					final clip = parseStringOrReference();
 					var loop = false;
+					var loopSaid = false;
 					var speed:Null<ReferenceableValue> = null;
 					while (match(TComma)) {
 						final optAt = peekToken();
 						final opt = expectIdentifierOrString().toLowerCase();
 						expect(TColon);
 						switch (opt) {
-							case "loop": loop = parseBool();
+							case "loop" if (loopSaid): errorAtLine(optAt.line, optAt.col, 'animation $name: loop given twice');
+							case "speed" if (speed != null): errorAtLine(optAt.line, optAt.col, 'animation $name: speed given twice');
+							case "loop":
+								loop = parseBool();
+								loopSaid = true;
 							case "speed": speed = parseFloatOrReference();
 							default: errorAtLine(optAt.line, optAt.col, 'animation $name: unknown "$opt" (loop: yes | no, speed: number)');
 						}
@@ -2518,6 +2523,8 @@ class MacroManimParser {
 						final opt = expectIdentifierOrString().toLowerCase();
 						expect(TColon);
 						what = switch [what, opt] {
+							case [A3Model(_, had), "scale"] if (had != null): errorAtLine(optAt.line, optAt.col, 'attach: scale given twice');
+							case [A3Shape(_, _, had), "color"] if (had != null): errorAtLine(optAt.line, optAt.col, 'attach: color given twice');
 							case [A3Model(file, _), "scale"]: A3Model(file, parseFloatOrReference());
 							case [A3Shape(kind, sizes, _), "color"]: A3Shape(kind, sizes, parseColorOrReference());
 							case [A3Model(_, _), _]: errorAtLine(optAt.line, optAt.col, 'attach: a model takes scale: n, not "$opt"');
@@ -2712,8 +2719,10 @@ class MacroManimParser {
 					}
 					expect(TCurlyOpen);
 					while (!match(TCurlyClosed)) {
+						final eventAt = peekToken();
 						final eventName = expectIdentifierOrString();
 						expect(TColon);
+						if (def.sounds.exists(eventName)) errorAtLine(eventAt.line, eventAt.col, 'sounds: $eventName given twice');
 						def.sounds.set(eventName, expectIdentifierOrString());
 						if (!match(TComma)) eatSemicolon();
 					}
@@ -3105,10 +3114,15 @@ class MacroManimParser {
 							expect(TComma);
 							z = parseFloatOrReference();
 						}
+						final optsSaid:Array<String> = [];
 						while (match(TComma)) {
 							final optAt = peekToken();
 							final opt = expectIdentifierOrString().toLowerCase();
 							expect(TColon);
+							// each once: the later one does not quietly win
+							if (optsSaid.indexOf(opt) >= 0)
+								errorAtLine(optAt.line, optAt.col, 'scene: $opt given twice');
+							optsSaid.push(opt);
 							switch (opt) {
 								case "turn": turn = parseFloatOrReference();
 								case "scale": scale = parseFloatOrReference();
@@ -3140,6 +3154,22 @@ class MacroManimParser {
 						if (alongPath == null && (unit != null || face != null))
 							errorAtLine(keyAt.line, keyAt.col, "scene: pathScale and face go with along: (the animatedPath the thing goes along)");
 						add(S3Place(label, what, x, y, z, turn, scale, alongPath != null ? {path: alongPath, pathScale: unit, face: face} : null));
+						// a label names one thing (`scene.thing(label)`): two lines share one only when
+						// no more than one of them ever holds
+						final named = label;
+						if (named != null) {
+							final last = def.statements.length - 1;
+							for (k in 0...last) {
+								switch (def.statements[k].kind) {
+									case S3Place(other, _, _, _, _, _, _, _) if (other == named
+										&& !ConditionalArms.exclusiveLines([for (s in def.statements) s.conditionals], k, last, defs)):
+										errorAtLine(keyAt.line, keyAt.col,
+											'scene: label "$named" is also the label of line ' + def.statements[k].line
+											+ ', and both lines can hold: a label names one thing, so two lines share one only as arms of one @()/@else chain, or under one parameter tested for two values');
+									default:
+								}
+							}
+						}
 					}
 			}
 			eatSemicolon();
@@ -4369,17 +4399,19 @@ class MacroManimParser {
 			final at = peekToken();
 			if (!isNamedParamNext())
 				errorAtLine(at.line, at.col, 'view3d: after the scene\'s name every setting has its word (' + VIEW3D_SAID + ')');
-			final key = expectIdentifierOrString();
+			// in any case, as every other word of the language
+			final written = expectIdentifierOrString();
+			final key = written.toLowerCase();
 			expect(TColon);
 			if (seen.indexOf(key) >= 0)
-				errorAtLine(at.line, at.col, 'view3d: "$key" given twice');
+				errorAtLine(at.line, at.col, 'view3d: "$written" given twice');
 			seen.push(key);
 			switch key {
 				case "width": width = parseIntegerOrReference();
 				case "height": height = parseIntegerOrReference();
 				case "speed": speed = parseFloatOrReference();
 				case "clear": clear = parseBoolOrReference();
-				default: errorAtLine(at.line, at.col, 'view3d: unknown setting "$key" (it has ' + VIEW3D_SAID + ')');
+				default: errorAtLine(at.line, at.col, 'view3d: unknown setting "$written" (it has ' + VIEW3D_SAID + ')');
 			}
 		}
 		final w0 = width;
@@ -4417,12 +4449,14 @@ class MacroManimParser {
 			final at = peekToken();
 			if (!isNamedParamNext())
 				errorAtLine(at.line, at.col, 'model3d: after what it shows every setting has its word (' + MODEL3D_SAID + ')');
-			final key = expectIdentifierOrString();
+			// in any case, as every other word of the language
+			final written = expectIdentifierOrString();
+			final key = written.toLowerCase();
 			expect(TColon);
 			if (said.exists(key))
-				errorAtLine(at.line, at.col, 'model3d: "$key" given twice');
+				errorAtLine(at.line, at.col, 'model3d: "$written" given twice');
 			switch key {
-				case "size", "pixelsPerUnit", "turn", "tilt", "roll", "pitch", "pad", "speed": said.set(key, parseFloatOrReference());
+				case "size", "pixelsperunit", "turn", "tilt", "roll", "pitch", "pad", "speed": said.set(key, parseFloatOrReference());
 				case "unit": errorAtLine(at.line, at.col, 'model3d: unit: is now pixelsPerUnit: (the pixels one unit of the thing is)');
 				case "look": said.set(key, parseStringOrReference());
 				case "pixels", "center": said.set(key, parseBoolOrReference());
@@ -4432,15 +4466,15 @@ class MacroManimParser {
 						default: errorAtLine(at.line, at.col, 'model3d: color is a shape\'s (box, sphere, cylinder, capsule, plane); a model has its file\'s colours');
 					}
 					said.set(key, RVInteger(0));
-				default: errorAtLine(at.line, at.col, 'model3d: unknown setting "$key" (it has ' + MODEL3D_SAID + ')');
+				default: errorAtLine(at.line, at.col, 'model3d: unknown setting "$written" (it has ' + MODEL3D_SAID + ')');
 			}
 		}
-		if (said.exists("size") && said.exists("pixelsPerUnit"))
+		if (said.exists("size") && said.exists("pixelsperunit"))
 			errorAtLine(line, 0, 'model3d takes size (the pixels its longest side is) or pixelsPerUnit (the pixels one of its units is), not both');
-		if (!said.exists("size") && !said.exists("pixelsPerUnit"))
+		if (!said.exists("size") && !said.exists("pixelsperunit"))
 			errorAtLine(line, 0, 'model3d needs its size in pixels: model3d("file.glb", size: 96), or pixelsPerUnit: n for the pixels one of its units is');
 		return {
-			what: what, size: said.get("size"), pixelsPerUnit: said.get("pixelsPerUnit"), turn: said.get("turn"), tilt: said.get("tilt"), roll: said.get("roll"),
+			what: what, size: said.get("size"), pixelsPerUnit: said.get("pixelsperunit"), turn: said.get("turn"), tilt: said.get("tilt"), roll: said.get("roll"),
 			pitch: said.get("pitch"), look: said.get("look"), pixels: said.get("pixels"), pad: said.get("pad"), center: said.get("center"),
 			speed: said.get("speed"), line: line,
 		};
@@ -5624,6 +5658,14 @@ class MacroManimParser {
 					error("programmable3d requires a #name prefix");
 				if (!conditional.match(NoConditional))
 					error("a programmable3d takes no condition: put it on the lines inside");
+				// where a thing is named (a scene's line, an attach line, model3d) these words are read as
+				// a shape, a model's file or an import: a block so named could never be put anywhere
+				switch (updatableName) {
+					case UNTObject(named3D) | UNTUpdatable(named3D) if (named3D != null
+						&& (SHAPES_3D.exists(named3D.toLowerCase()) || isKeyword(named3D, "model") || isKeyword(named3D, "external"))):
+						error('a programmable3d cannot be named "$named3D": where a thing is named, that word is a shape ($SHAPES_3D_SAID), a model\'s file (model("file")) or an import (external(alias))');
+					default:
+				}
 				final line3D = peekToken().line;
 				expect(TOpen);
 				final parsed3D = parseDefines();

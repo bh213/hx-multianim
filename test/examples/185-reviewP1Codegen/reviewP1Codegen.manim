@@ -77,3 +77,7 @@ version: 1.0
 #rpIntParam programmable(n:int=0) {
   #lbl text(dd, $n, #ffffff): 0, 0
 }
+
+#rpFloatParam programmable(f:float=0) {
+  #lbl text(dd, $f, #ffffff): 0, 0
+}

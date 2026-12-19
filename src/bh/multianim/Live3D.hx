@@ -26,6 +26,10 @@ interface Reloadable3D {
 	The 3D things in use now, for a hot reload: as `bh.base.TileMap` lists the maps in a scene, so a
 	file read again reaches what was built from it without the game's help.
 
+	In a build with `-D MULTIANIM_DEV` only, as the hot reload itself: without it nothing is listed,
+	nothing is kept of what a game builds, and `builderReplaced` reads nothing again (a thing's own
+	`reloadFrom` still does).
+
 	- A `programmable3d` and a `particles3d` are listed while they are in a scene that is drawn.
 	- A `scene` while its `root` is.
 	- A `look` while a scene it lights is drawn (from `applyTo` to `removeFrom`, and not while the
@@ -48,6 +52,21 @@ class Live3D {
 	/** A camera not updated for this many frames is no longer listed. */
 	public static inline final CAMERA_FRAMES = 600;
 
+	#if !MULTIANIM_DEV
+	public static inline function add(thing:Reloadable3D):Void {}
+
+	public static inline function remove(thing:Reloadable3D):Void {}
+
+	public static inline function isListed(thing:Reloadable3D):Bool
+		return false;
+
+	public static inline function count(?path:String):Int
+		return 0;
+
+	public static function builderReplaced(path:String, next:MultiAnimBuilder, ?failed:(label:String, error:Dynamic) -> Void):Array<String> {
+		return [];
+	}
+	#else
 	static final live = new haxe.ds.ObjectMap<{}, Reloadable3D>();
 
 	public static function add(thing:Reloadable3D):Void {
@@ -110,4 +129,5 @@ class Live3D {
 			throw first;
 		return done;
 	}
+	#end
 }

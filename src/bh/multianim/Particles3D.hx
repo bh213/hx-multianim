@@ -102,10 +102,13 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 
 	/** Each of `count` places for a piece: the piece in the air, or the seconds until one is born. */
 	final slots:Array<{piece:Null<h3d.parts.Particle>, wait:Float, born:Int}> = [];
-	var lastX = 0.0;
-	var lastY = 0.0;
-	var lastZ = 0.0;
+	/** Where what the pieces are on was, turned and sized as it was, when they were last moved on. */
+	final last = new h3d.Matrix();
 	var placed = false;
+	// Scratch of `carry` alone, shared by every one: written and read within that one call, which
+	// calls nothing of a game's (the frame loop is one thread, and `carry` does not come back into itself)
+	static final wasInverse = new h3d.Matrix();
+	static final moved = new h3d.Matrix();
 
 	var builder:MultiAnimBuilder;
 
@@ -282,6 +285,11 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 		parts = new h3d.parts.Particles(texture, this);
 		parts.name = "pieces";
 		parts.hasColor = true;
+		// a piece's corners are laid out in the world, across the camera's view (`faceCamera`): its size
+		// is units of the world at any angle of view, with no perspective too, in a picture of any shape.
+		// (Left to Heaps' other way, a piece is sized in the picture: 4 over its distance of the
+		// picture's height a unit, whatever the camera, and by the window's shape across.)
+		@:privateAccess parts.pshader.is3D = true;
 		// room for every piece (four corners of fourteen numbers each): in a browser Heaps writes them
 		// into a buffer it never grows, and draws nothing
 		@:privateAccess parts.tmpBuf = new hxd.FloatBuffer(count * 56);
@@ -353,10 +361,8 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			return;
 		final abs = getAbsPos();
 		if (relative && placed)
-			parts.offsetParticles(abs.tx - lastX, abs.ty - lastY, abs.tz - lastZ);
-		lastX = abs.tx;
-		lastY = abs.ty;
-		lastZ = abs.tz;
+			carry(abs);
+		last.load(abs);
 		placed = true;
 
 		final slow = drag > 0 ? Math.exp(-drag * dt) : 1.0;
@@ -398,17 +404,66 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 			tone(p, t);
 		}
 		if (!loop && !finished && alive == 0 && waiting == 0) {
-			var all = true;
-			for (s in slots)
+			// every piece has lived, or no more are born and some were: one held back before its first
+			// piece (`emitting = false` for a burst let out later) has not ended
+			var all = true, any = false;
+			for (s in slots) {
 				if (s.born == 0)
 					all = false;
-			if (all || !emitting) {
+				else
+					any = true;
+			}
+			if (all || (!emitting && any)) {
 				finished = true;
 				onEnd();
 			}
 		}
 		if (finishing && alive == 0)
 			remove();
+	}
+
+	/**
+		The pieces in the air go with what they are on, from where it was (`last`) to where it is: moved
+		with it, and turned and sized with it round its own middle. The way a piece goes turns too, its
+		speed kept (a size is left out of a speed, as where a piece is born).
+	**/
+	function carry(abs:h3d.Matrix):Void {
+		final was = last;
+		final turned = abs._11 != was._11 || abs._12 != was._12 || abs._13 != was._13 || abs._21 != was._21 || abs._22 != was._22
+			|| abs._23 != was._23 || abs._31 != was._31 || abs._32 != was._32 || abs._33 != was._33;
+		// (what had no size cannot say where its pieces were in it: moved only)
+		if (!turned || Math.abs(was.getDeterminant()) < 1e-9) {
+			final dx = abs.tx - was.tx, dy = abs.ty - was.ty, dz = abs.tz - was.tz;
+			if (dx != 0 || dy != 0 || dz != 0)
+				parts.offsetParticles(dx, dy, dz);
+			return;
+		}
+		final m = moved;
+		wasInverse.inverse3x4(was);
+		m.multiply3x4(wasInverse, abs);
+		for (s in slots) {
+			final p = s.piece;
+			if (p == null)
+				continue;
+			final x = p.x, y = p.y, z = p.z;
+			p.x = x * m._11 + y * m._21 + z * m._31 + m._41;
+			p.y = x * m._12 + y * m._22 + z * m._32 + m._42;
+			p.z = x * m._13 + y * m._23 + z * m._33 + m._43;
+			final vx = p.dx, vy = p.dy, vz = p.dz;
+			final speedSq = vx * vx + vy * vy + vz * vz;
+			if (speedSq > 0) {
+				final wx = vx * m._11 + vy * m._21 + vz * m._31;
+				final wy = vx * m._12 + vy * m._22 + vz * m._32;
+				final wz = vx * m._13 + vy * m._23 + vz * m._33;
+				final lenSq = wx * wx + wy * wy + wz * wz;
+				if (lenSq > 0) {
+					final k = Math.sqrt(speedSq / lenSq);
+					p.dx = wx * k;
+					p.dy = wy * k;
+					p.dz = wz * k;
+				}
+			}
+		}
 	}
 
 	/** No new pieces, and it takes itself out of what it is on when the last one in the air has ended
@@ -542,5 +597,19 @@ class Particles3D extends h3d.scene.Object implements Live3D.Reloadable3D {
 	override function sync(ctx:h3d.scene.RenderContext) {
 		super.sync(ctx);
 		advance(ctx.elapsedTime);
+		faceCamera(ctx.camera);
+	}
+
+	/** The two ways a piece's corners go from its middle, in the world: across the camera's view and
+	 *  up it, so every piece faces the camera. */
+	function faceCamera(camera:h3d.Camera):Void {
+		final view = camera.mcam;
+		final axes = @:privateAccess parts.pshader.rotationAxis;
+		axes._11 = view._11;
+		axes._12 = view._21;
+		axes._13 = view._31;
+		axes._21 = view._12;
+		axes._22 = view._22;
+		axes._23 = view._32;
 	}
 }

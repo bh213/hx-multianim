@@ -856,10 +856,11 @@ class ManimNeedsTools {
 				// a programmable3d it names is a block of this file or of an import, whose own needs list its model
 				switch def.what {
 					case A3Model(file, _):
-						switch file {
-							case RVString(f): add(models, f);
-							default: rv(file);
-						}
+						// by every value it can have, as an attach line's file
+						final files = names(file);
+						if (files != null)
+							for (f in files)
+								add(models, f);
 					case A3Thing(_, args, _):
 						for (v in args) rv(v);
 					case A3Shape(_, sizes, color):

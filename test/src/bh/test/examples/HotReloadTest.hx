@@ -1401,6 +1401,122 @@ class HotReloadTest extends BuilderTestBase {
 		});
 	}
 
+	@Test
+	public function testAFileBuildsFromItsImportAsReadAgain():Void {
+		// A file that imports another builds from that file as it is now: what a line names when it
+		// starts to hold after the import was read again is the import's new block, not the one the
+		// importer was loaded with.
+		final kitName = "hotreload-kit3d-tmp.manim", campName = "hotreload-camp3d-tmp.manim";
+		final kit = "version: 1.0\n#guard programmable3d() {\n\tmodel: box(1, 2, 1)\n}\n";
+		final camp = "version: 1.0\nimport \"" + kitName + "\" as \"kit\"\n"
+			+ "#camp scene(second:bool=true) {\n\t@(second => true) theirs: external(kit), guard(): 0, 0, 0\n}\n"
+			+ "#hero programmable3d(armed:bool=true) {\n\tmodel: box(1, 1, 1)\n\tpoint hand: 0, 0, 0\n"
+			+ "\t@(armed => true) attach hand: external(kit), guard()\n}\n";
+		withTempManim(kitName, kit, kitPath -> withTempManim(campName, camp, _ -> {
+			final sm = new bh.ui.screens.ScreenManager(bh.test.VisualTestBase.appInstance);
+			final builder = sm.buildFromResourceName(campName, false);
+			// the game has loaded the import itself too: a reload reads the files it loaded
+			sm.buildFromResourceName(kitName, false);
+			final scene = builder.buildScene3D("camp");
+			final hero = builder.buildProgrammable3D("hero");
+			inline function tall(thing:Null<h3d.scene.Object>):Float
+				return thing == null ? -1 : bh.multianim.Programmable3D.boxOf(thing).ySize;
+			Assert.floatEquals(2, tall(scene.programmable("theirs")), "sanity: the import as first read");
+			Assert.floatEquals(2, tall(hero.attachments("hand")[0]));
+
+			sys.io.File.saveContent(kitPath, StringTools.replace(kit, "box(1, 2, 1)", "box(1, 4, 1)"));
+			final report = sm.hotReload();
+			Assert.isTrue(report.success, "the import is read again: " + Std.string(report.errors));
+
+			scene.setParameter("second", false);
+			scene.setParameter("second", true);
+			Assert.floatEquals(4, tall(scene.programmable("theirs")), "a scene's line that holds again stands the import's thing as it is now");
+			hero.setParameter("armed", false);
+			hero.setParameter("armed", true);
+			Assert.floatEquals(4, tall(hero.attachments("hand")[0]), "and so does a thing's attach line");
+			sm.dispose();
+		}));
+	}
+
+	@Test
+	public function testAFileThatIsOnlyImportedIsReadAgain():Void {
+		// A file the game never loads itself, only another file's `import`, is one of its files all the
+		// same: a reload reads it when it changed, and leaves it when it did not.
+		final kitName = "hotreload-kitonly3d-tmp.manim", campName = "hotreload-camponly3d-tmp.manim";
+		final kit = "version: 1.0\n#guard programmable3d() {\n\tmodel: box(1, 2, 1)\n}\n";
+		final camp = "version: 1.0\nimport \"" + kitName + "\" as \"kit\"\n"
+			+ "#camp scene(second:bool=true) {\n\t@(second => true) theirs: external(kit), guard(): 0, 0, 0\n}\n";
+		withTempManim(kitName, kit, kitPath -> withTempManim(campName, camp, _ -> {
+			final sm = new bh.ui.screens.ScreenManager(bh.test.VisualTestBase.appInstance);
+			final scene = sm.buildFromResourceName(campName, false).buildScene3D("camp");
+			inline function tall():Float {
+				scene.setParameter("second", false);
+				scene.setParameter("second", true);
+				final thing = scene.programmable("theirs");
+				return thing == null ? -1 : bh.multianim.Programmable3D.boxOf(thing).ySize;
+			}
+			Assert.floatEquals(2, tall(), "sanity: the import as first read");
+			Assert.isTrue(sm.loadedManimPaths().contains(kitName), "the import is a file a reload can name: " + sm.loadedManimPaths().join(", "));
+
+			var started = 0;
+			sm.addReloadListener(event -> switch event {
+				case ReloadStarted(_, _): started++;
+				default:
+			});
+			sm.hotReload();
+			Assert.equals(0, started, "no file changed: none is read again");
+
+			sys.io.File.saveContent(kitPath, StringTools.replace(kit, "box(1, 2, 1)", "box(1, 4, 1)"));
+			final report = sm.hotReload();
+			Assert.isTrue(report.success, "the import is read again: " + Std.string(report.errors));
+			Assert.equals(1, started, "the one file that changed");
+			Assert.floatEquals(4, tall(), "what the importing file builds of it is the import as it is now");
+
+			// by its text, as a page that cannot read the file is told
+			final byText = sm.hotReloadContent(kitName, StringTools.replace(kit, "box(1, 2, 1)", "box(1, 6, 1)"));
+			Assert.notNull(byText, "the import is known by its path");
+			Assert.floatEquals(6, tall());
+			sm.dispose();
+		}));
+	}
+
+	@Test
+	public function testWhatAThingDrewAndPinnedIsNotLeftForAReload():Void {
+		// A thing builds 2D programmables of its file: one drawn into a texture (`texture: drawn(…)`),
+		// done with once drawn, and its pins, which are the thing's while it has them. Neither stays
+		// listed for a reload once it is of no use: each would be built again on every reload.
+		final fileName = "hotreload-card3d-tmp.manim";
+		final text = "version: 1.0\n#ring programmable(w:uint=8) {\n\tbitmap(generated(color($w, 4, #FF0000))): 0, 0\n}\n"
+			+ "#card programmable3d(w:uint=8) {\n\tmodel: box(1, 1, 1)\n\tpoint top: 0, 0, 1\n"
+			+ "\tmaterial: texture: drawn('ring', 16, 8, w => $w)\n\tpin top: ring()\n}\n";
+		withTempManim(fileName, text, filePath -> {
+			final sm = new bh.ui.screens.ScreenManager(bh.test.VisualTestBase.appInstance);
+			final builder = sm.buildFromResourceName(fileName, false);
+			inline function listed():Int
+				return sm.hotReloadRegistry.getHandles(fileName).length;
+
+			Assert.notNull(builder.measureProgrammable3D("card"), "sanity: measured");
+			Assert.equals(0, listed(), "a thing built to be measured is let go whole");
+
+			final card = builder.buildProgrammable3D("card");
+			card.setParameter("w", 12);
+			Assert.equals(1, listed(), "its pin is read again with the file; a picture drawn into a texture is done with");
+
+			// in a scene that is drawn, the thing is read again with its file, and makes its pin again
+			final s3d = new h3d.scene.Scene();
+			@:privateAccess s3d.onAdd();
+			s3d.addChild(card);
+			sys.io.File.saveContent(filePath, StringTools.replace(text, "#FF0000", "#00FF00"));
+			final report = sm.hotReload();
+			Assert.isTrue(report.success, Std.string(report.errors));
+			Assert.equals(1, listed(), "the pin it has now, and not the one it had");
+
+			card.dispose();
+			Assert.equals(0, listed(), "a thing let go leaves nothing to read again");
+			sm.dispose();
+		});
+	}
+
 	// ==================== In-place reload as a transaction ====================
 	// A result built outside any screen is reloaded in place: the game keeps its `result.object`.
 	// A failed rebuild must leave the live result as it was; a successful one must leave a result

@@ -575,6 +575,14 @@ class ScreenManager {
 			final content = resource.entry.getBytes().toString();
 			fileChangeDetector.storeInitialHash(resource.entry.path, content);
 		} catch (_) {}
+		// and the text of what it imports, so a reload knows which of those files changed
+		for (path => _ in importedOnly()) {
+			if (fileChangeDetector.knows(path))
+				continue;
+			try {
+				fileChangeDetector.storeInitialHash(path, loader.loadHXDResource(path).entry.getBytes().toString());
+			} catch (_) {}
+		}
 		#end
 		return built;
 	}
@@ -1827,6 +1835,25 @@ class ScreenManager {
 			#end // hl
 		}
 
+		// A file the game never loaded itself, only an `import` of one it did, is read again as well.
+		// Looked for after the files above: one of them read again may have loaded its imports anew.
+		#if hl
+		for (path => imported in importedOnly()) {
+			if (resource != null && path != resource.entry.path)
+				continue;
+			var content:String;
+			try {
+				content = loader.loadHXDResource(path).entry.getBytes().toString();
+			} catch (_) {
+				trace('[HotReload] Failed to read file: $path');
+				continue;
+			}
+			final report = hotReloadFile(null, path, content, startTime, imported);
+			if (report != null)
+				lastReport = lastReport == null ? report : mergeReloadReports(lastReport, report);
+		}
+		#end // hl
+
 		if (lastReport == null)
 			lastReport = unchangedReloadReport(resource != null ? resource.entry.path : "");
 
@@ -1844,12 +1871,56 @@ class ScreenManager {
 			final report = hotReloadFile(resource, resource.entry.path, content, haxe.Timer.stamp());
 			return report != null ? report : unchangedReloadReport(resource.entry.path);
 		}
+		// a file only imported, by its path as the import writes it
+		final imported = importedOnly().get(path);
+		if (imported != null) {
+			finalizeTransition();
+			final report = hotReloadFile(null, path, content, haxe.Timer.stamp(), imported);
+			return report != null ? report : unchangedReloadReport(path);
+		}
 		return null;
 	}
 
-	/** The resource path of every loaded `.manim`, for an error that names what can be reloaded. */
+	/** The resource path of every loaded `.manim`, for an error that names what can be reloaded: the
+	 *  files the game loaded, then those only imported by them. */
 	public function loadedManimPaths():Array<String> {
-		return [for (resource => _ in builders) resource.entry.path];
+		final paths = [for (resource => _ in builders) resource.entry.path];
+		for (path => _ in importedOnly())
+			paths.push(path);
+		return paths;
+	}
+
+	/** The files the loaded files import (and those import) that the game did not load itself, each
+	 *  by its path as the import writes it, with the builder made of it: a reload reads them too. */
+	function importedOnly():Map<String, MultiAnimBuilder> {
+		final found = new Map<String, MultiAnimBuilder>();
+		final seen:Array<MultiAnimBuilder> = [];
+		for (b in builders)
+			importsOf(b, found, seen);
+		for (resource in builders.keys())
+			found.remove(resource.entry.path);
+		return found;
+	}
+
+	/** Every builder in use: of the files the game loaded and of all they import. */
+	function everyBuilder():Array<MultiAnimBuilder> {
+		final seen:Array<MultiAnimBuilder> = [];
+		final found = new Map<String, MultiAnimBuilder>();
+		for (b in builders)
+			importsOf(b, found, seen);
+		return seen;
+	}
+
+	// A method, not a local function: one that calls itself fails null safety on a compilation
+	// server's second compile (test/compile-server/twice.sh).
+	static function importsOf(b:MultiAnimBuilder, found:Map<String, MultiAnimBuilder>, seen:Array<MultiAnimBuilder>):Void {
+		if (seen.contains(b))
+			return;
+		seen.push(b);
+		for (path => imported in b.importedFiles()) {
+			found.set(path, imported);
+			importsOf(imported, found, seen);
+		}
 	}
 
 	/** One report for a reload of several files: it fails when any failed (with every file's errors),
@@ -1898,9 +1969,11 @@ class ScreenManager {
 	}
 
 	/** Reloads one loaded `.manim` from `content`. Returns null when the content is unchanged
-	 *  (same hash as when last loaded), else the report it also sent to the reload listeners. */
-	function hotReloadFile(resource:hxd.res.Resource, path:String, content:String, startTime:Float):Null<bh.multianim.dev.HotReload.ReloadReport> {
-		final fileEntry = {resource: resource, path: path};
+	 *  (same hash as when last loaded), else the report it also sent to the reload listeners.
+	 *  `resource` is the file's among `builders`; null for a file the game did not load itself, only
+	 *  imported by one it did, whose builder is then `importedAs`. */
+	function hotReloadFile(resource:Null<hxd.res.Resource>, path:String, content:String, startTime:Float,
+			?importedAs:MultiAnimBuilder):Null<bh.multianim.dev.HotReload.ReloadReport> {
 
 		// 2. Content hash check — skip if unchanged
 		if (!fileChangeDetector.hasChanged(path, content))
@@ -1924,7 +1997,7 @@ class ScreenManager {
 
 		// 5. Signature check for each live handle
 		final handles = hotReloadRegistry.getHandles(path);
-		final oldBuilder = builders.get(fileEntry.resource);
+		final oldBuilder:Null<MultiAnimBuilder> = resource != null ? builders.get(resource) : importedAs;
 		var needsRestart:Null<String> = null;
 		var paramsAdded:Array<String> = [];
 
@@ -1979,9 +2052,26 @@ class ScreenManager {
 		// The file's builder from now on: what is built from it animates its transitions, as with
 		// the builder buildFromResource made
 		newBuilder.tweenManager = tweens;
-		builders.set(fileEntry.resource, newBuilder);
+		// a file that imports this one builds from it as read again: what a line of it names when it
+		// starts to hold is the import's block as it is now. Every builder in use, an import's too
+		// (listed before this file's builder is replaced: one only imported is reached through the old)
+		final importers = everyBuilder();
+		if (resource != null)
+			builders.set(resource, newBuilder);
 		loader.replaceMultiAnim(path, newBuilder);
-		if (takeFileBlocks(newBuilder) > 0)
+		for (other in importers)
+			if (other != newBuilder)
+				other.importReplaced(path, oldBuilder, newBuilder);
+		var taken:Int;
+		if (resource != null)
+			taken = takeFileBlocks(newBuilder);
+		else {
+			// an import's blocks are taken as an import's: once, whichever file names it next
+			if (oldBuilder != null)
+				importsTaken.remove(oldBuilder);
+			taken = takeBlocksOf(newBuilder, true, []);
+		}
+		if (taken > 0)
 			applyScreenAudio(mode);
 
 		// 7. Update content hash
@@ -2139,6 +2229,10 @@ class ScreenManager {
 
 		for (handle in handles) {
 			if (nestedHandles.contains(handle))
+				continue;
+			// let go since the list was taken (a 3D thing read again above made its pins anew): it is
+			// no one's to build again
+			if (handle.disposed)
 				continue;
 			final oldResult = handle.result;
 

@@ -260,6 +260,34 @@ class Fog3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAPieceIsItsSizeInTheWorld():Void {
+		final one = builderOf("#one particles3d { count: 1  loop: no  emitSync: 1  maxLife: 100  size: 1  speed: 0  fadeIn: 0  fadeOut: 1  tiles: file('white.png')  blendMode: none }")
+			.buildParticles3D("one");
+		final s3d = sceneOf(one, null);
+		function lit(far:Float):{rows:Int, cols:Int} {
+			final p = picture(s3d, far, 0xFF000000, 3);
+			var rows = 0, cols = 0;
+			for (i in 0...16) {
+				if (p.getPixel(8, i) & 0xFFFFFF != 0)
+					rows++;
+				if (p.getPixel(i, 8) & 0xFFFFFF != 0)
+					cols++;
+			}
+			return {rows: rows, cols: cols};
+		}
+		// one unit across, 4 away, seen at 45 degrees: 1 / (2 * 4 * tan(22.5)) of the picture's height, 4.8 of its 16 pixels
+		s3d.camera.fovY = 45;
+		final wide = lit(4);
+		Assert.isTrue(wide.rows >= 4 && wide.rows <= 6, "a unit of the world at 45 degrees: " + wide.rows + " pixels of 16");
+		Assert.equals(wide.rows, wide.cols, "as wide as it is high in a square picture, whatever the window's shape");
+		// with no perspective, 4 units of the world top to bottom: a quarter of the picture
+		s3d.camera.orthoBounds = h3d.col.Bounds.fromValues(-2, -2, 0, 4, 4, 100);
+		final flat = lit(4);
+		Assert.isTrue(flat.rows >= 3 && flat.rows <= 5, "a unit of the world of 4 with no perspective: " + flat.rows + " pixels of 16");
+		s3d.dispose();
+	}
+
+	@Test
 	public function testAnOutlineGoesWithWhatItIsRound():Void {
 		final builder = builderOf(SET);
 		final ring = builder.buildProgrammable3D("ring");

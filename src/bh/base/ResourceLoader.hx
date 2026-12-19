@@ -244,7 +244,12 @@ class CachingResourceLoader implements ResourceLoader {
 
 	#if MULTIANIM_DEV
 	public function replaceMultiAnim(path:String, builder:MultiAnimBuilder):Void {
+		final was = multiAnimCache.get(path);
 		multiAnimCache.set(path, builder);
+		// every loaded file that imports this one builds from it as read again
+		for (other in multiAnimCache)
+			if (other != builder)
+				other.importReplaced(path, was, builder);
 	}
 	#end
 }

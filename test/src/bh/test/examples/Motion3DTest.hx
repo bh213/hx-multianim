@@ -504,6 +504,36 @@ class Motion3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testA3DThingOfAGroupIsTakenOutAtItsEnd():Void {
+		final tweens = new TweenManager();
+		final parent = new h3d.scene.Object();
+		final coin = new h3d.scene.Object(parent);
+		final rise = tweens.createTween3D(coin, 0.5, [PlaceZ(4)]);
+		rise.removeTargetOnComplete = true;
+		tweens.group([rise]);
+		tweens.update(0.5);
+		near(4, coin.z);
+		Assert.isNull(coin.parent, "removed when done, in a group as in a sequence");
+	}
+
+	@Test
+	public function testATween3DRefusedTakesNothingFromThePool():Void {
+		final builder = builderOf(SET);
+		final tweens = new TweenManager();
+		final lamp = builder.buildProgrammable3D("lamp");
+		final refused = () -> tweens.createTween3D(lamp, 1, [PlaceZ(1), Parameter("nope", 1)]);
+		Assert.stringContains("nope", errorOf(() -> refused()));
+		final pooled = @:privateAccess bh.base.TweenManager.Tween._pool.length;
+		final made = bh.base.TweenManager.Tween.creationCount;
+		final entries = bh.base.TweenManager.TweenPropertyEntry.creationCount;
+		for (i in 0...8)
+			errorOf(() -> refused());
+		Assert.equals(pooled, @:privateAccess bh.base.TweenManager.Tween._pool.length, "a tween refused where it is made goes back to the pool");
+		Assert.equals(0, bh.base.TweenManager.Tween.creationCount - made, "and no tween is made in its place");
+		Assert.equals(0, bh.base.TweenManager.TweenPropertyEntry.creationCount - entries, "nor its entries");
+	}
+
+	@Test
 	public function testATweenGoesOnWhenItsShadersLineNoLongerHolds():Void {
 		final builder = builderOf("
 			#beacon programmable3d(lit:bool=true) {
@@ -1101,6 +1131,8 @@ class Motion3DTest extends BuilderTestBase {
 		";
 	}
 
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
 	@Test
 	public function testWhatGoesAlongAPathIsReadAgainFromItsFile():Void {
 		final a = builderOf(live(100, "0.1"), LIVE);
@@ -1122,6 +1154,7 @@ class Motion3DTest extends BuilderTestBase {
 		near(20, s3d.camera.pos.x, "and its camera's");
 		scene.remove();
 	}
+	#end
 
 	// ---- what is there when nothing is written ----
 

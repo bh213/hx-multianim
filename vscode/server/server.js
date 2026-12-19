@@ -1968,6 +1968,422 @@ bh_base_Point.prototype = {
 	}
 	,__class__: bh_base_Point
 };
+var bh_multianim_ConditionalArms = function() { };
+bh_multianim_ConditionalArms.__name__ = true;
+bh_multianim_ConditionalArms.exclusive = function(a,b) {
+	if(a == null || b == null || a == b) {
+		return false;
+	}
+	var x = a;
+	while(x.parent != null) {
+		var p = x.parent;
+		var y = b;
+		while(y != null && y.parent != p) y = y.parent;
+		if(y != null) {
+			if(y == x) {
+				return false;
+			}
+			var siblings = p.children;
+			var i = siblings.indexOf(x);
+			var j = siblings.indexOf(y);
+			if(i < 0 || j < 0) {
+				return false;
+			}
+			if(i > j) {
+				var t = i;
+				i = j;
+				j = t;
+			}
+			var first = siblings[i];
+			var last = siblings[j];
+			var params = bh_multianim_ConditionalArms.parametersAt(p);
+			var _g = last.conditionals;
+			switch(_g._hx_index) {
+			case 0:
+				if(_g.anyMode == false) {
+					var lastValues = _g.values;
+					var _g1 = first.conditionals;
+					if(_g1._hx_index == 0) {
+						if(_g1.anyMode == false) {
+							var firstValues = _g1.values;
+							return bh_multianim_ConditionalArms.disjoint(firstValues,lastValues,params);
+						} else {
+							return false;
+						}
+					} else {
+						return false;
+					}
+				} else {
+					return false;
+				}
+				break;
+			case 1:
+				var _g2 = _g.values;
+				var tmp;
+				switch(first.conditionals._hx_index) {
+				case 2:case 3:
+					tmp = true;
+					break;
+				default:
+					tmp = false;
+				}
+				if(tmp) {
+					return false;
+				} else {
+					var ok = true;
+					var _g3 = i + 1;
+					var _g4 = j;
+					while(_g3 < _g4) {
+						var k = _g3++;
+						var _g5 = siblings[k].conditionals;
+						var tmp1;
+						if(_g5._hx_index == 1) {
+							var _g6 = _g5.values;
+							tmp1 = true;
+						} else {
+							tmp1 = false;
+						}
+						if(!tmp1) {
+							ok = false;
+							break;
+						}
+					}
+					var head = i;
+					while(true) {
+						var tmp2;
+						if(head > 0) {
+							var _g7 = siblings[head].conditionals;
+							if(_g7._hx_index == 1) {
+								var _g8 = _g7.values;
+								tmp2 = true;
+							} else {
+								tmp2 = false;
+							}
+						} else {
+							tmp2 = false;
+						}
+						if(!tmp2) {
+							break;
+						}
+						--head;
+					}
+					if(ok) {
+						return !bh_multianim_ConditionalArms.testsLoopVariable(siblings,head,j,params);
+					} else {
+						return false;
+					}
+				}
+				break;
+			case 2:
+				var ok1 = true;
+				var _g9 = i;
+				var _g10 = j;
+				while(_g9 < _g10) {
+					var k1 = _g9++;
+					var _g11 = siblings[k1].conditionals;
+					var tmp3;
+					switch(_g11._hx_index) {
+					case 0:
+						var _g12 = _g11.values;
+						var _g13 = _g11.anyMode;
+						tmp3 = true;
+						break;
+					case 1:
+						var _g14 = _g11.values;
+						tmp3 = true;
+						break;
+					default:
+						tmp3 = false;
+					}
+					if(!tmp3) {
+						ok1 = false;
+						break;
+					}
+				}
+				var head1 = i;
+				while(true) {
+					var tmp4;
+					if(head1 > 0) {
+						var _g15 = siblings[head1 - 1].conditionals;
+						switch(_g15._hx_index) {
+						case 0:
+							var _g16 = _g15.values;
+							var _g17 = _g15.anyMode;
+							tmp4 = true;
+							break;
+						case 1:
+							var _g18 = _g15.values;
+							tmp4 = true;
+							break;
+						default:
+							tmp4 = false;
+						}
+					} else {
+						tmp4 = false;
+					}
+					if(!tmp4) {
+						break;
+					}
+					--head1;
+				}
+				if(ok1) {
+					return !bh_multianim_ConditionalArms.testsLoopVariable(siblings,head1,j,params);
+				} else {
+					return false;
+				}
+				break;
+			default:
+				return false;
+			}
+		}
+		x = p;
+	}
+	return false;
+};
+bh_multianim_ConditionalArms.exclusiveLines = function(lines,a,b,params) {
+	if(a == b) {
+		return false;
+	}
+	var i = a < b ? a : b;
+	var j = a < b ? b : a;
+	var _g = lines[j];
+	switch(_g._hx_index) {
+	case 0:
+		if(_g.anyMode == false) {
+			var lastValues = _g.values;
+			var _g1 = lines[i];
+			if(_g1._hx_index == 0) {
+				if(_g1.anyMode == false) {
+					var firstValues = _g1.values;
+					return bh_multianim_ConditionalArms.disjoint(firstValues,lastValues,params);
+				} else {
+					return false;
+				}
+			} else {
+				return false;
+			}
+		} else {
+			return false;
+		}
+		break;
+	case 1:
+		var _g1 = _g.values;
+		var tmp;
+		switch(lines[i]._hx_index) {
+		case 2:case 3:
+			tmp = true;
+			break;
+		default:
+			tmp = false;
+		}
+		if(tmp) {
+			return false;
+		} else {
+			var ok = true;
+			var _g = i + 1;
+			var _g1 = j;
+			while(_g < _g1) {
+				var k = _g++;
+				var _g2 = lines[k];
+				var tmp;
+				if(_g2._hx_index == 1) {
+					var _g3 = _g2.values;
+					tmp = true;
+				} else {
+					tmp = false;
+				}
+				if(!tmp) {
+					ok = false;
+					break;
+				}
+			}
+			return ok;
+		}
+		break;
+	case 2:
+		var ok = true;
+		var _g = i;
+		var _g1 = j;
+		while(_g < _g1) {
+			var k = _g++;
+			var _g2 = lines[k];
+			var tmp;
+			switch(_g2._hx_index) {
+			case 0:
+				var _g3 = _g2.values;
+				var _g4 = _g2.anyMode;
+				tmp = true;
+				break;
+			case 1:
+				var _g5 = _g2.values;
+				tmp = true;
+				break;
+			default:
+				tmp = false;
+			}
+			if(!tmp) {
+				ok = false;
+				break;
+			}
+		}
+		return ok;
+	default:
+		return false;
+	}
+};
+bh_multianim_ConditionalArms.testsLoopVariable = function(siblings,from,to,params) {
+	var _g = from;
+	var _g1 = to + 1;
+	while(_g < _g1) {
+		var k = _g++;
+		var _g2 = siblings[k].conditionals;
+		switch(_g2._hx_index) {
+		case 0:
+			var _g3 = _g2.anyMode;
+			var values = _g2.values;
+			if(values != null) {
+				var h = values.h;
+				var key_h = h;
+				var key_keys = Object.keys(h);
+				var key_length = key_keys.length;
+				var key_current = 0;
+				while(key_current < key_length) {
+					var key = key_keys[key_current++];
+					if(!(params != null && Object.prototype.hasOwnProperty.call(params.h,key))) {
+						return true;
+					}
+				}
+			}
+			break;
+		case 1:
+			var values1 = _g2.values;
+			if(values1 != null) {
+				var h1 = values1.h;
+				var key_h1 = h1;
+				var key_keys1 = Object.keys(h1);
+				var key_length1 = key_keys1.length;
+				var key_current1 = 0;
+				while(key_current1 < key_length1) {
+					var key1 = key_keys1[key_current1++];
+					if(!(params != null && Object.prototype.hasOwnProperty.call(params.h,key1))) {
+						return true;
+					}
+				}
+			}
+			break;
+		default:
+		}
+	}
+	return false;
+};
+bh_multianim_ConditionalArms.isParameter = function(key,params) {
+	if(params != null) {
+		return Object.prototype.hasOwnProperty.call(params.h,key);
+	} else {
+		return false;
+	}
+};
+bh_multianim_ConditionalArms.parametersAt = function(node) {
+	var n = node;
+	while(n != null) {
+		var _g = n.type;
+		switch(_g._hx_index) {
+		case 9:
+			var _g1 = _g.isTileGroup;
+			var _g2 = _g.paramOrder;
+			var defs = _g.parameters;
+			return defs;
+		case 38:
+			var _g3 = _g.paramOrder;
+			var defs1 = _g.parameters;
+			if(defs1 != null) {
+				return defs1;
+			}
+			break;
+		default:
+		}
+		n = n.parent;
+	}
+	return null;
+};
+bh_multianim_ConditionalArms.disjoint = function(a,b,params) {
+	var h = a.h;
+	var _g_h = h;
+	var _g_keys = Object.keys(h);
+	var _g_length = _g_keys.length;
+	var _g_current = 0;
+	while(_g_current < _g_length) {
+		var key = _g_keys[_g_current++];
+		var _g_key = key;
+		var _g_value = _g_h[key];
+		var key1 = _g_key;
+		var va = _g_value;
+		if(!(params != null && Object.prototype.hasOwnProperty.call(params.h,key1))) {
+			continue;
+		}
+		var vb = b.h[key1];
+		if(vb == null) {
+			continue;
+		}
+		var sa = bh_multianim_ConditionalArms.valuesOf(va);
+		var sb = bh_multianim_ConditionalArms.valuesOf(vb);
+		if(sa == null || sb == null) {
+			continue;
+		}
+		var overlap = false;
+		var _g = 0;
+		while(_g < sa.length) {
+			var v = sa[_g];
+			++_g;
+			if(sb.indexOf(v) != -1) {
+				overlap = true;
+				break;
+			}
+		}
+		if(!overlap) {
+			return true;
+		}
+	}
+	return false;
+};
+bh_multianim_ConditionalArms.valuesOf = function(cv) {
+	switch(cv._hx_index) {
+	case 0:
+		var a = cv.a;
+		return a;
+	case 2:
+		var _g = cv.idx;
+		var v = cv.value;
+		return [v];
+	case 3:
+		var n = cv.val;
+		return [n == null ? "null" : "" + n];
+	case 6:
+		var s = cv.s;
+		return [s];
+	case 8:
+		var values = cv.values;
+		var all = [];
+		var _g = 0;
+		while(_g < values.length) {
+			var v = values[_g];
+			++_g;
+			var s = bh_multianim_ConditionalArms.valuesOf(v);
+			if(s == null) {
+				return null;
+			}
+			var _g1 = 0;
+			while(_g1 < s.length) {
+				var x = s[_g1];
+				++_g1;
+				all.push(x);
+			}
+		}
+		return all;
+	default:
+		return null;
+	}
+};
 var bh_multianim_OffsetParity = $hxEnums["bh.multianim.OffsetParity"] = { __ename__:true,__constructs__:null
 	,EVEN: {_hx_name:"EVEN",_hx_index:0,__enum__:"bh.multianim.OffsetParity",toString:$estr}
 	,ODD: {_hx_name:"ODD",_hx_index:1,__enum__:"bh.multianim.OffsetParity",toString:$estr}
@@ -5843,6 +6259,7 @@ bh_multianim_MacroManimParser.prototype = {
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 				var clip = this.parseStringOrReference();
 				var loop = false;
+				var loopSaid = false;
 				var speed = null;
 				while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 					var optAt = this.tokens[this.tpos];
@@ -5850,10 +6267,19 @@ bh_multianim_MacroManimParser.prototype = {
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 					switch(opt) {
 					case "loop":
-						loop = this.parseBool();
+						if(loopSaid) {
+							this.errorAtLine(optAt.line,optAt.col,"animation " + name + ": loop given twice");
+						} else {
+							loop = this.parseBool();
+							loopSaid = true;
+						}
 						break;
 					case "speed":
-						speed = this.parseFloatOrReference();
+						if(speed != null) {
+							this.errorAtLine(optAt.line,optAt.col,"animation " + name + ": speed given twice");
+						} else {
+							speed = this.parseFloatOrReference();
+						}
 						break;
 					default:
 						this.errorAtLine(optAt.line,optAt.col,"animation " + name + ": unknown \"" + opt + "\" (loop: yes | no, speed: number)");
@@ -5884,10 +6310,15 @@ bh_multianim_MacroManimParser.prototype = {
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 					switch(what._hx_index) {
 					case 0:
-						var _g1 = what.scale;
+						var _g1 = what.file;
 						if(opt1 == "scale") {
-							var file = what.file;
-							what = bh_multianim_Attach3D.A3Model(file,this.parseFloatOrReference());
+							var had = what.scale;
+							if(had != null) {
+								what = this.errorAtLine(optAt1.line,optAt1.col,"attach: scale given twice");
+							} else {
+								var file = _g1;
+								what = bh_multianim_Attach3D.A3Model(file,this.parseFloatOrReference());
+							}
 						} else {
 							what = this.errorAtLine(optAt1.line,optAt1.col,"attach: a model takes scale: n, not \"" + opt1 + "\"");
 						}
@@ -5899,11 +6330,17 @@ bh_multianim_MacroManimParser.prototype = {
 						what = this.errorAtLine(optAt1.line,optAt1.col,"attach " + name1 + ": another programmable3d takes its parameters in the brackets, and nothing after them");
 						break;
 					case 2:
-						var _g4 = what.color;
+						var _g4 = what.kind;
+						var _g5 = what.sizes;
 						if(opt1 == "color") {
-							var sizes = what.sizes;
-							var kind = what.kind;
-							what = bh_multianim_Attach3D.A3Shape(kind,sizes,this.parseColorOrReference());
+							var had1 = what.color;
+							if(had1 != null) {
+								what = this.errorAtLine(optAt1.line,optAt1.col,"attach: color given twice");
+							} else {
+								var sizes = _g5;
+								var kind = _g4;
+								what = bh_multianim_Attach3D.A3Shape(kind,sizes,this.parseColorOrReference());
+							}
 						} else {
 							what = this.errorAtLine(optAt1.line,optAt1.col,"attach: a shape takes color: #RRGGBB, not \"" + opt1 + "\"");
 						}
@@ -5988,9 +6425,9 @@ bh_multianim_MacroManimParser.prototype = {
 				var debug = false;
 				var metadata = null;
 				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
-					var _g5 = this.tokens[this.tpos].type;
-					if(_g5._hx_index == 32) {
-						var d = _g5.s;
+					var _g6 = this.tokens[this.tpos].type;
+					if(_g6._hx_index == 32) {
+						var d = _g6.s;
 						if(bh_multianim_MacroManimParser.isKeyword(d,"debug")) {
 							this.advance();
 							debug = true;
@@ -6008,16 +6445,16 @@ bh_multianim_MacroManimParser.prototype = {
 				var place = bh_multianim_Place3D.P3Origin;
 				if(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TColon)) {
 					var placeAt = this.tokens[this.tpos];
-					var _g6 = this.tokens[this.tpos].type;
-					switch(_g6._hx_index) {
+					var _g7 = this.tokens[this.tpos].type;
+					switch(_g7._hx_index) {
 					case 32:
-						var _g7 = _g6.s;
+						var _g8 = _g7.s;
 						var pointName1 = this.expectIdentifierOrString();
 						place = bh_multianim_Place3D.P3Point(pointName1);
 						attaches.push({ point : pointName1, line : placeAt.line, col : placeAt.col, what : "interactive"});
 						break;
 					case 35:
-						var _g8 = _g6.s;
+						var _g9 = _g7.s;
 						var pointName2 = this.expectIdentifierOrString();
 						place = bh_multianim_Place3D.P3Point(pointName2);
 						attaches.push({ point : pointName2, line : placeAt.line, col : placeAt.col, what : "interactive"});
@@ -6040,14 +6477,14 @@ bh_multianim_MacroManimParser.prototype = {
 				break;
 			case "material":
 				var target = null;
-				var _g9 = this.tokens[this.tpos].type;
-				switch(_g9._hx_index) {
+				var _g10 = this.tokens[this.tpos].type;
+				switch(_g10._hx_index) {
 				case 34:
-					var _g10 = _g9.s;
+					var _g11 = _g10.s;
 					target = this.parseStringOrReference();
 					break;
 				case 35:
-					var _g11 = _g9.s;
+					var _g12 = _g10.s;
 					target = this.parseStringOrReference();
 					break;
 				default:
@@ -6073,14 +6510,14 @@ bh_multianim_MacroManimParser.prototype = {
 					}
 					var this1 = def.metadata;
 					var value;
-					var _g12 = this.tokens[this.tpos].type;
-					switch(_g12._hx_index) {
+					var _g13 = this.tokens[this.tpos].type;
+					switch(_g13._hx_index) {
 					case 33:
-						var _g13 = _g12.s;
+						var _g14 = _g13.s;
 						value = bh_multianim_Metadata3D.M3Color(this.parseColorOrReference());
 						break;
 					case 35:
-						var _g14 = _g12.s;
+						var _g15 = _g13.s;
 						value = bh_multianim_Metadata3D.M3String(this.parseStringOrReference());
 						break;
 					default:
@@ -6102,9 +6539,9 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 				var shapeAt1 = this.tokens[this.tpos];
 				var shapeArity;
-				var _g15 = this.tokens[this.tpos].type;
-				if(_g15._hx_index == 32) {
-					var s1 = _g15.s;
+				var _g16 = this.tokens[this.tpos].type;
+				if(_g16._hx_index == 32) {
+					var s1 = _g16.s;
 					shapeArity = this.tpos + 1 < this.tokens.length && this.tokens[this.tpos + 1].type._hx_index == 1 ? bh_multianim_MacroManimParser.SHAPES_3D.h[s1.toLowerCase()] : null;
 				} else {
 					shapeArity = null;
@@ -6114,10 +6551,10 @@ bh_multianim_MacroManimParser.prototype = {
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 					var sizes1 = [];
 					var shapeTakes = "model: " + shapeKind + " takes " + shapeArity + " " + (shapeArity == 1 ? "number" : "numbers") + (" (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + ")");
-					var _g16 = 0;
-					var _g17 = shapeArity;
-					while(_g16 < _g17) {
-						var i = _g16++;
+					var _g17 = 0;
+					var _g18 = shapeArity;
+					while(_g17 < _g18) {
+						var i = _g17++;
 						if(i > 0 && !this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 							this.errorAtLine(shapeAt1.line,shapeAt1.col,shapeTakes);
 						}
@@ -6133,10 +6570,10 @@ bh_multianim_MacroManimParser.prototype = {
 						shapeColor = this.parseColorOrReference();
 					}
 					var written = [];
-					var _g18 = 0;
-					while(_g18 < sizes1.length) {
-						var s2 = sizes1[_g18];
-						++_g18;
+					var _g19 = 0;
+					while(_g19 < sizes1.length) {
+						var s2 = sizes1[_g19];
+						++_g19;
 						switch(s2._hx_index) {
 						case 2:
 							var n = s2.i;
@@ -6166,10 +6603,10 @@ bh_multianim_MacroManimParser.prototype = {
 				var pointAt1 = this.tokens[this.tpos];
 				var pointName3 = this.expectIdentifierOrString();
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
-				var _g19 = this.tokens[this.tpos].type;
+				var _g20 = this.tokens[this.tpos].type;
 				var kind1;
-				if(_g19._hx_index == 32) {
-					var name2 = _g19.s;
+				if(_g20._hx_index == 32) {
+					var name2 = _g20.s;
 					this.advance();
 					kind1 = bh_multianim_ReferenceableValue.RVString(name2);
 				} else {
@@ -6212,10 +6649,10 @@ bh_multianim_MacroManimParser.prototype = {
 				var z = null;
 				var offset = true;
 				var onGround = false;
-				var _g20 = this.tokens[this.tpos].type;
-				if(_g20._hx_index == 32) {
-					var _g21 = _g20.s;
-					var s3 = _g21;
+				var _g21 = this.tokens[this.tpos].type;
+				if(_g21._hx_index == 32) {
+					var _g22 = _g21.s;
+					var s3 = _g22;
 					if(bh_multianim_MacroManimParser.isKeyword(s3,"joint")) {
 						this.advance();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -6223,7 +6660,7 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TClosed);
 						offset = this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 					} else {
-						var s4 = _g21;
+						var s4 = _g22;
 						if(bh_multianim_MacroManimParser.isKeyword(s4,"ground")) {
 							this.advance();
 							onGround = true;
@@ -6273,7 +6710,7 @@ bh_multianim_MacroManimParser.prototype = {
 					var kindAt1 = kindAt.line;
 					var kindAt2 = kindAt.col;
 					var inputs1 = "unknown 3D shader \"" + kind3 + "\" (";
-					var _g22 = [];
+					var _g23 = [];
 					var h = bh_multianim_MacroManimParser.SHADERS_3D.h;
 					var k_h = h;
 					var k_keys = Object.keys(h);
@@ -6281,9 +6718,9 @@ bh_multianim_MacroManimParser.prototype = {
 					var k_current = 0;
 					while(k_current < k_length) {
 						var k = k_keys[k_current++];
-						_g22.push(k);
+						_g23.push(k);
 					}
-					inputs = this.errorAtLine(kindAt1,kindAt2,inputs1 + _g22.join(", ") + ")");
+					inputs = this.errorAtLine(kindAt1,kindAt2,inputs1 + _g23.join(", ") + ")");
 				}
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
 				var args1 = new haxe_ds_StringMap();
@@ -6322,14 +6759,14 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 						var numberAt = this.tokens[this.tpos];
 						var value2;
-						var _g23 = this.parseFloatOrReference();
-						switch(_g23._hx_index) {
+						var _g24 = this.parseFloatOrReference();
+						switch(_g24._hx_index) {
 						case 2:
-							var i1 = _g23.i;
+							var i1 = _g24.i;
 							value2 = i1;
 							break;
 						case 5:
-							var f1 = _g23.f;
+							var f1 = _g24.f;
 							value2 = f1;
 							break;
 						default:
@@ -6372,8 +6809,12 @@ bh_multianim_MacroManimParser.prototype = {
 				}
 				this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyOpen);
 				while(!this.match(bh_multianim__$MacroManimParser_MacroTokenType.TCurlyClosed)) {
+					var eventAt = this.tokens[this.tpos];
 					var eventName1 = this.expectIdentifierOrString();
 					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+					if(Object.prototype.hasOwnProperty.call(def.sounds.h,eventName1)) {
+						this.errorAtLine(eventAt.line,eventAt.col,"sounds: " + eventName1 + " given twice");
+					}
 					var this2 = def.sounds;
 					var value3 = this.expectIdentifierOrString();
 					this2.h[eventName1] = value3;
@@ -6811,10 +7252,15 @@ bh_multianim_MacroManimParser.prototype = {
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TComma);
 						z = this.parseFloatOrReference();
 					}
+					var optsSaid = [];
 					while(this.match(bh_multianim__$MacroManimParser_MacroTokenType.TComma)) {
 						var optAt = this.tokens[this.tpos];
 						var opt = this.expectIdentifierOrString().toLowerCase();
 						this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
+						if(optsSaid.indexOf(opt) >= 0) {
+							this.errorAtLine(optAt.line,optAt.col,"scene: " + opt + " given twice");
+						}
+						optsSaid.push(opt);
 						switch(opt) {
 						case "along":
 							var _g5 = this.tokens[this.tpos].type;
@@ -6870,6 +7316,43 @@ bh_multianim_MacroManimParser.prototype = {
 						this.errorAtLine(keyAt.line,keyAt.col,"scene: pathScale and face go with along: (the animatedPath the thing goes along)");
 					}
 					def.statements.push({ conditionals : cond, kind : bh_multianim_Statement3DKind.S3Place(label,what,x,y,z,turn,scale,alongPath != null ? { path : alongPath, pathScale : unit, face : face} : null), line : keyAt.line});
+					var named = label;
+					if(named != null) {
+						var last = def.statements.length - 1;
+						var _g8 = 0;
+						var _g9 = last;
+						while(_g8 < _g9) {
+							var k = _g8++;
+							var _g10 = def.statements[k].kind;
+							if(_g10._hx_index == 9) {
+								var _g11 = _g10.what;
+								var _g12 = _g10.x;
+								var _g13 = _g10.y;
+								var _g14 = _g10.z;
+								var _g15 = _g10.turn;
+								var _g16 = _g10.scale;
+								var _g17 = _g10.along;
+								var other = _g10.name;
+								var tmp;
+								if(other == named) {
+									var _g18 = [];
+									var _g19 = 0;
+									var _g20 = def.statements;
+									while(_g19 < _g20.length) {
+										var s3 = _g20[_g19];
+										++_g19;
+										_g18.push(s3.conditionals);
+									}
+									tmp = !bh_multianim_ConditionalArms.exclusiveLines(_g18,k,last,defs);
+								} else {
+									tmp = false;
+								}
+								if(tmp) {
+									this.errorAtLine(keyAt.line,keyAt.col,"scene: label \"" + named + "\" is also the label of line " + def.statements[k].line + ", and both lines can hold: a label names one thing, so two lines share one only as arms of one @()/@else chain, or under one parameter tested for two values");
+								}
+							}
+						}
+					}
 				}
 				break;
 			}
@@ -8567,10 +9050,11 @@ bh_multianim_MacroManimParser.prototype = {
 			if(!this.isNamedParamNext()) {
 				this.errorAtLine(at.line,at.col,"view3d: after the scene's name every setting has its word (" + "width, height, speed, clear" + ")");
 			}
-			var key = this.expectIdentifierOrString();
+			var written = this.expectIdentifierOrString();
+			var key = written.toLowerCase();
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 			if(seen.indexOf(key) >= 0) {
-				this.errorAtLine(at.line,at.col,"view3d: \"" + key + "\" given twice");
+				this.errorAtLine(at.line,at.col,"view3d: \"" + written + "\" given twice");
 			}
 			seen.push(key);
 			switch(key) {
@@ -8587,7 +9071,7 @@ bh_multianim_MacroManimParser.prototype = {
 				width = this.parseIntegerOrReference();
 				break;
 			default:
-				this.errorAtLine(at.line,at.col,"view3d: unknown setting \"" + key + "\" (it has " + "width, height, speed, clear" + ")");
+				this.errorAtLine(at.line,at.col,"view3d: unknown setting \"" + written + "\" (it has " + "width, height, speed, clear" + ")");
 			}
 		}
 		var w0 = width;
@@ -8622,10 +9106,11 @@ bh_multianim_MacroManimParser.prototype = {
 			if(!this.isNamedParamNext()) {
 				this.errorAtLine(at.line,at.col,"model3d: after what it shows every setting has its word (" + "size, pixelsPerUnit, turn, tilt, roll, pitch, look, pixels, pad, center, speed, color" + ")");
 			}
-			var key = this.expectIdentifierOrString();
+			var written = this.expectIdentifierOrString();
+			var key = written.toLowerCase();
 			this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TColon);
 			if(Object.prototype.hasOwnProperty.call(said_h,key)) {
-				this.errorAtLine(at.line,at.col,"model3d: \"" + key + "\" given twice");
+				this.errorAtLine(at.line,at.col,"model3d: \"" + written + "\" given twice");
 			}
 			switch(key) {
 			case "center":case "pixels":
@@ -8645,23 +9130,23 @@ bh_multianim_MacroManimParser.prototype = {
 			case "look":
 				said_h[key] = this.parseStringOrReference();
 				break;
-			case "pad":case "pitch":case "pixelsPerUnit":case "roll":case "size":case "speed":case "tilt":case "turn":
+			case "pad":case "pitch":case "pixelsperunit":case "roll":case "size":case "speed":case "tilt":case "turn":
 				said_h[key] = this.parseFloatOrReference();
 				break;
 			case "unit":
 				this.errorAtLine(at.line,at.col,"model3d: unit: is now pixelsPerUnit: (the pixels one unit of the thing is)");
 				break;
 			default:
-				this.errorAtLine(at.line,at.col,"model3d: unknown setting \"" + key + "\" (it has " + "size, pixelsPerUnit, turn, tilt, roll, pitch, look, pixels, pad, center, speed, color" + ")");
+				this.errorAtLine(at.line,at.col,"model3d: unknown setting \"" + written + "\" (it has " + "size, pixelsPerUnit, turn, tilt, roll, pitch, look, pixels, pad, center, speed, color" + ")");
 			}
 		}
-		if(Object.prototype.hasOwnProperty.call(said_h,"size") && Object.prototype.hasOwnProperty.call(said_h,"pixelsPerUnit")) {
+		if(Object.prototype.hasOwnProperty.call(said_h,"size") && Object.prototype.hasOwnProperty.call(said_h,"pixelsperunit")) {
 			this.errorAtLine(line,0,"model3d takes size (the pixels its longest side is) or pixelsPerUnit (the pixels one of its units is), not both");
 		}
-		if(!Object.prototype.hasOwnProperty.call(said_h,"size") && !Object.prototype.hasOwnProperty.call(said_h,"pixelsPerUnit")) {
+		if(!Object.prototype.hasOwnProperty.call(said_h,"size") && !Object.prototype.hasOwnProperty.call(said_h,"pixelsperunit")) {
 			this.errorAtLine(line,0,"model3d needs its size in pixels: model3d(\"file.glb\", size: 96), or pixelsPerUnit: n for the pixels one of its units is");
 		}
-		return { what : what, size : said_h["size"], pixelsPerUnit : said_h["pixelsPerUnit"], turn : said_h["turn"], tilt : said_h["tilt"], roll : said_h["roll"], pitch : said_h["pitch"], look : said_h["look"], pixels : said_h["pixels"], pad : said_h["pad"], center : said_h["center"], speed : said_h["speed"], line : line};
+		return { what : what, size : said_h["size"], pixelsPerUnit : said_h["pixelsperunit"], turn : said_h["turn"], tilt : said_h["tilt"], roll : said_h["roll"], pitch : said_h["pitch"], look : said_h["look"], pixels : said_h["pixels"], pad : said_h["pad"], center : said_h["center"], speed : said_h["speed"], line : line};
 	}
 	,parseExtList: function(pointName,line) {
 		this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TBracketOpen);
@@ -10454,6 +10939,21 @@ bh_multianim_MacroManimParser.prototype = {
 																					}
 																					if(conditional._hx_index != 3) {
 																						this.error("a programmable3d takes no condition: put it on the lines inside");
+																					}
+																					switch(updatableName._hx_index) {
+																					case 0:
+																						var named3D = updatableName.name;
+																						if(named3D != null && (Object.prototype.hasOwnProperty.call(bh_multianim_MacroManimParser.SHAPES_3D.h,named3D.toLowerCase()) || bh_multianim_MacroManimParser.isKeyword(named3D,"model") || bh_multianim_MacroManimParser.isKeyword(named3D,"external"))) {
+																							this.error("a programmable3d cannot be named \"" + named3D + "\": where a thing is named, that word is a shape (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + "), a model's file (model(\"file\")) or an import (external(alias))");
+																						}
+																						break;
+																					case 1:
+																						var named3D = updatableName.name;
+																						if(named3D != null && (Object.prototype.hasOwnProperty.call(bh_multianim_MacroManimParser.SHAPES_3D.h,named3D.toLowerCase()) || bh_multianim_MacroManimParser.isKeyword(named3D,"model") || bh_multianim_MacroManimParser.isKeyword(named3D,"external"))) {
+																							this.error("a programmable3d cannot be named \"" + named3D + "\": where a thing is named, that word is a shape (" + "box(x, y, z), sphere(r), cylinder(r, height), capsule(r, height), plane(x, y)" + "), a model's file (model(\"file\")) or an import (external(alias))");
+																						}
+																						break;
+																					default:
 																					}
 																					var line3D = this.tokens[this.tpos].line;
 																					this.expect(bh_multianim__$MacroManimParser_MacroTokenType.TOpen);
@@ -27875,15 +28375,27 @@ manim_lsp_CompletionProvider.getCompletions = function(ctx) {
 	case 16:
 		return [];
 	case 17:
+		return manim_lsp_CompletionProvider.lineCompletions(bh_multianim_ManimKeywordInfo.programmable3DLines);
+	case 18:
+		return manim_lsp_CompletionProvider.lineCompletions(bh_multianim_ManimKeywordInfo.particles3DLines);
+	case 19:
+		return manim_lsp_CompletionProvider.lineCompletions(bh_multianim_ManimKeywordInfo.look3DLines);
+	case 20:
+		return manim_lsp_CompletionProvider.lineCompletions(bh_multianim_ManimKeywordInfo.camera3DSettings);
+	case 21:
+		return manim_lsp_CompletionProvider.lineCompletions(bh_multianim_ManimKeywordInfo.scene3DLines);
+	case 22:
+		return [];
+	case 23:
 		var prefix = _g.prefix;
 		return manim_lsp_CompletionProvider.referenceCompletions(ctx.paramNames,prefix);
-	case 18:
+	case 24:
 		return manim_lsp_CompletionProvider.conditionalCompletions();
-	case 19:
+	case 25:
 		return manim_lsp_CompletionProvider.paramNameCompletions(ctx.paramNames);
-	case 20:
+	case 26:
 		return manim_lsp_CompletionProvider.easingCompletions();
-	case 21:
+	case 27:
 		return manim_lsp_CompletionProvider.elementCompletions();
 	}
 };
@@ -27901,7 +28413,24 @@ manim_lsp_CompletionProvider.topLevelCompletions = function() {
 			manim_lsp_CompletionProvider.addElementItem(items,ctor);
 		}
 	}
+	var _g = 0;
+	var _g1 = bh_multianim_ManimKeywordInfo.block3DKinds;
+	while(_g < _g1.length) {
+		var block = _g1[_g];
+		++_g;
+		items.push(manim_lsp_CompletionProvider.snippet(block.name,block.snippet,block.description));
+	}
 	return items;
+};
+manim_lsp_CompletionProvider.lineCompletions = function(lines) {
+	var _g = [];
+	var _g1 = 0;
+	while(_g1 < lines.length) {
+		var line = lines[_g1];
+		++_g1;
+		_g.push(manim_lsp_CompletionProvider.kw(line.name,line.description));
+	}
+	return _g;
 };
 manim_lsp_CompletionProvider.elementCompletions = function() {
 	var items = [];
@@ -28206,13 +28735,19 @@ var manim_lsp_CursorContext = $hxEnums["manim.lsp.CursorContext"] = { __ename__:
 	,DataBody: {_hx_name:"DataBody",_hx_index:14,__enum__:"manim.lsp.CursorContext",toString:$estr}
 	,RepeatableBody: {_hx_name:"RepeatableBody",_hx_index:15,__enum__:"manim.lsp.CursorContext",toString:$estr}
 	,InteractiveParams: {_hx_name:"InteractiveParams",_hx_index:16,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,AfterDollar: ($_=function(prefix) { return {_hx_index:17,prefix:prefix,__enum__:"manim.lsp.CursorContext",toString:$estr}; },$_._hx_name="AfterDollar",$_.__params__ = ["prefix"],$_)
-	,AfterAt: {_hx_name:"AfterAt",_hx_index:18,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,AfterConditionalOpen: {_hx_name:"AfterConditionalOpen",_hx_index:19,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,EasingPosition: {_hx_name:"EasingPosition",_hx_index:20,__enum__:"manim.lsp.CursorContext",toString:$estr}
-	,Unknown: {_hx_name:"Unknown",_hx_index:21,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Programmable3DBody: {_hx_name:"Programmable3DBody",_hx_index:17,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Particles3DBody: {_hx_name:"Particles3DBody",_hx_index:18,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Look3DBody: {_hx_name:"Look3DBody",_hx_index:19,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Camera3DBody: {_hx_name:"Camera3DBody",_hx_index:20,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Scene3DBody: {_hx_name:"Scene3DBody",_hx_index:21,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Nested3DBody: {_hx_name:"Nested3DBody",_hx_index:22,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,AfterDollar: ($_=function(prefix) { return {_hx_index:23,prefix:prefix,__enum__:"manim.lsp.CursorContext",toString:$estr}; },$_._hx_name="AfterDollar",$_.__params__ = ["prefix"],$_)
+	,AfterAt: {_hx_name:"AfterAt",_hx_index:24,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,AfterConditionalOpen: {_hx_name:"AfterConditionalOpen",_hx_index:25,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,EasingPosition: {_hx_name:"EasingPosition",_hx_index:26,__enum__:"manim.lsp.CursorContext",toString:$estr}
+	,Unknown: {_hx_name:"Unknown",_hx_index:27,__enum__:"manim.lsp.CursorContext",toString:$estr}
 };
-manim_lsp_CursorContext.__constructs__ = [manim_lsp_CursorContext.TopLevel,manim_lsp_CursorContext.ProgrammableBody,manim_lsp_CursorContext.ProgrammableParams,manim_lsp_CursorContext.ParticlesBody,manim_lsp_CursorContext.CurvesBody,manim_lsp_CursorContext.CurveBody,manim_lsp_CursorContext.PathsBody,manim_lsp_CursorContext.PathBody,manim_lsp_CursorContext.AnimatedPathBody,manim_lsp_CursorContext.FlowBody,manim_lsp_CursorContext.SettingsBody,manim_lsp_CursorContext.TransitionBody,manim_lsp_CursorContext.TilesetTransitionBody,manim_lsp_CursorContext.FilterPosition,manim_lsp_CursorContext.DataBody,manim_lsp_CursorContext.RepeatableBody,manim_lsp_CursorContext.InteractiveParams,manim_lsp_CursorContext.AfterDollar,manim_lsp_CursorContext.AfterAt,manim_lsp_CursorContext.AfterConditionalOpen,manim_lsp_CursorContext.EasingPosition,manim_lsp_CursorContext.Unknown];
+manim_lsp_CursorContext.__constructs__ = [manim_lsp_CursorContext.TopLevel,manim_lsp_CursorContext.ProgrammableBody,manim_lsp_CursorContext.ProgrammableParams,manim_lsp_CursorContext.ParticlesBody,manim_lsp_CursorContext.CurvesBody,manim_lsp_CursorContext.CurveBody,manim_lsp_CursorContext.PathsBody,manim_lsp_CursorContext.PathBody,manim_lsp_CursorContext.AnimatedPathBody,manim_lsp_CursorContext.FlowBody,manim_lsp_CursorContext.SettingsBody,manim_lsp_CursorContext.TransitionBody,manim_lsp_CursorContext.TilesetTransitionBody,manim_lsp_CursorContext.FilterPosition,manim_lsp_CursorContext.DataBody,manim_lsp_CursorContext.RepeatableBody,manim_lsp_CursorContext.InteractiveParams,manim_lsp_CursorContext.Programmable3DBody,manim_lsp_CursorContext.Particles3DBody,manim_lsp_CursorContext.Look3DBody,manim_lsp_CursorContext.Camera3DBody,manim_lsp_CursorContext.Scene3DBody,manim_lsp_CursorContext.Nested3DBody,manim_lsp_CursorContext.AfterDollar,manim_lsp_CursorContext.AfterAt,manim_lsp_CursorContext.AfterConditionalOpen,manim_lsp_CursorContext.EasingPosition,manim_lsp_CursorContext.Unknown];
 var manim_lsp_ContextAnalyzer = function() { };
 manim_lsp_ContextAnalyzer.__name__ = true;
 manim_lsp_ContextAnalyzer.analyze = function(text,line,character) {
@@ -28361,7 +28896,12 @@ manim_lsp_ContextAnalyzer.scan = function(text,line,character) {
 				++j;
 			}
 			var keyword = manim_lsp_ContextAnalyzer.contextKeyword(word);
-			if(keyword == "programmable" || keyword == "slot") {
+			if(contextStack.length > 0 && manim_lsp_ContextAnalyzer.is3DBlock(contextStack[0])) {
+				keyword = null;
+			} else if(keyword != null && manim_lsp_ContextAnalyzer.is3DBlock(keyword) && (contextStack.length > 0 || keyword != "particles3d" && !manim_lsp_ContextAnalyzer.opensAfter(textToCursor,j))) {
+				keyword = null;
+			}
+			if(keyword == "programmable" || keyword == "slot" || keyword != null && keyword != "particles3d" && manim_lsp_ContextAnalyzer.is3DBlock(keyword)) {
 				var declared = { names : [], types : new haxe_ds_StringMap(), isSlot : keyword == "slot"};
 				if(manim_lsp_ContextAnalyzer.extractParams(textToCursor,j,declared.names,declared.types)) {
 					pending = declared;
@@ -28424,6 +28964,8 @@ manim_lsp_ContextAnalyzer.determineContext = function(stack,lastKeyword,prefix) 
 	switch(innermost) {
 	case "animatedPath":
 		return manim_lsp_CursorContext.AnimatedPathBody;
+	case "camera":
+		return manim_lsp_CursorContext.Camera3DBody;
 	case "curve":
 		return manim_lsp_CursorContext.CurveBody;
 	case "curves":
@@ -28432,16 +28974,24 @@ manim_lsp_ContextAnalyzer.determineContext = function(stack,lastKeyword,prefix) 
 		return manim_lsp_CursorContext.DataBody;
 	case "flow":
 		return manim_lsp_CursorContext.FlowBody;
+	case "look":
+		return manim_lsp_CursorContext.Look3DBody;
 	case "particles":
 		return manim_lsp_CursorContext.ParticlesBody;
+	case "particles3d":
+		return manim_lsp_CursorContext.Particles3DBody;
 	case "path":
 		return manim_lsp_CursorContext.PathBody;
 	case "paths":
 		return manim_lsp_CursorContext.PathsBody;
 	case "programmable":
 		return manim_lsp_CursorContext.ProgrammableBody;
+	case "programmable3d":
+		return manim_lsp_CursorContext.Programmable3DBody;
 	case "repeatable":case "repeatable2d":
 		return manim_lsp_CursorContext.RepeatableBody;
+	case "scene":
+		return manim_lsp_CursorContext.Scene3DBody;
 	case "settings":
 		return manim_lsp_CursorContext.SettingsBody;
 	case "tilesetTransition":
@@ -28449,6 +28999,9 @@ manim_lsp_ContextAnalyzer.determineContext = function(stack,lastKeyword,prefix) 
 	case "transition":
 		return manim_lsp_CursorContext.TransitionBody;
 	default:
+		if(manim_lsp_ContextAnalyzer.is3DBlock(stack[0])) {
+			return manim_lsp_CursorContext.Nested3DBody;
+		}
 		if(stack.length >= 2) {
 			var parent = stack[stack.length - 2];
 			if(parent == "curves") {
@@ -28577,10 +29130,26 @@ manim_lsp_ContextAnalyzer.contextKeyword = function(word) {
 	switch(lower) {
 	case "animatedpath":
 		return "animatedPath";
-	case "curve":case "curves":case "data":case "flow":case "layers":case "mask":case "particles":case "path":case "paths":case "programmable":case "repeatable":case "repeatable2d":case "settings":case "slot":case "tilegroup":case "transition":
+	case "camera":case "curve":case "curves":case "data":case "flow":case "layers":case "look":case "mask":case "particles":case "particles3d":case "path":case "paths":case "programmable":case "programmable3d":case "repeatable":case "repeatable2d":case "scene":case "settings":case "slot":case "tilegroup":case "transition":
 		return lower;
 	default:
 		return null;
+	}
+};
+manim_lsp_ContextAnalyzer.is3DBlock = function(keyword) {
+	if(!(keyword == "programmable3d" || keyword == "particles3d" || keyword == "look" || keyword == "camera")) {
+		return keyword == "scene";
+	} else {
+		return true;
+	}
+};
+manim_lsp_ContextAnalyzer.opensAfter = function(text,from) {
+	var i = from;
+	while(i < text.length && (HxOverrides.cca(text,i) == 32 || HxOverrides.cca(text,i) == 9)) ++i;
+	if(i < text.length) {
+		return HxOverrides.cca(text,i) == 40;
+	} else {
+		return false;
 	}
 };
 manim_lsp_ContextAnalyzer.namesFollow = function(text,from) {
@@ -30474,19 +31043,27 @@ bh_multianim_ManimKeywordInfo.elementSnippets = (function($this) {
 	_g.h["MUSIC"] = "#${1:music} music {\n\ttrack ${2:title} { file: \"${3:music/title.mp3}\", loop: yes }\n\t$0\n}";
 	_g.h["VIEW3D"] = "view3d(\"${1:scene}\", width: ${2:640}, height: ${3:360}): ${4:0}, ${5:0}";
 	_g.h["MODEL3D"] = "model3d(\"${1:model.glb}\", size: ${2:96}): ${3:0}, ${4:0}";
+	_g.h["PROGRAMMABLE3D"] = "#${1:name} programmable3d($2) {\n\tmodel: \"${3:model.glb}\"\n\t$0\n}";
+	_g.h["PARTICLES3D"] = "#${1:name} particles3d {\n\tcount: ${2:40}\n\t$0\n}";
 	_g.h["FINAL_VAR"] = "@final ${1:NAME} = $0";
 	_g.h["REPEAT"] = "repeatable(\\$$1, ${2:iterator}) {\n\t$0\n}";
 	_g.h["REPEAT2D"] = "repeatable2d(\\$$1, \\$$2, ${3:iterX}, ${4:iterY}) {\n\t$0\n}";
 	$r = _g;
 	return $r;
 }(this));
-bh_multianim_ManimKeywordInfo.topLevelElements = ["PROGRAMMABLE","DATA","CURVES","PATHS","ANIMATED_PATH","ATLAS2","PALETTE","FINAL_VAR","RELATIVE_LAYOUTS","TILESET","TILEMAP","CURSORS","SOUNDS","MIX","MUSIC"];
+bh_multianim_ManimKeywordInfo.topLevelElements = ["PROGRAMMABLE","DATA","CURVES","PATHS","ANIMATED_PATH","ATLAS2","PALETTE","FINAL_VAR","RELATIVE_LAYOUTS","TILESET","TILEMAP","CURSORS","SOUNDS","MIX","MUSIC","PROGRAMMABLE3D","PARTICLES3D"];
+bh_multianim_ManimKeywordInfo.block3DKinds = [{ name : "look", description : "What a 3D scene is lit with: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048  ambient: #8C96A8  sky: #3F7FD0, horizon: #C3D9EA  fog: #C3D9EA, from: 14, to: 46 } - built by builder.buildLook3D(name)", snippet : "#${1:name} look($2) {\n\tsun: direction(${3:-0.6}, ${4:-0.3}, ${5:-0.8})\n\tambient: ${6:#8C96A8}\n\t$0\n}"},{ name : "camera", description : "A camera rig: #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye) - built by builder.buildCamera3D(name)", snippet : "#${1:name} camera($2) {\n\trig: ${3:orbit}, target: ${4:0}, ${5:0}, ${6:0}, distance: ${7:6}\n\t$0\n}"},{ name : "scene", description : "Things at places, with a look and a camera: #menu scene() { look: sky  camera: shot  hero: knight(anim => idle): 0, 0, 0, turn: 30 } - built by builder.buildScene3D(name), shown in a 2D screen by view3d(\"menu\", width: w, height: h)", snippet : "#${1:name} scene($2) {\n\t$0\n}"}];
+bh_multianim_ManimKeywordInfo.programmable3DLines = [{ name : "model", description : "The model, once and with no condition: model: \"file\" or a shape, model: box(1, 1, 1), color: #C08040"},{ name : "clips", description : "Animations from another file: clips: \"file\""},{ name : "scale", description : "The thing's size: scale: n"},{ name : "animation", description : "An animation by name: animation walk: \"Clip\", loop: yes, speed: 1.2 { event step: 0.1, 0.6 }"},{ name : "play", description : "The animation playing: play: $anim, blend: 0.15"},{ name : "part", description : "An item of the model shown while the line holds: part \"1H_Sword\""},{ name : "point", description : "A named place: point hand: joint(\"j\")[, x, y, z][, rotate: x, y, z], point top: x, y, z, point shadow: ground"},{ name : "attach", description : "What is on a point: attach hand: model(\"file\")[, scale: n], a shape, or another programmable3d, attach back: pack(team => $team) (of an import: external(alias), pack(…))"},{ name : "shader", description : "shader tint(color: c), shader flash(color: c, amount: a), shader outline(color: c, size: n)"},{ name : "material", description : "The model's own materials: material [\"Name\"]: color: c, texture: \"file\" | drawn(\"name\", w, h), unlit: yes, alpha: a, blend: none|alpha|add, shadows: no, fog: no"},{ name : "pin", description : "A 2D programmable kept over a point: pin top: label(text => $name)[, offset: x, y][, fullSizeAt: d]"},{ name : "particles", description : "A particles3d on a point: particles hand: sparks"},{ name : "trail", description : "A ribbon behind a point: trail top: duration: s, width: n, color: c"},{ name : "beam", description : "A line between two points: beam from: to, pixelWidth: px, color: c"},{ name : "interactive", description : "A shape that takes the pointer: interactive(mesh | bounds | box(x, y, z) | sphere(r), \"id\"[, key => value…])[: point | : x, y, z]"},{ name : "sounds", description : "The sound each animation event plays, with no condition: sounds { step: \"fx.step\" }, or heard from where the thing is, sounds(fullWithin: 2, silentPast: 40) { … }"},{ name : "metadata", description : "Values a game reads, with no condition: metadata { speed: 1.5 }"}];
+bh_multianim_ManimKeywordInfo.particles3DLines = [{ name : "count", description : "How many pieces (100)"},{ name : "loop", description : "Born again as they end: yes | no"},{ name : "relative", description : "Carried with what they are on: yes | no"},{ name : "maxLife", description : "A piece's life in seconds"},{ name : "lifeRandom", description : "How much of its life is random (0-1)"},{ name : "size", description : "A piece's size in the world's units (0.2)"},{ name : "sizeRandom", description : "How much of its size is random (0-1)"},{ name : "sizeCurve", description : "Its size over its life: a curve or an easing"},{ name : "speed", description : "Its speed, units a second (1)"},{ name : "speedRandom", description : "How much of its speed is random (0-1)"},{ name : "velocityCurve", description : "Its speed over its life: a curve or an easing"},{ name : "drag", description : "How fast it slows"},{ name : "direction", description : "Where the pieces go: direction: x, y, z"},{ name : "gravity", description : "What pulls them: gravity: x, y, z"},{ name : "emit", description : "Where they are born: point | sphere(r) | cone(degrees[, r]) | box(x, y, z) | ring(r)"},{ name : "emitSync", description : "How much of them are born together (0-1)"},{ name : "emitDelay", description : "Seconds before the first is born"},{ name : "fadeIn", description : "The part of its life a piece fades in over (0-1)"},{ name : "fadeOut", description : "The part of its life after which it fades out (0-1)"},{ name : "fadePower", description : "The shape of the fades"},{ name : "rotationInitial", description : "A piece's turn when born, degrees"},{ name : "rotationSpeed", description : "Its turning, degrees a second"},{ name : "rotationSpeedRandom", description : "How much of its turning is random (0-1)"},{ name : "colorStops", description : "Its colours over its life: 0.0 #FFFFFF, 1.0 #FF4020"},{ name : "tiles", description : "Its picture: file(\"spark.png\") or sheet(…)"},{ name : "blendMode", description : "add | alpha"},{ name : "fog", description : "fog: no leaves the pieces out of a look's fog"}];
+bh_multianim_ManimKeywordInfo.look3DLines = [{ name : "sun", description : "sun: direction(x, y, z)[, color: c][, power: n], or sun: none"},{ name : "shadows", description : "shadows: size[, color: c][, power: n][, bias: n][, soft: n], or shadows: none"},{ name : "ambient", description : "The light on what faces up, and down: ambient: c[, ground: c]"},{ name : "background", description : "What is behind everything: background: c"},{ name : "sky", description : "A sky from one colour overhead to another at the horizon: sky: c[, horizon: c][, below: c][, glow: n], or sky: none"},{ name : "fog", description : "fog: c[, from: d][, to: d], or fog: none"}];
+bh_multianim_ManimKeywordInfo.camera3DSettings = [{ name : "rig", description : "How the camera is held: fixed | orbit | follow | eye"},{ name : "target", description : "What it looks at: target: x, y, z"},{ name : "position", description : "Where a fixed camera stands: position: x, y, z"},{ name : "distance", description : "How far from its target"},{ name : "tilt", description : "Degrees down from level"},{ name : "turn", description : "Degrees round its target"},{ name : "height", description : "How high over its target"},{ name : "fov", description : "Its field of view, degrees"},{ name : "near", description : "The nearest it draws"},{ name : "far", description : "The farthest it draws"},{ name : "ease", description : "Seconds it takes to follow"},{ name : "spin", description : "Degrees a second an orbit turns by itself"},{ name : "ortho", description : "No perspective: the height of what it shows, in the world's units"},{ name : "along", description : "An animatedPath it goes along, with pathScale: n and face: yes | no"}];
+bh_multianim_ManimKeywordInfo.scene3DLines = [{ name : "look", description : "The look the scene is lit with: look: name, or look: none"},{ name : "camera", description : "The camera the scene is seen through: camera: name, or camera: none"},{ name : "model", description : "A model stood at a place: [label:] model(\"file\"): x, y, z[, turn: deg][, scale: n]"},{ name : "external", description : "A programmable3d of an import: [label:] external(alias), name(param => value): x, y, z"},{ name : "box", description : "A shape stood at a place: [label:] box(x, y, z): x, y, z[, color: c] (also sphere(r), cylinder(r, height), capsule(r, height), plane(x, y))"}];
 bh_multianim_ManimKeywordInfo.childElements = ["BITMAP","TEXT","RICHTEXT","NINEPATCH","FLOW","LAYERS","MASK","TILEGROUP","INTERACTIVE","SLOT","SLOT_CONTENT","SPACER","POINT","APPLY","GRAPHICS","PIXELS","PARTICLES","REPEAT","REPEAT2D","STATIC_REF","DYNAMIC_REF","PLACEHOLDER","STATEANIM","STATEANIM_CONSTRUCT","AUTOTILE","FINAL_VAR","SWITCH","TILEMAP_REF","TILEMAP_FILL","EXTENSION","VIEW3D","MODEL3D"];
 bh_multianim_ManimKeywordInfo.stateAnimArguments = [{ name : "frame", usage : "stateanim(\"hero.anim\", \"walk\", frame: $k)", description : "Holds the stateanim at frame k of the animation playing (0 the first, only frames counted, clamped), off its own clock; setParameter moves it (AnimationSM.seekFrame)"},{ name : "progress", usage : "stateanim(\"hero.anim\", \"walk\", progress: $t)", description : "Holds the stateanim t of the way through the animation playing (0 the first frame, 1 the last, frames weighed by their durations), off its own clock; setParameter moves it (AnimationSM.seekProgress)"},{ name : "hide", usage : "stateanim(\"hero.anim\", \"slash\", hide => [weapon_front, weapon_back])", description : "Leaves those layers of the layered .anim out (its layers:), as sm.layer(name).visible = false; on a staticRef or dynamicRef, of every stateanim it draws. A name the .anim has not is an error naming it"}];
 bh_multianim_ManimKeywordInfo.exportKeyword = "export";
 bh_multianim_ManimKeywordInfo.exportDescription = "Marks a root block as exported: #name export programmable(...), any kind of root block. The file's exported names are MultiAnimResult.exports (in the order written); an import still reaches every block";
 bh_multianim_ManimKeywordInfo.docCommentDescription = "Doc comment: the /// lines directly above a root block, a parameter, an enum choice, a sound of a sounds block or a track of a music block, or one trailing a parameter, a choice, a sound or a track on its line, are kept as its doc (MultiAnimResultTools.docOf, soundDocOf); several lines join with newlines. Any other /// is a plain comment";
-bh_multianim_ManimKeywordInfo.allElementCtors = ["FLOW","SPACER","BITMAP","POINT","STATEANIM","STATEANIM_CONSTRUCT","PIXELS","TEXT","RICHTEXT","PROGRAMMABLE","TILEGROUP","RELATIVE_LAYOUTS","PATHS","ANIMATED_PATH","CURVES","PARTICLES","APPLY","LAYERS","MASK","REPEAT","REPEAT2D","STATIC_REF","PLACEHOLDER","DYNAMIC_REF","SLOT","SLOT_CONTENT","INTERACTIVE","GRAPHICS","DATA","AUTOTILE","ATLAS2","PALETTE","FINAL_VAR","NINEPATCH","SWITCH","TILESET","TILEMAP","TILEMAP_REF","TILEMAP_FILL","CURSORS","SOUNDS","MIX","MUSIC","EXTENSION","VIEW3D","MODEL3D"];
+bh_multianim_ManimKeywordInfo.allElementCtors = ["FLOW","SPACER","BITMAP","POINT","STATEANIM","STATEANIM_CONSTRUCT","PIXELS","TEXT","RICHTEXT","PROGRAMMABLE","TILEGROUP","RELATIVE_LAYOUTS","PATHS","ANIMATED_PATH","CURVES","PARTICLES","APPLY","LAYERS","MASK","REPEAT","REPEAT2D","STATIC_REF","PLACEHOLDER","DYNAMIC_REF","SLOT","SLOT_CONTENT","INTERACTIVE","GRAPHICS","DATA","AUTOTILE","ATLAS2","PALETTE","FINAL_VAR","NINEPATCH","SWITCH","TILESET","TILEMAP","TILEMAP_REF","TILEMAP_FILL","CURSORS","SOUNDS","MIX","MUSIC","EXTENSION","VIEW3D","MODEL3D","PROGRAMMABLE3D","PARTICLES3D","BLOCK3D"];
 bh_multianim_ManimKeywordInfo.simpleParamTypes = [bh_multianim_DefinitionType.PPTInt,bh_multianim_DefinitionType.PPTUnsignedInt,bh_multianim_DefinitionType.PPTFloat,bh_multianim_DefinitionType.PPTBool,bh_multianim_DefinitionType.PPTString,bh_multianim_DefinitionType.PPTColor,bh_multianim_DefinitionType.PPTTile,bh_multianim_DefinitionType.PPTArray,bh_multianim_DefinitionType.PPTHexDirection,bh_multianim_DefinitionType.PPTGridDirection];
 bh_multianim_ManimKeywordInfo.completableFilters = [bh_multianim_FilterType.FilterOutline(null,null),bh_multianim_FilterType.FilterGlow(null,null,null,null,null,false,false),bh_multianim_FilterType.FilterBlur(null,null,null,null),bh_multianim_FilterType.FilterSaturate(null),bh_multianim_FilterType.FilterBrightness(null),bh_multianim_FilterType.FilterGrayscale(null),bh_multianim_FilterType.FilterHue(null),bh_multianim_FilterType.FilterDropShadow(null,null,null,null,null,null,null,false),bh_multianim_FilterType.FilterPixelOutline(null,false),bh_multianim_FilterType.FilterPaletteReplace(null,"",null,null),bh_multianim_FilterType.FilterColorListReplace(null,null),bh_multianim_FilterType.FilterGroup(null),bh_multianim_FilterType.FilterNone];
 bh_multianim_ManimKeywordInfo.allTransitions = [bh_multianim_TransitionType.TransNone,bh_multianim_TransitionType.TransFade(0,null),bh_multianim_TransitionType.TransCrossfade(0,null),bh_multianim_TransitionType.TransFlipX(0,null),bh_multianim_TransitionType.TransFlipY(0,null),bh_multianim_TransitionType.TransSlide(bh_multianim_TransitionDirection.TDLeft,0,null,null)];

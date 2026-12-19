@@ -54,7 +54,8 @@ class CameraRig3D extends Block3D {
 	public final target = new h3d.Vector();
 
 	/** How far `tiltBy` tilts an `orbit` or a `follow`, degrees over the ground: a drag stops there
-	 *  (under the ground with `tiltMin` under 0). The block's own `tilt` is within reach whatever these say. */
+	 *  (under the ground with `tiltMin` under 0). The block's own `tilt` is within reach whatever these say.
+	 *  An `eye` reads neither: it looks up and down, 89 degrees either way. */
 	public var tiltMin = 0.0;
 
 	public var tiltMax = 89.0;
@@ -134,10 +135,19 @@ class CameraRig3D extends Block3D {
 		turned += degrees;
 	}
 
-	/** Stops at `tiltMin` and `tiltMax`: a drag past one is not kept, so the way back starts at once. */
+	/** Stops at `tiltMin` and `tiltMax`: a drag past one is not kept, so the way back starts at once.
+	 *  An `eye` looks down as far as up, to 89 degrees either way: the two are an orbit's and a
+	 *  follow's, which stand over the ground. */
 	public function tiltBy(degrees:Float):Void {
-		final low = Math.min(tiltMin, tilt), high = Math.max(tiltMax, tilt);
-		tilted = hxd.Math.clamp(tilt + tilted + degrees, low, high) - tilt;
+		tilted = hxd.Math.clamp(tilt + tilted + degrees, tiltLow(), tiltHigh()) - tilt;
+	}
+
+	inline function tiltLow():Float {
+		return rig == "eye" ? Math.min(-89.0, tilt) : Math.min(tiltMin, tilt);
+	}
+
+	inline function tiltHigh():Float {
+		return rig == "eye" ? Math.max(89.0, tilt) : Math.max(tiltMax, tilt);
 	}
 
 	/** The tilt the camera is at: the block's, and with a drag kept the two within `tiltMin` and
@@ -145,7 +155,7 @@ class CameraRig3D extends Block3D {
 	function tiltNow():Float {
 		if (tilted == 0)
 			return tilt;
-		return hxd.Math.clamp(tilt + tilted, Math.min(tiltMin, tilt), Math.max(tiltMax, tilt));
+		return hxd.Math.clamp(tilt + tilted, tiltLow(), tiltHigh());
 	}
 
 	/** Nearer (under 1) or farther (over 1) than the block's `distance`, times what it was. */

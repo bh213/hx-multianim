@@ -2697,8 +2697,10 @@ class MultiAnimParser {
 				if (type == PPTUnsignedInt && n < 0) throw err('"$name" is $n: a uint is not below 0');
 				Value(n);
 			case PPTFloat:
-				final f = Std.parseFloat(s);
-				if (Math.isNaN(f)) throw err('expected float for default');
+				// a number goes as it is, not by its text: the text read again is not every digit of it,
+				// and what "inf" reads as depends on the platform. NaN and the infinities are no number
+				final f:Float = Std.isOfType(value, Float) || Std.isOfType(value, Int) ? (cast value : Float) : Std.parseFloat(s);
+				if (!Math.isFinite(f)) throw err('"$name" is $s: not a number');
 				ValueF(f);
 			case PPTBool:
 				switch (s.toLowerCase()) {

@@ -84,6 +84,57 @@ class Model3DElementTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAModelThatCannotBeLoadedIsABuildersError():Void {
+		final builder = builderOf("
+			#lost programmable() { #m model3d('nope', size: 20): 0, 0 }
+			#gone programmable3d() { model: 'nope' }
+			#held programmable3d() {
+				model: box(1, 1, 1)
+				point hand: 0, 0, 0
+				attach hand: model('nope')
+			}
+			#yard scene() { a: model('nope'): 0, 0, 0 }
+		");
+		function refused(what:String, f:Void -> Void):Void {
+			var caught:Dynamic = null;
+			try
+				f()
+			catch (e:Dynamic)
+				caught = e;
+			Assert.isTrue(Std.isOfType(caught, bh.multianim.BuilderError), what + ": the builder's own error, with the line that asked for it: " + caught);
+			Assert.stringContains("nope", Std.string(caught), what + " names the file");
+		}
+		refused("a model3d", () -> builder.buildWithParameters("lost", new Map()));
+		refused("a programmable3d's model", () -> builder.buildProgrammable3D("gone"));
+		refused("an attached model", () -> builder.buildProgrammable3D("held"));
+		refused("a scene's model", () -> builder.buildScene3D("yard"));
+	}
+
+	@Test
+	public function testNeedsNameAModel3DsFileByEveryValueItCanHave():Void {
+		final parsed = bh.multianim.MacroManimParser.parseFile("version: 1.0\n" + StringTools.replace("
+			#page programmable(which:[plane, tank]=plane) {
+				#a model3d($which, size: 20): 0, 0
+				#b model3d('m/' + $which + '.glb', size: 20): 30, 0
+				#c model3d('crate.glb', size: 20): 60, 0
+			}
+		", "'", '"'), "test", null);
+		final needs = bh.multianim.ManimNeeds.ManimNeedsTools.needsOf(parsed);
+		Assert.same(["crate.glb", "m/plane.glb", "m/tank.glb", "plane", "tank"], needs.models, "the files a parameter can name, as an attach line's are: " + needs.models);
+		Assert.isFalse(needs.fromParameters);
+	}
+
+	@Test
+	public function testSettingsAreReadInAnyCase():Void {
+		Assert.equals("", parseError("#p programmable() { model3d('plane', Size: 20, Turn: 90, PixelS: yes): 0, 0 }"), "a model3d's settings, as every other word of the language");
+		Assert.equals("", parseError("#p programmable() { model3d('plane', PIXELSPERUNIT: 8): 0, 0 }"));
+		Assert.stringContains("given twice", parseError("#p programmable() { model3d('plane', size: 20, Size: 30): 0, 0 }"));
+		Assert.equals("", parseError("#s scene() { a: box(1, 1, 1): 0, 0, 0 }\n#p programmable() { view3d('s', Width: 8, HEIGHT: 8, Speed: 2): 0, 0 }"),
+			"and a view3d's");
+		Assert.stringContains("given twice", parseError("#s scene() { a: box(1, 1, 1): 0, 0, 0 }\n#p programmable() { view3d('s', width: 8, Width: 8, height: 8): 0, 0 }"));
+	}
+
+	@Test
 	public function testAModelUnderSomethingHiddenIsNotDrawn():Void {
 		final built = builderOf(SET).buildWithParameters("page", new Map());
 		final s2d = new h2d.Scene();

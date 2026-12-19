@@ -465,17 +465,37 @@ class View3D extends h2d.Bitmap implements DisposedWithSubtree implements UIInte
 		@:privateAccess s3d.ctx.textures.dispose();
 	}
 
-	/** Frees `s3d` and everything in it: call when the view is no longer wanted. */
+	/** Frees `s3d` and everything in it: call when the view is no longer wanted. What it showed goes on
+	 *  without it: a thing of the game's own tells the view no more, nor the view its screen. */
 	public function dispose():Void {
 		remove();
+		letGo();
 		disposePicture();
 		s3d.dispose();
 	}
 
 	/** `dispose`, for the builder: the subtree this is in is built again and this view is gone for good. */
 	public function disposeWithSubtree():Void {
+		letGo();
 		disposePicture();
 		s3d.dispose();
+	}
+
+	/** What the view listens to, and what listens to it, no more: its scene, the things whose
+	 *  `interactive` lines it gave the pointer, and its scene's look off `s3d`. */
+	function letGo():Void {
+		final now = scene;
+		if (now != null) {
+			now.removeRebuildListener(sceneRead);
+			final lit = now.look;
+			if (lit != null)
+				lit.removeFrom(s3d);
+		}
+		final layer = pointerLayer;
+		if (layer != null)
+			layer.letGo();
+		pointed = [];
+		rebuildListeners.resize(0);
 	}
 
 	/** The view of a named `view3d(…)`, of several objects (one an `@()` arm, an iteration): the one drawn

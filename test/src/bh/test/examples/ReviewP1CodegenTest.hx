@@ -263,4 +263,31 @@ class ReviewP1CodegenTest extends BuilderTestBase {
 			Assert.equals("0", namedText(live, "lbl"), which + "nothing changed");
 		}
 	}
+
+	@Test
+	public function testNaNAndInfinityAreNoNumbersOnAnyPlatform():Void {
+		// refused as a value, by what it is and not by what its text reads as: HashLink reads "inf" as a
+		// number on Windows and as none on Linux
+		final built = builderOf("rpFloatParam");
+		final inst:LiveProgrammable = cast createMp().rpFloatParam.create();
+		for (live in [built, inst]) {
+			final which = live == built ? "builder: " : "codegen: ";
+			live.setParameter("f", 1.5);
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("f", Math.NaN)), which + "NaN");
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("f", Math.POSITIVE_INFINITY)), which + "+infinity");
+			Assert.equals("invalid_param_value", outcome(() -> live.setParameter("f", Math.NEGATIVE_INFINITY)), which + "-infinity");
+			Assert.equals("1.5", namedText(live, "lbl"), which + "nothing changed");
+		}
+		// and what a build is given, as what is set
+		for (bad in [Math.NaN, Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY]) {
+			final given:Map<String, Dynamic> = ["f" => bad];
+			Assert.equals("invalid_param_value", outcome(() -> BuilderTestBase.buildFromFile(FIXTURE, "rpFloatParam", given, Incremental)), "a build with " + bad);
+		}
+		// a number goes as it is, not by its text
+		final sum = 0.1 + 0.2;
+		switch bh.multianim.MultiAnimParser.dynamicValueToIndex("f", bh.multianim.MultiAnimParser.DefinitionType.PPTFloat, sum, s -> throw s) {
+			case ValueF(f): Assert.isTrue(f == sum, "every digit of it: " + f);
+			default: Assert.fail("a float's value");
+		}
+	}
 }

@@ -149,6 +149,16 @@ class UIInteractives3D extends h2d.Object {
 		return false;
 	}
 
+	/** Every thing's interactives out, the caller's too: the layer's view is gone, and hears none of
+	 *  them again. */
+	@:allow(bh.ui.View3D)
+	function letGo():Void {
+		for (s in sources)
+			@:privateAccess s.dispose();
+		sources.resize(0);
+		stamp++;
+	}
+
 	function ownChanged():Void {
 		final told = onOwnChange;
 		if (told != null)

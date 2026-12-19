@@ -2,6 +2,7 @@ package bh.multianim;
 
 import bh.multianim.MultiAnimParser.Node;
 import bh.multianim.MultiAnimParser.ConditionalValues;
+import bh.multianim.MultiAnimParser.NodeConditionalValues;
 import bh.multianim.MultiAnimParser.ParametersDefinitions;
 
 /** Which nodes of a programmable are never shown together. Shared by the builder (at build time)
@@ -78,6 +79,41 @@ class ConditionalArms {
 			x = p;
 		}
 		return false;
+	}
+
+	/** As `exclusive`, for two lines of a flat list (a 3D block's, each with the condition written
+	 *  before it): true when no more than one of the lines at `a` and `b` ever holds. There are no
+	 *  loop variables there. */
+	public static function exclusiveLines(lines:Array<NodeConditionalValues>, a:Int, b:Int, params:Null<ParametersDefinitions>):Bool {
+		if (a == b) return false;
+		final i = a < b ? a : b;
+		final j = a < b ? b : a;
+		return switch lines[j] {
+			case ConditionalElse(_):
+				if (lines[i].match(NoConditional | ConditionalDefault)) false else {
+					var ok = true;
+					for (k in i + 1...j)
+						if (!lines[k].match(ConditionalElse(_))) {
+							ok = false;
+							break;
+						}
+					ok;
+				}
+			case ConditionalDefault:
+				var ok = true;
+				for (k in i...j)
+					if (!lines[k].match(Conditional(_, _) | ConditionalElse(_))) {
+						ok = false;
+						break;
+					}
+				ok;
+			case Conditional(lastValues, false):
+				switch lines[i] {
+					case Conditional(firstValues, false): disjoint(firstValues, lastValues, params);
+					default: false;
+				}
+			default: false;
+		};
 	}
 
 	/** True when a conditional among `siblings[from..to]` tests a loop variable: a key that is not

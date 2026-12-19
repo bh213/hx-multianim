@@ -390,6 +390,9 @@ class Look3D extends Block3D {
 				return;
 			}
 		}
+		// refused before anything of the look is in the scene or the scene among the look's: one taken
+		// and then refused would be lit again at every `setParameter`, and refuse that for every scene
+		forwardLights(scene);
 		final held:LookHeld3D = {
 			scene: scene,
 			sun: null,
@@ -609,6 +612,15 @@ class Look3D extends Block3D {
 		return (part(16) << 16) | (part(8) << 8) | part(0);
 	}
 
+	/** The scene's lights, when they are the ones a look sets (Heaps' forward lights, a look's own
+	 *  among them); refused when the scene is lit another way. */
+	function forwardLights(scene:h3d.scene.Scene):h3d.scene.fwd.LightSystem {
+		final plain = Std.downcast(scene.lightSystem, h3d.scene.fwd.LightSystem);
+		if (plain == null)
+			throw builder.builderErrorAt(node, 'look #' + blockName + ': the scene is not lit by Heaps\' forward lights, which a look is for');
+		return plain;
+	}
+
 	function put(held:LookHeld3D):Void {
 		final scene = held.scene;
 		// a scene that was emptied (`removeChildren`, a level cleared) has what the look keeps in it again
@@ -633,9 +645,7 @@ class Look3D extends Block3D {
 
 		var lights = Std.downcast(scene.lightSystem, LookLights3D);
 		if (lights == null) {
-			final plain = Std.downcast(scene.lightSystem, h3d.scene.fwd.LightSystem);
-			if (plain == null)
-				throw builder.builderErrorAt(node, 'look #' + blockName + ': the scene is not lit by Heaps\' forward lights, which a look is for');
+			final plain = forwardLights(scene);
 			lights = new LookLights3D();
 			lights.ambientLight.load(plain.ambientLight);
 			lights.maxLightsPerObject = plain.maxLightsPerObject;

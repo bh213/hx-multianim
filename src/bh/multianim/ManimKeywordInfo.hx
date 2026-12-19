@@ -108,6 +108,8 @@ class ManimKeywordInfo {
 		"MUSIC" => "#${1:music} music {\n\ttrack ${2:title} { file: \"${3:music/title.mp3}\", loop: yes }\n\t$0\n}",
 		"VIEW3D" => "view3d(\"${1:scene}\", width: ${2:640}, height: ${3:360}): ${4:0}, ${5:0}",
 		"MODEL3D" => "model3d(\"${1:model.glb}\", size: ${2:96}): ${3:0}, ${4:0}",
+		"PROGRAMMABLE3D" => "#${1:name} programmable3d($2) {\n\tmodel: \"${3:model.glb}\"\n\t$0\n}",
+		"PARTICLES3D" => "#${1:name} particles3d {\n\tcount: ${2:40}\n\t$0\n}",
 		"FINAL_VAR" => "@final ${1:NAME} = $0",
 		"REPEAT" => "repeatable(\\$$1, ${2:iterator}) {\n\t$0\n}",
 		"REPEAT2D" => "repeatable2d(\\$$1, \\$$2, ${3:iterX}, ${4:iterY}) {\n\t$0\n}",
@@ -116,6 +118,117 @@ class ManimKeywordInfo {
 	static final topLevelElements:Array<String> = [
 		"PROGRAMMABLE", "DATA", "CURVES", "PATHS", "ANIMATED_PATH",
 		"ATLAS2", "PALETTE", "FINAL_VAR", "RELATIVE_LAYOUTS", "TILESET", "TILEMAP", "CURSORS", "SOUNDS", "MIX", "MUSIC",
+		"PROGRAMMABLE3D", "PARTICLES3D",
+	];
+
+	// ---- 3D blocks (a `BLOCK3D` is one of three words; their lines are no NodeType variants) ----
+
+	/** The root blocks a `BLOCK3D` node is written as, each with its word. */
+	public static final block3DKinds:Array<{name:String, description:String, snippet:String}> = [
+		{
+			name: "look",
+			description: "What a 3D scene is lit with: #sky look(time:[day, night]=day) { sun: direction(-0.6, -0.3, -0.8), color: #FFF4E0  shadows: 2048  ambient: #8C96A8  sky: #3F7FD0, horizon: #C3D9EA  fog: #C3D9EA, from: 14, to: 46 } - built by builder.buildLook3D(name)",
+			snippet: "#${1:name} look($2) {\n\tsun: direction(${3:-0.6}, ${4:-0.3}, ${5:-0.8})\n\tambient: ${6:#8C96A8}\n\t$0\n}",
+		},
+		{
+			name: "camera",
+			description: "A camera rig: #shot camera() { rig: orbit, target: 0, 0, 1, distance: 6, tilt: 20, turn: 30, fov: 45 } (rigs fixed, orbit, follow, eye) - built by builder.buildCamera3D(name)",
+			snippet: "#${1:name} camera($2) {\n\trig: ${3:orbit}, target: ${4:0}, ${5:0}, ${6:0}, distance: ${7:6}\n\t$0\n}",
+		},
+		{
+			name: "scene",
+			description: "Things at places, with a look and a camera: #menu scene() { look: sky  camera: shot  hero: knight(anim => idle): 0, 0, 0, turn: 30 } - built by builder.buildScene3D(name), shown in a 2D screen by view3d(\"menu\", width: w, height: h)",
+			snippet: "#${1:name} scene($2) {\n\t$0\n}",
+		},
+	];
+
+	/** The lines of a `programmable3d`'s body. */
+	public static final programmable3DLines:Array<{name:String, description:String}> = [
+		{name: "model", description: "The model, once and with no condition: model: \"file\" or a shape, model: box(1, 1, 1), color: #C08040"},
+		{name: "clips", description: "Animations from another file: clips: \"file\""},
+		{name: "scale", description: "The thing's size: scale: n"},
+		{name: "animation", description: "An animation by name: animation walk: \"Clip\", loop: yes, speed: 1.2 { event step: 0.1, 0.6 }"},
+		{name: "play", description: "The animation playing: play: $anim, blend: 0.15"},
+		{name: "part", description: "An item of the model shown while the line holds: part \"1H_Sword\""},
+		{name: "point", description: "A named place: point hand: joint(\"j\")[, x, y, z][, rotate: x, y, z], point top: x, y, z, point shadow: ground"},
+		{name: "attach", description: "What is on a point: attach hand: model(\"file\")[, scale: n], a shape, or another programmable3d, attach back: pack(team => $team) (of an import: external(alias), pack(…))"},
+		{name: "shader", description: "shader tint(color: c), shader flash(color: c, amount: a), shader outline(color: c, size: n)"},
+		{name: "material", description: "The model's own materials: material [\"Name\"]: color: c, texture: \"file\" | drawn(\"name\", w, h), unlit: yes, alpha: a, blend: none|alpha|add, shadows: no, fog: no"},
+		{name: "pin", description: "A 2D programmable kept over a point: pin top: label(text => $name)[, offset: x, y][, fullSizeAt: d]"},
+		{name: "particles", description: "A particles3d on a point: particles hand: sparks"},
+		{name: "trail", description: "A ribbon behind a point: trail top: duration: s, width: n, color: c"},
+		{name: "beam", description: "A line between two points: beam from: to, pixelWidth: px, color: c"},
+		{name: "interactive", description: "A shape that takes the pointer: interactive(mesh | bounds | box(x, y, z) | sphere(r), \"id\"[, key => value…])[: point | : x, y, z]"},
+		{name: "sounds", description: "The sound each animation event plays, with no condition: sounds { step: \"fx.step\" }, or heard from where the thing is, sounds(fullWithin: 2, silentPast: 40) { … }"},
+		{name: "metadata", description: "Values a game reads, with no condition: metadata { speed: 1.5 }"},
+	];
+
+	/** The lines of a `particles3d`'s body. */
+	public static final particles3DLines:Array<{name:String, description:String}> = [
+		{name: "count", description: "How many pieces (100)"},
+		{name: "loop", description: "Born again as they end: yes | no"},
+		{name: "relative", description: "Carried with what they are on: yes | no"},
+		{name: "maxLife", description: "A piece's life in seconds"},
+		{name: "lifeRandom", description: "How much of its life is random (0-1)"},
+		{name: "size", description: "A piece's size in the world's units (0.2)"},
+		{name: "sizeRandom", description: "How much of its size is random (0-1)"},
+		{name: "sizeCurve", description: "Its size over its life: a curve or an easing"},
+		{name: "speed", description: "Its speed, units a second (1)"},
+		{name: "speedRandom", description: "How much of its speed is random (0-1)"},
+		{name: "velocityCurve", description: "Its speed over its life: a curve or an easing"},
+		{name: "drag", description: "How fast it slows"},
+		{name: "direction", description: "Where the pieces go: direction: x, y, z"},
+		{name: "gravity", description: "What pulls them: gravity: x, y, z"},
+		{name: "emit", description: "Where they are born: point | sphere(r) | cone(degrees[, r]) | box(x, y, z) | ring(r)"},
+		{name: "emitSync", description: "How much of them are born together (0-1)"},
+		{name: "emitDelay", description: "Seconds before the first is born"},
+		{name: "fadeIn", description: "The part of its life a piece fades in over (0-1)"},
+		{name: "fadeOut", description: "The part of its life after which it fades out (0-1)"},
+		{name: "fadePower", description: "The shape of the fades"},
+		{name: "rotationInitial", description: "A piece's turn when born, degrees"},
+		{name: "rotationSpeed", description: "Its turning, degrees a second"},
+		{name: "rotationSpeedRandom", description: "How much of its turning is random (0-1)"},
+		{name: "colorStops", description: "Its colours over its life: 0.0 #FFFFFF, 1.0 #FF4020"},
+		{name: "tiles", description: "Its picture: file(\"spark.png\") or sheet(…)"},
+		{name: "blendMode", description: "add | alpha"},
+		{name: "fog", description: "fog: no leaves the pieces out of a look's fog"},
+	];
+
+	/** The lines of a `look`'s body. */
+	public static final look3DLines:Array<{name:String, description:String}> = [
+		{name: "sun", description: "sun: direction(x, y, z)[, color: c][, power: n], or sun: none"},
+		{name: "shadows", description: "shadows: size[, color: c][, power: n][, bias: n][, soft: n], or shadows: none"},
+		{name: "ambient", description: "The light on what faces up, and down: ambient: c[, ground: c]"},
+		{name: "background", description: "What is behind everything: background: c"},
+		{name: "sky", description: "A sky from one colour overhead to another at the horizon: sky: c[, horizon: c][, below: c][, glow: n], or sky: none"},
+		{name: "fog", description: "fog: c[, from: d][, to: d], or fog: none"},
+	];
+
+	/** The settings of a `camera`'s lines. */
+	public static final camera3DSettings:Array<{name:String, description:String}> = [
+		{name: "rig", description: "How the camera is held: fixed | orbit | follow | eye"},
+		{name: "target", description: "What it looks at: target: x, y, z"},
+		{name: "position", description: "Where a fixed camera stands: position: x, y, z"},
+		{name: "distance", description: "How far from its target"},
+		{name: "tilt", description: "Degrees down from level"},
+		{name: "turn", description: "Degrees round its target"},
+		{name: "height", description: "How high over its target"},
+		{name: "fov", description: "Its field of view, degrees"},
+		{name: "near", description: "The nearest it draws"},
+		{name: "far", description: "The farthest it draws"},
+		{name: "ease", description: "Seconds it takes to follow"},
+		{name: "spin", description: "Degrees a second an orbit turns by itself"},
+		{name: "ortho", description: "No perspective: the height of what it shows, in the world's units"},
+		{name: "along", description: "An animatedPath it goes along, with pathScale: n and face: yes | no"},
+	];
+
+	/** The lines of a `scene`'s body (beside its things: `[label:] what: x, y, z[, turn: deg][, scale: n]`). */
+	public static final scene3DLines:Array<{name:String, description:String}> = [
+		{name: "look", description: "The look the scene is lit with: look: name, or look: none"},
+		{name: "camera", description: "The camera the scene is seen through: camera: name, or camera: none"},
+		{name: "model", description: "A model stood at a place: [label:] model(\"file\"): x, y, z[, turn: deg][, scale: n]"},
+		{name: "external", description: "A programmable3d of an import: [label:] external(alias), name(param => value): x, y, z"},
+		{name: "box", description: "A shape stood at a place: [label:] box(x, y, z): x, y, z[, color: c] (also sphere(r), cylinder(r, height), capsule(r, height), plane(x, y))"},
 	];
 
 	static final childElements:Array<String> = [
@@ -186,6 +299,7 @@ class ManimKeywordInfo {
 		"REPEAT", "REPEAT2D", "STATIC_REF", "PLACEHOLDER", "DYNAMIC_REF",
 		"SLOT", "SLOT_CONTENT", "INTERACTIVE", "GRAPHICS", "DATA", "AUTOTILE",
 		"ATLAS2", "PALETTE", "FINAL_VAR", "NINEPATCH", "SWITCH", "TILESET", "TILEMAP", "TILEMAP_REF", "TILEMAP_FILL", "CURSORS", "SOUNDS", "MIX", "MUSIC", "EXTENSION", "VIEW3D", "MODEL3D",
+		"PROGRAMMABLE3D", "PARTICLES3D", "BLOCK3D",
 	];
 
 	// ---- Parameter types (from DefinitionType — exhaustive switch) ----

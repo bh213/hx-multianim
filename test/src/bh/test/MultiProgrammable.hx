@@ -1373,6 +1373,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/185-reviewP1Codegen/reviewP1Codegen.manim", "rpIntParam")
 	public var rpIntParam;
 
+	@:manim("test/examples/185-reviewP1Codegen/reviewP1Codegen.manim", "rpFloatParam")
+	public var rpFloatParam;
+
 	@:manim("test/examples/185-reviewP1Codegen/reviewP1Codegen.manim", "rpHexChainAxis")
 	public var rpHexChainAxis;
 

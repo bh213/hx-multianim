@@ -53,13 +53,16 @@ class ParamValues {
 	}
 
 	public static function toFloat(name:String, value:Dynamic):Float {
-		if (Std.isOfType(value, Float))
-			return (cast value : Float);
 		if (Std.isOfType(value, Int))
 			return (cast value : Int);
-		if (Std.isOfType(value, String)) {
+		// NaN and the infinities are no number, given as one or as text (what "inf" reads as depends on
+		// the platform)
+		if (Std.isOfType(value, Float)) {
+			final f:Float = cast value;
+			if (Math.isFinite(f)) return f;
+		} else if (Std.isOfType(value, String)) {
 			final f = Std.parseFloat((cast value : String));
-			if (!Math.isNaN(f)) return f;
+			if (Math.isFinite(f)) return f;
 		}
 		throw refused(name, value, "not a number");
 	}

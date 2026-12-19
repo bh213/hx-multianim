@@ -785,6 +785,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	var outlineSaid:Null<{color:h3d.Vector, size:Float}> = null;
 	/** The sizes the model has now, when it is a shape. */
 	var shapeSize:Null<String> = null;
+	/** The shape's own mesh, when the model is a shape: a game may put what it likes under the model. */
+	var shapeMesh:Null<h3d.scene.Mesh> = null;
 	/** Out of its scene (or disposed) since it last drew: nothing is drawn; and a line waits to be. */
 	var drawnFreed = false;
 
@@ -811,12 +813,13 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	 *  what is refused whether its line holds or not. */
 	function setup():Void {
 		final shape = def.shape;
-		final source = shape != null ? Shapes3D.model(shape.kind, def.model) : builder.resourceLoader.loadModel(def.model);
+		final source = shape != null ? Shapes3D.model(shape.kind, def.model) : loaded(def.model, def.line, "model");
 		final clips = def.clips;
-		clipSource = clips != null ? builder.resourceLoader.loadModel(clips) : source;
+		clipSource = clips != null ? loaded(clips, def.line, "clips") : source;
 		clipLengths.clear();
 		model = source.makeObject();
 		addChildAt(model, 0);
+		shapeMesh = shape != null ? Std.downcast(model.getChildAt(0), h3d.scene.Mesh) : null;
 		materials = model.getMaterials();
 		for (m in materials)
 			originals.push({
@@ -919,7 +922,38 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	 *  a thing nothing when it leaves a scene that was never drawn). */
 	public function dispose():Void {
 		remove();
+		freeHeld();
+	}
+
+	/** `freeDrawn` for the thing and for the things attached to it, which are told nothing either when
+	 *  what holds them was never in a scene that was drawn. Its pins are no longer a reload's to read. */
+	function freeHeld():Void {
 		freeDrawn();
+		for (p in pinned)
+			doneWith(p.result);
+		for (a in attached) {
+			final held = a.thing;
+			if (held != null)
+				held.freeHeld();
+		}
+	}
+
+	/** A pin the thing has no more: off the screen, and no longer a reload's to read. */
+	static function unpin(gone:Pin3D):Void {
+		gone.object.remove();
+		doneWith(gone.result);
+	}
+
+	/** A 2D result the thing built and has no more use for is taken off the list a hot reload builds
+	 *  again from: one never put in a scene stays on it otherwise, built again on every reload. */
+	static inline function doneWith(result:BuilderResult):Void {
+		#if MULTIANIM_DEV
+		final handle = result.reloadHandle;
+		if (handle != null) {
+			handle.registry.unregister(handle);
+			result.reloadHandle = null;
+		}
+		#end
 	}
 
 	public function reloadSource():String {
@@ -952,6 +986,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			return false;
 		final found = next.getProgrammable3DDef(programmableName);
 		final wasBuilder = builder, wasNode = node, wasDef = def, wasInputs = inputs.copy();
+		final wasPoints = points.copy();
 		takeDown();
 		builder = next;
 		node = found.node;
@@ -961,10 +996,21 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				inputs.remove(key);
 		try {
 			setup();
-			dropPointsNotWritten();
+			// out of the lines' reach while they are read, and gone once every line was taken
+			final unwritten = pointsNotWritten();
 			apply();
+			for (gone in unwritten)
+				gone.remove();
 		} catch (e:Dynamic) {
 			takeDown();
+			// the points it had, each with what the game put on it: one the refused block made goes, one
+			// it wrote no more is the thing's again
+			for (made in points)
+				if (wasPoints.get(made.name) != made)
+					made.remove();
+			points.clear();
+			for (pointName => had in wasPoints)
+				points.set(pointName, had);
 			builder = wasBuilder;
 			node = wasNode;
 			def = wasDef;
@@ -982,7 +1028,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 	 *  thing is, with what the game put on them. */
 	function takeDown():Void {
 		for (p in pinned)
-			p.object.remove();
+			unpin(p);
 		pinned.clear();
 		pinsListed = null;
 		for (s in sparks)
@@ -1008,7 +1054,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		taking.clear();
 		boundsOf.resize(0);
 		for (a in attached)
-			a.object.remove();
+			letGo(a);
 		attached.clear();
 		// on the model's materials, which go with it
 		shaders.clear();
@@ -1022,6 +1068,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		grounded.resize(0);
 		model.remove();
 		shapeSize = null;
+		shapeMesh = null;
 		items.clear();
 		joints.clear();
 		originals.resize(0);
@@ -1033,8 +1080,9 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		colors.clear();
 	}
 
-	/** A point the block no longer writes goes, with what was on it. */
-	function dropPointsNotWritten():Void {
+	/** The points the block no longer writes, taken from the thing's points: each goes, with what was on
+	 *  it, once the block has been read (`reloadFrom`). */
+	function pointsNotWritten():Array<h3d.scene.Object> {
 		final written = new Map<String, Bool>();
 		for (line in def.statements) {
 			switch line.kind {
@@ -1042,14 +1090,31 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 				default:
 			}
 		}
+		final unwritten:Array<h3d.scene.Object> = [];
 		for (name in [for (k in points.keys()) k]) {
 			if (!written.exists(name)) {
 				final gone = points.get(name);
 				if (gone != null)
-					gone.remove();
+					unwritten.push(gone);
 				points.remove(name);
 			}
 		}
+		return unwritten;
+	}
+
+	/** What an `attach` line put on its point comes off it. Another `programmable3d` frees what was drawn
+	 *  for it too: out of a scene that is drawn it would be told nothing as it leaves. */
+	function letGo(a:{object:h3d.scene.Object, thing:Null<Programmable3D>}):Void {
+		final held = a.thing;
+		if (held != null)
+			held.dispose();
+		else
+			a.object.remove();
+	}
+
+	/** A model of a file, for the line that names it: a file the loader cannot give is the line's error. */
+	function loaded(file:String, line:Int, what:String):bh.base.Model3D {
+		return try builder.resourceLoader.loadModel(file) catch (e:BuilderError) throw e catch (e:Dynamic) throw fail(line, what + ': ' + Std.string(e));
 	}
 
 	// ---- parameters ----
@@ -2015,7 +2080,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			if (!pinsKept.exists(index)) {
 				final gone = pinned.get(index);
 				if (gone != null)
-					gone.object.remove();
+					unpin(gone);
 				pinned.remove(index);
 				pinsListed = null;
 			}
@@ -2092,7 +2157,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 			if (!kept.exists(index)) {
 				final gone = attached.get(index);
 				if (gone != null)
-					gone.object.remove();
+					letGo(gone);
 				attached.remove(index);
 			}
 		}
@@ -2252,8 +2317,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		final key = numbers.join(",");
 		if (key == shapeSize)
 			return;
-		// the shape's own mesh: a game may have put others under the model
-		final mesh = Std.downcast(model.getChildAt(0), h3d.scene.Mesh);
+		final mesh = shapeMesh;
 		if (mesh != null)
 			mesh.primitive = Shapes3D.primitive(kind, numbers);
 		shapeSize = key;
@@ -2284,7 +2348,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 					throw fail(line.line, 'attach: scale ' + size + ' is not a size (a number over 0)');
 				var object = now != null && now.key == fileName ? now.object : null;
 				if (object == null) {
-					final made = builder.resourceLoader.loadModel(fileName).makeObject();
+					final made = loaded(fileName, line.line, "attach").makeObject();
 					if (now != null)
 						now.object.remove();
 					p.addChild(made);
@@ -2489,6 +2553,8 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		texture.filter = Nearest;
 		texture.clear(0x000000, 0);
 		built.object.drawTo(texture);
+		// done with: the picture is drawn again from the file by the thing, not by a reload of this result
+		doneWith(built);
 		drawnTextures.set(index, {key: key, texture: texture});
 		return texture;
 	}
@@ -2580,8 +2646,16 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		final at = trail.getAbsPos();
 		final hold = new TrailOut3D(scene, trail.duration);
 		hold.setPosition(at.tx, at.ty, at.tz);
+		// its turn alone: a thing with a size has it in the rows of where it is, and a turn read from
+		// those would size the ribbon, or skew it
+		final turn = new h3d.Matrix();
+		turn.load(at);
+		final sizes = at.getScale();
+		if (sizes.x > 0 && sizes.y > 0 && sizes.z > 0)
+			turn.prependScale(1 / sizes.x, 1 / sizes.y, 1 / sizes.z);
 		final q = new h3d.Quat();
-		q.initRotateMatrix(at);
+		q.initRotateMatrix(turn);
+		q.normalize();
 		hold.setRotationQuat(q);
 		hold.addChild(trail);
 		trailsOut.set(index, hold);

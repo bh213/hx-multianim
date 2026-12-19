@@ -1660,7 +1660,8 @@ class IncrementalUpdateContext {
 					// Use `0xFFRRGGBB` for opaque, `0x00RRGGBB`/`0` for transparent.
 					Value((value : Int));
 				case PPTFloat if (Std.isOfType(value, Float)):
-					ValueF(value);
+					// but NaN and the infinities, which are no number (DEC-4, ParamValues)
+					ValueF(ParamValues.toFloat(name, value));
 				case PPTBool if (Std.isOfType(value, Bool)):
 					Value(cast(value, Bool) ? 1 : 0);
 				case PPTString if (Std.isOfType(value, String)):
@@ -11867,7 +11868,9 @@ class MultiAnimBuilder {
 					throw builderErrorAt(node, 'model3d needs the file of the model it shows: model3d("file.glb", size: 96)', "model3d");
 				final key = "model:" + shown.name;
 				if (view.thingKey != key) {
-					final made = try resourceLoader.loadModel(shown.name).makeObject() catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code);
+					// a file the loader cannot give is the element's error, whatever the loader throws
+					final made = try resourceLoader.loadModel(shown.name).makeObject() catch (e:BuilderError) throw builderErrorAt(node, 'model3d: ' + e.message, e.code)
+						catch (e:Dynamic) throw builderErrorAt(node, 'model3d: ' + Std.string(e), "model3d");
 					view.setThing(made, key);
 					another = true;
 				}
@@ -14378,6 +14381,37 @@ class MultiAnimBuilder {
 	public function importedBuilders():Array<MultiAnimBuilder> {
 		return [for (_ => imported in multiParserResult.imports) (imported : MultiAnimBuilder)];
 	}
+
+	#if MULTIANIM_DEV
+	/** The files this one imports, each by its path as the import writes it (what the loader was asked
+	 *  for), with the builder it builds of that file from. */
+	public function importedFiles():Map<String, MultiAnimBuilder> {
+		final files = new Map<String, MultiAnimBuilder>();
+		final paths = multiParserResult.importPaths;
+		if (paths != null)
+			for (alias => path in paths) {
+				final imported:Null<MultiAnimBuilder> = multiParserResult.imports.get(alias);
+				if (imported != null)
+					files.set(path, imported);
+			}
+		return files;
+	}
+
+	/** A file was read again (a hot reload): where this one imports it, what it builds of it from now
+	 *  on is built from `next`. The import is known by the builder it was loaded with (`was`), or by
+	 *  its path as the import writes it. */
+	public function importReplaced(path:String, was:Null<MultiAnimBuilder>, next:MultiAnimBuilder):Void {
+		final imports = multiParserResult.imports;
+		final paths = multiParserResult.importPaths;
+		for (alias in [for (k in imports.keys()) k]) {
+			final has:Null<MultiAnimBuilder> = imports.get(alias);
+			if (has == null || has == next)
+				continue;
+			if ((was != null && has == was) || (paths != null && paths.get(alias) == path))
+				imports.set(alias, next);
+		}
+	}
+	#end
 
 	/** Registers every cursor of every `cursor { }` block in the file with `CursorManager`, under
 	 *  its name, so `cursor => "name"` on an interactive and `CursorManager.getCursor(name)` find

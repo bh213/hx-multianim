@@ -18,6 +18,52 @@ class ContextAnalyzerTest {
 		testKeywordsMatchInAnyCase();
 		testATilesetTransitionIsNotAProgrammablesTransition();
 		testAPathBodyCompletesPathCommands();
+		testTheTopLevelOffersThe3DBlocks();
+		testA3DBlocksParamsAreInScopeInItsBody();
+		testA3DBlocksBodyOffersItsOwnLines();
+	}
+
+	static function labelsAtEnd(text:String):Array<String> {
+		return [for (item in CompletionProvider.getCompletions(analyzeAtEnd(text))) item.label];
+	}
+
+	static function testTheTopLevelOffersThe3DBlocks():Void {
+		final labels = labelsAtEnd("version: 1.0\n");
+		for (word in ["programmable3d", "particles3d", "look", "camera", "scene"])
+			LspTestRunner.assert(labels.contains(word), "the top level offers " + word + " (got " + labels.join(", ") + ")");
+	}
+
+	static function testA3DBlocksParamsAreInScopeInItsBody():Void {
+		final thing = analyzeAtEnd("version: 1.0\n#k programmable3d(team:color=#C03030, anim:[idle, walk]=idle) {\n\tmodel: \"k.hmd\"\n\tshader tint(color: $");
+		LspTestRunner.assertEqual(thing.paramNames.join(","), "team,anim", "a programmable3d's params are in scope in its body");
+		LspTestRunner.assertEqual(thing.paramTypes.get("team"), "color", "with their types");
+		for (kind in ["look", "camera", "scene"]) {
+			final block = analyzeAtEnd("version: 1.0\n#b " + kind + "(time:[day, night]=day) {\n\t@(");
+			LspTestRunner.assertEqual(block.paramNames.join(","), "time", "a " + kind + "'s params are in scope in its body");
+		}
+		// a scene's own look: and camera: lines declare nothing
+		final after = analyzeAtEnd("version: 1.0\n#m scene(tone:color=#A87840) {\n\tlook: sky\n\tcamera: shot\n\tbox1: crate(tone => $");
+		LspTestRunner.assertEqual(after.paramNames.join(","), "tone", "a scene's look: and camera: lines leave its params as they are");
+	}
+
+	static function testA3DBlocksBodyOffersItsOwnLines():Void {
+		final lines = [
+			"#k programmable3d() {" => ["model", "attach", "point"],
+			"#s particles3d {" => ["emit", "direction", "count"],
+			"#l look() {" => ["sun", "ambient", "fog"],
+			"#c camera() {" => ["rig"],
+			"#m scene() {" => ["look", "camera"],
+		];
+		for (open => words in lines) {
+			final labels = labelsAtEnd("version: 1.0\n" + open + "\n\t");
+			LspTestRunner.assert(!labels.contains("bitmap") && !labels.contains("flow"), "inside " + open + " no 2D element is offered");
+			for (word in words) {
+				var offered = false;
+				for (label in labels)
+					if (label == word || label == word + ":") offered = true;
+				LspTestRunner.assert(offered, "inside " + open + " " + word + " is offered (got " + labels.join(", ") + ")");
+			}
+		}
 	}
 
 	static function testAPathBodyCompletesPathCommands():Void {

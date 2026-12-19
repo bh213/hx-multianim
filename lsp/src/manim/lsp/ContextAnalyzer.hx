@@ -28,6 +28,12 @@ enum CursorContext {
 	DataBody;
 	RepeatableBody;
 	InteractiveParams;
+	Programmable3DBody; // Inside `#name programmable3d(…) { … }`: its lines
+	Particles3DBody; // Inside `#name particles3d { … }`
+	Look3DBody; // Inside `#name look(…) { … }`
+	Camera3DBody; // Inside `#name camera(…) { … }`
+	Scene3DBody; // Inside `#name scene(…) { … }`
+	Nested3DBody; // Inside a `{ }` of a line of a 3D block (an animation's events, sounds, metadata)
 	AfterDollar(prefix:String); // Typing a $reference
 	AfterAt; // After @
 	AfterConditionalOpen; // Inside @(
@@ -194,10 +200,18 @@ class ContextAnalyzer {
 					word += String.fromCharCode(textToCursor.charCodeAt(j));
 					j++;
 				}
-				final keyword = contextKeyword(word);
+				var keyword = contextKeyword(word);
+				if (contextStack.length > 0 && is3DBlock(contextStack[0])) {
+					// inside a 3D block no word opens a context of the 2D language (`particles hand: sparks`)
+					keyword = null;
+				} else if (keyword != null && is3DBlock(keyword) && (contextStack.length > 0 || (keyword != "particles3d" && !opensAfter(textToCursor, j)))) {
+					// a 3D block is a root block, its word followed by its parameters: `look: sky` in a
+					// scene and `look: name` in a model3d are settings
+					keyword = null;
+				}
 
-				// The parameters a programmable or slot declares, for the body that follows
-				if (keyword == "programmable" || keyword == "slot") {
+				// The parameters a programmable, a slot or a 3D block declares, for the body that follows
+				if (keyword == "programmable" || keyword == "slot" || (keyword != null && keyword != "particles3d" && is3DBlock(keyword))) {
 					final declared:ParamScope = {names: [], types: new Map(), isSlot: keyword == "slot"};
 					if (extractParams(textToCursor, j, declared.names, declared.types))
 						pending = declared;
@@ -288,7 +302,13 @@ class ContextAnalyzer {
 			case "tilesetTransition": TilesetTransitionBody;
 			case "data": DataBody;
 			case "repeatable" | "repeatable2d": RepeatableBody;
+			case "programmable3d": Programmable3DBody;
+			case "particles3d": Particles3DBody;
+			case "look": Look3DBody;
+			case "camera": Camera3DBody;
+			case "scene": Scene3DBody;
 			default:
+				if (is3DBlock(stack[0])) return Nested3DBody;
 				// Check parent contexts
 				if (stack.length >= 2) {
 					final parent = stack[stack.length - 2];
@@ -419,11 +439,24 @@ class ContextAnalyzer {
 		return switch (lower) {
 			case "animatedpath": "animatedPath";
 			case "programmable" | "particles" | "curves" | "paths" | "flow" | "layers" | "mask" | "settings" | "transition" | "data" | "repeatable"
-				| "repeatable2d" | "curve" | "path" | "tilegroup" | "slot":
+				| "repeatable2d" | "curve" | "path" | "tilegroup" | "slot" | "programmable3d" | "particles3d" | "look" | "camera" | "scene":
 				lower;
 			default:
 				null;
 		};
+	}
+
+	/** The words of the 3D root blocks, as `contextKeyword` gives them. */
+	static function is3DBlock(keyword:String):Bool {
+		return keyword == "programmable3d" || keyword == "particles3d" || keyword == "look" || keyword == "camera" || keyword == "scene";
+	}
+
+	/** Whether a `(` follows position `from` (spaces skipped): a block's word before its parameters. */
+	static function opensAfter(text:String, from:Int):Bool {
+		var i = from;
+		while (i < text.length && (text.charCodeAt(i) == " ".code || text.charCodeAt(i) == "\t".code))
+			i++;
+		return i < text.length && text.charCodeAt(i) == "(".code;
 	}
 
 	/** Whether a name follows position `from` (spaces skipped) before any `{`: `transition grass, water {`. */

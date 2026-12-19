@@ -30,6 +30,12 @@ class CompletionProvider {
 			case ProgrammableParams: paramTypeCompletions();
 			case DataBody: dataCompletions();
 			case InteractiveParams: [];
+			case Programmable3DBody: lineCompletions(ManimKeywordInfo.programmable3DLines);
+			case Particles3DBody: lineCompletions(ManimKeywordInfo.particles3DLines);
+			case Look3DBody: lineCompletions(ManimKeywordInfo.look3DLines);
+			case Camera3DBody: lineCompletions(ManimKeywordInfo.camera3DSettings);
+			case Scene3DBody: lineCompletions(ManimKeywordInfo.scene3DLines);
+			case Nested3DBody: [];
 			case AfterDollar(prefix): referenceCompletions(ctx.paramNames, prefix);
 			case AfterAt: conditionalCompletions();
 			case AfterConditionalOpen: paramNameCompletions(ctx.paramNames);
@@ -49,7 +55,15 @@ class CompletionProvider {
 				addElementItem(items, ctor);
 			}
 		}
+		// the three words a BLOCK3D is written as
+		for (block in ManimKeywordInfo.block3DKinds)
+			items.push(snippet(block.name, block.snippet, block.description));
 		return items;
+	}
+
+	/** The lines of a 3D block's body, each by its word. */
+	static function lineCompletions(lines:Array<{name:String, description:String}>):Array<LspCompletionItem> {
+		return [for (line in lines) kw(line.name, line.description)];
 	}
 
 	static function elementCompletions():Array<LspCompletionItem> {

@@ -187,7 +187,13 @@ class Tween {
 	/** A 3D thing's tween: its thing has been in a scene that is shown (when the tween was made, or at
 	    a step since). Once it has, the tween ends when the thing is in none. */
 	var seen3D:Bool = false;
+	/** A 3D thing's tween that ended because its thing left its scene: cancelled, and not by anyone's
+	    `cancel()`. A sequence or group whose tweens all ended so is cancelled with them. */
+	@:allow(bh.base.TweenManager)
+	var left3D:Bool = false;
 	static var nowhere:Null<h2d.Object> = null;
+	/** What a 3D tween is taken from the pool with: its entries are made from its own properties. */
+	static final NO_PROPERTIES:Array<TweenProperty> = [];
 	/** When true, the first step() discards its dt to avoid a large initial
 	    jump after expensive frame operations (e.g. adding scene roots). */
 	public var skipFirstDt:Bool = false;
@@ -224,6 +230,7 @@ class Tween {
 			t.removeTargetOnComplete = false;
 			t.pooled = false;
 			t.target3D = null;
+			t.left3D = false;
 			t.curve = null;
 			t.loadProperties(properties);
 			return t;
@@ -238,7 +245,17 @@ class Tween {
 			holder = new h2d.Object();
 			nowhere = holder;
 		}
-		final t = acquire(holder, duration, [], easing);
+		// refused here, not at the tween's first frame, and before a tween is taken from the pool (one
+		// refused after would never go back to it): a shader the block has no line of or an input it
+		// has not (a line that does not hold now is no error), a name the block has not, what is no number
+		for (prop in properties) {
+			switch prop {
+				case ShaderInput(shader, input, _): thing3D(target, "ShaderInput").checkShaderInput(shader, input);
+				case Parameter(name, _): thing3D(target, "Parameter").checkParameterNumber(name);
+				default:
+			}
+		}
+		final t = acquire(holder, duration, NO_PROPERTIES, easing);
 		t.target3D = target;
 		t.seen3D = bh.multianim.World3D.Worlds3D.inScene(target);
 		for (prop in properties) {
@@ -268,15 +285,8 @@ class Tween {
 				case SizeX(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleX, to));
 				case SizeY(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleY, to));
 				case SizeZ(to): t.entries.push(TweenPropertyEntry.acquire(K3ScaleZ, to));
-				case ShaderInput(shader, input, to):
-					// refused here when the shader has no such input or the block no line of the shader; a
-					// line that does not hold now is no error
-					thing3D(target, "ShaderInput").checkShaderInput(shader, input);
-					t.entries.push(TweenPropertyEntry.acquire(K3Shader(shader, input), to));
-				case Parameter(name, to):
-					// refused here, not at the tween's first frame: a name the block has not, and what is no number
-					thing3D(target, "Parameter").checkParameterNumber(name);
-					t.entries.push(TweenPropertyEntry.acquire(K3Parameter(name), to));
+				case ShaderInput(shader, input, to): t.entries.push(TweenPropertyEntry.acquire(K3Shader(shader, input), to));
+				case Parameter(name, to): t.entries.push(TweenPropertyEntry.acquire(K3Parameter(name), to));
 				case Custom3D(getter, setter, to): t.entries.push(TweenPropertyEntry.acquire(KCustom(getter, setter), to));
 			}
 		}
@@ -379,13 +389,19 @@ class Tween {
 		var cb = onComplete;
 		if (cb != null)
 			cb();
-		if (removeTargetOnComplete) {
-			final thing = target3D;
-			if (thing != null)
-				thing.remove();
-			else
-				target.remove();
-		}
+		if (removeTargetOnComplete)
+			removeTarget();
+	}
+
+	/** Takes what the tween moves out of its parent: its 3D thing, or its 2D target (a 3D tween's is
+	    an object that is nowhere). */
+	@:allow(bh.base.TweenGroup)
+	inline function removeTarget():Void {
+		final thing = target3D;
+		if (thing != null)
+			thing.remove();
+		else
+			target.remove();
 	}
 
 	/** Captures current property values as "from". Called when the tween starts running. */
@@ -435,6 +451,7 @@ class Tween {
 				seen3D = true;
 			else if (seen3D) {
 				cancelled = true;
+				left3D = true;
 				// (its angles, where only the list keeps them, go with it: it is read as it stands if it comes back)
 				Turns3D.forget(thing);
 				return true;
@@ -796,9 +813,10 @@ class TweenSequence {
 			if (!current.step(remainingDt))
 				return false;
 			if (current.cancelled) {
-				// its 3D thing left its scene: passed over as one cancelled, and with every step
-				// cancelled the sequence is
-				if (TweenManager.allCancelled(tweens)) {
+				// its 3D thing left its scene: passed over as one cancelled, and when every step's
+				// thing has left the sequence is cancelled (steps cancelled one by one by `cancel()`
+				// leave it to end as one that is done)
+				if (TweenManager.allLeft(tweens)) {
 					cancelled = true;
 					return true;
 				}
@@ -881,14 +899,16 @@ class TweenGroup {
 					// actually completes, otherwise the flag is silently dropped
 					// for tweens wrapped in a group.
 					if (tween.removeTargetOnComplete && !tween.cancelled)
-						tween.target.remove();
+						tween.removeTarget();
 				} else {
 					allDone = false;
 				}
 			}
 		}
-		// every tween's 3D thing left its scene: the group is cancelled, as by cancelAll3D
-		if (allDone && TweenManager.allCancelled(tweens))
+		// every tween's 3D thing left its scene: the group is cancelled, as by cancelAll3D. Tweens
+		// cancelled one by one by `cancel()` leave the group to end as one that is done, as a
+		// sequence's do
+		if (allDone && TweenManager.allLeft(tweens))
 			cancelled = true;
 		return allDone;
 	}
@@ -1240,6 +1260,15 @@ class TweenManager {
 		for (tween in tweens)
 			if (!tween.cancelled) return false;
 		return true;
+	}
+
+	/** Every tween ended because its 3D thing left its scene (and there is one). */
+	@:allow(bh.base.TweenSequence)
+	@:allow(bh.base.TweenGroup)
+	static function allLeft(tweens:Array<Tween>):Bool {
+		for (tween in tweens)
+			if (!tween.left3D) return false;
+		return tweens.length > 0;
 	}
 
 	static function isChildOf(obj:h2d.Object, root:h2d.Object):Bool {

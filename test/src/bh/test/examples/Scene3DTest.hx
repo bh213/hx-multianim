@@ -316,6 +316,8 @@ class Scene3DTest extends BuilderTestBase {
 		engine.backgroundColor = engineWas;
 	}
 
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
 	@Test
 	public function testALookLeavesTheLiveListWithItsScene():Void {
 		final builder = builderOf(SET);
@@ -360,6 +362,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.isTrue(bh.multianim.Live3D.isListed(again));
 		again.removeFrom(s3d);
 	}
+	#end
 
 	@Test
 	public function testAViewUnderSomethingHiddenIsNotDrawn():Void {
@@ -731,6 +734,22 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAnEyeLooksDownByADrag():Void {
+		// an eye is not held over the ground as an orbit is: a player's drag looks down as it looks up
+		final rig = builderOf("#fp camera() { rig: eye, height: 1 }").buildCamera3D("fp");
+		final cam = new h3d.Camera();
+		rig.tiltBy(-30);
+		rig.update(0.1, cam);
+		near(1 - 0.5, cam.target.z, "30 degrees down", 1e-3);
+		rig.tiltBy(-200);
+		rig.update(0.1, cam);
+		Assert.isTrue(cam.target.z < cam.pos.z - 0.9, "held short of straight down: " + cam.target.z);
+		rig.tiltBy(400);
+		rig.update(0.1, cam);
+		Assert.isTrue(cam.target.z > cam.pos.z + 0.9, "and short of straight up: " + cam.target.z);
+	}
+
+	@Test
 	public function testAShakeFadesOutAndAPlaceIsFoundOnTheScreen():Void {
 		final builder = builderOf(SET);
 		final rig = builder.buildCamera3D("shot");
@@ -876,6 +895,48 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("buildScene3D", errorOf(() -> builderOf(SET).buildWithParameters("menu", new Map())));
 	}
 
+	@Test
+	public function testWhatA3DLineIsGivenTwiceIsRefused():Void {
+		// as a material's, a trail's or a look's setting is: the later one does not quietly win
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' sounds { step: 'fx.a' step: 'fx.b' } }"), "an event of a sounds block");
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' sounds { step: 'fx.a' } sounds { step: 'fx.b' } }"), "an event of two sounds blocks");
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' animation walk: 'W', loop: yes, loop: no }"), "an animation's loop");
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' animation walk: 'W', speed: 1, speed: 2 }"), "an animation's speed");
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 attach h: model('b'), scale: 1, scale: 2 }"), "an attached model's scale");
+		Assert.stringContains("given twice", parseError("#a programmable3d() { model: 'a' point h: 0, 0, 0 attach h: sphere(1), color: #FF0000, color: #00FF00 }"), "an attached shape's colour");
+		Assert.stringContains("given twice", parseError("#a scene() { box(1, 1, 1): 0, 0, 0, turn: 10, turn: 20 }"), "a scene line's turn");
+		Assert.stringContains("given twice", parseError("#a scene() { box(1, 1, 1): 0, 0, 0, scale: 1, scale: 2 }"), "a scene line's scale");
+		Assert.stringContains("given twice", parseError("#a scene() { box(1, 1, 1): 0, 0, 0, color: #FF0000, color: #00FF00 }"), "a scene line's colour");
+	}
+
+	@Test
+	public function testAThingIsNotNamedAsAShapeOrAWordOfAPlaceIs():Void {
+		// where a thing is named (a scene's line, an attach line, model3d) these are read as a shape, a
+		// file or an import: a block so named could never be placed
+		for (word in ["box", "Sphere", "cylinder", "capsule", "plane", "model", "external"])
+			Assert.stringContains("cannot be named", parseError("#" + word + " programmable3d() { model: box(1, 1, 1) }"), word);
+		Assert.equals("", parseError("#boxes programmable3d() { model: box(1, 1, 1) }"), "a name that only begins as one is its own");
+		Assert.equals("", parseError("#box programmable() { bitmap(generated(color(4, 4, #FFFFFF))): 0, 0 }"), "and a 2D block is named as it likes");
+	}
+
+	@Test
+	public function testASceneLabelIsOneLinesUnlessOnlyOneOfThemHolds():Void {
+		final crate = "#crate programmable3d() { model: box(1, 1, 1) }\n";
+		Assert.stringContains("label \"a\"", parseError(crate + "#yard scene() { a: crate(): 0, 0, 0  a: crate(): 2, 0, 0 }"), "two lines that always hold");
+		Assert.stringContains("label \"a\"", parseError(crate + "#yard scene(n:bool=false) { a: crate(): 0, 0, 0  @(n => true) a: crate(): 2, 0, 0 }"),
+			"one that always holds and one that may");
+		Assert.stringContains("label \"a\"",
+			parseError(crate + "#yard scene(n:bool=false, m:bool=false) { @(n => true) a: crate(): 0, 0, 0  @(m => true) a: crate(): 2, 0, 0 }"),
+			"two conditions that can both hold");
+		Assert.equals("",
+			parseError(crate + "#yard scene(side:[left, right]=left) { @(side => left) a: crate(): 0, 0, 0  @(side => right) a: crate(): 2, 0, 0 }"),
+			"one parameter tested for two values: only one line holds");
+		Assert.equals("", parseError(crate + "#yard scene(far:bool=false) { @(far => true) a: crate(): 0, 0, 0  @else a: crate(): 2, 0, 0 }"),
+			"an @else of its line");
+		Assert.equals("", parseError(crate + "#yard scene() { a: crate(): 0, 0, 0  b: crate(): 2, 0, 0  crate(): 4, 0, 0  crate(): 6, 0, 0 }"),
+			"other labels, and lines with none");
+	}
+
 	// ---- things of an import ----
 
 	static inline final KIT = "
@@ -996,6 +1057,8 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("no parameter \"hat\" (", errorOf(() -> builderOf(hand("external(kit), sword(hat => 1)"), "bad", files).buildProgrammable3D("a")));
 	}
 
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
 	@Test
 	public function testAThingOfAnImportFollowsItsFile():Void {
 		// (names no other test's live things have)
@@ -1033,6 +1096,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.equals(0x00FF00, tone(sword));
 		scene.remove();
 	}
+	#end
 
 	// ---- parameters ----
 
@@ -1564,16 +1628,24 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAShapeIsSizedWhateverTheGamePutsOnItsModel():Void {
+		final block = builderOf(SIZED).buildProgrammable3D("block", ["w" => 3]);
+		final mesh:h3d.scene.Mesh = cast block.model.getChildAt(0);
+		// a marker of the game's, before the shape's own mesh
+		block.model.addChildAt(new h3d.scene.Object(), 0);
+		block.setParameter("w", 5);
+		near(5, mesh.primitive.getBounds().xSize, "the shape's mesh, wherever it is among the model's children");
+		block.remove();
+	}
+
+	@Test
 	public function testAShapesSizeThatIsNoneIsRefusedAndLeavesTheThing():Void {
 		final builder = builderOf(SIZED);
 		final block = builder.buildProgrammable3D("block");
 		final mesh:h3d.scene.Mesh = cast block.model.getChildAt(0);
 		for (bad in [0.0, -2.0, Math.POSITIVE_INFINITY, Math.NaN]) {
-			// What is no number at all is refused as a value before it is a size. A value goes through its
-			// text, and HashLink reads "inf" as a number on Windows and as none on Linux: either refusal.
-			final said = errorOf(() -> block.setParameter("w", bad));
-			final asValue = said.indexOf("expected float") >= 0, asSize = said.indexOf("is not a size") >= 0;
-			Assert.isTrue(Math.isFinite(bad) ? asSize : Math.isNaN(bad) ? asValue : asValue || asSize, bad + ": " + said);
+			// what is no number at all is refused as a value before it is a size, the same on every platform
+			Assert.stringContains(Math.isFinite(bad) ? "is not a size" : "not a number", errorOf(() -> block.setParameter("w", bad)), "" + bad);
 			near(1, mesh.primitive.getBounds().xSize, "as it was");
 			Assert.notEquals(bad, block.getParameter("w"));
 		}
@@ -1737,6 +1809,24 @@ class Scene3DTest extends BuilderTestBase {
 		hero.setParameter("look", "file");
 		Assert.isNull(body.texture, "the file's own again");
 		Assert.isTrue(last.isDisposed());
+	}
+
+	@Test
+	public function testAThingASceneLetsGoIsFreedThoughTheSceneWasNeverDrawn():Void {
+		// Heaps tells a thing nothing when it leaves a scene that was never drawn: the scene frees what
+		// its thing holds on the GPU itself when the thing's line holds no more.
+		final scene = builderOf(PAINTED + "
+			#camp scene(on:bool=true) {
+				@(on => true) a: hero(look => marked): 0, 0, 0
+			}
+		").buildScene3D("camp");
+		final hero = scene.programmable("a");
+		final texture = hero.model.getObjectByName("knightMesh").getMaterials()[0].texture;
+		Assert.notNull(texture, "sanity: drawn");
+		Assert.isFalse(texture.isDisposed());
+		scene.setParameter("on", false);
+		Assert.isNull(scene.programmable("a"), "sanity: the line holds no more");
+		Assert.isTrue(texture.isDisposed(), "the picture drawn for the thing is freed with it");
 	}
 
 	@Test
@@ -2180,6 +2270,42 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testPiecesHeldBackHaveNotEndedBeforeTheyBegin():Void {
+		final sparks = builderOf(SPARKS).buildParticles3D("sparks");
+		var ended = 0;
+		sparks.onEnd = () -> ended++;
+		// made for a burst the game lets out later
+		sparks.emitting = false;
+		sparks.advance(0.1);
+		Assert.equals(0, ended, "no piece was born: none has ended");
+		Assert.isFalse(sparks.finished);
+		sparks.emitting = true;
+		sparks.advance(0.001);
+		Assert.equals(10, sparks.alive, "the burst");
+		sparks.advance(1.1);
+		Assert.equals(0, sparks.alive);
+		Assert.equals(1, ended, "told when the burst is over");
+	}
+
+	@Test
+	public function testPiecesTurnAndGrowWithWhatTheyAreOn():Void {
+		// relative: yes (as given): the pieces move with what they are on, its turn and its size too
+		final ring = builderOf("#r particles3d { count: 1, emitSync: 1, speed: 0, maxLife: 100, fadeIn: 0, emit: ring(1) }").buildParticles3D("r");
+		ring.advance(0.001);
+		final piece = pieces(ring)[0];
+		final x0 = piece.x, y0 = piece.y;
+		Assert.isTrue(Math.abs(x0) + Math.abs(y0) > 0.5, "sanity: born on the ring, off its middle");
+		ring.setRotation(0, 0, Math.PI / 2);
+		ring.advance(1e-6);
+		near(-y0, piece.x, "a quarter turn round z with what it is on", 1e-3);
+		near(x0, piece.y, null, 1e-3);
+		ring.setScale(2);
+		ring.advance(1e-6);
+		near(-2 * y0, piece.x, "and twice as far from its middle when it is twice the size", 1e-3);
+		near(2 * x0, piece.y, null, 1e-3);
+	}
+
+	@Test
 	public function testAPieceFadesToAColourThatIsNotThere():Void {
 		final builder = builderOf("
 			#fade particles3d { count: 4, loop: no, maxLife: 1, speed: 0, emit: cone(0), emitSync: 1, fadeIn: 0, fadeOut: 1, colorStops: 0.0 #FFFFFF, 1.0 transparent }
@@ -2501,6 +2627,66 @@ class Scene3DTest extends BuilderTestBase {
 	}
 
 	@Test
+	public function testAReloadRefusedLeavesAPointWithWhatWasOnIt():Void {
+		final crate = builderOf(LIVE_A, LIVE).buildProgrammable3D("crate");
+		final side = crate.point("side");
+		final marker = new h3d.scene.Object(side);
+		// the file no longer writes the point, and a line of it is refused once its points are read
+		final wrong = builderOf("#crate programmable3d() { model: box(1, 1, 1) point top: 0, 0, 1 point extra: 0, 1, 0 scale: 0 }", LIVE);
+		Assert.stringContains("is not a size", errorOf(() -> crate.reloadFrom(wrong)));
+		Assert.isTrue(crate.hasPoint("side") && side == crate.point("side"), "the point it had, not another of its name");
+		Assert.isTrue(marker.parent == side && side.parent == crate, "with what the game put on it");
+		Assert.isFalse(crate.hasPoint("extra"), "and no point of the file that was refused");
+	}
+
+	@Test
+	public function testAThingDisposedFreesWhatIsDrawnForWhatItHolds():Void {
+		// never in a scene, as one built to be measured: what is attached to it is not told it has left one
+		final builder = builderOf(PAINTED + "
+			#squad programmable3d() { model: box(1, 1, 1) point hand: 0, 0, 1 attach hand: hero(look => marked) }
+		");
+		final apart = builder.buildProgrammable3D("squad");
+		final held = Std.downcast(apart.attachments("hand")[0], Programmable3D);
+		final picture = held.model.getObjectByName("knightMesh").getMaterials()[0].texture;
+		Assert.isTrue(picture != null && !picture.isDisposed(), "sanity: drawn for the thing in its hand");
+		apart.dispose();
+		Assert.isTrue(picture.isDisposed(), "freed with the thing that holds it");
+	}
+
+	@Test
+	public function testATrailRunningOutOfAThingWithASizeKeepsItsTurnAlone():Void {
+		final builder = builderOf("
+			#torch programmable3d(swing:bool=false) {
+				model: box(1, 1, 1)
+				point top: 0, 0, 1
+				@(swing => true) trail top: duration: 0.4, width: 0.3
+			}
+		");
+		final scene = drawnScene();
+		final torch = builder.buildProgrammable3D("torch");
+		scene.addChild(torch);
+		torch.setScale(2);
+		torch.setRotation(0, 0, Math.PI / 2);
+		torch.setParameter("swing", true);
+		final trail = torch.point("top").findAll(t -> Std.downcast(t, h3d.scene.Trail))[0];
+		for (i in 0...3) {
+			torch.x += 1;
+			scene.syncOnly(0.05);
+		}
+		torch.setParameter("swing", false);
+		final hold = trail.parent;
+		Assert.isFalse(hold == torch.point("top"), "sanity: left to run out");
+		final q = hold.getRotationQuat();
+		near(1, Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w), "what holds it is turned, and not sized or skewed by the thing's size", 1e-3);
+		final m = hold.getAbsPos();
+		near(0, m._11, "a quarter turn round z, as its point was", 1e-3);
+		near(1, m._12, null, 1e-3);
+		torch.remove();
+	}
+
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
+	@Test
 	public function testASceneIsReadAgainInPlace():Void {
 		final a = builderOf(LIVE_A, LIVE);
 		final b = builderOf(LIVE_B, LIVE);
@@ -2535,7 +2721,10 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.isFalse(bh.multianim.Live3D.isListed(scene), "taken out, no longer listed");
 		Assert.isFalse(bh.multianim.Live3D.isListed(scene.programmable("one")));
 	}
+	#end
 
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
 	@Test
 	public function testWhatAGameBuiltIsReadAgainInPlace():Void {
 		final a = builderOf(LIVE_A, LIVE);
@@ -2602,7 +2791,10 @@ class Scene3DTest extends BuilderTestBase {
 		@:privateAccess rig.updatedAt = hxd.Timer.frameCount - bh.multianim.Live3D.CAMERA_FRAMES - 1;
 		bh.multianim.Live3D.builderReplaced("another.manim", b);
 	}
+	#end
 
+	#if MULTIANIM_DEV
+	// the list of what is in use is a dev build's, as the hot reload is
 	@Test
 	public function testAViewsSceneIsReadAgainInPlace():Void {
 		final builder = builderOf(SET);
@@ -2625,6 +2817,7 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.isFalse(bh.multianim.Live3D.isListed(scene));
 		view.dispose();
 	}
+	#end
 
 	@Test
 	public function testWhatParticlesHaveWhenNothingIsWritten():Void {
@@ -3009,6 +3202,40 @@ class Scene3DTest extends BuilderTestBase {
 		view.setParameter("which", "cube");
 		Assert.notNull(screen.getInteractive("v.cube"));
 		view.dispose();
+	}
+
+	@Test
+	public function testAViewDisposedHearsItsThingsNoMore():Void {
+		final builder = builderOf(PICK);
+		final screen = new bh.test.UITestHarness.UITestScreen();
+		final view = new bh.ui.View3D(200, 100, screen.getSceneRoot());
+		screen.addInteractives(view, "v");
+		// a thing of the game's own, which goes on when the view is gone
+		final ball = builder.buildProgrammable3D("ball");
+		view.add(ball);
+		Assert.notNull(screen.getInteractive("v.ball"), "sanity: the view's thing is the screen's");
+		var told = 0;
+		view.addRebuildListener(() -> told++);
+		view.dispose();
+		ball.setParameter("extra", true);
+		Assert.equals(0, told, "a view that is gone tells no one of a thing it showed");
+		Assert.isNull(screen.getInteractive("v.dot"), "and gives its screen nothing more");
+		Assert.equals(0, @:privateAccess ball.rebuildListeners.length, "nothing of the view is left on the thing");
+	}
+
+	@Test
+	public function testALookRefusedByASceneGoesOnForTheOthers():Void {
+		final look = builderOf(SET).buildLook3D("dusk");
+		final lit = new h3d.scene.Scene();
+		look.applyTo(lit);
+		// a scene lit another way than by Heaps' forward lights: a look is not for it
+		final other = new h3d.scene.Scene();
+		other.lightSystem = new h3d.scene.LightSystem();
+		Assert.stringContains("forward lights", errorOf(() -> look.applyTo(other)));
+		Assert.equals(0, other.numChildren, "nothing of the look is left in the scene that refused it");
+		Assert.equals("", errorOf(() -> look.setParameter("time", "night")), "and the look goes on for the scene it lights");
+		Assert.equals("128,160,256", rgb(look.sunOf(lit).color), "by its parameters");
+		look.removeFrom(lit);
 	}
 
 	static inline final NESTED = "
