@@ -2308,10 +2308,7 @@ class NodeFlowPropertiesTools {
 	}
 }
 
-/** The values written in a text's, a particles block's or a repeat iterator's payload, handed to
- *  `value` (a tile source to `tile`, an array iterator's array name to `name`): what a param-ref
- *  collector reads of them. One walk for the builder's `collectNodeParamRefs` and codegen's
- *  `collectArmParamRefs`, which each read the values with their own collector. */
+/** The values in text, particle and repeat payloads visited by ParamRefs. */
 class NodeValueTools {
 	public static function textValues(t:TextDef, value:(ReferenceableValue) -> Void, tile:(TileSource) -> Void):Void {
 		value(t.fontName);

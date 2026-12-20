@@ -826,6 +826,39 @@ class CodegenParityReviewTest extends BuilderTestBase {
 		checkArmFollows((k, v) -> inst.setParameter(k, v), cast inst, "codegen");
 	}
 
+	@Test
+	public function testNestedArmDependencies():Void {
+		final result = BuilderTestBase.buildFromFile(FIXTURE, "cpArmDependencies", null, Incremental);
+		final inst:Dynamic = createMp().cpArmDependencies.create();
+		function set(key:String, value:Dynamic) {
+			result.setParameter(key, value);
+			inst.setParameter(key, value);
+		}
+		function check(expectedWidths:String, expectedXs:String) {
+			for (root in [result.object, (cast inst:h2d.Object)]) {
+				Assert.equals(expectedWidths, widths(root));
+				Assert.equals(expectedXs, bitmapXs(root));
+			}
+		}
+
+		check("10,11", "1,13");
+		final built = firstOf(result.object, h2d.Bitmap);
+		final generated = firstOf(cast inst, h2d.Bitmap);
+		set("other", 9);
+		Assert.equals(built, firstOf(result.object, h2d.Bitmap), "inactive arm must leave the active objects intact");
+		Assert.equals(generated, firstOf(cast inst, h2d.Bitmap));
+		set("base", 4);
+		check("8,9", "1,13");
+		set("dx", 5);
+		check("8,9", "5,17");
+		set("limit", 2);
+		check("3", "0");
+		set("score", 1);
+		check("8,9", "5,17");
+		set("mode", "off");
+		check("9", "0");
+	}
+
 	// ==================== A hidden arm is built on its first show ====================
 
 	function checkLazyArm(setParameter:(String, Dynamic) -> Void, root:h2d.Object, label:String):Void {
@@ -1002,7 +1035,7 @@ class CodegenParityReviewTest extends BuilderTestBase {
 				default:
 			}
 		final refs:Array<String> = [];
-		@:privateAccess bh.multianim.MultiAnimBuilder.collectSubtreeParamRefs(arm.children, refs);
+		bh.multianim.ParamRefs.raw.subtree(arm.children, refs);
 		for (p in ["pc", "pd", "ps", "ptw", "pwx", "phw", "setw", "rx", "ry", "ai", "tmw", "n", "lim"])
 			Assert.isTrue(refs.indexOf(p) >= 0, 'the arm\'s change is matched against $$$p');
 	}

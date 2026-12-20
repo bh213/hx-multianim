@@ -96,7 +96,7 @@ class ProgrammableCodeGen {
 	static var namedElements:Map<String, Array<String>> = [];
 	// Each `ext` or stateanim named in the programmable to the params that decide what is read of it
 	// (collectExtFeeds, from the parse before anything is generated): what reads it ($hero.out(…), $hero.point(…),
-	// $player.extraPoint(…)) is updated on them (collectParamRefsImpl), after the element's own updates
+	// $player.extraPoint(…)) is updated on them (dependencies.expression), after the element's own updates
 	static var extFeeds:Map<String, Array<String>> = new Map();
 	// Each `ext` named in the programmable to its point's handle type (null: Dynamic), for getExt and the typed
 	// getter: every one, also those the builder builds at run time (a @switch arm's, a runtime repeat's)
@@ -3428,7 +3428,7 @@ class ProgrammableCodeGen {
 		final armRefsList:Array<Array<String>> = [];
 		for (arm in arms) {
 			final r:Array<String> = [];
-			collectArmParamRefs(arm.children, r);
+			dependencies.subtree(arm.children, r);
 			armRefsList.push(r);
 		}
 		final armParamRefs:Array<String> = [paramName];
@@ -3439,7 +3439,7 @@ class ProgrammableCodeGen {
 		// gate rebuilds when the matched arm flips) — builder parity
 		for (arm in arms)
 			if (arm.pattern != null)
-				collectConditionValueRefs(arm.pattern, armParamRefs);
+				dependencies.condition(arm.pattern, armParamRefs);
 		// Per-arm relevance: switch on the (new) active arm index, set _relevant if the changed
 		// param is in that arm's own refs.
 		final relevanceCases:Array<haxe.macro.Expr.Case> = [];
@@ -3745,7 +3745,7 @@ class ProgrammableCodeGen {
 			final condRefs:Array<String> = [];
 			if (node.children != null)
 				for (child in node.children)
-					collectSubtreeConditionalRefs(child, condRefs);
+					dependencies.conditions(child, condRefs);
 			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 			rebuildRepeatChildren(node, varName, containerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
 		}
@@ -3830,44 +3830,10 @@ class ProgrammableCodeGen {
 			final condRefs:Array<String> = [];
 			if (node.children != null)
 				for (child in node.children)
-					collectSubtreeConditionalRefs(child, condRefs);
+					dependencies.conditions(child, condRefs);
 			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 			rebuildRepeatChildren(node, varName, markerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos, true);
 		}
-	}
-
-	/** Collect conditional-gate param refs (gate keys + condition-value refs, e.g.
-	 *  $level in range bounds) from a runtime-rebuilt repeat body. Mirrors the
-	 *  builder's collectChildConditionalParamRefs: a gate flip must rebuild the
-	 *  repeat even when the iterator scalars are unchanged. */
-	static function collectSubtreeConditionalRefs(node:Node, refs:Array<String>):Void {
-		inline function addAll(cRefs:Array<String>) {
-			for (r in cRefs)
-				if (paramDefs.exists(r) && !loopVarSubstitutions.exists(r) && !refs.contains(r))
-					refs.push(r);
-		}
-		switch (node.conditionals) {
-			case Conditional(values, _):
-				final cRefs:Array<String> = [];
-				for (paramName => condValue in values) {
-					if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-					collectConditionalValueParamRefs(condValue, cRefs);
-				}
-				addAll(cRefs);
-			case ConditionalElse(values):
-				if (values != null) {
-					final cRefs:Array<String> = [];
-					for (paramName => condValue in values) {
-						if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-						collectConditionalValueParamRefs(condValue, cRefs);
-					}
-					addAll(cRefs);
-				}
-			case ConditionalDefault | NoConditional:
-		}
-		if (node.children != null)
-			for (child in node.children)
-				collectSubtreeConditionalRefs(child, refs);
 	}
 
 	/** Unroll repeat children: generate N copies with loop var substituted to literal values */
@@ -3895,11 +3861,8 @@ class ProgrammableCodeGen {
 	 *  rebuild refs). */
 	static function repeatBodyForcedRefs(children:Null<Array<Node>>, exclude:Array<String>):Array<String> {
 		final refs:Array<String> = [];
-		if (children != null) {
-			for (child in children)
-				collectSubtreeConditionalRefs(child, refs);
-			collectArmParamRefs(children, refs);
-		}
+		if (children != null)
+			dependencies.subtree(children, refs);
 		return [for (r in refs) if (!exclude.contains(r)) r];
 	}
 
@@ -4557,7 +4520,7 @@ class ProgrammableCodeGen {
 		// the builder (which tracks them); built only once when nothing it uses is a param
 		function emitFrameRepeat(fetchTiles:Expr, iteratorRefs:Array<String>, ?fetchNames:Expr):Void {
 			final refs:Array<String> = [];
-			collectArmParamRefs(node.children, refs);
+			dependencies.subtree(node.children, refs);
 			for (r in iteratorRefs)
 				if (paramDefs != null && paramDefs.exists(r) && refs.indexOf(r) < 0) refs.push(r);
 			final rebuildMethodName = "_rebuildFrameRepeat_" + containerName;
@@ -4640,7 +4603,7 @@ class ProgrammableCodeGen {
 				final condRefs:Array<String> = [];
 				if (node.children != null)
 					for (child in node.children)
-						collectSubtreeConditionalRefs(child, condRefs);
+						dependencies.conditions(child, condRefs);
 				final forcedRefs = repeatBodyForcedRefs(node.children, [arrayName]);
 				if (node.children != null) {
 					final rebuildTriggeredRefs = [arrayName].concat(forcedRefs);
@@ -5392,7 +5355,7 @@ class ProgrammableCodeGen {
 				final cRefs:Array<String> = [];
 				for (paramName => condValue in values) {
 					if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-					collectConditionalValueParamRefs(condValue, cRefs);
+					dependencies.condition(condValue, cRefs);
 				}
 				filterAndRecord(cRefs, "param-dep repeat: conditional gate");
 			case ConditionalElse(values):
@@ -5400,7 +5363,7 @@ class ProgrammableCodeGen {
 					final cRefs:Array<String> = [];
 					for (paramName => condValue in values) {
 						if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-						collectConditionalValueParamRefs(condValue, cRefs);
+						dependencies.condition(condValue, cRefs);
 					}
 					filterAndRecord(cRefs, "param-dep repeat: conditional gate");
 				}
@@ -5409,7 +5372,7 @@ class ProgrammableCodeGen {
 		// Per-node pos + extended-form refs: body-only props have no rebuild trigger.
 		if (node.pos != null) {
 			final posRefs:Array<String> = [];
-			collectCoordinateParamRefs(node.pos, posRefs);
+			dependencies.coordinates(node.pos, posRefs);
 			filterAndRecord(posRefs, "param-dep repeat: child position");
 		}
 		if (node.scale != null) filterAndRecord(collectParamRefs(node.scale), "param-dep repeat: child scale");
@@ -5426,12 +5389,12 @@ class ProgrammableCodeGen {
 
 	/** After recordUntrackedParamsInSubtree, which names the slot for the kinds it knows: every other
 	 *  param the body of a runtime-rebuilt repeat uses (a text, a tile, a size, a graphics value…;
-	 *  collectArmParamRefs reads every kind) is frozen as well, the body built again only when a
+	 *  dependencies.subtree reads every kind) is frozen as well, the body built again only when a
 	 *  param in `rebuildRefs` changes. Mirrors MultiAnimBuilder.markUntrackedBodyParams. */
 	static function recordUntrackedBodyParams(children:Array<Node>, rebuildRefs:Array<String>):Void {
 		if (children == null) return;
 		final refs:Array<String> = [];
-		collectArmParamRefs(children, refs);
+		dependencies.subtree(children, refs);
 		final kept = [for (r in refs) if (rebuildRefs.indexOf(r) < 0 && !untrackedParamRefs.exists(r)) r];
 		if (kept.length > 0)
 			recordUntrackedParams(kept, "param-dep repeat: a value in its body");
@@ -5565,7 +5528,7 @@ class ProgrammableCodeGen {
 						final condRefs:Array<String> = [];
 						if (node.children != null)
 							for (child in node.children)
-								collectSubtreeConditionalRefs(child, condRefs);
+								dependencies.conditions(child, condRefs);
 						final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
 						rebuildRepeatChildren(node, varName, containerField, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
 					}
@@ -5735,7 +5698,7 @@ class ProgrammableCodeGen {
 			if (!triggerRefs2D.contains(r)) triggerRefs2D.push(r);
 		final condRefs2D:Array<String> = [];
 		for (child in node.children)
-			collectSubtreeConditionalRefs(child, condRefs2D);
+			dependencies.conditions(child, condRefs2D);
 		final forcedRefs2D = repeatBodyForcedRefs(node.children, triggerRefs2D);
 		for (av in [arrayValueX, arrayValueY])
 			if (av != null && !forcedRefs2D.contains(av.arrayName)) forcedRefs2D.push(av.arrayName);
@@ -6287,7 +6250,7 @@ class ProgrammableCodeGen {
 		out.push(macro final _sent:Null<Map<String, Dynamic>> = $p{["this", sentField]});
 		for (key => val in parameters) {
 			final refs:Array<String> = [];
-			collectParamRefsImpl(val, refs);
+			dependencies.expression(val, refs);
 			if (refs.length == 0) continue;
 			final valExpr = valueOf(key, val);
 			out.push(macro {
@@ -6337,11 +6300,11 @@ class ProgrammableCodeGen {
 		final resultField = "_comp_" + identPart(programmableRef);
 
 		// Collect forwarded param refs first so we know whether to allocate a per-site result field.
-		// A forwarded @final follows the params it uses (collectParamRefsImpl expands it).
+		// A forwarded @final follows the params it uses (dependencies.expression expands it).
 		final forwardedParamRefs:Array<String> = [];
 		if (parameters != null) {
 			for (_ => val in parameters) {
-				collectParamRefsImpl(val, forwardedParamRefs);
+				dependencies.expression(val, forwardedParamRefs);
 			}
 		}
 		final hasForwardedRefs = forwardedParamRefs.length > 0;
@@ -6567,7 +6530,7 @@ class ProgrammableCodeGen {
 		if (parameters != null) {
 			final forwardedParamRefs:Array<String> = [];
 			for (_ => val in parameters) {
-				collectParamRefsImpl(val, forwardedParamRefs);
+				dependencies.expression(val, forwardedParamRefs);
 			}
 			if (forwardedParamRefs.length > 0) {
 				// When forwarded params change, update the child's parameters via its incremental context
@@ -6653,9 +6616,9 @@ class ProgrammableCodeGen {
 		// Collect all param refs from element positions + element bodies.
 		final allRefs:Array<String> = [];
 		for (item in elements) {
-			collectCoordinateParamRefs(item.pos, allRefs);
-			collectGraphicsElementParamRefs(item.element, allRefs);
-			collectGraphicsEdgeParamRefs(item.edge, allRefs);
+			dependencies.coordinates(item.pos, allRefs);
+			dependencies.graphicsElement(item.element, allRefs);
+			dependencies.graphicsEdge(item.edge, allRefs);
 		}
 
 		final createExprs:Array<Expr> = [macro $fieldRef = new bh.multianim.KeepGraphics()];
@@ -7020,18 +6983,6 @@ class ProgrammableCodeGen {
 			final _spec = $specExpr;
 			$drawExpr;
 		};
-	}
-
-	/** The params a shape's `edge:` uses (none for a plain edge). **/
-	static function collectGraphicsEdgeParamRefs(edge:Null<GraphicsEdge>, refs:Array<String>):Void {
-		if (edge == null)
-			return;
-		for (style in [edge.rough, edge.fringe])
-			if (style != null) {
-				collectParamRefsImpl(style.size, refs);
-				collectParamRefsImpl(style.step, refs);
-				collectParamRefsImpl(style.seed, refs);
-			}
 	}
 
 	// ==================== Pixels ====================
@@ -8092,7 +8043,7 @@ class ProgrammableCodeGen {
 
 			// Collect all param refs across every shape for exprUpdate dependencies.
 			final allRefs:Array<String> = [];
-			collectPixelShapesParamRefs(shapes, allRefs);
+			dependencies.pixels(shapes, allRefs);
 
 			final extraFieldsLocal:Array<Field> = [
 				makeMethod(redrawName, redrawBody, [], macro :Void, [APrivate], pos),
@@ -8282,7 +8233,7 @@ class ProgrammableCodeGen {
 	static function collectExtFeeds(nodes:Array<Node>, around:Array<String>):Void {
 		final here = around.copy();
 		for (node in nodes)
-			collectSubtreeConditionalRefs(node, here);
+			dependencies.conditions(node, here);
 		for (node in nodes)
 			switch node.type {
 				case EXTENSION(_, _, _) | STATEANIM(_, _, _, _) | STATEANIM_CONSTRUCT(_, _, _):
@@ -8297,7 +8248,7 @@ class ProgrammableCodeGen {
 					for (r in here)
 						if (!feeds.contains(r)) feeds.push(r);
 					// its own values and its place: what reads a point of it follows it where it stands
-					collectArmParamRefs([node], feeds);
+					dependencies.subtree([node], feeds);
 					switch node.type {
 						case EXTENSION(pointName, _, _):
 							final info = bh.multianim.ExtCatalog.find(pointName);
@@ -8313,15 +8264,15 @@ class ProgrammableCodeGen {
 					if (paramDefs.exists(paramName) && !unit.contains(paramName)) unit.push(paramName);
 					for (arm in arms) {
 						if (arm.pattern != null)
-							collectConditionValueRefs(arm.pattern, unit);
-						collectArmParamRefs(arm.children, unit);
+							dependencies.condition(arm.pattern, unit);
+						dependencies.subtree(arm.children, unit);
 					}
 					for (arm in arms)
 						collectExtFeeds(arm.children, unit);
 				case REPEAT(_, _) | REPEAT2D(_, _, _, _):
 					if (node.children != null) {
 						final unit = here.copy();
-						collectArmParamRefs([node], unit);
+						dependencies.subtree([node], unit);
 						collectExtFeeds(node.children, unit);
 					}
 				default:
@@ -9172,7 +9123,7 @@ class ProgrammableCodeGen {
 			inline function resaveOn(parentValue:Null<ReferenceableValue>, saveExpr:Expr):Void {
 				if (parentValue == null) return;
 				final refs:Array<String> = [];
-				collectParamRefsImpl(parentValue, refs);
+				dependencies.expression(parentValue, refs);
 				if (refs.length > 0)
 					expressionUpdates.push({fieldName: parentField, updateExpr: macro { $saveExpr; this._applyDirty = true; }, paramRefs: refs});
 			}
@@ -9184,7 +9135,7 @@ class ProgrammableCodeGen {
 			if (node.rotation != null) resaveOn(parentNode.rotation, macro $p{["this", "_applyOrigRotation_" + applyIdx]} = $parentRef.rotation);
 			if (node.filter != null) {
 				final filterRefs:Array<String> = [];
-				if (parentNode.filter != null) collectFilterParamRefsImpl(parentNode.filter, filterRefs);
+				if (parentNode.filter != null) dependencies.filter(parentNode.filter, filterRefs);
 				if (filterRefs.length > 0)
 					expressionUpdates.push({fieldName: parentField,
 						updateExpr: macro { $p{["this", "_applyOrigFilter_" + applyIdx]} = $parentRef.filter; this._applyDirty = true; }, paramRefs: filterRefs});
@@ -9205,12 +9156,12 @@ class ProgrammableCodeGen {
 		// Params the apply's own values use: a change re-applies it (the others reconcile only
 		// when an apply's condition flips or the parent's own value changed)
 		final valueRefs:Array<String> = [];
-		if (node.alpha != null) collectParamRefsImpl(node.alpha, valueRefs);
-		if (node.scale != null) collectParamRefsImpl(node.scale, valueRefs);
-		if (node.scaleY != null) collectParamRefsImpl(node.scaleY, valueRefs);
-		if (node.rotation != null) collectParamRefsImpl(node.rotation, valueRefs);
-		if (node.tint != null) collectParamRefsImpl(node.tint, valueRefs);
-		if (node.filter != null) collectFilterParamRefsImpl(node.filter, valueRefs);
+		if (node.alpha != null) dependencies.expression(node.alpha, valueRefs);
+		if (node.scale != null) dependencies.expression(node.scale, valueRefs);
+		if (node.scaleY != null) dependencies.expression(node.scaleY, valueRefs);
+		if (node.rotation != null) dependencies.expression(node.rotation, valueRefs);
+		if (node.tint != null) dependencies.expression(node.tint, valueRefs);
+		if (node.filter != null) dependencies.filter(node.filter, valueRefs);
 		if (node.pos != null) for (r in collectPositionParamRefs(node.pos)) if (!valueRefs.contains(r)) valueRefs.push(r);
 
 		// Generate visibility condition
@@ -10112,22 +10063,7 @@ class ProgrammableCodeGen {
 	static function addConditionRefs(values:Map<String, ConditionalValues>, refs:Array<String>):Void {
 		for (key => cv in values) {
 			if (!refs.contains(key)) refs.push(key);
-			collectConditionValueRefs(cv, refs);
-		}
-	}
-
-	static function collectConditionValueRefs(cv:ConditionalValues, refs:Array<String>):Void {
-		switch (cv) {
-			case CoRange(from, to, _, _):
-				if (from != null) collectParamRefsImpl(from, refs);
-				if (to != null) collectParamRefsImpl(to, refs);
-			case CoNot(inner):
-				collectConditionValueRefs(inner, refs);
-			case CoAnyOf(inner):
-				for (v in inner) collectConditionValueRefs(v, refs);
-			case CoTrue(expr):
-				collectParamRefsImpl(expr, refs);
-			default:
+			dependencies.condition(cv, refs);
 		}
 	}
 
@@ -10794,163 +10730,29 @@ class ProgrammableCodeGen {
 
 	static function collectParamRefs(rv:ReferenceableValue):Array<String> {
 		final refs:Array<String> = [];
-		collectParamRefsImpl(rv, refs);
+		dependencies.expression(rv, refs);
 		return refs;
 	}
 
-	static function collectParamRefsImpl(rv:ReferenceableValue, refs:Array<String>):Void {
-		if (rv == null)
-			return;
+	// Resolve against the current programmable and loop scope, including transitive @finals.
+	static final dependencies:ParamRefs = new ParamRefs(addReference, addExtFeeds, addParamName, true);
 
-		switch (rv) {
-			case RVReference(ref):
-				if (finalVarExprs.exists(ref))
-					collectParamRefsImpl(finalVarExprs.get(ref), refs)
-				else if (paramDefs.exists(ref) && !loopVarSubstitutions.exists(ref) && !refs.contains(ref))
-					refs.push(ref);
-			case EBinop(_op, e1, e2):
-				collectParamRefsImpl(e1, refs);
-				collectParamRefsImpl(e2, refs);
-			case EUnaryOp(_op, e):
-				collectParamRefsImpl(e, refs);
-			case RVParenthesis(e):
-				collectParamRefsImpl(e, refs);
-			case RVTernary(cond, ifTrue, ifFalse):
-				collectParamRefsImpl(cond, refs);
-				collectParamRefsImpl(ifTrue, refs);
-				collectParamRefsImpl(ifFalse, refs);
-			case RVCallbacks(name, defaultValue):
-				collectParamRefsImpl(name, refs);
-				collectParamRefsImpl(defaultValue, refs);
-			case RVCallbacksWithIndex(name, index, defaultValue):
-				collectParamRefsImpl(name, refs);
-				collectParamRefsImpl(index, refs);
-				collectParamRefsImpl(defaultValue, refs);
-			case RVMethodCall(ref, method, args):
-				// $hero.out(…) / $hero.point(…) / $player.extraPoint(…): the params that decide what is read of the element
-				if (method == "out" || method == "point" || method == "extraPoint")
-					addExtFeeds(ref, refs);
-				for (a in args) collectParamRefsImpl(a, refs);
-			case RVChainedMethodCall(base, _, args):
-				collectParamRefsImpl(base, refs);
-				for (a in args) collectParamRefsImpl(a, refs);
-			// Mirrors the builder's collectParamRefs (BLD-2): without these arms
-			// palette/array lookups collect no refs and setParameter never re-fires them.
-			case RVElementOfArray(arrayRef, index):
-				if (finalVarExprs.exists(arrayRef))
-					collectParamRefsImpl(finalVarExprs.get(arrayRef), refs)
-				else if (paramDefs.exists(arrayRef) && !loopVarSubstitutions.exists(arrayRef) && !refs.contains(arrayRef))
-					refs.push(arrayRef);
-				collectParamRefsImpl(index, refs);
-			case RVColor(_, _, index):
-				collectParamRefsImpl(index, refs);
-			case RVColorXY(_, _, x, y):
-				collectParamRefsImpl(x, refs);
-				collectParamRefsImpl(y, refs);
-			case RVArray(refArr):
-				for (e in refArr) collectParamRefsImpl(e, refs);
-			default:
-		}
+	static function addReference(name:String, refs:Array<String>):Void {
+		if (finalVarExprs.exists(name))
+			dependencies.expression(finalVarExprs.get(name), refs);
+		else
+			addParamName(name, refs);
+	}
+
+	static function addParamName(name:String, refs:Array<String>):Void {
+		if (paramDefs != null && paramDefs.exists(name) && !loopVarSubstitutions.exists(name) && !refs.contains(name))
+			refs.push(name);
 	}
 
 	static function collectTileSourceParamRefs(ts:TileSource):Array<String> {
 		final refs:Array<String> = [];
-		switch (ts) {
-			case TSFile(filename): collectParamRefsImpl(filename, refs);
-			case TSSheet(sheet, name): collectParamRefsImpl(sheet, refs); collectParamRefsImpl(name, refs);
-			case TSSheetWithIndex(sheet, name, index): collectParamRefsImpl(sheet, refs); collectParamRefsImpl(name, refs); collectParamRefsImpl(index, refs);
-			case TSGenerated(type):
-				switch (type) {
-					case SolidColor(w, h, color): collectParamRefsImpl(w, refs); collectParamRefsImpl(h, refs); collectParamRefsImpl(color, refs);
-					case Cross(w, h, color, thickness):
-						collectParamRefsImpl(w, refs); collectParamRefsImpl(h, refs);
-						collectParamRefsImpl(color, refs); collectParamRefsImpl(thickness, refs);
-					case SolidColorWithText(w, h, color, text, textColor, font):
-						collectParamRefsImpl(w, refs); collectParamRefsImpl(h, refs); collectParamRefsImpl(color, refs);
-						collectParamRefsImpl(text, refs); collectParamRefsImpl(textColor, refs); collectParamRefsImpl(font, refs);
-					case ShaderGround(_, w, h, args):
-						collectParamRefsImpl(w, refs); collectParamRefsImpl(h, refs);
-						for (a in args) collectParamRefsImpl(a.value, refs);
-					case AutotileRef(autotileName, index):
-						collectParamRefsImpl(autotileName, refs); collectParamRefsImpl(index, refs);
-					case AutotileRegionSheet(autotileName, scale, font, fontColor):
-						collectParamRefsImpl(autotileName, refs); collectParamRefsImpl(scale, refs);
-						collectParamRefsImpl(font, refs); collectParamRefsImpl(fontColor, refs);
-				}
-			case TSReference(ref):
-				if (paramDefs != null && paramDefs.exists(ref) && !loopVarSubstitutions.exists(ref) && !refs.contains(ref))
-					refs.push(ref);
-			case TSPivot(_, _, inner):
-				final innerRefs = collectTileSourceParamRefs(inner);
-				for (r in innerRefs) if (!refs.contains(r)) refs.push(r);
-			default:
-		}
+		dependencies.tileSource(ts, refs);
 		return refs;
-	}
-
-	static function collectCoordinateParamRefs(coord:Coordinates, refs:Array<String>):Void {
-		if (coord == null) return;
-		switch coord {
-			case ZERO:
-			case OFFSET(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case LAYOUT(_, index): if (index != null) collectParamRefsImpl(index, refs);
-			case SELECTED_GRID_POSITION(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case SELECTED_HEX_CUBE(q, r, s): collectParamRefsImpl(q, refs); collectParamRefsImpl(r, refs); collectParamRefsImpl(s, refs);
-			case SELECTED_HEX_OFFSET(col, row, _): collectParamRefsImpl(col, refs); collectParamRefsImpl(row, refs);
-			case SELECTED_HEX_DOUBLED(col, row): collectParamRefsImpl(col, refs); collectParamRefsImpl(row, refs);
-			case SELECTED_HEX_PIXEL(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case SELECTED_HEX_CORNER(count, factor): collectParamRefsImpl(count, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_EDGE(dir, factor): collectParamRefsImpl(dir, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_CELL_CORNER(cell, cornerIndex, factor):
-				collectCoordinateParamRefs(cell, refs); collectParamRefsImpl(cornerIndex, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_CELL_EDGE(cell, direction, factor):
-				collectCoordinateParamRefs(cell, refs); collectParamRefsImpl(direction, refs); collectParamRefsImpl(factor, refs);
-			case NAMED_COORD(_, c): collectCoordinateParamRefs(c, refs);
-			case WITH_OFFSET(base, offX, offY):
-				collectCoordinateParamRefs(base, refs); collectParamRefsImpl(offX, refs); collectParamRefsImpl(offY, refs);
-			case EXTRA_POINT_REF(elementName, _, fallback):
-				addExtFeeds(elementName, refs);
-				if (fallback != null) collectCoordinateParamRefs(fallback, refs);
-			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
-				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
-				if (fallback != null) collectCoordinateParamRefs(fallback, refs);
-			case EXT_POINT(elementName, _):
-				addExtFeeds(elementName, refs);
-		}
-	}
-
-	static function collectGraphicsStyleParamRefs(style:GraphicsStyle, refs:Array<String>):Void {
-		switch style {
-			case GSLineWidth(lw): collectParamRefsImpl(lw, refs);
-			case GSFilled:
-		}
-	}
-
-	static function collectGraphicsElementParamRefs(element:GraphicsElement, refs:Array<String>):Void {
-		switch element {
-			case GERect(color, style, width, height):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(width, refs); collectParamRefsImpl(height, refs);
-				collectGraphicsStyleParamRefs(style, refs);
-			case GEPolygon(color, style, points):
-				collectParamRefsImpl(color, refs); collectGraphicsStyleParamRefs(style, refs);
-				for (p in points) collectCoordinateParamRefs(p, refs);
-			case GECircle(color, style, radius):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(radius, refs);
-				collectGraphicsStyleParamRefs(style, refs);
-			case GEEllipse(color, style, width, height):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(width, refs); collectParamRefsImpl(height, refs);
-				collectGraphicsStyleParamRefs(style, refs);
-			case GEArc(color, style, radius, startAngle, arcAngle):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(radius, refs);
-				collectParamRefsImpl(startAngle, refs); collectParamRefsImpl(arcAngle, refs);
-				collectGraphicsStyleParamRefs(style, refs);
-			case GERoundRect(color, style, width, height, radius):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(width, refs); collectParamRefsImpl(height, refs);
-				collectParamRefsImpl(radius, refs); collectGraphicsStyleParamRefs(style, refs);
-			case GELine(color, lineWidth, start, end):
-				collectParamRefsImpl(color, refs); collectParamRefsImpl(lineWidth, refs);
-				collectCoordinateParamRefs(start, refs); collectCoordinateParamRefs(end, refs);
-		}
 	}
 
 	/** Record refs as incremental-unsupported so setter/dispatcher can throw at runtime. */
@@ -10962,25 +10764,6 @@ class ProgrammableCodeGen {
 				untrackedParamRefs.set(r, list);
 			}
 			if (list.indexOf(reason) < 0) list.push(reason);
-		}
-	}
-
-	static function collectPixelShapesParamRefs(shapes:Array<PixelShapes>, refs:Array<String>):Void {
-		for (s in shapes) {
-			switch s {
-				case LINE(line):
-					collectCoordinateParamRefs(line.start, refs);
-					collectCoordinateParamRefs(line.end, refs);
-					collectParamRefsImpl(line.color, refs);
-				case RECT(rect) | FILLED_RECT(rect):
-					collectCoordinateParamRefs(rect.start, refs);
-					collectParamRefsImpl(rect.width, refs);
-					collectParamRefsImpl(rect.height, refs);
-					collectParamRefsImpl(rect.color, refs);
-				case PIXEL(pixel):
-					collectCoordinateParamRefs(pixel.pos, refs);
-					collectParamRefsImpl(pixel.color, refs);
-			}
 		}
 	}
 
@@ -11548,116 +11331,10 @@ class ProgrammableCodeGen {
 		};
 	}
 
-	static function collectCoordParamRefs(coord:Coordinates, refs:Array<String>):Void {
-		if (coord == null) return;
-		switch (coord) {
-			case ZERO:
-			case OFFSET(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case LAYOUT(_, index): if (index != null) collectParamRefsImpl(index, refs);
-			case SELECTED_GRID_POSITION(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case SELECTED_HEX_CUBE(q, r, s): collectParamRefsImpl(q, refs); collectParamRefsImpl(r, refs); collectParamRefsImpl(s, refs);
-			case SELECTED_HEX_OFFSET(col, row, _): collectParamRefsImpl(col, refs); collectParamRefsImpl(row, refs);
-			case SELECTED_HEX_DOUBLED(col, row): collectParamRefsImpl(col, refs); collectParamRefsImpl(row, refs);
-			case SELECTED_HEX_PIXEL(x, y): collectParamRefsImpl(x, refs); collectParamRefsImpl(y, refs);
-			case SELECTED_HEX_CORNER(count, factor): collectParamRefsImpl(count, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_EDGE(dir, factor): collectParamRefsImpl(dir, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_CELL_CORNER(cell, cornerIndex, factor): collectCoordParamRefs(cell, refs); collectParamRefsImpl(cornerIndex, refs); collectParamRefsImpl(factor, refs);
-			case SELECTED_HEX_CELL_EDGE(cell, direction, factor): collectCoordParamRefs(cell, refs); collectParamRefsImpl(direction, refs); collectParamRefsImpl(factor, refs);
-			case NAMED_COORD(_, coord): collectCoordParamRefs(coord, refs);
-			case WITH_OFFSET(base, offsetX, offsetY): collectCoordParamRefs(base, refs); collectParamRefsImpl(offsetX, refs); collectParamRefsImpl(offsetY, refs);
-			case EXTRA_POINT_REF(elementName, _, fallback):
-				addExtFeeds(elementName, refs);
-				if (fallback != null) collectCoordParamRefs(fallback, refs);
-			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
-				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
-				if (fallback != null) collectCoordParamRefs(fallback, refs);
-			case EXT_POINT(elementName, _):
-				addExtFeeds(elementName, refs);
-		}
-	}
-
-	/** Collect param refs from a Coordinates value */
 	static function collectPositionParamRefs(coords:Coordinates):Array<String> {
-		if (coords == null) return [];
-		return switch (coords) {
-			case OFFSET(x, y):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(x, refs);
-				collectParamRefsImpl(y, refs);
-				refs;
-			case SELECTED_GRID_POSITION(gridX, gridY):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(gridX, refs);
-				collectParamRefsImpl(gridY, refs);
-				refs;
-			case SELECTED_HEX_CORNER(count, factor):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(count, refs);
-				collectParamRefsImpl(factor, refs);
-				refs;
-			case SELECTED_HEX_EDGE(direction, factor):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(direction, refs);
-				collectParamRefsImpl(factor, refs);
-				refs;
-			case SELECTED_HEX_CUBE(q, r, s):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(q, refs);
-				collectParamRefsImpl(r, refs);
-				collectParamRefsImpl(s, refs);
-				refs;
-			case SELECTED_HEX_OFFSET(col, row, _):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(col, refs);
-				collectParamRefsImpl(row, refs);
-				refs;
-			case SELECTED_HEX_DOUBLED(col, row):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(col, refs);
-				collectParamRefsImpl(row, refs);
-				refs;
-			case SELECTED_HEX_PIXEL(x, y):
-				final refs:Array<String> = [];
-				collectParamRefsImpl(x, refs);
-				collectParamRefsImpl(y, refs);
-				refs;
-			case SELECTED_HEX_CELL_CORNER(cell, cornerIndex, factor):
-				final refs:Array<String> = [];
-				collectCoordParamRefs(cell, refs);
-				collectParamRefsImpl(cornerIndex, refs);
-				collectParamRefsImpl(factor, refs);
-				refs;
-			case SELECTED_HEX_CELL_EDGE(cell, direction, factor):
-				final refs:Array<String> = [];
-				collectCoordParamRefs(cell, refs);
-				collectParamRefsImpl(direction, refs);
-				collectParamRefsImpl(factor, refs);
-				refs;
-			case LAYOUT(_, index):
-				final refs:Array<String> = [];
-				if (index != null) collectParamRefsImpl(index, refs);
-				refs;
-			case NAMED_COORD(_, coord):
-				collectPositionParamRefs(coord);
-			case WITH_OFFSET(base, offsetX, offsetY):
-				final refs:Array<String> = collectPositionParamRefs(base);
-				collectParamRefsImpl(offsetX, refs);
-				collectParamRefsImpl(offsetY, refs);
-				refs;
-			case EXTRA_POINT_REF(elementName, _, fallback):
-				final refs:Array<String> = fallback != null ? collectPositionParamRefs(fallback) : [];
-				addExtFeeds(elementName, refs);
-				refs;
-			case EXTRA_POINT_ANIM(_, _, _, selector, fallback):
-				final refs:Array<String> = fallback != null ? collectPositionParamRefs(fallback) : [];
-				if (selector != null) for (_ => v in selector) collectParamRefsImpl(v, refs);
-				refs;
-			case EXT_POINT(elementName, _):
-				final refs:Array<String> = [];
-				addExtFeeds(elementName, refs);
-				refs;
-			default: [];
-		};
+		final refs:Array<String> = [];
+		dependencies.coordinates(coords, refs);
+		return refs;
 	}
 
 	/** Get named coordinate system by walking parent chain (macro-safe version) */
@@ -11932,285 +11609,8 @@ class ProgrammableCodeGen {
 	/** Collect param refs from a FilterType value */
 	static function collectFilterParamRefs(filter:FilterType):Array<String> {
 		final refs:Array<String> = [];
-		collectFilterParamRefsImpl(filter, refs);
+		dependencies.filter(filter, refs);
 		return refs;
-	}
-
-	static function collectFilterParamRefsImpl(filter:FilterType, refs:Array<String>):Void {
-		switch (filter) {
-			case FilterNone:
-			case FilterGroup(filters):
-				for (f in filters) collectFilterParamRefsImpl(f, refs);
-			case FilterOutline(size, color):
-				collectParamRefsImpl(size, refs);
-				collectParamRefsImpl(color, refs);
-			case FilterSaturate(v):
-				collectParamRefsImpl(v, refs);
-			case FilterBrightness(v):
-				collectParamRefsImpl(v, refs);
-			case FilterGrayscale(v):
-				collectParamRefsImpl(v, refs);
-			case FilterHue(v):
-				collectParamRefsImpl(v, refs);
-			case FilterGlow(color, alpha, radius, gain, quality, _, _):
-				collectParamRefsImpl(color, refs);
-				collectParamRefsImpl(alpha, refs);
-				collectParamRefsImpl(radius, refs);
-				collectParamRefsImpl(gain, refs);
-				collectParamRefsImpl(quality, refs);
-			case FilterBlur(radius, gain, quality, linear):
-				collectParamRefsImpl(radius, refs);
-				collectParamRefsImpl(gain, refs);
-				collectParamRefsImpl(quality, refs);
-				collectParamRefsImpl(linear, refs);
-			case FilterDropShadow(distance, angle, color, alpha, radius, gain, quality, _):
-				collectParamRefsImpl(distance, refs);
-				collectParamRefsImpl(angle, refs);
-				collectParamRefsImpl(color, refs);
-				collectParamRefsImpl(alpha, refs);
-				collectParamRefsImpl(radius, refs);
-				collectParamRefsImpl(gain, refs);
-				collectParamRefsImpl(quality, refs);
-			case FilterPixelOutline(mode, _):
-				switch (mode) {
-					case POKnockout(color, knockout):
-						collectParamRefsImpl(color, refs);
-						collectParamRefsImpl(knockout, refs);
-					case POInlineColor(color, inlineColor):
-						collectParamRefsImpl(color, refs);
-						collectParamRefsImpl(inlineColor, refs);
-				}
-			case FilterPaletteReplace(_, _, sourceRow, replacementRow):
-				collectParamRefsImpl(sourceRow, refs);
-				collectParamRefsImpl(replacementRow, refs);
-			case FilterColorListReplace(sourceColors, replacementColors):
-				for (c in sourceColors) collectParamRefsImpl(c, refs);
-				for (c in replacementColors) collectParamRefsImpl(c, refs);
-			case FilterCustom(_, args):
-				for (a in args) collectParamRefsImpl(a.value, refs);
-		}
-	}
-
-	// ==================== @switch arm param refs (compile-time) ====================
-
-	/** Collect param refs in a single ConditionalValues — covers RV-bearing variants
-	 *  (CoRange bounds, CoNot inner, CoAnyOf members). String/enum/index/flag/value
-	 *  variants don't carry RVs. Mirror of MultiAnimBuilder.collectConditionalValueParamRefs. */
-	static function collectConditionalValueParamRefs(cv:ConditionalValues, refs:Array<String>):Void {
-		if (cv == null) return;
-		switch (cv) {
-			case CoRange(from, to, _, _):
-				if (from != null) collectParamRefsImpl(from, refs);
-				if (to != null) collectParamRefsImpl(to, refs);
-			case CoNot(inner):
-				collectConditionalValueParamRefs(inner, refs);
-			case CoAnyOf(values):
-				for (v in values) collectConditionalValueParamRefs(v, refs);
-			case CoTrue(expr):
-				collectParamRefsImpl(expr, refs);
-			default:
-		}
-	}
-
-	/** Every param ref reachable from an arm subtree — used at codegen time to gate the per-switch
-	 *  rebuild block in _applyVisibility: its conditions, every node's payload whatever kind it is, and
-	 *  its position, scale, rotation, alpha, tint, filter, `@flow.*` offset and settings; a nested
-	 *  `@switch`'s key, patterns and arms. Exhaustive over NodeType. Mirrors the runtime
-	 *  MultiAnimBuilder.collectSubtreeParamRefs. Over-collection is safe (just causes a few no-op
-	 *  rebuilds); under-collection leaves what uses the param stale. */
-	static function collectArmParamRefs(nodes:Array<Node>, refs:Array<String>):Void {
-		if (nodes == null) return;
-		inline function addAll(arr:Array<String>):Void {
-			for (r in arr) if (refs.indexOf(r) < 0) refs.push(r);
-		}
-		inline function addRef(r:String):Void {
-			if (paramDefs != null && paramDefs.exists(r) && !loopVarSubstitutions.exists(r) && refs.indexOf(r) < 0)
-				refs.push(r);
-		}
-		final value = (rv:Null<ReferenceableValue>) -> if (rv != null) collectParamRefsImpl(rv, refs);
-		final tile = (ts:TileSource) -> addAll(collectTileSourceParamRefs(ts));
-		final name = (n:String) -> addRef(n);
-		for (node in nodes) {
-			// Conditional keys + value RVs
-			switch (node.conditionals) {
-				case Conditional(conditions, _):
-					for (k => v in conditions) {
-						addRef(k);
-						collectConditionalValueParamRefs(v, refs);
-					}
-				case ConditionalElse(values):
-					if (values != null)
-						for (k => v in values) {
-							addRef(k);
-							collectConditionalValueParamRefs(v, refs);
-						}
-				case ConditionalDefault | NoConditional:
-			}
-
-			// Type-specific payload RVs. A value, so the compiler holds the switch to every NodeType
-			final kindRead:Bool = switch (node.type) {
-				case FLOW(maxW, maxH, minW, minH, lineH, colW, _, padTop, padBottom, padLeft, padRight, hSpacing, vSpacing, _, _, bgSheet, bgTile, _, _, _, _, _, _, _):
-					for (v in [maxW, maxH, minW, minH, lineH, colW, padTop, padBottom, padLeft, padRight, hSpacing, vSpacing, bgSheet, bgTile])
-						value(v);
-					true;
-				case SPACER(w, h):
-					value(w);
-					value(h);
-					true;
-				case MASK(w, h):
-					value(w);
-					value(h);
-					true;
-				case TEXT(td) | RICHTEXT(td):
-					if (td != null)
-						NodeValueTools.textValues(td, value, tile);
-					true;
-				case BITMAP(tileSource, _, _):
-					tile(tileSource);
-					true;
-				case NINEPATCH(sheet, tilename, w, h, _, index, fps):
-					value(sheet);
-					value(tilename);
-					value(w);
-					value(h);
-					value(index);
-					value(fps);
-					true;
-				case GRAPHICS(elements):
-					for (item in elements) {
-						collectCoordinateParamRefs(item.pos, refs);
-						collectGraphicsElementParamRefs(item.element, refs);
-						collectGraphicsEdgeParamRefs(item.edge, refs);
-					}
-					true;
-				case PIXELS(shapes):
-					collectPixelShapesParamRefs(shapes, refs);
-					true;
-				case PARTICLES(particles):
-					NodeValueTools.particlesValues(particles, value, tile);
-					true;
-				case REPEAT(_, repeatType):
-					NodeValueTools.repeatValues(repeatType, value, name);
-					true;
-				case REPEAT2D(_, _, repeatTypeX, repeatTypeY):
-					NodeValueTools.repeatValues(repeatTypeX, value, name);
-					NodeValueTools.repeatValues(repeatTypeY, value, name);
-					true;
-				case INTERACTIVE(width, height, id, _, metadata):
-					value(width);
-					value(height);
-					value(id);
-					if (metadata != null) {
-						for (entry in metadata) {
-							value(entry.key);
-							value(entry.value);
-						}
-					}
-					true;
-				case DYNAMIC_REF(_, programmableRef, parameters) | STATIC_REF(_, programmableRef, parameters):
-					value(programmableRef);
-					if (parameters != null) for (_ => v in parameters) value(v);
-					true;
-				case PLACEHOLDER(type, source):
-					switch (type) {
-						case PHTileSource(ts): tile(ts);
-						case PHError | PHNothing:
-					}
-					switch (source) {
-						case PRSCallback(n) | PRSBuilderParameterSource(n):
-							value(n);
-						case PRSCallbackWithIndex(n, index):
-							value(n);
-							value(index);
-					}
-					true;
-				case TILEMAP_FILL(_, _, terrain, cols, rows):
-					value(terrain);
-					value(cols);
-					value(rows);
-					true;
-				case VIEW3D(def):
-					for (v in [def.scene, def.width, def.height, def.speed, def.clear])
-						value(v);
-					true;
-				case MODEL3D(def):
-					for (v in Model3DTools.values(def))
-						value(v);
-					true;
-				case FINAL_VAR(_, v):
-					// An arm's @final is not in finalVarExprs (the arm is built at runtime): what uses
-					// it uses the params of its value (builder parity)
-					value(v);
-					true;
-				case STATEANIM(filename, initialState, selector, seek):
-					value(filename);
-					value(initialState);
-					if (selector != null) for (_ => v in selector) value(v);
-					if (seek != null) value(StateAnimSeekTools.value(seek));
-					true;
-				case STATEANIM_CONSTRUCT(initialState, construct, _):
-					value(initialState);
-					if (construct != null) {
-						for (_ => c in construct) {
-							switch (c) {
-								case IndexedSheet(_, animName, fps, _, _):
-									value(animName);
-									value(fps);
-							}
-						}
-					}
-					true;
-				case SWITCH(switchParamName, switchArms):
-					// Nested @switch — arm children live in the enum payload, not node.children.
-					// Its key, its arms' patterns and its arms' own params, so an outer arm's gate
-					// also fires when what the inner switch shows changes.
-					addRef(switchParamName);
-					if (switchArms != null)
-						for (innerArm in switchArms) {
-							if (innerArm.pattern != null)
-								collectConditionalValueParamRefs(innerArm.pattern, refs);
-							collectArmParamRefs(innerArm.children, refs);
-						}
-					true;
-				case EXTENSION(_, args, _):
-					for (a in args) {
-						value(a.value);
-						final keys = a.keys;
-						if (keys != null)
-							for (k in keys)
-								value(k);
-					}
-					true;
-				case POINT | LAYERS | APPLY | TILEGROUP | SLOT(_, _) | SLOT_CONTENT | TILEMAP_REF(_, _):
-					// Nothing written in the payload (an apply's values are its node's, a slot's params its own)
-					true;
-				case PROGRAMMABLE(_, _, _) | RELATIVE_LAYOUTS(_) | PATHS(_) | ANIMATED_PATH(_) | CURVES(_) | PALETTE(_) | CURSORS(_) | SOUNDS(_)
-					| MIX(_) | MUSIC(_) | AUTOTILE(_) | TILESET(_) | TILEMAP(_) | ATLAS2(_) | DATA(_) | PROGRAMMABLE3D(_) | BLOCK3D(_, _) | PARTICLES3D(_):
-					// Root blocks: never built as an element of a programmable
-					true;
-			}
-
-			// Standard properties
-			if (node.pos != null) collectCoordinateParamRefs(node.pos, refs);
-			value(node.scale);
-			value(node.scaleY);
-			value(node.rotation);
-			value(node.alpha);
-			value(node.tint);
-			if (node.filter != null) collectFilterParamRefsImpl(node.filter, refs);
-			final flowProps = node.flowProperties;
-			if (flowProps != null) {
-				value(flowProps.offsetX);
-				value(flowProps.offsetY);
-			}
-			if (node.settings != null)
-				for (s in node.settings)
-					value(s.value);
-
-			// Recurse into children — captures @switch nested in arm content too
-			if (node.children != null)
-				collectArmParamRefs(node.children, refs);
-		}
 	}
 
 	/** A filter as an expression. `previous`: where the filter already is, so a shader of the same name

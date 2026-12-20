@@ -308,6 +308,24 @@ layouts {
   }
 }
 
+// Each dependency has one use in a nested switch, except for the inactive outer arm.
+#cpArmDependencies programmable(mode:[on, off]=on, score:int=3, limit:int=4, base:int=5, dx:int=1, other:int=7) {
+  @final span = $base * 2
+  @switch(mode) {
+    on {
+      @switch(score) {
+        <= $limit {
+          repeatable($i, step(2, dx: 12)) {
+            bitmap(generated(color($span + $i, 4, #FFFFFF))): $dx, 0
+          }
+        }
+        default: bitmap(generated(color(3, 4, #FFFFFF))): 0, 0;
+      }
+    }
+    default: bitmap(generated(color($other, 4, #FFFFFF))): 0, 0;
+  }
+}
+
 // An autotile tile picked by a param follows it (CodegenParityReviewTest)
 #cpTerrain autotile { format: cross tileSize: 4 demo: #fff, #000 }
 #cpAutotileIdx programmable(i:uint=0) {
