@@ -1625,92 +1625,11 @@ class IncrementalUpdateContext {
 			throw BuilderError.of('setParameter("$name", ...) rejected: unknown parameter. Available: ' + available.join(", "),
 				"unknown_param");
 		}
-		final paramType = paramDef.type;
-		// Resolve the value shape first, THEN commit. If no branch matches we throw
-		// instead of silently flagging `changedParams` — the old code fell through and
-		// re-fired dependent listeners against a stale indexedParams entry.
-		var converted:Null<ResolvedIndexParameters> = null;
-		// Pass-through shapes: caller supplied the final enum, or a live Tile.
-		if (Std.isOfType(value, ResolvedIndexParameters)) {
-			converted = value;
-		}
-		#if !macro
-		else if (Std.isOfType(value, h2d.Tile)) {
-			converted = TileSourceValue(TSTile(value));
-		}
-		#end
-		else {
-			// Fast path: Haxe runtime type already matches the shape paramType expects
-			// → produce the final enum directly (no string alloc). Slow path routes
-			// through `dynamicValueToIndex` which stringifies + re-parses — needed for
-			// String→Bool/Int/Float/Color/Enum, Float→Int, Bool→non-bool, CSS/named
-			// colors, and Array→PPTArray. Routing matching-shape inputs through the
-			// slow path would allocate a string per call (Std.string on Int/Float/Bool),
-			// regressing hot paths like `setParameter("hp", 80)`.
-			// Int-before-Float is load-bearing: Std.isOfType(42, Float) is true in Haxe.
-			converted = switch (paramType) {
-				// A range within its bounds, a uint not below 0 (DEC-4, ParamValues), as the build
-				case PPTRange(from, to) if (Std.isOfType(value, Int)):
-					Value(ParamValues.checkRange(name, (value : Int), from, to));
-				case PPTUnsignedInt if (Std.isOfType(value, Int)):
-					Value(ParamValues.checkUnsigned(name, (value : Int)));
-				case PPTInt | PPTHexDirection | PPTGridDirection | PPTColor
-					if (Std.isOfType(value, Int)):
-					// PPTColor Int inputs stored verbatim (strict-D: top byte = alpha).
-					// Use `0xFFRRGGBB` for opaque, `0x00RRGGBB`/`0` for transparent.
-					Value((value : Int));
-				case PPTFloat if (Std.isOfType(value, Float)):
-					// but NaN and the infinities, which are no number (DEC-4, ParamValues)
-					ValueF(ParamValues.toFloat(name, value));
-				case PPTBool if (Std.isOfType(value, Bool)):
-					Value(cast(value, Bool) ? 1 : 0);
-				case PPTString if (Std.isOfType(value, String)):
-					StringValue(cast value);
-				case PPTEnum(values) if (Std.isOfType(value, String)):
-					// An enum takes one of its values, by name (as the build does): another name is
-					// refused, nothing changed. Widgets give a design only the status values it
-					// declares (UIStatusTools.setStatus)
-					{
-						final s:String = cast value;
-						final idx = values.indexOf(s);
-						if (idx < 0)
-							throw BuilderError.of('setParameter("$name", "$s") rejected: the enum has no value "$s" (' + values.join(", ") + ')',
-								"invalid_param_value");
-						Index(idx, s);
-					};
-				case PPTEnum(values) if (Std.isOfType(value, Int)):
-					// ... or by its index, checked
-					{
-						final i:Int = cast value;
-						if (i < 0 || i >= values.length)
-							throw BuilderError.of('setParameter("$name", $i) rejected: the enum has ' + values.length + ' values (' + values.join(", ") + ')',
-								"invalid_param_value");
-						Index(i, values[i]);
-					};
-				default: null;
-			};
-			if (converted == null) {
-				// Slow path: type-aware coercion. Throws if value can't match paramType
-				// (e.g. `setParameter("hp", "not-a-number")` on a uint param).
-				try {
-					converted = MultiAnimParser.dynamicValueToIndex(name, paramType, value, s -> throw s);
-				} catch (e:String) {
-					throw BuilderError.of('setParameter("$name", ...) rejected: $e',
-						"invalid_param_value");
-				}
-			}
-		}
-		if (converted == null) {
-			// Unreachable under normal flow — fast path falls through to slow path,
-			// which always returns or throws. Defensive net for future edits.
-			final typeDesc = value == null ? "null" : Type.getClassName(Type.getClass(value));
-			if (typeDesc == null) {
-				throw BuilderError.of('setParameter("$name", ...) rejected: value type not convertible to a parameter shape (got ' + Std.string(value) + '). Accepted: Int, Float, String, Bool, ResolvedIndexParameters, h2d.Tile.',
-					"invalid_param_value");
-			}
-			throw BuilderError.of('setParameter("$name", ...) rejected: value type not convertible to a parameter shape (got $typeDesc). Accepted: Int, Float, String, Bool, ResolvedIndexParameters, h2d.Tile.',
-				"invalid_param_value");
-		}
+		// Resolve before marking anything dirty. Internal forwards can already be resolved.
+		final converted:ResolvedIndexParameters = if (Std.isOfType(value, ResolvedIndexParameters))
+			cast value;
+		else
+			ParamValues.resolve(name, paramDef.type, value);
 		// No-op gate: if the new value equals the cached one, skip applyUpdates entirely.
 		// Mirrors the codegen setter's short-circuit (ProgrammableCodeGen typed setter).
 		// Without this, naive callers that re-assert the same value on every tick (UI helpers,
@@ -1865,65 +1784,10 @@ class IncrementalUpdateContext {
 		final cached = node.cachedRelevantParamRefs;
 		if (cached != null) return cached;
 		paramRefsRebuildCount++;
-		final refs = new haxe.ds.StringMap<Bool>();
-		collectParamRefsFromNode(node, refs);
-		final computed = [for (k in refs.keys()) k];
-		node.cachedRelevantParamRefs = computed;
-		return computed;
-	}
-
-	/** A condition's params: its keys and the params its values use (`@(hp >= $max)` is about `max`
-	 *  too, so a transition declared on `max` animates the flip it causes). */
-	static function addConditionRefs(values:Map<String, ConditionalValues>, refs:haxe.ds.StringMap<Bool>):Void {
-		for (k => v in values) {
-			refs.set(k, true);
-			final valueRefs:Array<String> = [];
-			ParamRefs.raw.condition(v, valueRefs);
-			for (r in valueRefs) refs.set(r, true);
-		}
-	}
-
-	function collectParamRefsFromNode(node:Node, refs:haxe.ds.StringMap<Bool>):Void {
-		switch node.conditionals {
-			case Conditional(values, _):
-				addConditionRefs(values, refs);
-			case ConditionalElse(extraConditions):
-				if (extraConditions != null)
-					addConditionRefs(extraConditions, refs);
-				collectChainParamRefs(node, refs);
-			case ConditionalDefault:
-				collectChainParamRefs(node, refs);
-			case NoConditional:
-				// Always visible — no controlling params.
-		}
-	}
-
-	/** Walk preceding siblings of `node` to collect param refs from the @() / @else chain
-	 *  it belongs to. Stops at NoConditional (chain break) or at a ConditionalDefault from
-	 *  an earlier chain. Mirrors the chain-resolution logic in resolveVisibilityForChildren. */
-	function collectChainParamRefs(node:Node, refs:haxe.ds.StringMap<Bool>):Void {
-		final p = node.parent;
-		if (p == null || p.children == null) return;
-		final siblings = p.children;
-		var idx = -1;
-		for (i in 0...siblings.length) if (siblings[i] == node) { idx = i; break; }
-		if (idx <= 0) return;
-		var i = idx - 1;
-		while (i >= 0) {
-			final sib = siblings[i];
-			switch sib.conditionals {
-				case Conditional(values, _):
-					addConditionRefs(values, refs);
-				case ConditionalElse(extraConditions):
-					if (extraConditions != null)
-						addConditionRefs(extraConditions, refs);
-				case ConditionalDefault:
-					return;
-				case NoConditional:
-					return;
-			}
-			i--;
-		}
+		final siblings = node.parent?.children ?? [];
+		final refs = ParamRefs.raw.guard(node, siblings.indexOf(node), i -> siblings[i]);
+		node.cachedRelevantParamRefs = refs;
+		return refs;
 	}
 
 	function cancelActiveTransition(obj:h2d.Object):Void {
@@ -2714,9 +2578,7 @@ class IncrementalUpdateContext {
 			entryMap:haxe.ds.StringMap<{object:h2d.Object, node:Node, sentinel:h2d.Object, parent:h2d.Object, layer:Int,
 				savedFlowProps:Null<SavedFlowProperties>}>,
 			applyMap:haxe.ds.StringMap<ConditionalApplyEntry>):Void {
-		var prevSiblingMatched = false;
-		var anyConditionalSiblingMatched = false;
-
+		final chain = new ConditionChain((values, any) -> builder.matchConditions(values, any, indexedParams));
 		for (childNode in children) {
 			// Find the tracked entry for this node via O(1) map lookup
 			final nodeKey = childNode.uniqueNodeName;
@@ -2724,56 +2586,17 @@ class IncrementalUpdateContext {
 			// Find conditional apply entry for this node (APPLY nodes have no tracked object)
 			var trackedApply = if (trackedEntry == null) applyMap.get(nodeKey) else null;
 
-			switch childNode.conditionals {
-				case Conditional(conditions, anyMode):
-					var matched = builder.matchConditions(conditions, anyMode, indexedParams);
-					prevSiblingMatched = matched;
-					if (matched) anyConditionalSiblingMatched = true;
-					if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, matched);
-					if (trackedApply != null) {
-						if (matched) applyConditionalApplyEntry(trackedApply);
-						else unapplyConditionalApplyEntry(trackedApply);
-					}
-
-				case ConditionalElse(extraConditions):
-					if (!prevSiblingMatched) {
-						if (extraConditions == null) {
-							prevSiblingMatched = true;
-							anyConditionalSiblingMatched = true;
-							if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, true);
-							if (trackedApply != null) applyConditionalApplyEntry(trackedApply);
-						} else {
-							var matched = builder.matchConditions(extraConditions, false, indexedParams);
-							prevSiblingMatched = matched;
-							if (matched) anyConditionalSiblingMatched = true;
-							if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, matched);
-							if (trackedApply != null) {
-								if (matched) applyConditionalApplyEntry(trackedApply);
-								else unapplyConditionalApplyEntry(trackedApply);
-							}
-						}
-					} else {
-						prevSiblingMatched = true;
-						if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, false);
-						if (trackedApply != null) unapplyConditionalApplyEntry(trackedApply);
-					}
-
-				case ConditionalDefault:
-					if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, !anyConditionalSiblingMatched);
-					if (trackedApply != null) {
-						if (!anyConditionalSiblingMatched) applyConditionalApplyEntry(trackedApply);
-						else unapplyConditionalApplyEntry(trackedApply);
-					}
-					anyConditionalSiblingMatched = false;
-
-				case NoConditional:
-					prevSiblingMatched = false;
-					anyConditionalSiblingMatched = false;
-					// Unconditional apply entries are always applied; reconcile when a param their
-					// values use changed (`apply { scale: $k }`), not on every update: that would put
-					// the parent back to its baseline over what the game set on it meanwhile.
-					if (trackedApply != null && applyValuesDirty(trackedApply))
-						reconcileApplyParent(trackedApply.parent);
+			final matched = chain.next(childNode.conditionals);
+			if (childNode.conditionals.match(NoConditional)) {
+				// Reconcile only dirty unconditional applies to preserve changes made by the game.
+				if (trackedApply != null && applyValuesDirty(trackedApply))
+					reconcileApplyParent(trackedApply.parent);
+			} else {
+				if (trackedEntry != null) setPresenceOrMaterialize(trackedEntry, matched);
+				if (trackedApply != null) {
+					if (matched) applyConditionalApplyEntry(trackedApply);
+					else unapplyConditionalApplyEntry(trackedApply);
+				}
 			}
 
 			// Recurse into children
@@ -4016,9 +3839,7 @@ class MultiAnimBuilder {
 	 *  `$param`: the parser rejects a literal 0) throws instead of dividing by zero, which JS
 	 *  turns into an endless loop. */
 	public static function rangeIterationCount(start:Int, end:Int, step:Int, ?node:Node):Int {
-		if (step == 0)
-			throw new BuilderError('range step must not be 0', node);
-		return Math.ceil((end - start) / step);
+		return RepeatPlan.rangeCount(start, end, step, node);
 	}
 
 	public function toString():String {
@@ -5533,30 +5354,14 @@ class MultiAnimBuilder {
 			case CoRange(from, to, fromExclusive, toExclusive):
 				final fromF:Null<Float> = from != null ? resolveAsNumber(from) : null;
 				final toF:Null<Float> = to != null ? resolveAsNumber(to) : null;
-				switch currentValue {
-					case Value(val):
-						if (fromF != null && (fromExclusive ? val <= fromF : val < fromF)) return false;
-						if (toF != null && (toExclusive ? val >= toF : val > toF)) return false;
-					case ValueF(val):
-						if (fromF != null && (fromExclusive ? val <= fromF : val < fromF)) return false;
-						if (toF != null && (toExclusive ? val >= toF : val > toF)) return false;
-					case Index(idx, _):
-						// Templates that mix `status:[normal,hover,...]` enum arms with
-						// numeric arms on the same param (e.g. `@(status >= 0)`) need the
-						// enum index to act as the integer comparand — symmetric with the
-						// codegen path which compares the underlying `_status` field.
-						if (fromF != null && (fromExclusive ? idx <= fromF : idx < fromF)) return false;
-						if (toF != null && (toExclusive ? idx >= toF : idx > toF)) return false;
-					case Flag(val):
-						// A flags param compares as the int of its bits, as in codegen
-						if (fromF != null && (fromExclusive ? val <= fromF : val < fromF)) return false;
-						if (toF != null && (toExclusive ? val >= toF : val > toF)) return false;
-					case StringValue(_):
-						// Text compared as a number (setParameter refuses an enum value the enum
-						// does not declare, so no enum gets here): a non-number silently does not match.
-						return false;
+				final n:Float = switch currentValue {
+					case Value(val) | Flag(val) | Index(val, _): val;
+					case ValueF(val): val;
+					case StringValue(_): return false;
 					default: throw builderError('invalid param types $currentValue, $condValue');
 				}
+				return (fromF == null || ConditionChain.lower(n, fromF, fromExclusive))
+					&& (toF == null || ConditionChain.upper(n, toF, toExclusive));
 
 			case CoIndex(idx, value):
 				switch currentValue {
@@ -5647,40 +5452,13 @@ class MultiAnimBuilder {
 	 *  currently LOSES so the sibling loop can route them into build()'s deferred path
 	 *  (they must still exist for later chain flips, but must not eagerly evaluate their
 	 *  expressions with out-of-guard params). Returns null when no child loses — the
-	 *  common case, no allocation. Mirrors resolveVisibilityForChildren's chain logic. */
+	 *  common case, no flags array is needed. */
 	function computeLosingChainArms(children:Array<Node>):Null<Array<Bool>> {
 		var flags:Null<Array<Bool>> = null;
-		var prevSiblingMatched = false;
-		var anyConditionalSiblingMatched = false;
+		final chain = new ConditionChain((values, any) -> matchConditions(values, any, indexedParams));
 		for (i in 0...children.length) {
-			var losing = false;
-			switch children[i].conditionals {
-				case Conditional(conditions, anyMode):
-					final matched = matchConditions(conditions, anyMode, indexedParams);
-					prevSiblingMatched = matched;
-					if (matched) anyConditionalSiblingMatched = true;
-				case ConditionalElse(extraConditions):
-					if (!prevSiblingMatched) {
-						if (extraConditions == null) {
-							prevSiblingMatched = true;
-							anyConditionalSiblingMatched = true;
-						} else {
-							final matched = matchConditions(extraConditions, false, indexedParams);
-							losing = !matched;
-							prevSiblingMatched = matched;
-							if (matched) anyConditionalSiblingMatched = true;
-						}
-					} else {
-						losing = true;
-						prevSiblingMatched = true;
-					}
-				case ConditionalDefault:
-					losing = anyConditionalSiblingMatched;
-					anyConditionalSiblingMatched = false;
-				case NoConditional:
-					prevSiblingMatched = false;
-					anyConditionalSiblingMatched = false;
-			}
+			final guard = children[i].conditionals;
+			final losing = !chain.next(guard) && guard.match(ConditionalElse(_) | ConditionalDefault);
 			if (losing) {
 				if (flags == null) flags = [for (_ in 0...children.length) false];
 				flags[i] = true;
@@ -5704,49 +5482,11 @@ class MultiAnimBuilder {
 			return children;
 
 		var result:Array<Node> = [];
-		var prevSiblingMatched = false;
-		var anyConditionalSiblingMatched = false;
-
-		for (childNode in children) {
-			switch childNode.conditionals {
-				case Conditional(conditions, anyMode):
-					var matched = matchConditions(conditions, anyMode, indexedParams);
-					prevSiblingMatched = matched;
-					if (matched) anyConditionalSiblingMatched = true;
-					result.push(childNode);
-
-				case ConditionalElse(extraConditions):
-					if (!prevSiblingMatched) {
-						if (extraConditions == null) {
-							// Bare @else - always matches when previous didn't
-							prevSiblingMatched = true;
-							anyConditionalSiblingMatched = true;
-							result.push(childNode);
-						} else {
-							// @else(cond) - "else if", check additional conditions
-							var matched = matchConditions(extraConditions, false, indexedParams);
-							prevSiblingMatched = matched;
-							if (matched) anyConditionalSiblingMatched = true;
-							if (matched) result.push(childNode);
-						}
-					} else {
-						// Previous sibling matched - skip this @else
-						prevSiblingMatched = true;
-					}
-
-				case ConditionalDefault:
-					if (!anyConditionalSiblingMatched) {
-						result.push(childNode);
-					}
-					// Reset tracking for next conditional group
-					anyConditionalSiblingMatched = false;
-
-				case NoConditional:
-					// Unconditional node - always build, reset tracking
-					prevSiblingMatched = false;
-					anyConditionalSiblingMatched = false;
-					result.push(childNode);
-			}
+		final chain = new ConditionChain((values, any) -> matchConditions(values, any, indexedParams));
+		for (child in children) {
+			final guard = child.conditionals;
+			if (chain.next(guard) || guard.match(Conditional(_, _)))
+				result.push(child);
 		}
 		return result;
 	}
@@ -6339,6 +6079,19 @@ class MultiAnimBuilder {
 			indexedParams = saved;
 		}, refs, container, true);
 		return container;
+	}
+
+	function repeatInputs(node:Node):Array<String> {
+		final ctx = incrementalContext;
+		if (!incrementalMode || ctx == null) return [];
+		// Loop variables and constant aliases cannot change in the enclosing context.
+		return new RepeatPlan(node, ParamRefs.raw, names -> [
+			for (name in expandFinalAliases(names)) if (ctx.hasParameter(name)) name
+		]).triggers;
+	}
+
+	function numericAxis(type:RepeatType, node:Node):RepeatPlan.RepeatAxis<Int> {
+		return RepeatPlan.axis(type, 0, 1, resolveAsInteger, (start, end, step) -> RepeatPlan.rangeCount(start, end, step, node));
 	}
 
 	static function collectChildConditionalParamRefs(nodes:Array<Node>, refs:Array<String>):Void {
@@ -7150,10 +6903,13 @@ class MultiAnimBuilder {
 		var tilenameVarName:Null<String> = null;
 
 		switch repeatType {
-			case StepIterator(dirX, dirY, repeats):
-				repeatCount = resolveAsInteger(repeats);
-				dx = dirX == null ? 0 : resolveAsInteger(dirX);
-				dy = dirY == null ? 0 : resolveAsInteger(dirY);
+			case StepIterator(_, _, _) | RangeIterator(_, _, _):
+				final axis = numericAxis(repeatType, node);
+				repeatCount = axis.count;
+				dx = axis.dx;
+				dy = axis.dy;
+				rangeStart = axis.start;
+				rangeStep = axis.step;
 			case LayoutIterator(ln):
 				final l = getLayouts();
 				repeatCount = l.getLayoutSequenceLengthByLayoutName(ln);
@@ -7162,11 +6918,6 @@ class MultiAnimBuilder {
 				arrayIterator = resolveAsArray(RVArrayReference(arrayName));
 				repeatCount = arrayIterator.length;
 				valueVariableName = varName;
-			case RangeIterator(start, end, step):
-				rangeStart = resolveAsInteger(start);
-				final rangeEnd = resolveAsInteger(end);
-				rangeStep = resolveAsInteger(step);
-				repeatCount = rangeIterationCount(rangeStart, rangeEnd, rangeStep, node);
 			case StateAnimIterator(bmpVarName, animFilename, animationName, selectorRefs):
 				if (!allowTileIterators)
 					throw builderErrorAt(node, 'StateAnimIterator not supported in REPEAT2D');
@@ -7254,7 +7005,7 @@ class MultiAnimBuilder {
 				if (fps != null)
 					throw builderErrorAt(node, 'tileGroup does not support an animated ninepatch (fps:)');
 				addNinePatchToTileGroup(node, resolveAsString(sheet), resolveAsString(tilename), width, height, currentPos, tileGroup,
-					index == null ? 0 : resolveAsInteger(index), ninePatchTiled(mode, false));
+					index == null ? 0 : resolveAsInteger(index), ninePatchTiled(mode, TileGroup));
 				null;
 			case BITMAP(TSGenerated(AutotileRef(autotileName, index)), hAlign, vAlign):
 				addAutotileToTileGroup(node, resolveAsString(autotileName), resolveAsInteger(index), hAlign, vAlign, currentPos, tileGroup);
@@ -7574,36 +7325,9 @@ class MultiAnimBuilder {
 	/** Whether a nine-patch repeats its edges and middle: the element's own word, else the
 	 *  programmable's `settings { ninepatch => stretch | tile }`, else `elementDefaultTiled`
 	 *  (`ninepatch()` tiles, a flow's `background:` and a tile group stretch). */
-	function ninePatchTiled(mode:Null<NinePatchMode>, elementDefaultTiled:Bool):Bool {
-		if (mode == null)
-			mode = defaultNinePatchMode();
-		return switch mode {
-			case null: elementDefaultTiled;
-			case NPTile: true;
-			case NPStretch: false;
-		};
-	}
-
-	/** The `settings { ninepatch => … }` of the programmable being built (the innermost one, for
-	 *  a `staticRef`), or null when it has none. */
-	function defaultNinePatchMode():Null<NinePatchMode> {
-		if (buildingRefs.length == 0)
-			return null;
-		final root = multiParserResult.nodes.get(buildingRefs[buildingRefs.length - 1]);
-		if (root == null || root.settings == null)
-			return null;
-		final setting = root.settings.get("ninepatch");
-		if (setting == null)
-			return null;
-		final word = switch setting.value {
-			case RVString(s): s.toLowerCase();
-			default: throw builderErrorAt(root, 'settings { ninepatch => … }: expected stretch or tile', "ninepatch_mode");
-		};
-		return switch word {
-			case "stretch": NPStretch;
-			case "tile": NPTile;
-			default: throw builderErrorAt(root, 'settings { ninepatch => $word }: expected stretch or tile', "ninepatch_mode");
-		};
+	function ninePatchTiled(mode:Null<NinePatchMode>, use:BuildPlan.NinePatchUse):Bool {
+		final root = buildingRefs.length == 0 ? null : multiParserResult.nodes.get(buildingRefs[buildingRefs.length - 1]);
+		return BuildPlan.ninePatchTiled(root, mode, use);
 	}
 
 	static function copyNinePatchBorders(from:h2d.ScaleGrid, to:h2d.ScaleGrid):Void {
@@ -7754,7 +7478,7 @@ class MultiAnimBuilder {
 					f.borderBottom = sg.borderBottom;
 					f.backgroundTile = sg.tile;
 					// A flow's background stretches (Heaps' default) unless the file says `tile`.
-					if (ninePatchTiled(bgMode, false))
+					if (ninePatchTiled(bgMode, Background))
 						@:privateAccess ProgrammableBuilder.setNinePatchMode(f.background, true);
 				}
 
@@ -7791,7 +7515,7 @@ class MultiAnimBuilder {
 					load9Patch(sheetName, tileName, frame);
 				sg.width = resolveAsNumber(width);
 				sg.height = resolveAsNumber(height);
-				ProgrammableBuilder.setNinePatchMode(sg, ninePatchTiled(mode, true));
+				ProgrammableBuilder.setNinePatchMode(sg, ninePatchTiled(mode, Image));
 				NinePatch(sg);
 			case BITMAP(tileSource, hAlign, vAlign):
 				var tile = loadTileSource(tileSource);
@@ -8405,10 +8129,13 @@ class MultiAnimBuilder {
 				var tilenameIterator:Array<String> = [];
 
 				switch repeatType {
-					case StepIterator(dirX, dirY, repeats):
-						repeatCount = resolveAsInteger(repeats);
-						dx = dirX == null ? 0 : resolveAsInteger(dirX);
-						dy = dirY == null ? 0 : resolveAsInteger(dirY);
+					case StepIterator(_, _, _) | RangeIterator(_, _, _):
+						final axis = numericAxis(repeatType, node);
+						repeatCount = axis.count;
+						dx = axis.dx;
+						dy = axis.dy;
+						rangeStart = axis.start;
+						rangeStep = axis.step;
 					case LayoutIterator(layoutName):
 						final l = getLayouts();
 						repeatCount = l.getLayoutSequenceLengthByLayoutName(layoutName);
@@ -8416,11 +8143,6 @@ class MultiAnimBuilder {
 					case ArrayIterator(variableName, arrayName):
 						arrayIterator = resolveAsArray(RVArrayReference(arrayName));
 						repeatCount = arrayIterator.length;
-					case RangeIterator(start, end, step):
-						rangeStart = resolveAsInteger(start);
-						final rangeEnd = resolveAsInteger(end);
-						rangeStep = resolveAsInteger(step);
-						repeatCount = rangeIterationCount(rangeStart, rangeEnd, rangeStep, node);
 					case StateAnimIterator(bitmapVarName, animFilename, animationName, selectorRefs):
 						final selector = [for (k => v in selectorRefs) k => resolveAsString(v)];
 						final animName = resolveAsString(animationName);
@@ -8451,52 +8173,7 @@ class MultiAnimBuilder {
 						repeatCount = tileSourceIterator.length;
 				}
 
-				// Collect param refs for incremental tracking of param-dependent repeat counts
-				final countRefs:Array<String> = [];
-				switch repeatType {
-					case StepIterator(dirX, dirY, repeats):
-						collectParamRefs(repeats, countRefs);
-						if (dirX != null) collectParamRefs(dirX, countRefs);
-						if (dirY != null) collectParamRefs(dirY, countRefs);
-					case RangeIterator(start, end, step):
-						collectParamRefs(start, countRefs);
-						collectParamRefs(end, countRefs);
-						collectParamRefs(step, countRefs);
-					case ArrayIterator(_, arrayName):
-						// an array parameter: its items are the count
-						countRefs.push(arrayName);
-					default:
-				}
-				final repeatParamRefs:Array<String> = [];
-				final repeatCtx = incrementalContext;
-				if (incrementalMode && repeatCtx != null) {
-					// Only the context's own params can change while the repeat exists: a loop
-					// variable (this one, an enclosing or an inner repeat's), a parameterized slot's
-					// param, a constant @final are fixed. A @final is followed to the params it uses.
-					inline function addOwnParams(refs:Array<String>):Int {
-						var added = 0;
-						for (r in expandFinalAliases(refs))
-							if (repeatCtx.hasParameter(r) && repeatParamRefs.indexOf(r) < 0) {
-								repeatParamRefs.push(r);
-								added++;
-							}
-						return added;
-					}
-					final countParamCount = addOwnParams(countRefs);
-					// Param refs in conditions inside children (e.g. @($i < $level) references $level)
-					// trigger a rebuild even when the count is constant.
-					final condRefs:Array<String> = [];
-					collectChildConditionalParamRefs(node.children, condRefs);
-					final condParamCount = addOwnParams(condRefs);
-					// A repeat rebuilt whole (a param count, or a constant one for such a conditional):
-					// every param its body uses triggers the rebuild too, so the body follows them as an
-					// incremental one would (a health bar's fill, a colour), as codegen does
-					if (countParamCount > 0 || condParamCount > 0) {
-						final bodyRefs:Array<String> = [];
-						ParamRefs.raw.subtree(node.children, bodyRefs);
-						addOwnParams(bodyRefs);
-					}
-				}
+				final repeatParamRefs = repeatInputs(node);
 				final hasIncrementalRepeat = incrementalMode && incrementalContext != null && repeatParamRefs.length > 0;
 
 				// Only create a wrapper when children need relative positioning (non-zero step offsets or layout iterator).
@@ -8687,15 +8364,13 @@ class MultiAnimBuilder {
 						var newTilenameIterator:Array<String> = [];
 						var newLayoutIterator:Null<Iterator<FPoint>> = null;
 						switch capturedRepeatType {
-							case StepIterator(dirX, dirY, repeats):
-								newCount = resolveAsInteger(repeats);
-								newDx = dirX == null ? 0 : resolveAsInteger(dirX);
-								newDy = dirY == null ? 0 : resolveAsInteger(dirY);
-							case RangeIterator(start, end, step):
-								newRangeStart = resolveAsInteger(start);
-								final rangeEnd = resolveAsInteger(end);
-								newRangeStep = resolveAsInteger(step);
-								newCount = rangeIterationCount(newRangeStart, rangeEnd, newRangeStep, capturedNode);
+							case StepIterator(_, _, _) | RangeIterator(_, _, _):
+								final axis = numericAxis(capturedRepeatType, capturedNode);
+								newCount = axis.count;
+								newDx = axis.dx;
+								newDy = axis.dy;
+								newRangeStart = axis.start;
+								newRangeStep = axis.step;
 							case LayoutIterator(layoutName):
 								final l = getLayouts();
 								newCount = l.getLayoutSequenceLengthByLayoutName(layoutName);
@@ -8868,10 +8543,14 @@ class MultiAnimBuilder {
 					var rangeStep = 1;
 					var isRange = false;
 					switch repeatType {
-						case StepIterator(dirX, dirY, repeats):
-							count = resolveAsInteger(repeats);
-							dx = dirX == null ? 0 : resolveAsInteger(dirX);
-							dy = dirY == null ? 0 : resolveAsInteger(dirY);
+						case StepIterator(_, _, _) | RangeIterator(_, _, _):
+							final axis = numericAxis(repeatType, node);
+							count = axis.count;
+							dx = axis.dx;
+							dy = axis.dy;
+							rangeStart = axis.start;
+							rangeStep = axis.step;
+							isRange = repeatType.match(RangeIterator(_, _, _));
 						case LayoutIterator(name):
 							count = getLayoutsIfNeeded().getLayoutSequenceLengthByLayoutName(name);
 							layoutName = name;
@@ -8879,12 +8558,6 @@ class MultiAnimBuilder {
 							arrayIterator = resolveAsArray(RVArrayReference(arrayName));
 							count = arrayIterator.length;
 							valueVariableName = variableName;
-						case RangeIterator(start, end, step):
-							rangeStart = resolveAsInteger(start);
-							final rangeEnd = resolveAsInteger(end);
-							rangeStep = resolveAsInteger(step);
-							count = rangeIterationCount(rangeStart, rangeEnd, rangeStep, node);
-							isRange = true;
 						case StateAnimIterator(_, _, _, _):
 							throw builderErrorAt(node, 'StateAnimIterator not supported in REPEAT2D');
 						case TilesIterator(_, _, _, _):
@@ -8960,51 +8633,7 @@ class MultiAnimBuilder {
 				if (indexedParams.exists(varNameX) || indexedParams.exists(varNameY))
 					throw builderErrorAt(node, 'cannot use repeatable2d index param "$varNameX" or "$varNameY" as it is already defined');
 
-				// Collect param refs for incremental tracking of param-dependent repeat
-				// counts/offsets/bounds on either axis (mirrors REPEAT).
-				final repeatParamRefs:Array<String> = [];
-				function collectIteratorRefs(repeatType:RepeatType) {
-					switch repeatType {
-						case StepIterator(dirX, dirY, repeats):
-							collectParamRefs(repeats, repeatParamRefs);
-							if (dirX != null) collectParamRefs(dirX, repeatParamRefs);
-							if (dirY != null) collectParamRefs(dirY, repeatParamRefs);
-						case RangeIterator(start, end, step):
-							collectParamRefs(start, repeatParamRefs);
-							collectParamRefs(end, repeatParamRefs);
-							collectParamRefs(step, repeatParamRefs);
-						case ArrayIterator(_, arrayName):
-							// an array parameter: its items are the axis's count (as in REPEAT)
-							if (repeatParamRefs.indexOf(arrayName) < 0) repeatParamRefs.push(arrayName);
-						default:
-					}
-				}
-				collectIteratorRefs(repeatTypeX);
-				collectIteratorRefs(repeatTypeY);
-				// Also collect param refs from conditions inside children (e.g. @($x < $level)
-				// references $level) so changing them triggers a rebuild even with constant counts.
-				final repeat2dCtx = incrementalContext;
-				if (incrementalMode && repeat2dCtx != null) {
-					// The context's own params among the refs so far (a loop variable is none)
-					inline function ownParamCount():Int {
-						var n = 0;
-						for (r in expandFinalAliases(repeatParamRefs))
-							if (r != varNameX && r != varNameY && repeat2dCtx.hasParameter(r)) n++;
-						return n;
-					}
-					final countParamCount = ownParamCount();
-					collectChildConditionalParamRefs(node.children, repeatParamRefs);
-					// Rebuilt whole (a param count, or constant counts for such a conditional): every
-					// param the body uses triggers the rebuild too, as in REPEAT
-					if (countParamCount > 0 || ownParamCount() > 0) {
-						final bodyRefs:Array<String> = [];
-						ParamRefs.raw.subtree(node.children, bodyRefs);
-						for (r in expandFinalAliases(bodyRefs))
-							if (repeat2dCtx.hasParameter(r) && repeatParamRefs.indexOf(r) < 0) repeatParamRefs.push(r);
-					}
-					repeatParamRefs.remove(varNameX); // exclude loop variables — not settable parameters
-					repeatParamRefs.remove(varNameY);
-				}
+				final repeatParamRefs = repeatInputs(node);
 				final hasIncrementalRepeat = incrementalMode && incrementalContext != null && repeatParamRefs.length > 0;
 
 				// Disable incremental tracking for children of param-dependent repeats
@@ -9297,10 +8926,7 @@ class MultiAnimBuilder {
 				final mergedParams:Map<String, ResolvedIndexParameters> = new Map();
 				for (k => v in this.indexedParams)
 					mergedParams.set(k, v);
-				for (key => def in parameters) {
-					if (def.defaultValue != null)
-						mergedParams.set(key, def.defaultValue);
-				}
+				BuildPlan.of(node, parameters).fillDefaults(mergedParams, true);
 				this.indexedParams = mergedParams;
 				slotIncrementalCtx = new IncrementalUpdateContext(this, mergedParams, builderParams, node);
 				slotIncrementalCtx.rootObject = object;
@@ -10222,13 +9848,10 @@ class MultiAnimBuilder {
 		if (params != null) {
 			for (key => value in params) {
 				final def = defs.get(key);
-				resolved.set(key, def != null ? dynamicToResolvedWithDef(def.type, value) : dynamicToResolvedInferred(value));
+				resolved.set(key, def != null ? dynamicToResolvedWithDef(def.type, value, key) : dynamicToResolvedInferred(value));
 			}
 		}
-		for (key => def in defs) {
-			if (!resolved.exists(key) && def.defaultValue != null)
-				resolved.set(key, def.defaultValue);
-		}
+		BuildPlan.of(node, defs).fillDefaults(resolved);
 		return resolved;
 	}
 
@@ -12755,9 +12378,7 @@ class MultiAnimBuilder {
 			case PPTInt: resolveAsInteger(ref);
 			case PPTFloat: resolveAsNumber(ref);
 			// PPTBool must go through resolveAsBool — `staticRef(…, enabled=>true)` parses the
-			// literal as RVString("true"), and resolveAsInteger would then try Std.parseInt("true")
-			// and throw. resolveAsBool handles the string→bool conversion via tryStringToBool,
-			// then dynamicValueToIndex stringifies the bool back to "true"/"false" and maps it
+			// literal as RVString("true"). ParamValues accepts the resolved Bool directly.
 			// to Value(1)/Value(0).
 			case PPTBool: resolveAsBool(ref);
 			case PPTUnsignedInt: resolveAsInteger(ref);
@@ -12882,8 +12503,12 @@ class MultiAnimBuilder {
 			return type;
 		}
 
-		function resolveReferenceableValue(ref:ReferenceableValue, type):Dynamic {
-			return resolveAsParameterType(ref, type, node);
+		function resolve(key:String, value:Dynamic):ResolvedIndexParameters {
+			final type = getDefsType(key, value);
+			if (Std.isOfType(value, ResolvedIndexParameters)) return cast value;
+			if (Std.isOfType(value, ReferenceableValue))
+				value = resolveAsParameterType(cast value, type, node);
+			return MultiAnimParser.dynamicValueToIndex(key, type, value, s -> builderErrorAt(node, s, "invalid_param_value"));
 		}
 
 		final retVal:Map<String, ResolvedIndexParameters> = [];
@@ -12902,41 +12527,14 @@ class MultiAnimBuilder {
 			for (key => value in extraInput) {
 				if (retVal.exists(key))
 					throw builderErrorAt(node, 'extra input "$key=>$value" already exists in input');
-				if (Std.isOfType(value, ResolvedIndexParameters)) {
-					retVal.set(key, value);
-				} else if (Std.isOfType(value, ReferenceableValue)) {
-					final ref:ReferenceableValue = cast value;
-					final type = getDefsType(key, value);
-					final resolved = resolveReferenceableValue(ref, type);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw builderError(s, "invalid_param_value")));
-				} else {
-					final type = getDefsType(key, value);
-
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw builderError(s, "invalid_param_value")));
-				}
+				retVal.set(key, resolve(key, value));
 			}
 		}
 
 		if (input != null)
-			for (key => value in input) {
-				if (Std.isOfType(value, ResolvedIndexParameters)) {
-					getDefsType(key, value); // worked out already, but by name like any other
-					retVal.set(key, value);
-				} else if (Std.isOfType(value, ReferenceableValue)) {
-					final ref:ReferenceableValue = value;
-					final type = getDefsType(key, value);
-					final resolved = resolveReferenceableValue(ref, type);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, resolved, s -> throw builderError(s, "invalid_param_value")));
-				} else {
-					final type = getDefsType(key, value);
-					retVal.set(key, MultiAnimParser.dynamicValueToIndex(key, type, value, s -> throw builderError(s, "invalid_param_value")));
-				}
-			}
-		for (key => value in definitions) {
-			if (!retVal.exists(key) && value.defaultValue != null)
-				retVal[key] = value.defaultValue;
-		}
-
+			for (key => value in input)
+				retVal.set(key, resolve(key, value));
+		BuildPlan.of(node, definitions).fillDefaults(retVal);
 		this.indexedParams = retVal;
 	}
 
@@ -13202,17 +12800,13 @@ class MultiAnimBuilder {
 				for (key => value in parentParams) {
 					final def = progDefs.get(key);
 					if (def != null) {
-						mergedParams.set(key, dynamicToResolvedWithDef(def.type, value));
+						mergedParams.set(key, dynamicToResolvedWithDef(def.type, value, key));
 					} else {
 						mergedParams.set(key, dynamicToResolvedInferred(value));
 					}
 				}
 			}
-			// Merge slot parameter defaults
-			for (key => def in slotParams) {
-				if (def.defaultValue != null && !mergedParams.exists(key))
-					mergedParams.set(key, def.defaultValue);
-			}
+			BuildPlan.of(slotNode, slotParams).fillDefaults(mergedParams, true);
 			// Enclosing @final constants are in scope inside slot bodies (finals declared
 			// after the slot were rejected at parse time).
 			replayEnclosingFinals(slotNode, progNode, mergedParams);
@@ -13294,44 +12888,11 @@ class MultiAnimBuilder {
 		return null;
 	}
 
-	private static function dynamicToResolvedWithDef(type:DefinitionType, value:Dynamic):ResolvedIndexParameters {
-		return switch type {
-			case PPTEnum(values):
-				// Codegen passes enum index as Int — convert back to Index(idx, name)
-				if (Std.isOfType(value, Int)) {
-					final idx:Int = cast value;
-					Index(idx, values[idx]);
-				} else {
-					// String value — look up index
-					final s:String = cast value;
-					Index(values.indexOf(s), s);
-				}
-			case PPTBool | PPTInt | PPTUnsignedInt | PPTRange(_, _) | PPTColor | PPTHexDirection | PPTGridDirection:
-				Value(cast value);
-			case PPTFloat:
-				ValueF(cast value);
-			case PPTString:
-				StringValue(cast value);
-			case PPTFlags(_):
-				Flag(cast value);
-			case PPTArray:
-				#if !macro
-				if (value != null && !Std.isOfType(value, Array))
-					throw BuilderError.of('PPTArray parameter requires Array, got: $value');
-				#end
-				ArrayString(cast value);
-			case PPTTile:
-				#if !macro
-				if (Std.isOfType(value, h2d.Tile))
-					TileSourceValue(TSTile(value));
-				else if (Std.isOfType(value, ResolvedIndexParameters))
-					cast value;
-				else
-					throw BuilderError.of('PPTTile parameter requires h2d.Tile, got: $value');
-				#else
-				StringValue(Std.string(value));
-				#end
-		};
+	/** Generated fields already contain resolved tiles. An absent array is
+	 *  preserved across a fallback into the builder. */
+	private static function dynamicToResolvedWithDef(type:DefinitionType, value:Dynamic, name:String = "parameter"):ResolvedIndexParameters {
+		if (type == PPTArray && value == null) return ArrayString(cast value);
+		return ParamValues.resolve(name, type, value);
 	}
 
 	private static function dynamicToResolvedInferred(value:Dynamic):ResolvedIndexParameters {
@@ -13421,7 +12982,7 @@ class MultiAnimBuilder {
 		for (key => value in parentParams) {
 			final def = progDefs.get(key);
 			if (def != null)
-				resolvedParams.set(key, dynamicToResolvedWithDef(def.type, value));
+				resolvedParams.set(key, dynamicToResolvedWithDef(def.type, value, key));
 			else
 				resolvedParams.set(key, dynamicToResolvedInferred(value));
 		}
@@ -13652,7 +13213,7 @@ class MultiAnimBuilder {
 			for (key => value in parentParams) {
 				final def = progDefs.get(key);
 				if (def != null)
-					resolvedParams.set(key, dynamicToResolvedWithDef(def.type, value));
+					resolvedParams.set(key, dynamicToResolvedWithDef(def.type, value, key));
 				else
 					resolvedParams.set(key, dynamicToResolvedInferred(value));
 			}
@@ -13703,7 +13264,7 @@ class MultiAnimBuilder {
 			final progDefs = getProgrammableParameterDefinitions(progNode, false);
 			for (key => value in params) {
 				final def = progDefs.get(key);
-				resolvedParams.set(key, def != null ? dynamicToResolvedWithDef(def.type, value) : dynamicToResolvedInferred(value));
+				resolvedParams.set(key, def != null ? dynamicToResolvedWithDef(def.type, value, key) : dynamicToResolvedInferred(value));
 			}
 			this.indexedParams = resolvedParams;
 			this.incrementalMode = false;

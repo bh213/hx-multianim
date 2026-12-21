@@ -1,5 +1,7 @@
 package bh.multianim;
 
+import bh.multianim.MultiAnimParser;
+
 /**
 	The values a parameter takes from code (DEC-4): one contract for the builder (`setParameter`
 	on a `BuilderResult`, the parameters a build is given) and for codegen (an `@:manim` instance's
@@ -19,6 +21,71 @@ class ParamValues {
 		final shown = Std.isOfType(value, String) ? '"' + Std.string(value) + '"' : Std.string(value);
 		return BuilderError.of('setParameter("' + name + '", ' + shown + ') rejected: ' + why, "invalid_param_value");
 	}
+
+	public static function enumIndex(name:String, value:Dynamic, values:Array<String>):Int {
+		if (Std.isOfType(value, String)) {
+			final index = values.indexOf(cast value);
+			if (index >= 0) return index;
+			throw refused(name, value, 'the enum has no value "$value" (' + values.join(", ") + ')');
+		}
+		if (Std.isOfType(value, Int)) {
+			return checkEnumIndex(name, cast value, values);
+		}
+		throw refused(name, value, "an enum takes one of its values, by name or index");
+	}
+
+	public static function checkEnumIndex(name:String, index:Int, values:Array<String>):Int {
+		if (index < 0 || index >= values.length)
+			throw refused(name, index, 'the enum has ' + values.length + ' values (' + values.join(", ") + ')');
+		return index;
+	}
+
+	#if (!macro && !noheaps)
+	public static function toColor(name:String, value:Dynamic):Int {
+		if (Std.isOfType(value, Int)) return cast value;
+		if (Std.isOfType(value, String)) {
+			final text:String = cast value;
+			final color = MultiAnimParser.tryStringToColor(text) ?? Std.parseInt(text);
+			if (color != null) return color;
+		} else if (Std.isOfType(value, Float)) {
+			// A JSON number may carry an unsigned 32-bit colour.
+			final f:Float = cast value;
+			if (f >= -2147483648.0 && f < 4294967296.0)
+				return f >= 2147483648.0 ? Std.int(f - 4294967296.0) : Std.int(f);
+		}
+		throw refused(name, value, "not a colour (a number, a name or #RRGGBB)");
+	}
+
+	/** Builder storage for the same conversions emitted by the typed factory.
+	 *  Matching numeric inputs never make a round trip through text. */
+	public static function resolve(name:String, type:DefinitionType, value:Dynamic):ResolvedIndexParameters {
+		return switch type {
+			case PPTEnum(values):
+				final i = enumIndex(name, value, values);
+				Index(i, values[i]);
+			case PPTRange(from, to): Value(checkRange(name, toInt(name, value), from, to));
+			case PPTUnsignedInt: Value(checkUnsigned(name, toInt(name, value)));
+			case PPTInt | PPTHexDirection | PPTGridDirection: Value(toInt(name, value));
+			case PPTFlags(_): Flag(toInt(name, value));
+			case PPTFloat: ValueF(toFloat(name, value));
+			case PPTBool: Value(toBool(name, value) ? 1 : 0);
+			case PPTString: StringValue(toText(value));
+			case PPTColor: Value(toColor(name, value));
+			case PPTArray:
+				if (!Std.isOfType(value, Array)) throw refused(name, value, "PPTArray parameter requires Array");
+				ArrayString(cast value);
+			case PPTTile:
+				if (Std.isOfType(value, ResolvedIndexParameters) && (cast value:ResolvedIndexParameters).match(TileSourceValue(_)))
+					cast value;
+				else if (Std.isOfType(value, h2d.Tile))
+					TileSourceValue(TSTile(cast value));
+				else if (Std.isOfType(value, String))
+					TileSourceValue(TSFile(RVString(cast value)));
+				else
+					throw refused(name, value, "a tile parameter takes an h2d.Tile or a file name");
+		}
+	}
+	#end
 
 	public static function toBool(name:String, value:Dynamic):Bool {
 		if (Std.isOfType(value, Bool))
@@ -49,7 +116,7 @@ class ParamValues {
 			final p:Null<Int> = Std.parseInt((cast value : String));
 			if (p != null) return p;
 		}
-		throw refused(name, value, "not a whole number");
+		throw refused(name, value, "not a whole number for this parameter type");
 	}
 
 	public static function toFloat(name:String, value:Dynamic):Float {

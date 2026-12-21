@@ -2516,6 +2516,8 @@ typedef Node = {
 	 *  result depends solely on the parsed tree, not on context state. See the call site for the
 	 *  invariant that must hold if this function is ever made context-aware. */
 	cachedRelevantParamRefs:Null<Array<String>>,
+	/** Checked declaration order and defaults, shared by builds of this parsed scope. */
+	?cachedBuildPlan:BuildPlan,
 	/** A root block written `#name export kind…`: true; absent on every other node. Read by
 	 *  tools (`MultiAnimResultTools.exportedNames`); an import reaches every block alike. */
 	?exported:Bool,
@@ -2677,64 +2679,10 @@ class MultiAnimParser {
 	}
 
 	public static function dynamicValueToIndex(name:String, type:DefinitionType, value:Dynamic, err:String->Dynamic):ResolvedIndexParameters {
-		final s:String = Std.isOfType(value, String) ? cast value : Std.string(value);
-		return switch (type) {
-			case PPTEnum(values):
-				if (!values.contains(s)) throw err('enum "$name" does not contain value "$s"');
-				Index(values.indexOf(s), s);
-			case PPTRange(from, to):
-				final n = Std.parseInt(s);
-				if (n == null) throw err('expected integer for range default');
-				// within its bounds, at a build and in setParameter (DEC-4)
-				if (n < from || n > to) throw err('"$name" is $n, outside its range $from..$to');
-				Value(n);
-			case PPTInt | PPTUnsignedInt:
-				final n = Std.parseInt(s);
-				if (n == null) throw err('expected integer for default');
-				if (type == PPTUnsignedInt && n < 0) throw err('"$name" is $n: a uint is not below 0');
-				Value(n);
-			case PPTFloat:
-				// a number goes as it is, not by its text: the text read again is not every digit of it,
-				// and what "inf" reads as depends on the platform. NaN and the infinities are no number
-				final f:Float = Std.isOfType(value, Float) || Std.isOfType(value, Int) ? (cast value : Float) : Std.parseFloat(s);
-				if (!Math.isFinite(f)) throw err('"$name" is $s: not a number');
-				ValueF(f);
-			case PPTBool:
-				switch (s.toLowerCase()) {
-					case "true" | "yes" | "1": Value(1);
-					case "false" | "no" | "0": Value(0);
-					default: throw err('invalid bool default: $s');
-				}
-			case PPTString: StringValue(s);
-			case PPTColor:
-				final c = tryStringToColor(s);
-				if (c != null) Value(c) else { final p = Std.parseInt(s); if (p == null) throw err('invalid color: $s'); Value(p); }
-			case PPTHexDirection | PPTGridDirection:
-				final n = Std.parseInt(s);
-				if (n == null) throw err('expected integer for default');
-				Value(n);
-			case PPTFlags(bits):
-				final n = Std.parseInt(s);
-				if (n == null) throw err('expected integer for default');
-				Flag(n);
-			case PPTArray:
-				if (Std.isOfType(value, Array))
-					ArrayString(cast value)
-				else
-					throw err('array default not supported in this context');
-			case PPTTile:
-				// A tile another programmable holds, given on as it is (a ref's argument, a forward)
-				if (Std.isOfType(value, ResolvedIndexParameters))
-					(value : ResolvedIndexParameters);
-				else
-				#if !macro
-				if (Std.isOfType(value, h2d.Tile))
-					TileSourceValue(TSTile(value));
-				else
-					TileSourceValue(TSFile(RVString(s)));
-				#else
-				TileSourceValue(TSFile(RVString(s)));
-				#end
+		try {
+			return ParamValues.resolve(name, type, value);
+		} catch (e:BuilderError) {
+			throw err(e.message);
 		}
 	}
 

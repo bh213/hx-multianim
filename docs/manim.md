@@ -377,6 +377,8 @@ Core element of the library. Creates an instance of all children belonging to th
 ### repeatable
 Repeats children with various iterators.
 
+When an iterator depends on a parameter, its body also follows changes to the parameters it reads. For example, `step($n / 2)` produces two items for both 4 and 5. If a bitmap inside the repeat uses `$n` for its width, changing 4 to 5 still updates both bitmaps. In a repeat over animation frames, changing the animation name or a selector updates the frames even when the new animation has the same length.
+
 **Step iterator:**
 ```
 repeatable($varname, step(repeatCount, dx: N, dy: N))

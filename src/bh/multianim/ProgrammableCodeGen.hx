@@ -173,11 +173,9 @@ class ProgrammableCodeGen {
 	// throw instead of silently dropping the incremental update.
 	static var untrackedParamRefs:Map<String, Array<String>> = new Map();
 
+	static var plan:BuildPlan;
 	static var paramDefs:ParametersDefinitions;
 	static var paramNames:Array<String> = [];
-
-	// Maps param name -> generated enum abstract type path (for enum/bool params)
-	static var paramEnumTypes:Map<String, {typePath:String, typeName:String}> = new Map();
 
 	// Loop variable substitutions: during repeat unrolling, maps loop var name -> current iteration value
 	static var loopVarSubstitutions:Map<String, Int> = new Map();
@@ -203,7 +201,7 @@ class ProgrammableCodeGen {
 	// @final variable expressions: maps name -> expression for inline expansion in rvToExpr
 	static var finalVarExprs:Map<String, ReferenceableValue> = new Map();
 
-	// Repeat rebuild entries: for param-dependent repeats that need runtime rebuild when count changes
+	// Repeat rebuild entries: for iterators and bodies that must be rebuilt at runtime
 	static var repeatRebuildEntries:Array<{callExpr:Expr}> = [];
 
 	// True when any repeat rebuild entry's force flag references _changedParam
@@ -297,9 +295,9 @@ class ProgrammableCodeGen {
 		indexedDynamicRefSites = new Map();
 		hasBuilderParameterPlaceholders = false;
 		untrackedParamRefs = new Map();
+		plan = null;
 		paramDefs = new Map();
 		paramNames = [];
-		paramEnumTypes = new Map();
 		loopVarSubstitutions = new Map();
 		runtimeLoopVars = new Map();
 		textLoopVars = new Map();
@@ -415,9 +413,7 @@ class ProgrammableCodeGen {
 					switch (node.type) {
 						case PROGRAMMABLE(isTileGroup, parameters, paramOrder):
 							currentIsTileGroup = isTileGroup;
-							paramDefs = parameters;
-							for (name in paramOrder)
-								paramNames.push(name);
+							prepareParameters(parameters, paramOrder, field.pos, node);
 						default:
 							Context.fatalError('ProgrammableCodeGen.buildAll(): "$programmableName" is not a programmable'
 								+ ' (nor a programmable3d, a look, a camera, a scene or a particles3d)', field.pos);
@@ -429,7 +425,6 @@ class ProgrammableCodeGen {
 					localClassName = factoryName;
 					instanceClassName = instName;
 
-					classifyParamTypes();
 
 					// Store transition declarations for codegen
 					currentTransitions = node.transitions;
@@ -595,10 +590,7 @@ class ProgrammableCodeGen {
 	**/
 	static function define3DClasses(pack:Array<String>, factoryName:String, instName:String, manimPath:String, blockName:String, word:String,
 			runtime:String, build:String, parameters:ParametersDefinitions, order:Array<String>, pos:Position):Void {
-		paramDefs = parameters;
-		for (name in order)
-			paramNames.push(name);
-		classifyParamTypes();
+		prepareParameters(parameters, order, pos);
 
 		final runtimePath:TypePath = {pack: ["bh", "multianim"], name: runtime};
 		final runtimeType:ComplexType = TPath(runtimePath);
@@ -626,9 +618,9 @@ class ProgrammableCodeGen {
 		];
 		for (name in getOrderedParams()) {
 			final def = paramDefs.get(name);
-			final type = publicParamType(name, def.type);
+			final type = publicParamType(def.type);
 			final hasDefault = def.defaultValue != null;
-			createArgs.push({name: name, type: type, opt: hasDefault, value: hasDefault ? publicDefaultValue(name, def) : null});
+			createArgs.push({name: name, type: type, opt: hasDefault, value: hasDefault ? publicDefaultValue(def) : null});
 			// an enum is its value's place among the constants here, and its name to the builder
 			inline function asBuilt(value:Expr):Expr {
 				return switch (def.type) {
@@ -700,17 +692,14 @@ class ProgrammableCodeGen {
 		});
 	}
 
-	static function classifyParamTypes():Void {
-		for (name in paramNames) {
-			final def = paramDefs.get(name);
-			switch (def.type) {
-				case PPTEnum(_):
-					paramEnumTypes.set(name, {typePath: "enum", typeName: toPascalCase(name)});
-				case PPTBool:
-					paramEnumTypes.set(name, {typePath: "Bool", typeName: "Bool"});
-				default:
-			}
+	static function prepareParameters(parameters:ParametersDefinitions, order:Array<String>, pos:Position, ?node:Node):Void {
+		try {
+			plan = node == null ? new BuildPlan(parameters, order) : BuildPlan.of(node, parameters);
+		} catch (e:BuilderError) {
+			Context.fatalError(e.message, pos);
 		}
+		paramDefs = plan.parameters;
+		paramNames = order;
 	}
 
 	/** Generate static inline constants for enum params directly on the class.
@@ -1378,14 +1367,8 @@ class ProgrammableCodeGen {
 				});
 				instanceFields.push(makeField(tileFileField, FVar(macro :Null<String>, macro null), [APrivate], pos));
 			}
-			// A range within its bounds, a uint not below 0 (DEC-4), as the builder checks them
-			switch (def.type) {
-				case PPTRange(from, to):
-					setterExprs.push(macro bh.multianim.ParamValues.checkRange($v{name}, $i{"v"}, $v{from}, $v{to}));
-				case PPTUnsignedInt:
-					setterExprs.push(macro bh.multianim.ParamValues.checkUnsigned($v{name}, $i{"v"}));
-				default:
-			}
+			final checked = checkedArgument(name, def.type, macro v);
+			if (checked != null) setterExprs.push(checked);
 			// No-op guard: skip rebuild work when the value is unchanged. Symmetric with the runtime
 			// path where IncrementalUpdateContext.applyUpdates() only fires listeners on actual
 			// rebuilds. Without this guard, repeated setParameter("status", "normal") calls thrash
@@ -1397,7 +1380,7 @@ class ProgrammableCodeGen {
 			// cause stands — instead of returning as unchanged.
 			final nameLitForGuard = name;
 			final notFailed:Expr = macro (this._failedParams == null || this._failedParams.indexOf($v{nameLitForGuard}) < 0);
-			if (paramEnumTypes.exists(name) && paramEnumTypes.get(name).typePath == "Bool") {
+			if (def.type == PPTBool) {
 				// For bool params, convert Bool -> Int (true=1, false=0 matching parser convention)
 				setterExprs.push(macro {
 					final _iv = ($i{"v"} ? 1 : 0);
@@ -1471,7 +1454,7 @@ class ProgrammableCodeGen {
 				}
 			});
 
-			final setterParamType = publicParamType(name, def.type);
+			final setterParamType = publicParamType(def.type);
 			instanceFields.push(makeMethod("set" + toPascalCase(name), setterExprs, [{name: "v", type: setterParamType}], macro :Void, [APublic], pos));
 		}
 
@@ -1608,7 +1591,7 @@ class ProgrammableCodeGen {
 
 		// 8a3. setParameter(name, value) — generic dispatcher to typed setters. Used by
 		// UIRichInteractiveHelper to drive state machines via setParameter("status", "hover") etc.
-		// For enum params, string values are looked up in the enum's value list at codegen time.
+		// Dynamic inputs use the same conversions as a builder update.
 		{
 			final dispatchCases:Array<Case> = [];
 			for (name in paramNames) {
@@ -1616,35 +1599,10 @@ class ProgrammableCodeGen {
 				final setterName = "set" + toPascalCase(name);
 				final callSetter:Expr = switch (def.type) {
 					case PPTEnum(values):
-						// Enum: one of its values, by name or by its index (builder parity): another name or an
-						// index past the values is refused (`invalid_param_value`), nothing changed. Widgets give a
-						// design only the status values it declares (UIStatusTools.setStatus).
-						final strCases:Array<Case> = [];
-						for (i in 0...values.length) {
-							strCases.push({
-								values: [macro $v{values[i]}],
-								expr: macro $v{i},
-							});
-						}
-						final strSwitch:Expr = {
-							expr: ESwitch(macro (_value : String), strCases,
-								macro throw bh.multianim.BuilderError.of('setParameter("' + $v{name} + '", "' + _value + '") rejected: the enum has no value "' + _value
-									+ '" (' + $v{values.join(", ")} + ')', "invalid_param_value")),
-							pos: pos,
-						};
-						macro {
-							final _idx:Int = if (Std.isOfType(_value, Int)) {
-								final _i:Int = cast _value;
-								if (_i < 0 || _i >= $v{values.length})
-									throw bh.multianim.BuilderError.of('setParameter("' + $v{name} + '", ' + _i + ') rejected: the enum has '
-										+ $v{values.length} + ' values (' + $v{values.join(", ")} + ')', "invalid_param_value");
-								_i;
-							} else if (Std.isOfType(_value, String))
-								$strSwitch;
-							else
-								throw bh.multianim.ParamValues.refused($v{name}, _value, "an enum takes one of its values, by name or index");
-							$p{["this", setterName]}(_idx);
-						};
+						// Store the choices once per generated class, never per setter call.
+						final choices = "_choices_" + name;
+						instanceFields.push(makeField(choices, FVar(macro :Array<String>, macro $v{values}), [APrivate, AStatic, AFinal], pos));
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.enumIndex($v{name}, _value, $i{choices}));
 					// The builder's inputs (DEC-4, ParamValues): a bool as a Bool, 0/1 or its words; a
 					// number as a number or its text (a range's bounds and a uint's 0 checked by the
 					// typed setter); a string as any value, made text
@@ -1653,29 +1611,7 @@ class ProgrammableCodeGen {
 					case PPTInt | PPTUnsignedInt | PPTHexDirection | PPTGridDirection | PPTRange(_, _) | PPTFlags(_):
 						macro $p{["this", setterName]}(bh.multianim.ParamValues.toInt($v{name}, _value));
 					case PPTColor:
-						// Color params accept the same String formats as the runtime path
-						// (MultiAnimParser.dynamicValueToIndex → tryStringToColor): named
-						// colors ("red", "transparent"), CSS shorthand (#RGB, #RRGGBB,
-						// #RRGGBBAA), and Heaps native (0xAARRGGBB). Falling back to
-						// Std.parseInt covers plain decimal strings.
-						macro {
-							final _i:Int = if (Std.isOfType(_value, Int))
-								(cast _value : Int);
-							else if (Std.isOfType(_value, Float))
-								Std.int((cast _value : Float));
-							else if (Std.isOfType(_value, String)) {
-								final _s:String = cast _value;
-								final _c = bh.multianim.MultiAnimParser.tryStringToColor(_s);
-								if (_c != null) _c
-								else {
-									final _p = Std.parseInt(_s);
-									if (_p == null) throw bh.multianim.ParamValues.refused($v{name}, _value, "not a colour");
-									_p;
-								}
-							} else
-								throw bh.multianim.ParamValues.refused($v{name}, _value, "not a colour");
-							$p{["this", setterName]}(_i);
-						};
+						macro $p{["this", setterName]}(bh.multianim.ParamValues.toColor($v{name}, _value));
 					case PPTFloat:
 						macro $p{["this", setterName]}(bh.multianim.ParamValues.toFloat($v{name}, _value));
 					case PPTString:
@@ -3615,49 +3551,27 @@ class ProgrammableCodeGen {
 	/** Resolve repeat iterator info. staticCount is null when the count is param-dependent;
 	 *  paramScalars is true when a per-iteration scalar (step dx/dy, range start/step) is
 	 *  param-dependent and must be resolved at runtime instead of baked as a literal. */
-	static function resolveRepeatInfo(repeatType:RepeatType):{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>, paramScalars:Bool} {
-		return switch (repeatType) {
-			case StepIterator(dirX, dirY, repeats):
-				final count = tryResolveStaticInt(repeats);
-				final dxVal = dirX != null ? tryResolveStaticInt(dirX) : 0;
-				final dyVal = dirY != null ? tryResolveStaticInt(dirY) : 0;
-				{staticCount: count, dx: dxVal != null ? dxVal : 0, dy: dyVal != null ? dyVal : 0, rangeStart: 0, rangeStep: 1,
-					countRV: count == null ? repeats : null, paramScalars: dxVal == null || dyVal == null};
-			case RangeIterator(start, end, step):
-				final s = tryResolveStaticInt(start);
-				final e = tryResolveStaticInt(end);
-				final st = tryResolveStaticInt(step);
-				// A step folding to 0 (e.g. from a @final) takes the runtime path, whose count
-				// throws like the builder's instead of unrolling Math.ceil(x / 0) iterations here.
-				if (s != null && e != null && st != null && st != 0) {
-					{staticCount: Math.ceil((e - s) / st), dx: 0, dy: 0, rangeStart: s, rangeStep: st, countRV: null, paramScalars: false};
-				} else {
-					{staticCount: null, dx: 0, dy: 0, rangeStart: s != null ? s : 0, rangeStep: st != null ? st : 1, countRV: end,
-						paramScalars: s == null || st == null};
-				}
-			default:
-				// LayoutIterator, ArrayIterator, etc. — not supported yet in codegen
-				null;
-		};
+	static function resolveRepeatInfo(type:RepeatType):Null<FoldedAxis> {
+		if (!type.match(StepIterator(_, _, _) | RangeIterator(_, _, _))) return null;
+		// Defer a zero step folded from an alias to the checked runtime path.
+		function range(start:Null<Int>, end:Null<Int>, step:Null<Int>):Null<Int> {
+			if (start == null || end == null || step == null || step == 0) return null;
+			return RepeatPlan.rangeCount(start, end, step);
+		}
+		final a = RepeatPlan.axis(type, (0:Null<Int>), (1:Null<Int>), tryResolveStaticInt, range);
+		return {staticCount: a.count, dx: a.dx ?? 0, dy: a.dy ?? 0, rangeStart: a.start ?? 0, rangeStep: a.step ?? 1,
+			paramScalars: a.dx == null || a.dy == null || a.start == null || a.step == null};
 	}
 
-	/** Param refs that must trigger the runtime repeat rebuild: iterator count, step
-	 *  offsets, and range bounds — mirrors the builder's repeatParamRefs collection. */
-	static function collectRepeatTriggerRefs(repeatType:RepeatType):Array<String> {
-		final refs:Array<String> = [];
-		function add(rv:Null<ReferenceableValue>) {
-			if (rv == null) return;
-			for (r in collectParamRefs(rv))
-				if (!refs.contains(r)) refs.push(r);
-		}
-		switch (repeatType) {
-			case StepIterator(dirX, dirY, repeats):
-				add(repeats); add(dirX); add(dirY);
-			case RangeIterator(start, end, step):
-				add(start); add(end); add(step);
+	static function emittedAxis(type:RepeatType):RepeatPlan.RepeatAxis<Expr> {
+		return switch type {
+			case ArrayIterator(_, name):
+				final items = macro $p{["this", "_" + name]};
+				{count: macro ($items == null ? 0 : $items.length), start: macro 0, step: macro 1, dx: macro 0, dy: macro 0};
 			default:
+				RepeatPlan.axis(type, macro 0, macro 1, rvToExprInt,
+					(start, end, step) -> macro bh.multianim.RepeatPlan.rangeCount($start, $end, $step));
 		}
-		return refs;
 	}
 
 	/** Process a REPEAT node: unroll for static count, or pool for param-dependent count */
@@ -3736,18 +3650,7 @@ class ProgrammableCodeGen {
 			// Static unroll: generate children N times with loop var substituted
 			unrollRepeatChildren(node, varName, info.staticCount, info.dx, info.dy, info.rangeStart, info.rangeStep, containerName, fields, ctorExprs, pos);
 		} else {
-			// Param-dependent count and/or per-iteration scalars: runtime rebuild method.
-			// Body conditional gates become FORCED rebuild triggers (builder parity:
-			// collectChildConditionalParamRefs adds them to the repeat's rebuild refs) —
-			// the loop body re-evaluates `if (visCond)` per rebuild, so a gate flip just
-			// needs to force past the scalar early-out.
-			final triggerRefs = collectRepeatTriggerRefs(repeatType);
-			final condRefs:Array<String> = [];
-			if (node.children != null)
-				for (child in node.children)
-					dependencies.conditions(child, condRefs);
-			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
-			rebuildRepeatChildren(node, varName, containerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
+			rebuildRepeatChildren(node, varName, containerName, fields, ctorExprs, repeatType, pos);
 		}
 	}
 
@@ -3800,7 +3703,7 @@ class ProgrammableCodeGen {
 	 *  out each item. The marker is the repeat's conditional element (it hides and shows them); a
 	 *  param-dependent count builds into the marker and moves what it built in before the end. */
 	static function processSplicedRepeat(node:Node, varName:String, repeatType:RepeatType,
-			info:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>, paramScalars:Bool},
+			info:FoldedAxis,
 			fullyStatic:Bool, parentField:String, fields:Array<Field>, ctorExprs:Array<Expr>, siblings:Array<{node:Node, fieldName:String}>,
 			pos:Position):Void {
 		final markerName = "_e" + (elementCounter++);
@@ -3826,13 +3729,7 @@ class ProgrammableCodeGen {
 			ctorExprs.push(macro $parentRef.addChild($markerRef.end));
 		} else {
 			ctorExprs.push(macro $parentRef.addChild($markerRef.end));
-			final triggerRefs = collectRepeatTriggerRefs(repeatType);
-			final condRefs:Array<String> = [];
-			if (node.children != null)
-				for (child in node.children)
-					dependencies.conditions(child, condRefs);
-			final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
-			rebuildRepeatChildren(node, varName, markerName, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos, true);
+			rebuildRepeatChildren(node, varName, markerName, fields, ctorExprs, repeatType, pos, true);
 		}
 	}
 
@@ -3855,56 +3752,27 @@ class ProgrammableCodeGen {
 		}
 	}
 
-	/** The params a repeat rebuilt at runtime is built again on beside its own triggers (`exclude`):
-	 *  its body's conditional gates and every other param its body uses, so the body follows them as
-	 *  a static one would (builder parity: MultiAnimBuilder folds the body's params into the repeat's
-	 *  rebuild refs). */
-	static function repeatBodyForcedRefs(children:Null<Array<Node>>, exclude:Array<String>):Array<String> {
-		final refs:Array<String> = [];
-		if (children != null)
-			dependencies.subtree(children, refs);
-		return [for (r in refs) if (!exclude.contains(r)) r];
+	/** A change in the body bypasses scalar equality. A batch has no single changed name. */
+	static function repeatForceExpr(names:Array<String>):Expr {
+		if (names.length == 0) return macro false;
+		repeatForceUsesChangedParam = true;
+		var force:Expr = macro _changedParam == null;
+		for (name in names) force = macro $force || _changedParam == $v{name};
+		return force;
 	}
 
 	/** Runtime rebuild repeat: generates a method that creates/recreates children based on count param */
-	static function rebuildRepeatChildren(node:Node, varName:String, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, countParamRefs:Array<String>, forcedRefs:Array<String>, countRV:ReferenceableValue, repeatType:RepeatType, pos:Position, splice:Bool = false):Void {
+	static function rebuildRepeatChildren(node:Node, varName:String, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, repeatType:RepeatType, pos:Position, splice:Bool = false):Void {
 		if (node.children == null) return;
 
-		// Generate the count expression: for StepIterator it's the count directly, for RangeIterator it needs calculation
-		// Per-node integer truncation via rvToExprInt — mirrors the builder's resolveAsInteger
-		// on each of start/end/step (RangeIterator) and on the count (StepIterator). Plain
-		// rvToExpr does float math with a single final truncation, which diverges from the
-		// builder on compound counts like step($n / 2 * 2): Std.int(7/2)*2 = 6 vs Std.int(7.0) = 7.
-		final countExpr:Expr = switch (repeatType) {
-			case RangeIterator(start, end, step):
-				final endExpr = rvToExprInt(end);
-				final startExpr = rvToExprInt(start);
-				final stepExpr = rvToExprInt(step);
-				macro bh.multianim.MultiAnimBuilder.rangeIterationCount($startExpr, $endExpr, $stepExpr);
-			case StepIterator(_, _, repeats):
-				rvToExprInt(repeats);
-			default:
-				rvToExprInt(countRV);
-		};
-
-		// Per-iteration scalars resolved at runtime (plain literals when static): the
-		// range loop value is start + i*step, the step offset is (dx*i, dy*i). They are
-		// passed as rebuild-method arguments so the change guard sees them too, not just
-		// the count — e.g. range($a, $a + 6) with a shifted $a keeps the same count but
-		// must still rebuild with the new loop values.
-		var startArg:Expr = macro 0;
-		var stepArg:Expr = macro 1;
-		var dxArg:Expr = macro 0;
-		var dyArg:Expr = macro 0;
-		switch (repeatType) {
-			case RangeIterator(start, _, step):
-				startArg = rvToExprInt(start);
-				stepArg = rvToExprInt(step);
-			case StepIterator(dirX, dirY, _):
-				if (dirX != null) dxArg = rvToExprInt(dirX);
-				if (dirY != null) dyArg = rvToExprInt(dirY);
-			default:
-		}
+		final repeat = new RepeatPlan(node, dependencies);
+		final forcedRefs = repeat.forced;
+		final axis = emittedAxis(repeatType);
+		final countExpr = axis.count;
+		final startArg = axis.start;
+		final stepArg = axis.step;
+		final dxArg = axis.dx;
+		final dyArg = axis.dy;
 
 		// For RangeIterator, the loop variable should be rangeStart + _rt_i * rangeStep, not just _rt_i
 		final isRange = switch (repeatType) { case RangeIterator(_, _, _): true; default: false; };
@@ -3920,7 +3788,7 @@ class ProgrammableCodeGen {
 		// _rebuildRepeat_X, and conditional-gate refs force a rebuild — both must be
 		// excluded from the untracked-marking pass.
 		if (node.children != null) {
-			final rebuildTriggeredRefs = countParamRefs.concat(forcedRefs);
+			final rebuildTriggeredRefs = repeat.triggers;
 			for (child in node.children)
 				recordUntrackedParamsInSubtree(child, rebuildTriggeredRefs);
 			recordUntrackedBodyParams(node.children, rebuildTriggeredRefs);
@@ -4038,16 +3906,7 @@ class ProgrammableCodeGen {
 		// Call rebuild in constructor with default scalars
 		ctorExprs.push(macro $i{rebuildMethodName}(Std.int(${countExpr}), $startArg, $stepArg, $dxArg, $dyArg, false));
 
-		// Register for rebuild on param change. The force flag is true when the
-		// changed param is one of the body's conditional-gate refs (or when the
-		// changed param is unknown, i.e. a batched update).
-		var forceExpr:Expr = macro false;
-		if (forcedRefs.length > 0) {
-			repeatForceUsesChangedParam = true;
-			forceExpr = macro _changedParam == null;
-			for (r in forcedRefs)
-				forceExpr = macro $forceExpr || _changedParam == $v{r};
-		}
+		final forceExpr = repeatForceExpr(forcedRefs);
 		repeatRebuildEntries.push({
 			callExpr: macro $i{rebuildMethodName}(Std.int(${countExpr}), $startArg, $stepArg, $dxArg, $dyArg, $forceExpr),
 		});
@@ -4518,11 +4377,8 @@ class ProgrammableCodeGen {
 		// A repeat over a sheet's or an animation's frames: built by a method, and built again when a
 		// param its body (or its frames' selector) uses changes, so the body follows its params as in
 		// the builder (which tracks them); built only once when nothing it uses is a param
-		function emitFrameRepeat(fetchTiles:Expr, iteratorRefs:Array<String>, ?fetchNames:Expr):Void {
-			final refs:Array<String> = [];
-			dependencies.subtree(node.children, refs);
-			for (r in iteratorRefs)
-				if (paramDefs != null && paramDefs.exists(r) && refs.indexOf(r) < 0) refs.push(r);
+		function emitFrameRepeat(fetchTiles:Expr, ?fetchNames:Expr):Void {
+			final refs = new RepeatPlan(node, dependencies).triggers;
 			final rebuildMethodName = "_rebuildFrameRepeat_" + containerName;
 			final builtField = rebuildMethodName + "_built";
 			fields.push(makeField(builtField, FVar(macro :Bool, macro false), [APrivate], pos));
@@ -4557,10 +4413,7 @@ class ProgrammableCodeGen {
 			fields.push(makeMethod(rebuildMethodName, rebuildBody, [{name: "_rt_force", type: macro :Bool}], macro :Void, [APrivate], pos));
 			ctorExprs.push(macro $i{rebuildMethodName}(false));
 			if (refs.length > 0) {
-				repeatForceUsesChangedParam = true;
-				var forceExpr:Expr = macro _changedParam == null;
-				for (r in refs)
-					forceExpr = macro $forceExpr || _changedParam == $v{r};
+				final forceExpr = repeatForceExpr(refs);
 				repeatRebuildEntries.push({callExpr: macro $i{rebuildMethodName}($forceExpr)});
 			}
 		}
@@ -4570,26 +4423,24 @@ class ProgrammableCodeGen {
 			case TilesIterator(bitmapVarName, tilenameVarName, sheetName, tileFilter):
 				final sheetStr = sheetName;
 				final filterExpr:Expr = tileFilter != null ? macro $v{tileFilter} : macro null;
-				emitFrameRepeat(macro this._pb.getSheetTiles($v{sheetStr}, $filterExpr), [],
+				emitFrameRepeat(macro this._pb.getSheetTiles($v{sheetStr}, $filterExpr),
 					tilenameVarName != null ? macro this._pb.getSheetTileNames($v{sheetStr}, $filterExpr) : null);
 				return; // spliced into a flow by its method
 
 			case StateAnimIterator(bitmapVarName, animFilename, animationName, selectorRefs):
 				final fileStr = animFilename;
 				final selectorPairs:Array<Expr> = [];
-				final iteratorRefs:Array<String> = collectParamRefs(animationName);
 				for (k => v in selectorRefs) {
 					final keyStr = k;
 					final valExpr = rvToExpr(v);
 					selectorPairs.push(macro $v{keyStr} => Std.string($valExpr));
-					for (r in collectParamRefs(v)) iteratorRefs.push(r);
 				}
 				final selectorMapExpr:Expr = if (selectorPairs.length == 0) macro new Map() else {
 					expr: EArrayDecl(selectorPairs),
 					pos: pos,
 				};
 				final animNameExpr = rvToExpr(animationName);
-				emitFrameRepeat(macro this._pb.getStateAnimTiles($v{fileStr}, Std.string($animNameExpr), $selectorMapExpr), iteratorRefs);
+				emitFrameRepeat(macro this._pb.getStateAnimTiles($v{fileStr}, Std.string($animNameExpr), $selectorMapExpr));
 				return; // spliced into a flow by its method
 
 			case ArrayIterator(valueVariableName, arrayName):
@@ -4597,16 +4448,10 @@ class ProgrammableCodeGen {
 				final arrayRef = macro $p{["this", arrayField]};
 				final valAssign:Expr = macro final _rt_val = arr[_rt_i];
 				final arrayLoopBody:Expr = {expr: EBlock([valAssign, loopBody]), pos: pos};
-				// The array is the repeat's count (builder parity): the items are built again when it
-				// is set, and when a conditional in the body flips. Any other param the body uses is
-				// frozen, as in a repeat whose count is a param.
-				final condRefs:Array<String> = [];
-				if (node.children != null)
-					for (child in node.children)
-						dependencies.conditions(child, condRefs);
-				final forcedRefs = repeatBodyForcedRefs(node.children, [arrayName]);
+				final repeat = new RepeatPlan(node, dependencies);
+				final forcedRefs = repeat.forced;
 				if (node.children != null) {
-					final rebuildTriggeredRefs = [arrayName].concat(forcedRefs);
+					final rebuildTriggeredRefs = repeat.triggers;
 					for (child in node.children)
 						recordUntrackedParamsInSubtree(child, rebuildTriggeredRefs);
 					recordUntrackedBodyParams(node.children, rebuildTriggeredRefs);
@@ -4632,13 +4477,7 @@ class ProgrammableCodeGen {
 					rebuildBody.push(macro $containerRef.spliceChildren());
 				fields.push(makeMethod(rebuildMethodName, rebuildBody, [{name: "_rt_force", type: macro :Bool}], macro :Void, [APrivate], pos));
 				ctorExprs.push(macro $i{rebuildMethodName}(false));
-				var forceExpr:Expr = macro false;
-				if (forcedRefs.length > 0) {
-					repeatForceUsesChangedParam = true;
-					forceExpr = macro _changedParam == null;
-					for (r in forcedRefs)
-						forceExpr = macro $forceExpr || _changedParam == $v{r};
-				}
+				final forceExpr = repeatForceExpr(forcedRefs);
 				repeatRebuildEntries.push({callExpr: macro $i{rebuildMethodName}($forceExpr)});
 				return;
 
@@ -4937,7 +4776,7 @@ class ProgrammableCodeGen {
 				final wExpr = rvToExpr(width);
 				final hExpr = rvToExpr(height);
 				final indexExpr = index == null ? macro 0 : rvToExprInt(index);
-				final tiled = ninePatchTiled(child, mode, true);
+				final tiled = ninePatchTiled(child, mode, Image);
 				if (fps != null) {
 					final fpsExpr = rvToExpr(fps);
 					stmts.push(macro final _rt_sg = this._pb.load9PatchAnimated(Std.string($sheetExpr), Std.string($tileExpr), $fpsExpr));
@@ -5208,7 +5047,7 @@ class ProgrammableCodeGen {
 						_rt_flow.borderBottom = _rt_bg.borderBottom;
 						_rt_flow.backgroundTile = _rt_bg.tile;
 					});
-					if (ninePatchTiled(child, bgMode, false))
+					if (ninePatchTiled(child, bgMode, Background))
 						stmts.push(macro @:privateAccess bh.multianim.ProgrammableBuilder.setNinePatchMode(_rt_flow.background, true));
 				}
 				if (child.pos != null) {
@@ -5348,27 +5187,9 @@ class ProgrammableCodeGen {
 					filterAndRecord(collectParamRefs(v), "param-dep repeat: model3d setting");
 			default:
 		}
-		// Conditional refs: codegen rebuilds only on count change, so conditional gates inside
-		// a runtime-rebuilt body are silent no-op unless marked.
-		switch (node.conditionals) {
-			case Conditional(values, _):
-				final cRefs:Array<String> = [];
-				for (paramName => condValue in values) {
-					if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-					dependencies.condition(condValue, cRefs);
-				}
-				filterAndRecord(cRefs, "param-dep repeat: conditional gate");
-			case ConditionalElse(values):
-				if (values != null) {
-					final cRefs:Array<String> = [];
-					for (paramName => condValue in values) {
-						if (cRefs.indexOf(paramName) < 0) cRefs.push(paramName);
-						dependencies.condition(condValue, cRefs);
-					}
-					filterAndRecord(cRefs, "param-dep repeat: conditional gate");
-				}
-			case ConditionalDefault | NoConditional:
-		}
+		final gateRefs:Array<String> = [];
+		dependencies.nodeConditions(node, gateRefs);
+		filterAndRecord(gateRefs, "param-dep repeat: conditional gate");
 		// Per-node pos + extended-form refs: body-only props have no rebuild trigger.
 		if (node.pos != null) {
 			final posRefs:Array<String> = [];
@@ -5455,7 +5276,7 @@ class ProgrammableCodeGen {
 		// array is set, as in the builder)
 		inline function axisInfo(rt:RepeatType) {
 			return switch (rt) {
-				case ArrayIterator(_, _): {staticCount: null, dx: 0, dy: 0, rangeStart: 0, rangeStep: 1, countRV: null, paramScalars: false};
+				case ArrayIterator(_, _): {staticCount: null, dx: 0, dy: 0, rangeStart: 0, rangeStep: 1, paramScalars: false};
 				default: resolveRepeatInfo(rt);
 			};
 		}
@@ -5472,7 +5293,7 @@ class ProgrammableCodeGen {
 			unrollRepeat2DChildren(node, varNameX, varNameY, infoX, infoY, containerName, fields, ctorExprs, pos);
 		} else {
 			// At least one axis is param-dependent: runtime rebuild
-			rebuildRepeat2DChildren(node, varNameX, varNameY, infoX, infoY, repeatTypeX, repeatTypeY, containerName, fields, ctorExprs, pos);
+			rebuildRepeat2DChildren(node, varNameX, varNameY, repeatTypeX, repeatTypeY, containerName, fields, ctorExprs, pos);
 		}
 	}
 
@@ -5524,13 +5345,7 @@ class ProgrammableCodeGen {
 					if (fullyStatic) {
 						unrollRepeatChildren(node, varName, info.staticCount, info.dx, info.dy, info.rangeStart, info.rangeStep, containerField, fields, ctorExprs, pos);
 					} else {
-						final triggerRefs = collectRepeatTriggerRefs(repeatType);
-						final condRefs:Array<String> = [];
-						if (node.children != null)
-							for (child in node.children)
-								dependencies.conditions(child, condRefs);
-						final forcedRefs = repeatBodyForcedRefs(node.children, triggerRefs);
-						rebuildRepeatChildren(node, varName, containerField, fields, ctorExprs, triggerRefs, forcedRefs, info.countRV, repeatType, pos);
+						rebuildRepeatChildren(node, varName, containerField, fields, ctorExprs, repeatType, pos);
 					}
 				} else {
 					// Linear OUTER axis combined with a layout inner axis: unroll (static only).
@@ -5588,7 +5403,7 @@ class ProgrammableCodeGen {
 	}
 
 	/** Unroll 2D repeat: static countX * countY copies */
-	static function unrollRepeat2DChildren(node:Node, varNameX:String, varNameY:String, infoX:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>}, infoY:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>}, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, pos:Position):Void {
+	static function unrollRepeat2DChildren(node:Node, varNameX:String, varNameY:String, infoX:FoldedAxis, infoY:FoldedAxis, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, pos:Position):Void {
 		if (node.children == null) return;
 
 		for (iy in 0...infoY.staticCount) {
@@ -5617,56 +5432,21 @@ class ProgrammableCodeGen {
 	 *  Mirrors the 1D rebuildRepeatChildren shape: per-axis runtime scalars (start/step/dx/dy)
 	 *  are passed as arguments, participate in the change guard (separate tracking fields —
 	 *  no packed count key), and range loop values are start + i*step. */
-	static function rebuildRepeat2DChildren(node:Node, varNameX:String, varNameY:String, infoX:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>}, infoY:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>}, repeatTypeX:RepeatType, repeatTypeY:RepeatType, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, pos:Position):Void {
+	static function rebuildRepeat2DChildren(node:Node, varNameX:String, varNameY:String, repeatTypeX:RepeatType, repeatTypeY:RepeatType, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, pos:Position):Void {
 		if (node.children == null) return;
 
-		// Per-node integer truncation via rvToExprInt (see rebuildRepeatChildren) so a
-		// param-dependent compound count agrees with the builder's per-node resolveAsInteger.
-		inline function axisCountExpr(info:{staticCount:Null<Int>, dx:Int, dy:Int, rangeStart:Int, rangeStep:Int, countRV:Null<ReferenceableValue>}, repeatType:RepeatType):Expr {
-			return if (info.staticCount != null) macro $v{info.staticCount} else switch (repeatType) {
-				case RangeIterator(start, end, step):
-					final endExpr = rvToExprInt(end);
-					final startExpr = rvToExprInt(start);
-					final stepExpr = rvToExprInt(step);
-					macro bh.multianim.MultiAnimBuilder.rangeIterationCount($startExpr, $endExpr, $stepExpr);
-				case StepIterator(_, _, repeats): rvToExprInt(repeats);
-				case ArrayIterator(_, arrayName):
-					final arrayRef = macro $p{["this", "_" + arrayName]};
-					macro($arrayRef == null ? 0 : $arrayRef.length);
-				default: macro 0;
-			};
-		}
-		final countXExpr = axisCountExpr(infoX, repeatTypeX);
-		final countYExpr = axisCountExpr(infoY, repeatTypeY);
-
-		// Per-axis runtime scalars (plain literals when static), passed as rebuild args
-		// so the change guard sees them — same convention as the 1D path.
-		var startXArg:Expr = macro 0;
-		var stepXArg:Expr = macro 1;
-		var dxXArg:Expr = macro 0;
-		var dyXArg:Expr = macro 0;
-		switch (repeatTypeX) {
-			case RangeIterator(start, _, step):
-				startXArg = rvToExprInt(start);
-				stepXArg = rvToExprInt(step);
-			case StepIterator(dirX, dirY, _):
-				if (dirX != null) dxXArg = rvToExprInt(dirX);
-				if (dirY != null) dyXArg = rvToExprInt(dirY);
-			default:
-		}
-		var startYArg:Expr = macro 0;
-		var stepYArg:Expr = macro 1;
-		var dxYArg:Expr = macro 0;
-		var dyYArg:Expr = macro 0;
-		switch (repeatTypeY) {
-			case RangeIterator(start, _, step):
-				startYArg = rvToExprInt(start);
-				stepYArg = rvToExprInt(step);
-			case StepIterator(dirX, dirY, _):
-				if (dirX != null) dxYArg = rvToExprInt(dirX);
-				if (dirY != null) dyYArg = rvToExprInt(dirY);
-			default:
-		}
+		final x = emittedAxis(repeatTypeX);
+		final y = emittedAxis(repeatTypeY);
+		final countXExpr = x.count;
+		final countYExpr = y.count;
+		final startXArg = x.start;
+		final stepXArg = x.step;
+		final dxXArg = x.dx;
+		final dyXArg = x.dy;
+		final startYArg = y.start;
+		final stepYArg = y.step;
+		final dxYArg = y.dx;
+		final dyYArg = y.dy;
 
 		// Range axes expose start + i*step as the loop value.
 		final isRangeX = repeatTypeX.match(RangeIterator(_, _, _));
@@ -5691,22 +5471,13 @@ class ProgrammableCodeGen {
 			textLoopVars.set(arrayValueY.valueVar, true);
 		}
 
-		// Rebuild triggers: iterator scalar refs from both axes; body conditional
-		// gates become FORCED triggers (see rebuildRepeatChildren).
-		final triggerRefs2D = collectRepeatTriggerRefs(repeatTypeX);
-		for (r in collectRepeatTriggerRefs(repeatTypeY))
-			if (!triggerRefs2D.contains(r)) triggerRefs2D.push(r);
-		final condRefs2D:Array<String> = [];
-		for (child in node.children)
-			dependencies.conditions(child, condRefs2D);
-		final forcedRefs2D = repeatBodyForcedRefs(node.children, triggerRefs2D);
-		for (av in [arrayValueX, arrayValueY])
-			if (av != null && !forcedRefs2D.contains(av.arrayName)) forcedRefs2D.push(av.arrayName);
+		final repeat = new RepeatPlan(node, dependencies);
+		final forcedRefs2D = repeat.forced;
 
 		// Record untracked param refs in the repeat body (see rebuildRepeatChildren for
 		// rationale) — rebuild-triggered refs are excluded.
 		{
-			final rebuildTriggeredRefs = triggerRefs2D.concat(forcedRefs2D);
+			final rebuildTriggeredRefs = repeat.triggers;
 			for (child in node.children)
 				recordUntrackedParamsInSubtree(child, rebuildTriggeredRefs);
 			recordUntrackedBodyParams(node.children, rebuildTriggeredRefs);
@@ -5837,14 +5608,7 @@ class ProgrammableCodeGen {
 		ctorExprs.push(macro $i{rebuildMethodName}(Std.int($countXExpr), Std.int($countYExpr),
 			$startXArg, $stepXArg, $dxXArg, $dyXArg, $startYArg, $stepYArg, $dxYArg, $dyYArg, false));
 
-		// Register for rebuild on param change (forced when a conditional-gate ref changed).
-		var forceExpr:Expr = macro false;
-		if (forcedRefs2D.length > 0) {
-			repeatForceUsesChangedParam = true;
-			forceExpr = macro _changedParam == null;
-			for (r in forcedRefs2D)
-				forceExpr = macro $forceExpr || _changedParam == $v{r};
-		}
+		final forceExpr = repeatForceExpr(forcedRefs2D);
 		repeatRebuildEntries.push({
 			callExpr: macro $i{rebuildMethodName}(Std.int($countXExpr), Std.int($countYExpr),
 				$startXArg, $stepXArg, $dxXArg, $dyXArg, $startYArg, $stepYArg, $dxYArg, $dyYArg, $forceExpr),
@@ -9737,29 +9501,14 @@ class ProgrammableCodeGen {
 	/** Mirrors `MultiAnimBuilder.ninePatchTiled`: the element's own word, else the programmable's
 	 *  `settings { ninepatch => stretch | tile }` (the root of the node's parent chain), else the
 	 *  element's default (`ninepatch()` tiles, a flow's `background:` stretches). */
-	static function ninePatchTiled(node:Node, mode:Null<NinePatchMode>, elementDefaultTiled:Bool):Bool {
-		if (mode == null) {
-			var root = node;
-			while (root.parent != null)
-				root = root.parent;
-			final setting = root.settings == null ? null : root.settings.get("ninepatch");
-			if (setting != null) {
-				switch setting.value {
-					case RVString(w):
-						switch w.toLowerCase() {
-							case "stretch": mode = NPStretch;
-							case "tile": mode = NPTile;
-							default: Context.error('settings { ninepatch => $w }: expected stretch or tile', Context.currentPos());
-						}
-					default: Context.error('settings { ninepatch => … }: expected stretch or tile', Context.currentPos());
-				}
-			}
+	static function ninePatchTiled(node:Node, mode:Null<NinePatchMode>, use:BuildPlan.NinePatchUse):Bool {
+		var root = node;
+		while (root.parent != null) root = root.parent;
+		try {
+			return BuildPlan.ninePatchTiled(root, mode, use);
+		} catch (e:BuilderError) {
+			return Context.error(e.message, Context.currentPos());
 		}
-		return switch mode {
-			case null: elementDefaultTiled;
-			case NPTile: true;
-			case NPStretch: false;
-		};
 	}
 
 	static function generateNinepatchCreate(node:Node, fieldName:String, sheet:ReferenceableValue, tilename:ReferenceableValue, width:ReferenceableValue, height:ReferenceableValue,
@@ -9771,7 +9520,7 @@ class ProgrammableCodeGen {
 		final hExpr = rvToExpr(height);
 		final indexExpr = index == null ? macro 0 : rvToExprInt(index);
 		final fpsExpr = fps == null ? macro 0.0 : rvToExpr(fps);
-		final tiled = ninePatchTiled(node, mode, true);
+		final tiled = ninePatchTiled(node, mode, Image);
 		final exprUpdates:Array<{fieldName:String, updateExpr:Expr, paramRefs:Array<String>}> = [];
 
 		final loadExpr = fps != null
@@ -9947,7 +9696,7 @@ class ProgrammableCodeGen {
 				$fieldRef.borderBottom = _bg.borderBottom;
 				$fieldRef.backgroundTile = _bg.tile;
 			});
-			if (ninePatchTiled(node, bgMode, false))
+			if (ninePatchTiled(node, bgMode, Background))
 				createExprs.push(macro @:privateAccess bh.multianim.ProgrammableBuilder.setNinePatchMode($fieldRef.background, true));
 		}
 
@@ -9996,120 +9745,16 @@ class ProgrammableCodeGen {
 	}
 
 	static function generateVisibilityCondition(node:Node, siblings:Array<{node:Node, fieldName:String}>, fieldName:String, pos:Position):Null<Expr> {
-		return switch (node.conditionals) {
-			case NoConditional: null;
-
-			case Conditional(values, anyMode):
-				condMapToExpr(values, anyMode);
-
-			case ConditionalElse(values):
-				// @else fires when the current chain's prior arms all missed — i.e. !prevSiblingMatched.
-				// prev is reset by a fresh Conditional arm, so chain boundaries are respected naturally.
-				final state = computeChainStateBefore(siblings);
-				final priorNeg = macro !($e{state.prev});
-				if (values != null) {
-					final ownCond = condMapToExpr(values);
-					macro($priorNeg && $ownCond);
-				} else {
-					priorNeg;
-				}
-
-			case ConditionalDefault:
-				// @default fires when no Conditional/ConditionalElse arm across all preceding
-				// chains matched — i.e. !anyConditionalSiblingMatched. Mirrors the builder.
-				final state = computeChainStateBefore(siblings);
-				macro !($e{state.any});
-		};
+		if (node.conditionals.match(NoConditional)) return null;
+		final chain = new ConditionChain((values, any) -> condMapToExpr(values, any));
+		if (node.conditionals.match(ConditionalElse(_) | ConditionalDefault))
+			for (sib in siblings) chain.next(sib.node.conditionals);
+		return chain.next(node.conditionals);
 	}
 
 	/** Extract parameter names referenced by a node's conditionals (and prior siblings for @else/@default). */
 	static function extractConditionalParamRefs(node:Node, siblings:Array<{node:Node, fieldName:String}>):Array<String> {
-		final refs:Array<String> = [];
-		switch (node.conditionals) {
-			case NoConditional:
-			case Conditional(values, _):
-				addConditionRefs(values, refs);
-			case ConditionalElse(values):
-				// Collects from prior siblings too (since @else depends on them)
-				for (sib in siblings) {
-					switch (sib.node.conditionals) {
-						case Conditional(sValues, _):
-							addConditionRefs(sValues, refs);
-						case ConditionalElse(sValues):
-							if (sValues != null)
-								addConditionRefs(sValues, refs);
-						default:
-					}
-				}
-				if (values != null)
-					addConditionRefs(values, refs);
-			case ConditionalDefault:
-				for (sib in siblings) {
-					switch (sib.node.conditionals) {
-						case Conditional(sValues, _):
-							addConditionRefs(sValues, refs);
-						case ConditionalElse(sValues):
-							if (sValues != null)
-								addConditionRefs(sValues, refs);
-						default:
-					}
-				}
-		}
-		return refs;
-	}
-
-	/** A condition's params: its keys and the params its values use (`@(hp >= $max)` is about `max`
-	 *  too, so a transition declared on `max` animates the flip it causes — builder parity). */
-	static function addConditionRefs(values:Map<String, ConditionalValues>, refs:Array<String>):Void {
-		for (key => cv in values) {
-			if (!refs.contains(key)) refs.push(key);
-			dependencies.condition(cv, refs);
-		}
-	}
-
-	/** Symbolically replay the builder's chain state machine across prior siblings,
-	 *  returning expressions for `prevSiblingMatched` and `anyConditionalSiblingMatched`
-	 *  AFTER the last sibling has been processed (i.e. the state seen by the next arm).
-	 *
-	 *  Mirrors `MultiAnimBuilder.resolveVisibilityForChildren`:
-	 *    - Conditional(c):              prev = c,              any = any || c
-	 *    - ConditionalElse(extras != null): prev = prev || extras, any = any || (!prev_before && extras)
-	 *    - ConditionalElse(null) [bare]:    prev = true,        any = true
-	 *    - ConditionalDefault:              prev = false,       any = false  (chain reset)
-	 *    - NoConditional:                   prev = false,       any = false  (chain break)
-	 *
-	 *  Note: per the parser (commit that added terminal-chain rejection), bare @else and
-	 *  @default are terminal — the next sibling must be Conditional or NoConditional, both
-	 *  of which overwrite or reset state. So post-terminal state only needs to be safe as
-	 *  a starting point for a fresh chain. */
-	static function computeChainStateBefore(siblings:Array<{node:Node, fieldName:String}>):{prev:Expr, any:Expr} {
-		var prev:Expr = macro false;
-		var any:Expr = macro false;
-		for (sib in siblings) {
-			switch (sib.node.conditionals) {
-				case NoConditional:
-					prev = macro false;
-					any = macro false;
-				case Conditional(values, anyMode):
-					final c = condMapToExpr(values, anyMode);
-					any = macro($any || $c);
-					prev = c;
-				case ConditionalElse(values):
-					if (values == null) {
-						prev = macro true;
-						any = macro true;
-					} else {
-						final c = condMapToExpr(values);
-						final prevBefore = prev;
-						any = macro($any || (!$prevBefore && $c));
-						prev = macro($prevBefore || $c);
-					}
-				case ConditionalDefault:
-					prev = macro false;
-					any = macro false;
-			}
-		}
-		return {prev: prev, any: any};
+		return dependencies.guard(node, siblings.length, i -> siblings[i].node);
 	}
 
 	static function condMapToExpr(values:Map<String, ConditionalValues>, anyMode:Bool = false):Expr {
@@ -10165,20 +9810,12 @@ class ProgrammableCodeGen {
 				var result:Expr = macro true;
 				if (from != null) {
 					final fromExpr = rvToExpr(from);
-					result = if (fromExclusive) macro($paramExpr > $fromExpr) else macro($paramExpr >= $fromExpr);
+					result = macro bh.multianim.ConditionChain.lower($paramExpr, $fromExpr, $v{fromExclusive});
 				}
 				if (to != null) {
 					final toExpr = rvToExpr(to);
-					final toCond = if (toExclusive) macro($paramExpr < $toExpr) else macro($paramExpr <= $toExpr);
+					final toCond = macro bh.multianim.ConditionChain.upper($paramExpr, $toExpr, $v{toExclusive});
 					result = macro($result && $toCond);
-				}
-				// An enum field outside its values (setParameter refuses one; a typed setter given
-				// a stray index could hold it) matches no numeric arm, as in the builder.
-				// Loop variables ($i in repeatable) are not in paramDefs — guard skipped.
-				final pdef = paramDefs.get(paramName);
-				if (pdef != null) switch pdef.type {
-					case PPTEnum(_): result = macro($paramExpr != -2147483648 && $result);
-					default:
 				}
 				result;
 
@@ -11751,13 +11388,13 @@ class ProgrammableCodeGen {
 		final orderedParams = getOrderedParams();
 		for (name in orderedParams) {
 			final def = paramDefs.get(name);
-			final pubType = publicParamType(name, def.type);
+			final pubType = publicParamType(def.type);
 			final hasDefault = def.defaultValue != null;
 			ctorArgs.push({
 				name: name,
 				type: pubType,
 				opt: hasDefault,
-				value: hasDefault ? publicDefaultValue(name, def) : null,
+				value: hasDefault ? publicDefaultValue(def) : null,
 			});
 		}
 
@@ -11771,23 +11408,17 @@ class ProgrammableCodeGen {
 		for (pName in paramNames) {
 			final privateName = "_" + pName;
 			final def = paramDefs.get(pName);
-			final enumInfo = paramEnumTypes.get(pName);
-			final convExpr:Expr = if (enumInfo != null && enumInfo.typePath == "Bool") {
+			final checked = checkedArgument(pName, def.type, macro $i{pName});
+			final convExpr:Expr = if (checked != null) {
+				checked;
+			} else if (def.type == PPTBool) {
 				macro($i{pName} ? 1 : 0);
-			} else if (def.type.match(PPTRange(_, _))) {
-				// Built with a value within its range, as the builder (DEC-4)
-				switch (def.type) {
-					case PPTRange(from, to): macro bh.multianim.ParamValues.checkRange($v{pName}, $i{pName}, $v{from}, $v{to});
-					default: macro $i{pName};
-				}
-			} else if (def.type == PPTUnsignedInt) {
-				macro bh.multianim.ParamValues.checkUnsigned($v{pName}, $i{pName});
 			} else if (def.type == PPTTile) {
 				// An h2d.Tile or a file name, as the builder takes it
 				macro _pb.tileParam($v{pName}, $i{pName}, "a tile parameter takes an h2d.Tile or a file name");
 			} else if (def.type == PPTArray && def.defaultValue != null) {
 				// Array params default to null in signature; apply parsed default here
-				final defaultArr = resolvedParamToExpr(def.defaultValue, def.type);
+				final defaultArr = resolvedParamToExpr(def.defaultValue);
 				macro($i{pName} != null ? $i{pName} : $defaultArr);
 			} else {
 				macro $i{pName};
@@ -11829,13 +11460,13 @@ class ProgrammableCodeGen {
 		final orderedParams = getOrderedParams();
 		for (name in orderedParams) {
 			final def = paramDefs.get(name);
-			final pubType = publicParamType(name, def.type);
+			final pubType = publicParamType(def.type);
 			final hasDefault = def.defaultValue != null;
 			createArgs.push({
 				name: name,
 				type: pubType,
 				opt: hasDefault,
-				value: hasDefault ? publicDefaultValue(name, def) : null,
+				value: hasDefault ? publicDefaultValue(def) : null,
 			});
 		}
 
@@ -11893,7 +11524,7 @@ class ProgrammableCodeGen {
 		for (name in paramNames) {
 			final def = paramDefs.get(name);
 			final hasDefault = def.defaultValue != null;
-			final baseType = publicParamType(name, def.type);
+			final baseType = publicParamType(def.type);
 			final fieldType = if (hasDefault) nullableType(baseType, def.type) else baseType;
 
 			anonFields.push({
@@ -11923,7 +11554,7 @@ class ProgrammableCodeGen {
 			final fieldAccess:Expr = {expr: EField(macro params, name), pos: pos};
 
 			if (hasDefault) {
-				final defaultExpr = publicDefaultValue(name, def);
+				final defaultExpr = publicDefaultValue(def);
 				final ternaryExpr:Expr = {
 					expr: ETernary(
 						{expr: EBinop(OpNotEq, fieldAccess, macro null), pos: pos},
@@ -11988,53 +11619,34 @@ class ProgrammableCodeGen {
 
 	/** Get ordered params: required first, optional last */
 	static function getOrderedParams():Array<String> {
-		final requiredParams:Array<String> = [];
-		final optionalParams:Array<String> = [];
-		for (name in paramNames) {
-			final def = paramDefs.get(name);
-			if (def.defaultValue != null)
-				optionalParams.push(name);
-			else
-				requiredParams.push(name);
-		}
-		return requiredParams.concat(optionalParams);
+		return plan.arguments;
 	}
 
-	/** Get the public-facing type for a parameter (Bool for bool params, Int for enums, raw type otherwise) */
-	static function publicParamType(name:String, type:DefinitionType):ComplexType {
-		final enumInfo = paramEnumTypes.get(name);
-		if (enumInfo != null) {
-			if (enumInfo.typePath == "Bool")
-				return macro :Bool;
-			// Enum params use Int with static inline constants on the class
-			return macro :Int;
+	/** Both typed setters and constructor arguments enforce the same domain. */
+	static function checkedArgument(name:String, type:DefinitionType, value:Expr):Null<Expr> {
+		return switch type {
+			case PPTEnum(_):
+				final choices = "_choices_" + name;
+				macro bh.multianim.ParamValues.checkEnumIndex($v{name}, $value, $i{choices});
+			case PPTRange(from, to): macro bh.multianim.ParamValues.checkRange($v{name}, $value, $v{from}, $v{to});
+			case PPTUnsignedInt: macro bh.multianim.ParamValues.checkUnsigned($v{name}, $value);
+			case PPTFloat: macro bh.multianim.ParamValues.toFloat($v{name}, $value);
+			default: null;
 		}
-		// PPTColor: public API type stays Int so that default argument values remain literal
-		// constants (Haxe forbids casts / abstracts as arg defaults). Int is the final form
-		// for color values — Heaps AARRGGBB convention, top byte is alpha.
-		if (type == PPTColor)
-			return macro :Int;
-		return paramFieldType(type);
 	}
 
-	/** Generate the default value expression for a parameter in the public API */
-	static function publicDefaultValue(name:String, def:{defaultValue:ResolvedIndexParameters, type:DefinitionType}):Expr {
-		final enumInfo = paramEnumTypes.get(name);
-		if (enumInfo != null && enumInfo.typePath == "Bool") {
-			// Bool param: Value(1) -> true, Value(0) -> false (matching parser convention)
-			return switch (def.defaultValue) {
-				case Index(idx, _): macro $v{idx != 0};
-				case Value(val): macro $v{val != 0};
-				default: macro false;
-			};
-		} else if (enumInfo != null) {
-			// Enum param: just use the Int index directly
-			return resolvedParamToExpr(def.defaultValue, def.type);
+	static function publicParamType(type:DefinitionType):ComplexType {
+		return type == PPTBool ? macro :Bool : paramFieldType(type);
+	}
+
+	/** The plan has checked the shape. Arrays need a fresh literal inside
+	 *  the constructor because Haxe argument defaults must be constant. */
+	static function publicDefaultValue(def:Definition):Expr {
+		return switch def.defaultValue {
+			case Value(n) if (def.type == PPTBool): macro $v{n != 0};
+			case ArrayString(_): macro null;
+			default: resolvedParamToExpr(def.defaultValue);
 		}
-		// Array params: Haxe doesn't allow non-constant default values, use null
-		if (def.type == PPTArray)
-			return macro null;
-		return resolvedParamToExpr(def.defaultValue, def.type);
 	}
 
 	// ==================== Helpers ====================
@@ -12196,7 +11808,7 @@ class ProgrammableCodeGen {
 		};
 	}
 
-	static function resolvedParamToExpr(rip:ResolvedIndexParameters, type:DefinitionType):Expr {
+	static function resolvedParamToExpr(rip:ResolvedIndexParameters):Expr {
 		if (rip == null)
 			return macro 0;
 
@@ -13825,6 +13437,15 @@ class ProgrammableCodeGen {
 			pos: pos,
 		};
 	}
+}
+
+private typedef FoldedAxis = {
+	var staticCount:Null<Int>;
+	var dx:Int;
+	var dy:Int;
+	var rangeStart:Int;
+	var rangeStep:Int;
+	var paramScalars:Bool;
 }
 
 private typedef CreateResult = {

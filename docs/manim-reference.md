@@ -544,6 +544,8 @@ An integer type's default is an integer (`n:int=1.5` is a parse error); a `float
 | `tile` | an `h2d.Tile`, or a file name the loader loads (`setParameter("icon", "gem.png")`, `create("gem.png")`) |
 | `array` | an Array |
 
+A generated typed factory or setter takes an enum index and checks its bounds. A builder input map and `setParameter` also accept the choice name. An omitted array argument gets a fresh copy of the declared default on every build.
+
 A parameter, and each choice of an enum parameter, may carry a `///` doc comment: the lines above it, and one trailing it on its line (`hp:uint = 3, /// hit points`, `walk /// 4 frames at 8 fps`). See [Exports and Doc Comments](#exports-and-doc-comments-multianimresulttools).
 
 ---

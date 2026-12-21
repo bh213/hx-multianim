@@ -273,7 +273,22 @@ class ParamRefs {
 				expression(k, refs);
 	}
 
-	function nodeConditions(node:Node, refs:Array<String>):Void {
+	/** Inputs to this arm's visibility, including only the prior arms it tests. */
+	public function guard(node:Node, before:Int, sibling:Int -> Node):Array<String> {
+		final refs:Array<String> = [];
+		nodeConditions(node, refs);
+		if (!node.conditionals.match(ConditionalElse(_) | ConditionalDefault)) return refs;
+		var i = before;
+		while (i > 0) {
+			final prior = sibling(--i);
+			if (prior.conditionals.match(NoConditional | ConditionalDefault)) break;
+			nodeConditions(prior, refs);
+			if (node.conditionals.match(ConditionalElse(_)) && prior.conditionals.match(Conditional(_, _))) break;
+		}
+		return refs;
+	}
+
+	public function nodeConditions(node:Node, refs:Array<String>):Void {
 		final values = switch node.conditionals {
 			case Conditional(values, _): values;
 			case ConditionalElse(values): values;
@@ -293,6 +308,10 @@ class ParamRefs {
 			case SLOT(params, _): params == null;
 			default: true;
 		}
+	}
+
+	public function iterator(type:RepeatType, refs:Array<String>):Void {
+		NodeValueTools.repeatValues(type, rv -> expression(rv, refs), name -> addName(name, refs));
 	}
 
 	/** Only the gates that can change the contents of a repeat. */
@@ -323,7 +342,6 @@ class ParamRefs {
 		final shaderSetInPlace = shaders != null && shaders.contains(node);
 		final value = (rv:Null<ReferenceableValue>) -> expression(rv, refs);
 		final tile = (ts:TileSource) -> tileSource(ts, refs);
-		final name = (n:String) -> addName(n, refs);
 		// A value, so the compiler holds the switch to every NodeType
 		final kindRead:Bool = switch node.type {
 			case FLOW(maxW, maxH, minW, minH, lineH, colW, _, padTop, padBottom, padLeft, padRight, hSpacing, vSpacing, _, _, bgSheet, bgTile, _, _, _, _, _, _, _):
@@ -373,11 +391,11 @@ class ParamRefs {
 				NodeValueTools.particlesValues(particles, value, tile);
 				true;
 			case REPEAT(_, repeatType):
-				NodeValueTools.repeatValues(repeatType, value, name);
+				iterator(repeatType, refs);
 				true;
 			case REPEAT2D(_, _, repeatTypeX, repeatTypeY):
-				NodeValueTools.repeatValues(repeatTypeX, value, name);
-				NodeValueTools.repeatValues(repeatTypeY, value, name);
+				iterator(repeatTypeX, refs);
+				iterator(repeatTypeY, refs);
 				true;
 			case STATIC_REF(_, programmableRef, parameters) | DYNAMIC_REF(_, programmableRef, parameters):
 				// Keys are the target's param names; the values carry this programmable's refs

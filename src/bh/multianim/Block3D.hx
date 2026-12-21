@@ -112,11 +112,7 @@ class Block3D implements Live3D.Reloadable3D {
 			return value;
 		switch d.type {
 			case PPTEnum(values) if (!text && Std.isOfType(value, Int)):
-				final i:Int = value;
-				if (i < 0 || i >= values.length)
-					throw BuilderError.of('setParameter("$name", $i) rejected: the enum has ' + values.length + ' values (' + values.join(", ") + ')',
-						"invalid_param_value");
-				return values[i];
+				return values[ParamValues.checkEnumIndex(name, value, values)];
 			case PPTInt:
 				return ParamValues.toInt(name, value);
 			case PPTUnsignedInt:
@@ -128,23 +124,7 @@ class Block3D implements Live3D.Reloadable3D {
 			case PPTBool:
 				return ParamValues.toBool(name, value);
 			case PPTColor:
-				if (text) {
-					final said:String = value;
-					final named = MultiAnimParser.tryStringToColor(said);
-					if (named != null)
-						return named;
-					final read = Std.parseInt(said);
-					if (read != null)
-						return read;
-				} else if (Std.isOfType(value, Int)) {
-					return value;
-				} else if (Std.isOfType(value, Float)) {
-					// a colour with its alpha, read as a number past an Int's reach (0xFFFF0000 out of a JSON file)
-					final f:Float = value;
-					if (Math.isFinite(f) && f >= -2147483648.0 && f < 4294967296.0)
-						return f >= 2147483648.0 ? Std.int(f - 4294967296.0) : Std.int(f);
-				}
-				throw ParamValues.refused(name, value, "not a colour (a number, a name or #RRGGBB)");
+				return ParamValues.toColor(name, value);
 			default:
 				return value;
 		}
