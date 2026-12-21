@@ -1968,6 +1968,313 @@ bh_base_Point.prototype = {
 	}
 	,__class__: bh_base_Point
 };
+var bh_multianim_NinePatchUse = $hxEnums["bh.multianim.NinePatchUse"] = { __ename__:true,__constructs__:null
+	,Image: {_hx_name:"Image",_hx_index:0,__enum__:"bh.multianim.NinePatchUse",toString:$estr}
+	,Background: {_hx_name:"Background",_hx_index:1,__enum__:"bh.multianim.NinePatchUse",toString:$estr}
+	,TileGroup: {_hx_name:"TileGroup",_hx_index:2,__enum__:"bh.multianim.NinePatchUse",toString:$estr}
+};
+bh_multianim_NinePatchUse.__constructs__ = [bh_multianim_NinePatchUse.Image,bh_multianim_NinePatchUse.Background,bh_multianim_NinePatchUse.TileGroup];
+var bh_multianim_BuildPlan = function(definitions,order,node) {
+	this.defaults = [];
+	this.parameters = definitions;
+	this.arguments = [];
+	var seen_h = Object.create(null);
+	var _g = 0;
+	while(_g < order.length) {
+		var name = order[_g];
+		++_g;
+		if(Object.prototype.hasOwnProperty.call(seen_h,name)) {
+			throw new bh_multianim_BuilderError("duplicate parameter \"" + name + "\"",node,"invalid_param");
+		}
+		seen_h[name] = true;
+		var def = definitions.h[name];
+		if(def == null || def.name != name) {
+			throw new bh_multianim_BuilderError("missing definition for parameter \"" + name + "\"",node,"invalid_param");
+		}
+		var value = def.defaultValue;
+		if(value == null) {
+			this.arguments.push(name);
+		} else {
+			if(!bh_multianim_BuildPlan.validDefault(def.type,value)) {
+				throw new bh_multianim_BuilderError("invalid default for parameter \"" + name + "\"",node,"invalid_param_value");
+			}
+			this.defaults.push(def);
+		}
+	}
+	var h = definitions.h;
+	var name_h = h;
+	var name_keys = Object.keys(h);
+	var name_length = name_keys.length;
+	var name_current = 0;
+	while(name_current < name_length) {
+		var name = name_keys[name_current++];
+		if(!Object.prototype.hasOwnProperty.call(seen_h,name)) {
+			throw new bh_multianim_BuilderError("missing declaration order for \"" + name + "\"",node,"invalid_param");
+		}
+	}
+	var _g = 0;
+	var _g1 = this.defaults;
+	while(_g < _g1.length) {
+		var def = _g1[_g];
+		++_g;
+		this.arguments.push(def.name);
+	}
+};
+bh_multianim_BuildPlan.__name__ = true;
+bh_multianim_BuildPlan.of = function(node,definitions) {
+	var cached = node.cachedBuildPlan;
+	if(cached != null && cached.parameters == definitions) {
+		return cached;
+	}
+	var order;
+	var _g = node.type;
+	switch(_g._hx_index) {
+	case 9:
+		var _g1 = _g.isTileGroup;
+		var _g1 = _g.parameters;
+		var names = _g.paramOrder;
+		order = names;
+		break;
+	case 38:
+		var _g1 = _g.parameters;
+		var names = _g.paramOrder;
+		order = names;
+		break;
+	case 44:
+		var def = _g.def;
+		order = def.paramOrder;
+		break;
+	case 45:
+		var _g1 = _g.kind;
+		var def = _g.def;
+		order = def.paramOrder;
+		break;
+	default:
+		order = null;
+	}
+	var tmp = order;
+	var plan;
+	if(tmp != null) {
+		plan = tmp;
+	} else {
+		var _g = [];
+		var h = definitions.h;
+		var name_h = h;
+		var name_keys = Object.keys(h);
+		var name_length = name_keys.length;
+		var name_current = 0;
+		while(name_current < name_length) {
+			var name = name_keys[name_current++];
+			_g.push(name);
+		}
+		plan = _g;
+	}
+	var plan1 = new bh_multianim_BuildPlan(definitions,plan,node);
+	node.cachedBuildPlan = plan1;
+	return plan1;
+};
+bh_multianim_BuildPlan.validDefault = function(type,value) {
+	switch(type._hx_index) {
+	case 0:case 1:case 5:case 8:case 10:
+		if(value._hx_index == 1) {
+			var n = value.val;
+			return bh_multianim_ParamValues.wholeNumberFits(type,n);
+		} else {
+			return false;
+		}
+		break;
+	case 2:
+		var _g = type.bits;
+		if(value._hx_index == 3) {
+			var _g = value.f;
+			return true;
+		} else {
+			return false;
+		}
+		break;
+	case 3:
+		var names = type.values;
+		if(value._hx_index == 0) {
+			var i = value.idx;
+			var word = value.value;
+			if(i >= 0 && i < names.length) {
+				return names[i] == word;
+			} else {
+				return false;
+			}
+		} else {
+			return false;
+		}
+		break;
+	case 4:
+		var _g = type.from;
+		var _g = type.to;
+		if(value._hx_index == 1) {
+			var n = value.val;
+			return bh_multianim_ParamValues.wholeNumberFits(type,n);
+		} else {
+			return false;
+		}
+		break;
+	case 6:
+		if(value._hx_index == 2) {
+			var n = value.val;
+			return isFinite(n);
+		} else {
+			return false;
+		}
+		break;
+	case 7:
+		if(value._hx_index == 1) {
+			switch(value.val) {
+			case 0:case 1:
+				return true;
+			default:
+				return false;
+			}
+		} else {
+			return false;
+		}
+		break;
+	case 9:
+		if(value._hx_index == 4) {
+			var _g = value.s;
+			return true;
+		} else {
+			return false;
+		}
+		break;
+	case 11:
+		if(value._hx_index == 5) {
+			var _g = value.strArray;
+			return true;
+		} else {
+			return false;
+		}
+		break;
+	case 12:
+		return false;
+	}
+};
+bh_multianim_BuildPlan.ninePatchTiled = function(root,mode,use) {
+	if(mode == null && root != null && root.settings != null) {
+		var setting = root.settings.h["ninepatch"];
+		if(setting != null) {
+			var _g = setting.value;
+			if(_g._hx_index == 1) {
+				var word = _g.s;
+				switch(word.toLowerCase()) {
+				case "stretch":
+					mode = bh_multianim_NinePatchMode.NPStretch;
+					break;
+				case "tile":
+					mode = bh_multianim_NinePatchMode.NPTile;
+					break;
+				default:
+					throw new bh_multianim_BuilderError("settings { ninepatch => " + word + " }: expected stretch or tile",root,"ninepatch_mode");
+				}
+			} else {
+				throw new bh_multianim_BuilderError("settings { ninepatch }: expected stretch or tile",root,"ninepatch_mode");
+			}
+		}
+	}
+	if(mode == null) {
+		return use == bh_multianim_NinePatchUse.Image;
+	} else {
+		switch(mode._hx_index) {
+		case 0:
+			return false;
+		case 1:
+			return true;
+		}
+	}
+};
+bh_multianim_BuildPlan.prototype = {
+	fillDefaults: function(target,shadow) {
+		if(shadow == null) {
+			shadow = false;
+		}
+		var _g = 0;
+		var _g1 = this.defaults;
+		while(_g < _g1.length) {
+			var def = _g1[_g];
+			++_g;
+			var value = def.defaultValue;
+			if(value != null && (shadow || !Object.prototype.hasOwnProperty.call(target.h,def.name))) {
+				var key = def.name;
+				var value1;
+				if(value == null) {
+					value1 = value;
+				} else if(value._hx_index == 5) {
+					var items = value.strArray;
+					value1 = bh_multianim_ResolvedIndexParameters.ArrayString(items.slice());
+				} else {
+					value1 = value;
+				}
+				target.h[key] = value1;
+			}
+		}
+	}
+	,__class__: bh_multianim_BuildPlan
+};
+var haxe_Exception = function(message,previous,native) {
+	Error.call(this,message);
+	this.message = message;
+	this.__previousException = previous;
+	this.__nativeException = native != null ? native : this;
+};
+haxe_Exception.__name__ = true;
+haxe_Exception.caught = function(value) {
+	if(((value) instanceof haxe_Exception)) {
+		return value;
+	} else if(((value) instanceof Error)) {
+		return new haxe_Exception(value.message,null,value);
+	} else {
+		return new haxe_ValueException(value,null,value);
+	}
+};
+haxe_Exception.thrown = function(value) {
+	if(((value) instanceof haxe_Exception)) {
+		return value.get_native();
+	} else if(((value) instanceof Error)) {
+		return value;
+	} else {
+		var e = new haxe_ValueException(value);
+		return e;
+	}
+};
+haxe_Exception.__super__ = Error;
+haxe_Exception.prototype = $extend(Error.prototype,{
+	unwrap: function() {
+		return this.__nativeException;
+	}
+	,get_message: function() {
+		return this.message;
+	}
+	,get_native: function() {
+		return this.__nativeException;
+	}
+	,__class__: haxe_Exception
+});
+var bh_multianim_BuilderError = function(message,node,code) {
+	haxe_Exception.call(this,message);
+	this.node = node;
+	this.code = code;
+};
+bh_multianim_BuilderError.__name__ = true;
+bh_multianim_BuilderError.of = function(message,code) {
+	return new bh_multianim_BuilderError(message,null,code);
+};
+bh_multianim_BuilderError.__super__ = haxe_Exception;
+bh_multianim_BuilderError.prototype = $extend(haxe_Exception.prototype,{
+	toString: function() {
+		return this.get_message();
+	}
+	,parsedPos: function() {
+		return null;
+	}
+	,__class__: bh_multianim_BuilderError
+});
 var bh_multianim_ConditionalArms = function() { };
 bh_multianim_ConditionalArms.__name__ = true;
 bh_multianim_ConditionalArms.exclusive = function(a,b) {
@@ -23212,6 +23519,124 @@ function bh_multianim_MultiAnimParser_indexCollisionHint(updatableNameType) {
 		break;
 	}
 }
+var bh_multianim_ParamValues = function() { };
+bh_multianim_ParamValues.__name__ = true;
+bh_multianim_ParamValues.refused = function(name,value,why) {
+	var shown = typeof(value) == "string" ? "\"" + Std.string(value) + "\"" : Std.string(value);
+	return new bh_multianim_BuilderError("setParameter(\"" + name + "\", " + shown + ") rejected: " + why,null,"invalid_param_value");
+};
+bh_multianim_ParamValues.enumIndex = function(name,value,values) {
+	if(typeof(value) == "string") {
+		var index = values.indexOf(value);
+		if(index >= 0) {
+			return index;
+		}
+		throw bh_multianim_ParamValues.refused(name,value,"the enum has no value \"" + Std.string(value) + "\" (" + values.join(", ") + ")");
+	}
+	if(typeof(value) == "number" && ((value | 0) === value)) {
+		return bh_multianim_ParamValues.checkEnumIndex(name,value,values);
+	}
+	throw bh_multianim_ParamValues.refused(name,value,"an enum takes one of its values, by name or index");
+};
+bh_multianim_ParamValues.checkEnumIndex = function(name,index,values) {
+	if(index < 0 || index >= values.length) {
+		throw bh_multianim_ParamValues.refused(name,index,"the enum has " + values.length + " values (" + values.join(", ") + ")");
+	}
+	return index;
+};
+bh_multianim_ParamValues.toBool = function(name,value) {
+	if(typeof(value) == "boolean") {
+		return value;
+	}
+	if(typeof(value) == "number" && ((value | 0) === value) || typeof(value) == "number") {
+		var f = value;
+		if(f == 0) {
+			return false;
+		}
+		if(f == 1) {
+			return true;
+		}
+	} else if(typeof(value) == "string") {
+		switch(value.toLowerCase()) {
+		case "0":case "false":case "no":
+			return false;
+		case "1":case "true":case "yes":
+			return true;
+		default:
+		}
+	}
+	throw bh_multianim_ParamValues.refused(name,value,"a bool takes true or false, 0 or 1");
+};
+bh_multianim_ParamValues.toInt = function(name,value) {
+	if(typeof(value) == "number" && ((value | 0) === value)) {
+		return value;
+	}
+	if(typeof(value) == "number") {
+		var f = value;
+		if(isFinite(f)) {
+			return f | 0;
+		}
+	} else if(typeof(value) == "string") {
+		var p = Std.parseInt(value);
+		if(p != null) {
+			return p;
+		}
+	}
+	throw bh_multianim_ParamValues.refused(name,value,"not a whole number for this parameter type");
+};
+bh_multianim_ParamValues.toFloat = function(name,value) {
+	if(typeof(value) == "number" && ((value | 0) === value)) {
+		return value;
+	}
+	if(typeof(value) == "number") {
+		var f = value;
+		if(isFinite(f)) {
+			return f;
+		}
+	} else if(typeof(value) == "string") {
+		var f = parseFloat(value);
+		if(isFinite(f)) {
+			return f;
+		}
+	}
+	throw bh_multianim_ParamValues.refused(name,value,"not a number");
+};
+bh_multianim_ParamValues.toText = function(value) {
+	if(typeof(value) == "string") {
+		return value;
+	} else {
+		return Std.string(value);
+	}
+};
+bh_multianim_ParamValues.checkRange = function(name,n,from,to) {
+	if(n < from || n > to) {
+		throw bh_multianim_ParamValues.refused(name,n,"outside its range " + from + ".." + to);
+	}
+	return n;
+};
+bh_multianim_ParamValues.checkUnsigned = function(name,n) {
+	if(n < 0) {
+		throw bh_multianim_ParamValues.refused(name,n,"a uint is not below 0");
+	}
+	return n;
+};
+bh_multianim_ParamValues.wholeNumberFits = function(type,n) {
+	switch(type._hx_index) {
+	case 4:
+		var from = type.from;
+		var to = type.to;
+		if(n >= from) {
+			return n <= to;
+		} else {
+			return false;
+		}
+		break;
+	case 8:
+		return n >= 0;
+	default:
+		return true;
+	}
+};
 var bh_multianim_ParseUtils = function() { };
 bh_multianim_ParseUtils.__name__ = true;
 bh_multianim_ParseUtils.toInt = function(s) {
@@ -27751,45 +28176,6 @@ haxe_IMap.__isInterface__ = true;
 haxe_IMap.prototype = {
 	__class__: haxe_IMap
 };
-var haxe_Exception = function(message,previous,native) {
-	Error.call(this,message);
-	this.message = message;
-	this.__previousException = previous;
-	this.__nativeException = native != null ? native : this;
-};
-haxe_Exception.__name__ = true;
-haxe_Exception.caught = function(value) {
-	if(((value) instanceof haxe_Exception)) {
-		return value;
-	} else if(((value) instanceof Error)) {
-		return new haxe_Exception(value.message,null,value);
-	} else {
-		return new haxe_ValueException(value,null,value);
-	}
-};
-haxe_Exception.thrown = function(value) {
-	if(((value) instanceof haxe_Exception)) {
-		return value.get_native();
-	} else if(((value) instanceof Error)) {
-		return value;
-	} else {
-		var e = new haxe_ValueException(value);
-		return e;
-	}
-};
-haxe_Exception.__super__ = Error;
-haxe_Exception.prototype = $extend(Error.prototype,{
-	unwrap: function() {
-		return this.__nativeException;
-	}
-	,get_message: function() {
-		return this.message;
-	}
-	,get_native: function() {
-		return this.__nativeException;
-	}
-	,__class__: haxe_Exception
-});
 var haxe_Int32 = {};
 var haxe_ValueException = function(value,previous,native) {
 	haxe_Exception.call(this,String(value),previous,native);

@@ -295,7 +295,25 @@ jobs:
         touch _report/.nojekyll
 
     - name: Deploy test report to GitHub Pages (push; dev under dev/)
+      id: test_report_push
       if: always() && github.event_name == 'push' && matrix.mode == 'standard' && !inputs.skip-report-deploy
+      continue-on-error: true
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_report
+        publish_branch: gh-pages
+        destination_dir: ${{ github.ref_name == 'main' && 'test-report' || format('{0}/test-report', github.ref_name) }}
+        keep_files: true
+
+    # A push to dev runs this workflow twice at once (the push and its open pull request),
+    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
+    - name: Wait before deploying again (push; dev under dev/)
+      if: always() && steps.test_report_push.outcome == 'failure'
+      run: sleep $((20 + RANDOM % 40))
+
+    - name: Deploy test report to GitHub Pages (push; dev under dev/), second attempt
+      if: always() && steps.test_report_push.outcome == 'failure'
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -305,7 +323,25 @@ jobs:
         keep_files: true
 
     - name: Deploy test report to GitHub Pages (PR)
+      id: test_report_pr
       if: always() && github.event_name == 'pull_request' && matrix.mode == 'standard' && github.event.pull_request.head.repo.full_name == github.repository
+      continue-on-error: true
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_report
+        publish_branch: gh-pages
+        destination_dir: pr-${{ github.event.pull_request.number }}/test-report
+        keep_files: true
+
+    # A push to dev runs this workflow twice at once (the push and its open pull request),
+    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
+    - name: Wait before deploying again (PR)
+      if: always() && steps.test_report_pr.outcome == 'failure'
+      run: sleep $((20 + RANDOM % 40))
+
+    - name: Deploy test report to GitHub Pages (PR), second attempt
+      if: always() && steps.test_report_pr.outcome == 'failure'
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -464,7 +500,25 @@ jobs:
         echo "result=$RESULT" >> $GITHUB_OUTPUT
 
     - name: Deploy report to GitHub Pages (push; dev under dev/)
+      id: tile3d_report_push
       if: github.event_name == 'push'
+      continue-on-error: true
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: ${{ github.ref_name == 'main' && 'tile3d-report' || format('{0}/tile3d-report', github.ref_name) }}
+        keep_files: true
+
+    # A push to dev runs this workflow twice at once (the push and its open pull request),
+    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
+    - name: Wait before deploying again (push; dev under dev/)
+      if: always() && steps.tile3d_report_push.outcome == 'failure'
+      run: sleep $((20 + RANDOM % 40))
+
+    - name: Deploy report to GitHub Pages (push; dev under dev/), second attempt
+      if: always() && steps.tile3d_report_push.outcome == 'failure'
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -474,7 +528,25 @@ jobs:
         keep_files: true
 
     - name: Deploy report to GitHub Pages (PR)
+      id: tile3d_report_pr
       if: github.event_name == 'pull_request'
+      continue-on-error: true
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./_tile3d
+        publish_branch: gh-pages
+        destination_dir: pr-${{ github.event.pull_request.number }}/tile3d-report
+        keep_files: true
+
+    # A push to dev runs this workflow twice at once (the push and its open pull request),
+    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
+    - name: Wait before deploying again (PR)
+      if: always() && steps.tile3d_report_pr.outcome == 'failure'
+      run: sleep $((20 + RANDOM % 40))
+
+    - name: Deploy report to GitHub Pages (PR), second attempt
+      if: always() && steps.tile3d_report_pr.outcome == 'failure'
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
