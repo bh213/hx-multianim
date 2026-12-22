@@ -1,0 +1,14 @@
+--- TEST RESULT ---
+status: OK
+visual_total: 137
+visual_passed: 137
+visual_failed: 0
+macro_mismatches: 0
+unit_assertions: 29121
+unit_failures: 0
+unit_errors: 0
+unit_warnings: 0
+elapsed_seconds: 39
+unit_seconds: 5.2
+visual_seconds: 34.1
+--- END TEST RESULT ---
