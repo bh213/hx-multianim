@@ -1,0 +1,4 @@
+version: 1.0
+#fx sounds {
+    click { file: "a.wav" }
+}

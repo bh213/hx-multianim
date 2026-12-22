@@ -1,0 +1,7 @@
+marsh.png
+  16x16 pieces: mud and pond water, each a corner autotile set of 16 in a row (index NW 1 + NE 2 +
+  SW 4 + SE 8, the piece of index i at column i), and under them reeds and a lily pad. Drawn for
+  hx-multianim's tile map test of a map drawn from two tilesets (test/examples/203-tilemapTilesets),
+  dedicated to the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

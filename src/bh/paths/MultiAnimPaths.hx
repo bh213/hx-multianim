@@ -46,6 +46,11 @@ class MultiAnimPaths {
 	}
 
 	public function getPath(name:String, ?normalization:PathNormalization):Path {
+		// Look up before touching builder state — the not-found throw must not leak the scratch map
+		final def = pathDefs.get(name);
+		if (def == null)
+			throw 'path not found: $name';
+
 		final oldIndexed = builder.indexedParams;
 		builder.indexedParams = [];
 
@@ -60,30 +65,56 @@ class MultiAnimPaths {
 			return builder.resolveAsNumber(value);
 		}
 
-		final def = pathDefs.get(name);
-		if (def == null)
-			throw 'path not found: $name';
-
 		var singlePaths:Array<SinglePath> = [];
 		var point = new FPoint(0, 0);
 		var angle:Float = 0.;
 
-		for (path in def) {
+		// Heights (`z:`): where the path is now, how it climbs at the end of the last segment (rise
+		// over the distance along the ground, what smoothing carries on from), and what the command
+		// being read has written. All of it stays 0 and null for a path with no `z:`.
+		var height:Float = 0.;
+		var climb:Float = 0.;
+		var saidEnd:Null<Float> = null;
+		var saidControl1:Null<Float> = null;
+		var saidControl2:Null<Float> = null;
+
+		// A `z:` is a climb from where the path is for a relative command, a height for an absolute one
+		inline function heightOf(said:Null<Float>, absolute:Bool, unsaid:Float):Float {
+			return if (said == null) unsaid else if (absolute) said else height + said;
+		}
+
+		inline function climbOver(ground:Float, from:Float, to:Float):Float {
+			return if (ground > 1e-10) (to - from) / ground else 0.;
+		}
+
+		try for (path in def) {
 			switch path {
+				case Heights(end, control1, control2):
+					saidEnd = if (end == null) null else resolveNumber(end);
+					saidControl1 = if (control1 == null) null else resolveNumber(control1);
+					saidControl2 = if (control2 == null) null else resolveNumber(control2);
+					continue;
+
 				case LineTo(end, mode):
 					var end = resolveCoordinate(end);
 					var finalEnd = switch(mode) {
 						case PCMAbsolute: end;
 						case PCMRelative|null: new FPoint(point.x + end.x, point.y + end.y);
 					};
-					singlePaths.push(new SinglePath(point, finalEnd, Line));
+					final endHeight = heightOf(saidEnd, mode == PCMAbsolute, height);
+					singlePaths.push(new SinglePath(point, finalEnd, Line).withHeights(height, endHeight));
 					angle = hxd.Math.atan2(finalEnd.y - point.y, finalEnd.x - point.x);
+					climb = climbOver(hxd.Math.distance(finalEnd.x - point.x, finalEnd.y - point.y), height, endHeight);
+					height = endHeight;
 					point = finalEnd;
 
 				case Forward(distance):
 					var distance = resolveNumber(distance);
 					var end = new FPoint(point.x + distance * Math.cos(angle), point.y + distance * Math.sin(angle));
-					singlePaths.push(new SinglePath(point, end, Line));
+					final endHeight = heightOf(saidEnd, false, height);
+					singlePaths.push(new SinglePath(point, end, Line).withHeights(height, endHeight));
+					climb = climbOver(Math.abs(distance), height, endHeight);
+					height = endHeight;
 					point = end;
 				case TurnDegrees(angleDelta):
 					var angleDelta = resolveNumber(angleDelta);
@@ -108,14 +139,17 @@ class MultiAnimPaths {
 						centerX + radius * Math.cos(endAngle),
 						centerY + radius * Math.sin(endAngle)
 					);
-					singlePaths.push(new SinglePath(point, end, Arc(center, startAngle, radius, angleDeltaF)));
+					final endHeight = heightOf(saidEnd, false, height);
+					singlePaths.push(new SinglePath(point, end, Arc(center, startAngle, radius, angleDeltaF)).withHeights(height, endHeight));
 
 					// Update direction for next segment
 					angle = hxd.Math.angle(angle + angleDeltaRad);
+					climb = climbOver(Math.abs(radius * angleDeltaRad), height, endHeight);
+					height = endHeight;
 					point = end;
 
 				case Checkpoint(name):
-					singlePaths.push(new SinglePath(point, point, Checkpoint(name)));
+					singlePaths.push(new SinglePath(point, point, Checkpoint(name)).withHeights(height, height));
 
 				case Bezier2To(end, control, mode, smoothing):
 					var end = resolveCoordinate(end);
@@ -129,6 +163,12 @@ class MultiAnimPaths {
 						case PCMRelative|null: new FPoint(point.x + control.x, point.y + control.y);
 					};
 					
+					// Heights: a control with none written is halfway between its ends', and the point
+					// smoothing adds carries on the climb the path came in with
+					final absolute = mode == PCMAbsolute;
+					final endHeight = heightOf(saidEnd, absolute, height);
+					final controlHeight = heightOf(saidControl1, absolute, (height + endHeight) / 2);
+
 					var pxDistance = getSmoothingDistance(smoothing, point, finalControl);
 					if (pxDistance > 0) {
 						// Calculate PX (additional control point) to ensure smooth angle transition
@@ -138,13 +178,17 @@ class MultiAnimPaths {
 							point.y + pxDistance * Math.sin(angle)
 						);
 						
-						singlePaths.push(new SinglePath(point, finalEnd, Bezier3(px, finalControl, finalEnd)));
+						singlePaths.push(new SinglePath(point, finalEnd, Bezier3(px, finalControl, finalEnd)).withHeights(height, endHeight,
+							height + pxDistance * climb, controlHeight));
 					} else {
 						// No smoothing - use original bezier2 as bezier3 with control point at start
-						singlePaths.push(new SinglePath(point, finalEnd, Bezier3(point, finalControl, finalEnd)));
+						singlePaths.push(new SinglePath(point, finalEnd, Bezier3(point, finalControl, finalEnd)).withHeights(height, endHeight, height,
+							controlHeight));
 					}
 					// For cubic bezier, the tangent at the end point is from control to end point
 					angle = hxd.Math.atan2(finalEnd.y - finalControl.y, finalEnd.x - finalControl.x);
+					climb = climbOver(hxd.Math.distance(finalEnd.x - finalControl.x, finalEnd.y - finalControl.y), controlHeight, endHeight);
+					height = endHeight;
 					point = finalEnd;
 
 				case Bezier3To(end, control1, control2, mode, smoothing):
@@ -164,6 +208,12 @@ class MultiAnimPaths {
 						case PCMRelative|null: new FPoint(point.x + control2.x, point.y + control2.y);
 					};
 					
+					// Heights: controls with none written are a third and two thirds of the way between the ends'
+					final absolute = mode == PCMAbsolute;
+					final endHeight = heightOf(saidEnd, absolute, height);
+					final control1Height = heightOf(saidControl1, absolute, height + (endHeight - height) / 3);
+					final control2Height = heightOf(saidControl2, absolute, height + (endHeight - height) * 2 / 3);
+
 					var pxDistance = getSmoothingDistance(smoothing, point, finalControl1);
 					if (pxDistance > 0) {
 						// Calculate PX (additional control point) to ensure smooth angle transition
@@ -173,20 +223,27 @@ class MultiAnimPaths {
 							point.y + pxDistance * Math.sin(angle)
 						);
 						
-						singlePaths.push(new SinglePath(point, finalEnd, Bezier4(px, finalControl1, finalControl2, finalEnd)));
+						singlePaths.push(new SinglePath(point, finalEnd, Bezier4(px, finalControl1, finalControl2, finalEnd)).withHeights(height, endHeight,
+							height + pxDistance * climb, control1Height, control2Height));
 					} else {
 						// No smoothing - use original bezier3 as bezier4 with control point at start
-						singlePaths.push(new SinglePath(point, finalEnd, Bezier4(point, finalControl1, finalControl2, finalEnd)));
+						singlePaths.push(new SinglePath(point, finalEnd, Bezier4(point, finalControl1, finalControl2, finalEnd)).withHeights(height, endHeight,
+							height, control1Height, control2Height));
 					}
 					// For quartic bezier, the tangent at the end point is from control2 to end point
 					angle = hxd.Math.atan2(finalEnd.y - finalControl2.y, finalEnd.x - finalControl2.x);
+					climb = climbOver(hxd.Math.distance(finalEnd.x - finalControl2.x, finalEnd.y - finalControl2.y), control2Height, endHeight);
+					height = endHeight;
 					point = finalEnd;
 
 				case Close:
-					// Close back to start of first segment in this path
+					// Close back to start of first segment in this path, and to its height
 					var closeTarget = if (singlePaths.length > 0) singlePaths[0].start else new FPoint(0, 0);
-					singlePaths.push(new SinglePath(point, closeTarget, Line));
+					final endHeight = if (singlePaths.length > 0) singlePaths[0].z0 else 0.;
+					singlePaths.push(new SinglePath(point, closeTarget, Line).withHeights(height, endHeight));
 					angle = hxd.Math.atan2(closeTarget.y - point.y, closeTarget.x - point.x);
+					climb = climbOver(hxd.Math.distance(closeTarget.x - point.x, closeTarget.y - point.y), height, endHeight);
+					height = endHeight;
 					point = closeTarget;
 
 				case MoveTo(target, mode):
@@ -195,7 +252,10 @@ class MultiAnimPaths {
 						case PCMAbsolute: target;
 						case PCMRelative|null: new FPoint(point.x + target.x, point.y + target.y);
 					};
+					final endHeight = heightOf(saidEnd, mode == PCMAbsolute, height);
 					angle = hxd.Math.atan2(finalTarget.y - point.y, finalTarget.x - point.x);
+					climb = climbOver(hxd.Math.distance(finalTarget.x - point.x, finalTarget.y - point.y), height, endHeight);
+					height = endHeight;
 					point = finalTarget;
 
 				case Spiral(radiusStart, radiusEnd, angleDelta):
@@ -219,9 +279,13 @@ class MultiAnimPaths {
 						centerX + rEnd * Math.cos(endAngle),
 						centerY + rEnd * Math.sin(endAngle)
 					);
-					singlePaths.push(new SinglePath(point, endPt, Spiral(center, startAngle, rStart, rEnd, angleDeltaF)));
+					final endHeight = heightOf(saidEnd, false, height);
+					final spiral = new SinglePath(point, endPt, Spiral(center, startAngle, rStart, rEnd, angleDeltaF)).withHeights(height, endHeight);
+					singlePaths.push(spiral);
 
 					angle = hxd.Math.angle(angle + angleDeltaRad);
+					climb = climbOver(spiral.groundLength(), height, endHeight);
+					height = endHeight;
 					point = endPt;
 
 				case Wave(amplitude, wavelength, count):
@@ -230,14 +294,32 @@ class MultiAnimPaths {
 					var cnt = resolveNumber(count);
 					var totalLength = wl * cnt;
 
+					// A fractional cycle count ends mid-oscillation: the trace at
+					// rate 1.0 carries a residual lateral offset of
+					// amp * sin(cnt * 2π). The recorded endpoint (next segment's
+					// start, Stretch normalization anchor) must include it or the
+					// trace jumps at the segment boundary.
+					var residualLateral = amp * Math.sin(cnt * 2 * Math.PI);
 					var endPt = new FPoint(
-						point.x + totalLength * Math.cos(angle),
-						point.y + totalLength * Math.sin(angle)
+						point.x + totalLength * Math.cos(angle) - residualLateral * Math.sin(angle),
+						point.y + totalLength * Math.sin(angle) + residualLateral * Math.cos(angle)
 					);
-					singlePaths.push(new SinglePath(point, endPt, Wave(amp, wl, cnt, angle)));
+					final endHeight = heightOf(saidEnd, false, height);
+					singlePaths.push(new SinglePath(point, endPt, Wave(amp, wl, cnt, angle)).withHeights(height, endHeight));
 					// Wave ends in same direction, angle doesn't change
+					climb = climbOver(Math.abs(totalLength), height, endHeight);
+					height = endHeight;
 					point = endPt;
 			}
+			// What a command wrote is its own
+			saidEnd = null;
+			saidControl1 = null;
+			saidControl2 = null;
+		} catch (e:Dynamic) {
+			// A throwing $ref resolution must not leave the scratch map installed on the
+			// builder — that would corrupt every later build in the session
+			builder.indexedParams = oldIndexed;
+			throw e;
 		}
 
 		builder.indexedParams = oldIndexed;
@@ -268,6 +350,7 @@ class MultiAnimPaths {
 
 
 @:allow(bh.paths.MultiAnimPaths)
+@:allow(bh.paths.AnimatedPath)
 class Path {
 	var singlePaths:Array<SinglePath>;
 	var checkpoints:Map<String, Float> = [];
@@ -275,12 +358,18 @@ class Path {
 	public var totalLength:Float;
 	public var endpoint:FPoint;
 
+	/** Whether the path has heights: one written with a `z:` that is not 0. Its length is then
+	 *  measured in three dimensions; a path with none is the flat path it always was. */
+	public var tall(default, null):Bool = false;
+
 	public function new(singlePaths:Array<SinglePath>, ?precomputedLengths:Array<Float>) {
 		this.singlePaths = singlePaths;
 		var currentLength = 0.;
 
 		for (i in 0...singlePaths.length) {
 			final singlePath = singlePaths[i];
+			if (singlePath.tall)
+				tall = true;
 			final startOffset = currentLength;
 			currentLength += if (precomputedLengths != null) precomputedLengths[i] else singlePath.length();
 			singlePath.startRange = startOffset;
@@ -290,8 +379,15 @@ class Path {
 		this.totalLength = currentLength;
 
 		for (singlePath in singlePaths) {
-			singlePath.startRange /= totalLength;
-			singlePath.endRange /= totalLength;
+			if (totalLength > 0) {
+				singlePath.startRange /= totalLength;
+				singlePath.endRange /= totalLength;
+			} else {
+				// Zero-length path (Stretch(p, p), a lone lineTo(0, 0)): there is no length to
+				// divide by, and all its points coincide — every segment spans the whole range.
+				singlePath.startRange = 0.;
+				singlePath.endRange = 1.;
+			}
 			switch singlePath.path {
 				case Checkpoint(name):
 					if (checkpoints.exists(name))
@@ -353,18 +449,18 @@ class Path {
 
 	public function getPoint(rate:Float) {
 		for (singlePath in singlePaths) {
-			if (rate >= singlePath.startRange && rate <= singlePath.endRange) {
-				return singlePath.getPoint((rate - singlePath.startRange) / (singlePath.endRange - singlePath.startRange));
+			if (covers(singlePath, rate)) {
+				return singlePath.getPoint(localRate(singlePath, rate));
 			}
 		}
 		// Extrapolate beyond [0, 1] using first/last segment (e.g. for overshooting progress curves)
 		if (rate > 1.0 && singlePaths.length > 0) {
 			var last = singlePaths[singlePaths.length - 1];
-			return last.getPoint((rate - last.startRange) / (last.endRange - last.startRange));
+			return last.getPoint(localRate(last, rate));
 		}
 		if (rate < 0.0 && singlePaths.length > 0) {
 			var first = singlePaths[0];
-			return first.getPoint((rate - first.startRange) / (first.endRange - first.startRange));
+			return first.getPoint(localRate(first, rate));
 		}
 		throw 'rate out of range: $rate';
 	}
@@ -372,20 +468,69 @@ class Path {
 	/** Get analytical tangent angle (radians) at the given rate (0..1). */
 	public function getTangentAngle(rate:Float):Float {
 		for (singlePath in singlePaths) {
-			if (rate >= singlePath.startRange && rate <= singlePath.endRange) {
-				return singlePath.getTangentAngle((rate - singlePath.startRange) / (singlePath.endRange - singlePath.startRange));
+			if (covers(singlePath, rate)) {
+				return singlePath.getTangentAngle(localRate(singlePath, rate));
 			}
 		}
 		// Extrapolate beyond [0, 1] using first/last segment
 		if (rate > 1.0 && singlePaths.length > 0) {
 			var last = singlePaths[singlePaths.length - 1];
-			return last.getTangentAngle((rate - last.startRange) / (last.endRange - last.startRange));
+			return last.getTangentAngle(localRate(last, rate));
 		}
 		if (rate < 0.0 && singlePaths.length > 0) {
 			var first = singlePaths[0];
-			return first.getTangentAngle((rate - first.startRange) / (first.endRange - first.startRange));
+			return first.getTangentAngle(localRate(first, rate));
 		}
 		throw 'rate out of range: $rate';
+	}
+
+	/** The height at the given rate (0..1): what the path's `z:` say, 0 on a path with none. */
+	public function getHeight(rate:Float):Float {
+		if (!tall)
+			return 0.;
+		for (singlePath in singlePaths) {
+			if (covers(singlePath, rate)) {
+				return singlePath.getHeight(localRate(singlePath, rate));
+			}
+		}
+		if (rate > 1.0 && singlePaths.length > 0) {
+			var last = singlePaths[singlePaths.length - 1];
+			return last.getHeight(localRate(last, rate));
+		}
+		if (rate < 0.0 && singlePaths.length > 0) {
+			var first = singlePaths[0];
+			return first.getHeight(localRate(first, rate));
+		}
+		throw 'rate out of range: $rate';
+	}
+
+	/** How the path climbs at the given rate (0..1), in radians: 0 on the level, positive going up,
+	 *  negative coming down. Read from the path a little before and after (no allocation). */
+	public function getPitch(rate:Float):Float {
+		if (!tall || singlePaths.length == 0)
+			return 0.;
+		final step = 1e-3;
+		final before = Math.max(0., Math.min(1., rate) - step);
+		final after = Math.min(1., Math.max(0., rate) + step);
+		getPointInto(before, _scratch);
+		final x = _scratch.x;
+		final y = _scratch.y;
+		final z = getHeight(before);
+		getPointInto(after, _scratch);
+		return Math.atan2(getHeight(after) - z, hxd.Math.distance(_scratch.x - x, _scratch.y - y));
+	}
+
+	/** Whether `rate` falls on this segment. A zero-length segment inside a longer path (a leading
+	 *  `lineTo(0, 0)`) spans no rates: the neighbouring segment holds the same point, and a tangent. */
+	static inline function covers(singlePath:SinglePath, rate:Float):Bool {
+		return rate >= singlePath.startRange && rate <= singlePath.endRange && singlePath.endRange > singlePath.startRange;
+	}
+
+	/** `rate` as the segment's own 0..1 rate. A zero-width segment (reached only when extrapolating
+	 *  past either end) is one point: 0, not 0 / 0 = NaN. */
+	static inline function localRate(singlePath:SinglePath, rate:Float):Float {
+		final width = singlePath.endRange - singlePath.startRange;
+		return if (width > 0) (rate - singlePath.startRange) / width else 0.;
 	}
 
 	public function getEndpoint():FPoint {
@@ -395,19 +540,19 @@ class Path {
 	/** Write point at rate into the given FPoint (no allocation). */
 	public function getPointInto(rate:Float, out:FPoint):Void {
 		for (singlePath in singlePaths) {
-			if (rate >= singlePath.startRange && rate <= singlePath.endRange) {
-				singlePath.getPointInto((rate - singlePath.startRange) / (singlePath.endRange - singlePath.startRange), out);
+			if (covers(singlePath, rate)) {
+				singlePath.getPointInto(localRate(singlePath, rate), out);
 				return;
 			}
 		}
 		if (rate > 1.0 && singlePaths.length > 0) {
 			var last = singlePaths[singlePaths.length - 1];
-			last.getPointInto((rate - last.startRange) / (last.endRange - last.startRange), out);
+			last.getPointInto(localRate(last, rate), out);
 			return;
 		}
 		if (rate < 0.0 && singlePaths.length > 0) {
 			var first = singlePaths[0];
-			first.getPointInto((rate - first.startRange) / (first.endRange - first.startRange), out);
+			first.getPointInto(localRate(first, rate), out);
 			return;
 		}
 		throw 'rate out of range: $rate';
@@ -566,7 +711,7 @@ class Path {
 		for (sp in singlePaths) {
 			transformed.push(sp.transform(cosA, sinA, scale, tx, ty));
 		}
-		return new Path(transformed);
+		return withCheckpointsOf(new Path(transformed));
 	}
 
 	/** Translate all segments by (dx, dy). */
@@ -575,7 +720,15 @@ class Path {
 		for (sp in singlePaths) {
 			transformed.push(sp.transform(1.0, 0.0, 1.0, dx, dy));
 		}
-		return new Path(transformed);
+		return withCheckpointsOf(new Path(transformed));
+	}
+
+	/** `path` with this path's checkpoints: they are not segments (the constructor took them out),
+	 *  and a uniform scale, a rotation and a move leave every rate where it was. */
+	function withCheckpointsOf(path:Path):Path {
+		for (name => rate in checkpoints)
+			path.checkpoints.set(name, rate);
+		return path;
 	}
 
 	/** Compute the maximum distance any point on this path is from the origin,
@@ -632,10 +785,49 @@ class SinglePath {
 	var start:FPoint;
 	var end:FPoint;
 
+	/** Heights: at the start, at the end, and at a bezier's controls in the order its points are held.
+	 *  All 0 for a flat segment, and `tall` says whether any is not. */
+	var z0:Float = 0.;
+	var z1:Float = 0.;
+	var zc1:Float = 0.;
+	var zc2:Float = 0.;
+	var zc3:Float = 0.;
+	var tall:Bool = false;
+
 	public function new(start:FPoint, end:FPoint, path:PathType) {
 		this.start = start;
 		this.end = end;
 		this.path = path;
+	}
+
+	/** This segment with its heights set: start, end, and a bezier's controls (its first, its second, its third). */
+	public function withHeights(z0:Float, z1:Float, zc1:Float = 0., zc2:Float = 0., zc3:Float = 0.):SinglePath {
+		this.z0 = z0;
+		this.z1 = z1;
+		this.zc1 = zc1;
+		this.zc2 = zc2;
+		this.zc3 = zc3;
+		this.tall = z0 != 0. || z1 != 0. || zc1 != 0. || zc2 != 0. || zc3 != 0.;
+		return this;
+	}
+
+	/** The height at the given local rate (0..1): straight from the start's to the end's, and a bezier's by its controls. */
+	public function getHeight(rate:Float):Float {
+		if (!tall)
+			return 0.;
+		switch (path) {
+			case Checkpoint(_):
+				return z0;
+			case Bezier3(_, _, _):
+				return rate.bezier3(z0, zc1, zc2, z1);
+			case Bezier4(_, _, _, _):
+				var mt = 1.0 - rate;
+				var mt2 = mt * mt;
+				var t2 = rate * rate;
+				return mt2 * mt2 * z0 + 4 * mt2 * mt * rate * zc1 + 6 * mt2 * t2 * zc2 + 4 * mt * t2 * rate * zc3 + t2 * t2 * z1;
+			default:
+				return rate.lerp(z0, z1);
+		}
 	}
 
 	/** Create a SinglePath with pre-computed normalized range values. */
@@ -823,7 +1015,48 @@ class SinglePath {
 		
 	}
 
+	/** The segment's length: along the ground for a flat one, in three dimensions for one with heights. */
 	public function length():Float {
+		if (!tall)
+			return groundLength();
+		return switch path {
+			case Line | Arc(_, _, _, _):
+				// A straight climb, and a turn that climbs evenly: the ground's length and the climb at a right angle
+				final ground = groundLength();
+				final rise = z1 - z0;
+				Math.sqrt(ground * ground + rise * rise);
+			case Checkpoint(_): 0;
+			case Bezier3(_, _, _): estimateLength(8, true);
+			case Bezier4(_, _, _, _): estimateLength(12, true);
+			case Spiral(_, _, _, _, _): estimateLength(16, true);
+			case Wave(_, _, count, _): estimateLength(cast hxd.Math.imax(16, Math.ceil(count * 8)), true);
+		}
+	}
+
+	function estimateLength(steps:Int, withHeight:Bool):Float {
+		var length = 0.;
+		var lastX = start.x;
+		var lastY = start.y;
+		var lastZ = z0;
+		var scratch = new FPoint(0, 0);
+		for (i in 1...steps + 1) {
+			getPointInto(i / steps, scratch);
+			final dx = lastX - scratch.x;
+			final dy = lastY - scratch.y;
+			if (withHeight) {
+				final z = getHeight(i / steps);
+				length += Math.sqrt(dx * dx + dy * dy + (lastZ - z) * (lastZ - z));
+				lastZ = z;
+			} else
+				length += hxd.Math.distance(dx, dy);
+			lastX = scratch.x;
+			lastY = scratch.y;
+		}
+		return length;
+	}
+
+	/** The segment's length along the ground, its heights left out: what `length()` always was. */
+	public function groundLength():Float {
 		function estimate(steps:Int) {
 			var length = 0.;
 			var lastX = start.x;
@@ -885,6 +1118,7 @@ class SinglePath {
 				final rotation = Math.atan2(sinA, cosA);
 				Wave(amplitude * scale, wavelength * scale, count, dirAngle + rotation);
 		};
-		return new SinglePath(newStart, newEnd, newPath);
+		// Heights grow with the path: a scale is the same in every direction
+		return new SinglePath(newStart, newEnd, newPath).withHeights(z0 * scale, z1 * scale, zc1 * scale, zc2 * scale, zc3 * scale);
 	}
 }

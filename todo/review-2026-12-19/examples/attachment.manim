@@ -1,0 +1,14 @@
+version: 1.0
+#bar programmable() {}
+
+#unit programmable3d() {
+    model: box(1, 1, 1)
+    point head: 0, 0, 1
+    pin head: bar()
+}
+
+#squad programmable3d(extra:bool=false) {
+    model: box(1, 1, 1)
+    point side: 3, 0, 0
+    @(extra => true) attach side: unit()
+}

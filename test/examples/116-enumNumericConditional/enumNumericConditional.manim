@@ -1,10 +1,9 @@
 version: 1.0
 
 // Mixes an enum-typed param with sibling numeric-comparison conditionals on the
-// SAME param. Used by EnumNumericConditionalTest to verify runtime and codegen
-// behave identically when setParameter receives an enum value the template does
-// not enumerate (e.g. UI widgets calling setParameter("status", "disabled") on a
-// template whose status enum has no "disabled" member).
+// SAME param. Used by EnumNumericConditionalTest: runtime and codegen refuse a
+// value the enum does not declare (a name or an index) and keep the arms as they
+// were, and take its values by name or index.
 #enumNumericConditional programmable(status:[normal,hover,pressed]=normal) {
     @(status=>normal)  bitmap(generated(color(10, 10, #00ff00))):  0, 0
     @(status=>hover)   bitmap(generated(color(10, 10, #ffff00))):  0, 0
@@ -16,4 +15,21 @@ version: 1.0
     @(status >= 0)     bitmap(generated(color(20, 10, #ff0000))): 30, 0
     @(status < 0)      bitmap(generated(color(20, 10, #aa00ff))): 30, 0
     @(status => 0..2)  bitmap(generated(color(20, 10, #0000ff))): 60, 0
+}
+
+// A bool written as an enum's choices, as many designs have `disabled:[true, false]`: a Bool from
+// code is the choice of its name.
+#boolChoices programmable(off:[true, false]=false) {
+    @(off=>true) bitmap(generated(color(50, 10, #ff0000))): 0, 0
+    @(off=>false) bitmap(generated(color(51, 10, #00ff00))): 0, 0
+}
+
+// Choices that are no names in Haxe: numbers, a fraction, a word with a space. Two parameters with
+// the same numbers, as a size and a level have.
+#numberChoices programmable(size:[1, 2, 4]=1, level:[1, 2]=1, zoom:[0.5, "very big"]=0.5) {
+    @(size=>1) bitmap(generated(color(31, 10, #00ff00))): 0, 0
+    @(size=>2) bitmap(generated(color(32, 10, #ffff00))): 0, 0
+    @(size=>4) bitmap(generated(color(34, 10, #ff8800))): 0, 0
+    @(level=>2) bitmap(generated(color(42, 10, #ff0000))): 0, 20
+    @(zoom=>"very big") bitmap(generated(color(60, 10, #0000ff))): 0, 40
 }

@@ -1,0 +1,156 @@
+version: 1.0
+
+import "test/examples/218-scene3d/kit.manim" as "kit"
+
+// A 3D scene beside codegen (no picture of it is compared): a screen that holds a view3d, built by
+// @:manim with the view typed, and the 3D blocks themselves as typed classes.
+
+#dusk look(time:[day, night]=day, mist:bool=false) {
+    ambient: #404040
+    background: #9FC4E0
+    @(time => night) background: #101828
+    @(mist => true) fog: #9FC4E0, from: 40, to: 160
+}
+
+#shot camera(close:bool=false, far:float=6) {
+    rig: orbit, target: 0, 0, 0, distance: $far, tilt: 0, turn: 0
+    @(close => true) distance: 3
+}
+
+#puff particles3d {
+    count: 12
+    maxLife: 1
+}
+
+#crate programmable3d(team:color=#C08040, size:[small, big]=small, lit:bool=false) {
+    model: box(1, 1, 1), color: $team
+    @(size => big) scale: 2
+    point top: 0, 0, 1
+    @(lit => true) particles top: puff
+}
+
+#menu scene(hero:[one, two]=one, team:color=#3060C0) {
+    look: dusk
+    camera: shot
+    @(hero => one) hero: crate(team => $team): 1, 0, 0
+    @(hero => two) hero: crate(team => $team, size => big): 2, 0, 0
+}
+
+#bare scene() {
+    ground: plane(4, 4): 0, 0, 0
+}
+
+#scenePage programmable(show:[menu, bare]=menu, w:int=64, fast:bool=false) {
+    #backdrop view3d($show, width: $w, height: 48): 0, 0
+    @(fast => true) #quick view3d("bare", width: 8, height: 8, speed: 2): 70, 0
+    #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
+}
+
+// A shape whose size its parameters say, in a page that gives them, and a thing of another file (Scene3DCodegenTest)
+#plank programmable3d(long:float=2, thick:int=1) {
+    model: box($long * 2, 1, $thick), color: #C08040
+}
+
+#plankPage programmable(long:float=2, team:color=#3060C0) {
+    #thing model3d(plank(long => $long), pixelsPerUnit: 10): 40, 40
+    #theirs model3d(external(kit), guard(team => $team, tall => $long), size: 40): 90, 40
+}
+
+// Angles in a curve and fractions in a path (Scene3DCodegenTest)
+curves {
+    #lean curve { points: [(0, 0), (0.5, 90deg), (1, 0.5turn)] }
+    #swing curve { [0.0 .. 0.5] linear (0, 90deg), [0.5 .. 1.0] linear (90deg, 1.5rad) }
+}
+
+paths {
+    #hill path {
+        lineTo(4.5, 0, z: 1.25)
+        lineTo(1.5, 2.25, z: -1.25)
+    }
+}
+
+#climb animatedPath {
+    path: hill
+    type: time
+    duration: 1.0
+    0.0: rotationCurve: lean
+}
+
+// Views in a repeat (Scene3DCodegenTest): each is asked for by its index, drawn now or not.
+#sceneRow programmable() {
+    repeatable($i, step(2, dx: 20)) {
+        #cell[$i] view3d("bare", width: 16, height: 16): 0, 0
+        #shape[$i] model3d(box(1, 1, 1), pixelsPerUnit: 4, color: #3060C0): 0, 20
+    }
+}
+
+#sceneRowOf programmable(n:uint=2) {
+    repeatable($i, step($n, dx: 20)) {
+        #cell[$i] view3d("bare", width: 16, height: 16): 0, 0
+    }
+}
+
+// A view whose scene's things take the pointer (Scene3DCodegenTest): they are the screen's with the page's own.
+#knob programmable3d(status:[normal, hover, pressed]=normal, extra:bool=false) {
+    model: box(1, 1, 1)
+    interactive(sphere(1), "knob", autoStatus => "status")
+    @(extra => true) interactive(sphere(0.2), "dot"): 0, 0, 3
+}
+
+#lever programmable3d() {
+    model: box(1, 1, 1)
+    interactive(sphere(1), "lever")
+}
+
+#knobs scene(two:bool=false) {
+    camera: shot
+    first: knob(): 0, 0, 0
+    @(two => true) second: lever(): 0, 3, 0
+}
+
+#pickPage programmable(open:bool=true) {
+    @(open => true) #backdrop view3d("knobs", width: 200, height: 100): 0, 0
+    #face model3d(lever(), size: 20): 30, 30
+    interactive(20, 10, "close"): 180, 90
+}
+
+// A view inside a staticRef, a @switch arm and a counted repeat (Scene3DCodegenTest)
+#knobView programmable() {
+    #v view3d("knobs", width: 100, height: 100): 0, 0
+}
+
+#pickByRef programmable() {
+    staticRef(knobView): 0, 0
+}
+
+#pickByArm programmable(m:[x, y]=x) {
+    @switch(m) {
+        x: #v view3d("knobs", width: 100, height: 100): 0, 0;
+        y: point: 0, 0;
+    }
+}
+
+#pickByRepeat programmable(n:int=1) {
+    repeatable($i, step($n, dx: 100)) {
+        view3d("knobs", width: 100, height: 100): 0, 0
+    }
+}
+
+// One 3D thing at a size in pixels (Model3DCodegenTest): a programmable3d with the page's parameters, and a shape.
+#modelPage programmable(heading:float=0, team:color=#3060C0, big:bool=false, px:int=30) {
+    #thing model3d(crate(team => $team, size => small), size: $px, turn: $heading, tilt: 90, look: "dusk"): 40, 40
+    @(big => true) #block model3d(box(1, 2, 3), pixelsPerUnit: 4, color: $team, pixels: yes, center: yes): 80, 40
+    #label bitmap(generated(color(4, 4, #FFFFFF))): 4, 4
+}
+
+// Things of an import: one in a scene, one on a point (Scene3DCodegenTest)
+#carrier programmable3d(team:color=#3060C0) {
+    model: box(1, 1, 1)
+    point top: 0, 0, 1
+    attach top: external(kit), guard(team => $team)
+}
+
+#post scene(team:color=#3060C0) {
+    theirs: external(kit), guard(team => $team, tall => 3): 2, 0, 0
+    carrier: carrier(team => $team): 0, 0, 0
+}

@@ -1,0 +1,73 @@
+version: 1.0
+
+// A hex64 sheet numbered as its pack numbers it: sides: names the side each bit of the sheet's index
+// stands for, bit 0 first, so a sheet laid out for Godot (tile i at (i % 8, i / 8), bit 0 the east
+// side) is read as it is, with no mapping. The engine's own order starts at the top (pointy: ne, e,
+// se, sw, w, nw; flat: n, ne, se, s, sw, nw).
+//
+// Left: a grass island with a lake and a lone hex in water, on pointy hexes. Right: the same on flat
+// hexes, whose sheets start at the south-east side. Water is below grass, so it is drawn under it.
+// Tiles: Free hexagon terrain tileset pack by Leonardo Baray Machado (test/res/hexpack, MIT).
+
+#grassPointy autotile {
+    format: hex64
+    tileSize: 16
+    file: "hexpack/grass_hex_pointy_16px.png"
+    sides: e, se, sw, w, nw, ne
+}
+
+#waterPointy autotile {
+    format: hex64
+    tileSize: 16
+    file: "hexpack/water_hex_pointy_16px.png"
+    sides: e, se, sw, w, nw, ne
+}
+
+#grassFlat autotile {
+    format: hex64
+    tileSize: 16
+    file: "hexpack/grass_hex_flat_16px.png"
+    sides: se, s, sw, nw, n, ne
+}
+
+#waterFlat autotile {
+    format: hex64
+    tileSize: 16
+    file: "hexpack/water_hex_flat_16px.png"
+    sides: se, s, sw, nw, n, ne
+}
+
+#pointy tileset {
+    grid: hex, 16, 16, pointy, odd
+    atlas: "none"
+    terrain water { autotile: waterPointy }
+    terrain grass { autotile: grassPointy }
+}
+
+#flat tileset {
+    grid: hex, 16, 16, flat, odd
+    atlas: "none"
+    terrain water { autotile: waterFlat }
+    terrain grass { autotile: grassFlat }
+}
+
+#islandPointy tilemap {
+    tileset: pointy
+    size: 9, 7
+    legend { "~": water, ".": grass }
+    terrain: ["~~~~~~~~~", "~~...~~~~", "~.....~~~", "~..~~..~~", "~.....~.~", "~~...~~~~", "~~~~~~~~~"]
+}
+
+#islandFlat tilemap {
+    tileset: flat
+    size: 9, 7
+    legend { "~": water, ".": grass }
+    terrain: ["~~~~~~~~~", "~~...~~~~", "~.....~~~", "~..~~..~~", "~.....~.~", "~~...~~~~", "~~~~~~~~~"]
+}
+
+#autotileHexSides programmable() {
+    tilemap(islandPointy): 8, 8
+    text(f3x5, "pointy: e se sw w nw ne", #333333, left): 8, 136
+    tilemap(islandFlat): 176, 8
+    text(f3x5, "flat: se s sw nw n ne", #333333, left): 176, 136
+}

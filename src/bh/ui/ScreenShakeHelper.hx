@@ -24,7 +24,7 @@ typedef ShakeInstance = {
  * var shake = new ScreenShakeHelper(root);
  * shake.shake(8.0, 0.4);                         // basic shake
  * shake.shakeDirectional(6.0, 0.2, 1.0, 0.0);    // horizontal recoil
- * shake.shakeWithCurve(10.0, 0.5, curve);         // custom decay
+ * shake.shakeWithCurve(10.0, 0.5, builder.getCurve("heavyImpact").getValue); // custom decay
  * // In update loop:
  * shake.update(dt);
  * ```

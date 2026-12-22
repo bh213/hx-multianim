@@ -128,6 +128,23 @@ class AnimFilterRuntimeTest extends utest.Test {
 		Assert.isTrue(finished);
 	}
 
+	@Test
+	public function testOnFinishedFiresExactlyOnceAfterCompletion():Void {
+		// Handlers commonly spawn or free objects in onFinished — it must fire
+		// once per completed playback, not once per update() after completion.
+		var sm = createSM();
+		var frame = createFrame(0.1);
+		sm.addAnimationState("once", [Frame(frame)], 0, new Map());
+
+		var count = 0;
+		sm.onFinished = function() count++;
+		sm.play("once");
+		for (_ in 0...10)
+			sm.update(0.1);
+
+		Assert.equals(1, count, 'onFinished must fire exactly once after the animation completes; fired $count times across 10 updates');
+	}
+
 	// ==================== Filter & Tint ====================
 
 	@Test
@@ -557,6 +574,115 @@ class AnimFilterRuntimeTest extends utest.Test {
 		}
 	}
 
+	// ==================== Machines of one parsed file ====================
+
+	/** An .anim read from its text; any file a playlist names is a plain 10x10 tile. */
+	static function parsedAnim(source:String):bh.stateanim.AnimParser.AnimParserResult {
+		final loader = new bh.base.ResourceLoader.CachingResourceLoader();
+		loader.loadTileImpl = _ -> h2d.Tile.fromColor(0xFFFFFF, 10, 10);
+		return bh.stateanim.AnimParser.parseFile(byte.ByteData.ofString(source), "test-input", loader);
+	}
+
+	static final SHARED_ANIM = 'sheet: mock\nstates: side(l, r)\nanimation test {\n\tfps: 10\n\tplaylist {\n'
+		+ '\t\tfilter brightness: 0.5\n\t\tevent impact { damage:int => 5 }\n\t\tevent muzzle 1,2\n\t\tfile: "a.png"\n\t}\n}\n';
+
+	/** Plays `a`, whose handler changes what its events carry, then `b`: what `b`'s events carry. */
+	static function playedAfterAChangedItsEvents(a:AnimationSM, b:AnimationSM):{damage:Null<String>, x:Int} {
+		final seen:{damage:Null<String>, x:Int} = {damage: null, x: -1};
+		a.onAnimationEvent = e -> switch e {
+			case TriggerData(_, data): data.set("damage", "99");
+			case PointEvent(_, point): point.x = 99;
+			default:
+		};
+		b.onAnimationEvent = e -> switch e {
+			case TriggerData(_, data): seen.damage = data.get("damage");
+			case PointEvent(_, point): seen.x = point.x;
+			default:
+		};
+		a.play("test");
+		b.play("test");
+		return seen;
+	}
+
+	@Test
+	public function testMachinesOfOneFileShareNoEventDataPointOrPlaylistFilter():Void {
+		// What a handler is given is its machine's own: one machine that changes an event's data or
+		// point, or a playlist filter's parameters, changes nothing another machine plays
+		final parsed = parsedAnim(SHARED_ANIM);
+		final a = parsed.createAnimSM(["side" => "l"]);
+		final b = parsed.createAnimSM(["side" => "l"]);
+		final seen = playedAfterAChangedItsEvents(a, b);
+		Assert.equals("5", seen.damage, "the second machine's event has the file's data");
+		Assert.equals(1, seen.x, "and the file's point");
+		Assert.notNull(a.clip.filter, "the playlist's filter is on");
+		Assert.notNull(b.clip.filter);
+		Assert.isTrue(a.clip.filter != b.clip.filter, "each machine has a filter of its own");
+	}
+
+	@Test
+	public function testAMachineMovedToOtherStatesSharesNothingWithTheMachinesAlreadyThere():Void {
+		final parsed = parsedAnim(SHARED_ANIM);
+		final b = parsed.createAnimSM(["side" => "r"]);
+		final a = parsed.createAnimSM(["side" => "l"]);
+		a.setState("side", "r");
+		final seen = playedAfterAChangedItsEvents(a, b);
+		Assert.equals("5", seen.damage);
+		Assert.equals(1, seen.x);
+		Assert.isTrue(a.clip.filter != null && b.clip.filter != null && a.clip.filter != b.clip.filter,
+			"the machine setState read again has a filter of its own");
+	}
+
+	// ==================== A loop starts with the animation's own look ====================
+
+	@Test
+	public function testALoopsFirstFrameHasTheAnimationsLookEveryTimeRound():Void {
+		// white frame, `filter tint: red`, red frame, and round again: the first frame is white each
+		// time, as it is when the animation starts and when it is sought
+		final sm = createSM();
+		sm.addAnimationState("walk", [Frame(createFrame(0.1)), SetFilter(null, 0xFF0000), Frame(createFrame(0.1))], -1, new Map());
+		sm.play("walk");
+		final first = sm.clip.color.g;
+		sm.update(0.11);
+		Assert.floatEquals(1.0, first, "sanity: the first frame is not tinted");
+		Assert.floatEquals(0.0, sm.clip.color.g, "sanity: the second is red");
+		sm.update(0.10);
+		Assert.equals(0, sm.currentStateIndex, "sanity: round to the first frame");
+		Assert.floatEquals(1.0, sm.clip.color.g, "round again, the first frame has no tint");
+		sm.update(0.10);
+		Assert.floatEquals(0.0, sm.clip.color.g, "and the second is red again");
+		sm.seekFrame(0);
+		Assert.floatEquals(1.0, sm.clip.color.g, "as when it is sought");
+	}
+
+	@Test
+	public function testALoopGoesBackToTheAnimationsOwnFilterAndTint():Void {
+		// the animation has a look of its own (a filter, a green tint): that is what the loop starts
+		// with again, and a playlist filter that opens the playlist is then put on as at the start
+		final own = new h2d.filter.ColorMatrix(h3d.Matrix.I());
+		final late = new h2d.filter.ColorMatrix(h3d.Matrix.I());
+		final sm = createSM();
+		sm.addAnimationState("walk", [Frame(createFrame(0.1)), SetFilter(late, 0xFF0000), Frame(createFrame(0.1))], -1, new Map(), own, 0x00FF00);
+		sm.play("walk");
+		Assert.isTrue(sm.clip.filter == own, "sanity: the animation's filter at the start");
+		sm.update(0.11);
+		Assert.isTrue(sm.clip.filter == late, "sanity: the playlist's on the second frame");
+		sm.update(0.10);
+		Assert.isTrue(sm.clip.filter == own, "round again, the animation's own filter");
+		Assert.floatEquals(0.0, sm.clip.color.r, "and its own tint");
+		Assert.floatEquals(1.0, sm.clip.color.g);
+
+		final opening = new h2d.filter.ColorMatrix(h3d.Matrix.I());
+		final opened = createSM();
+		opened.addAnimationState("walk", [SetFilter(opening, 0x0000FF), Frame(createFrame(0.1)), SetFilter(late, 0xFF0000), Frame(createFrame(0.1))], -1,
+			new Map(), own);
+		opened.play("walk");
+		opened.update(0.11);
+		opened.update(0.10);
+		Assert.isTrue(opened.clip.filter == opening, "a filter that opens the playlist is on again for the first frame");
+		Assert.floatEquals(1.0, opened.clip.color.b);
+		Assert.floatEquals(0.0, opened.clip.color.r);
+	}
+
 	// ==================== Allocation Watchdog ====================
 
 	#if MULTIANIM_ALLOC_TRACK
@@ -575,7 +701,7 @@ class AnimFilterRuntimeTest extends utest.Test {
 
 		final delta = AnimationClip.setFramesCallCount - baseline;
 		Assert.equals(0, delta,
-			"AnimationSM.setCurrentFrame should swap the active frame in place; "
+			"AnimationSM.showFrame should swap the active frame in place; "
 			+ "saw " + delta + " AnimationClip.setFrames() calls during steady-state playback "
 			+ "(each one allocates an Array<AnimationFrame>).");
 	}

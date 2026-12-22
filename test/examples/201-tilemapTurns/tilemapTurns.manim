@@ -1,0 +1,75 @@
+version: 1.0
+
+// A layer's cells flipped and turned by its legend: a loop of track from two pieces drawn one way
+// (a straight one west to east, a bend west to south), each corner the bend turned another way and
+// each side the straight turned a quarter; a sign pointing east and the same sign flipped, pointing
+// west; a log lying west to east and the same log turned a quarter; a tree of 2x2 cells and the same
+// tree flipped. Art: test/res/decor and test/res/bridges (CC0), drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+}
+
+#dc atlas2("decor/decor.png") {
+    flowerRed: 0, 0, 16, 16
+    tree: 0, 16, 32, 32
+    track: 32, 16, 16, 16
+    trackBend: 48, 16, 16, 16
+    arrow: 64, 16, 16, 16
+    log: 80, 16, 16, 16
+}
+
+#meadow tileset {
+    tileSize: 16
+    atlas: "br"
+    terrain grass { cells: "grass" }
+    cell tree { size: 2, 2 }
+}
+
+#field tilemap {
+    tileset: meadow
+    size: 12, 7
+    legend { ".": grass }
+    terrain: [
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+        "............"
+    ]
+    layer things {
+        sheet: "dc"
+        legend {
+            "b": trackBend,
+            "r": trackBend rot270,
+            "h": trackBend rot180,
+            "q": trackBend rot90,
+            "-": track,
+            "|": track rot90,
+            ">": arrow,
+            "<": arrow flipX,
+            "l": log,
+            "L": log rot90,
+            "f": flowerRed,
+            "F": flowerRed flipX,
+            "t": tree,
+            "T": tree flipX
+        }
+        rows: [
+            "            ",
+            " r----b > < ",
+            " |    |     ",
+            " | fF | l L ",
+            " |    |     ",
+            " h----q     ",
+            "        t T "
+        ]
+    }
+}
+
+#tilemapTurns programmable() {
+    tilemap(field): 0, 0
+}

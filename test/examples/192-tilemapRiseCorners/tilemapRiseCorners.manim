@@ -1,0 +1,89 @@
+version: 1.0
+
+// A raised level's side round its corners. The hill is a plus, one level up, its side two cells
+// tall, drawn with plain pieces that show where each one goes: the face (brown), its ends (blue
+// stripe), the wedges past an end where the ground falls away (outerLeft red, outerRight orange) and
+// the ends that stop against higher ground (green stripe, innerLeft/innerRight). Left: the ends only.
+// Middle: the wedges too. Right: every corner piece. Below the hill's middle the wedge past the
+// lower arm's left end falls on the left arm's side for its first cell: the side wins, the wedge's
+// second frame is drawn below it.
+// corners.png is drawn for these tests (test/res/corners/LICENSE.txt).
+
+#pieces atlas2("corners/corners.png") {
+    face: 0, 0, 8, 8, index: 0
+    face: 0, 8, 8, 8, index: 1
+    left: 8, 0, 8, 8, index: 0
+    left: 8, 8, 8, 8, index: 1
+    right: 16, 0, 8, 8, index: 0
+    right: 16, 8, 8, 8, index: 1
+    outerLeft: 24, 0, 8, 8, index: 0
+    outerLeft: 24, 8, 8, 8, index: 1
+    outerRight: 32, 0, 8, 8, index: 0
+    outerRight: 32, 8, 8, 8, index: 1
+    innerLeft: 40, 0, 8, 8, index: 0
+    innerLeft: 40, 8, 8, 8, index: 1
+    innerRight: 48, 0, 8, 8, index: 0
+    innerRight: 48, 8, 8, 8, index: 1
+    ground: 56, 0, 8, 8
+}
+
+#rim autotile { format: corner tileSize: 8 demo: #3A2A1A, #00000000 }
+
+#ends tileset {
+    tileSize: 8
+    atlas: "pieces"
+    edge: rim
+    terrain ground { cells: "ground" }
+    rise 1 { side: "face" left: "left" right: "right" span: 2 }
+}
+
+#wedged tileset {
+    tileSize: 8
+    atlas: "pieces"
+    edge: rim
+    terrain ground { cells: "ground" }
+    rise 1 { side: "face" left: "left" right: "right" span: 2 outerLeft: "outerLeft" outerRight: "outerRight" }
+}
+
+#every tileset {
+    tileSize: 8
+    atlas: "pieces"
+    edge: rim
+    terrain ground { cells: "ground" }
+    rise 1 { side: "face" left: "left" right: "right" span: 2 outerLeft: "outerLeft" outerRight: "outerRight" innerLeft: "innerLeft" innerRight: "innerRight" }
+}
+
+#hillEnds tilemap {
+    tileset: ends
+    size: 11, 9
+    legend { ".": ground }
+    terrain: ["...........", "...........", "...........", "...........", "...........", "...........", "...........", "...........", "..........."]
+    levels: ["00000000000", "00001110000", "00001110000", "00111111100", "00111111100", "00001110000", "00000000000", "00000000000", "00000000000"]
+}
+
+#hillWedged tilemap {
+    tileset: wedged
+    size: 11, 9
+    legend { ".": ground }
+    terrain: ["...........", "...........", "...........", "...........", "...........", "...........", "...........", "...........", "..........."]
+    levels: ["00000000000", "00001110000", "00001110000", "00111111100", "00111111100", "00001110000", "00000000000", "00000000000", "00000000000"]
+}
+
+#hillEvery tilemap {
+    tileset: every
+    size: 11, 9
+    legend { ".": ground }
+    terrain: ["...........", "...........", "...........", "...........", "...........", "...........", "...........", "...........", "..........."]
+    levels: ["00000000000", "00001110000", "00001110000", "00111111100", "00111111100", "00001110000", "00000000000", "00000000000", "00000000000"]
+}
+
+#tilemapRiseCorners programmable() {
+    tilemap(hillEnds): 8, 8
+    text(f3x5, "left, right", #555555, left): 8, 84
+
+    tilemap(hillWedged): 104, 8
+    text(f3x5, "+ outerLeft, outerRight", #555555, left): 104, 84
+
+    tilemap(hillEvery): 200, 8
+    text(f3x5, "+ innerLeft, innerRight", #555555, left): 200, 84
+}

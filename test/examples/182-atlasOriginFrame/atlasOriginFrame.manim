@@ -1,0 +1,35 @@
+version: 1.0
+
+// test/res/framed.atlas2: every picture is 16x16 trimmed from a 24x24 cell. On its first page
+// (header origin: frame) jewel and jewelFrames are drawn in their cells, jewelTight (origin:
+// trimmed) as trimmed; on its second (no header) frameEntry says origin: frame, plainEntry nothing.
+
+#originByName programmable(tileName:string="jewel") {
+	bitmap(sheet("framed", $tileName)): 0, 0
+}
+
+#originAligned programmable() {
+	bitmap(sheet("framed", "jewel"), center, center): 0, 0
+	bitmap(sheet("framed", "jewel"), right, bottom): 0, 0
+	bitmap(center(sheet("framed", "jewel"))): 0, 0
+	bitmap(pivot(0, 1, sheet("framed", "jewel"))): 0, 0
+	bitmap(center(sheet("framed", "jewelTight"))): 0, 0
+}
+
+#originIndexed programmable(frame:uint=0) {
+	bitmap(sheet("framed", "jewelFrames", $frame)): 0, 0
+}
+
+#originFlow programmable() {
+	flow(layout: horizontal) {
+		bitmap(sheet("framed", "jewel"));
+		bitmap(sheet("framed", "jewel"));
+		bitmap(sheet("framed", "jewelTight"));
+	}
+}
+
+#originTileGroup programmable() {
+	tilegroup {
+		bitmap(sheet("framed", "jewel")): 0, 0
+	}
+}
