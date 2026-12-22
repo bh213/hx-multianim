@@ -10682,6 +10682,119 @@ class BuilderUnitTest extends BuilderTestBase {
 			+ "rebuilding them per call allocates 2 StringMap + N inserts on every parameter change");
 	}
 
+	static function widthsDrawn(obj:h2d.Object):String {
+		return [for (b in findVisibleBitmapDescendants(obj)) Std.int(b.tile.width)].join(",");
+	}
+
+	/** The conditional walks `change` makes on `result`. */
+	static function walksOf(result:bh.multianim.MultiAnimBuilder.BuilderResult, change:Void -> Void):Int {
+		final ctx = result.incrementalContext;
+		final before = ctx.conditionalWalkCount;
+		change();
+		return ctx.conditionalWalkCount - before;
+	}
+
+	@Test
+	public function testAnUpdateWalksTheConditionsOnlyForAParamTheyUse():Void {
+		final result = buildFromSource("
+			#test programmable(on:bool=false, hp:int=10, max:int=20, w:int=5, dim:float=1.0, glow:float=1.0, unused:int=0) {
+				@final limit = $max div 2
+				bitmap(generated(color($w, 10, #ff0000))): 0, 0
+				layers() {
+					@(on => true) bitmap(generated(color(31, 10, #00ff00))): 0, 0
+					@(hp < $limit) bitmap(generated(color(32, 10, #0000ff))): 0, 0
+				}
+				#still layers() { apply { alpha: $dim } }
+				#lit layers() { @(on => true) apply { alpha: $glow } }
+			}
+		", "test", null, Incremental);
+		final still = result.getNamedDrawn("still");
+		final lit = result.getNamedDrawn("lit");
+		result.setParameter("on", true);
+
+		Assert.equals(0, walksOf(result, () -> result.setParameter("w", 6)), "no condition uses w");
+		Assert.equals(0, walksOf(result, () -> result.setParameter("unused", 1)), "nothing uses it");
+		Assert.equals("6,31", widthsDrawn(result.object), "w itself is set");
+
+		Assert.equals(1, walksOf(result, () -> result.setParameter("hp", 9)), "a condition's own param");
+		Assert.equals("6,31,32", widthsDrawn(result.object));
+		Assert.equals(1, walksOf(result, () -> result.setParameter("max", 10)), "a param under the @final a condition compares with");
+		Assert.equals("6,31", widthsDrawn(result.object));
+
+		result.setParameter("dim", 0.5);
+		Assert.floatEquals(0.5, still.alpha, "an unconditional apply's value");
+		result.setParameter("glow", 0.25);
+		Assert.floatEquals(0.25, lit.alpha, "the value of an apply that is on");
+
+		result.beginUpdate();
+		result.setParameter("w", 7);
+		result.setParameter("on", false);
+		Assert.equals(1, walksOf(result, () -> result.endUpdate()), "a batch with one such param");
+		Assert.equals("7", widthsDrawn(result.object));
+		Assert.floatEquals(1.0, lit.alpha);
+	}
+
+	@Test
+	public function testAConditionInANewSwitchArmFollowsItsParam():Void {
+		final result = buildFromSource("
+			#test programmable(mode:[a,b]=a, on:bool=false, w:int=5) {
+				bitmap(generated(color($w, 10, #ff0000))): 0, 0
+				@switch(mode) {
+					a: bitmap(generated(color(20, 10, #00ff00))): 0, 0;
+					b {
+						@(on => true) bitmap(generated(color(31, 10, #0000ff))): 0, 0
+						@else bitmap(generated(color(32, 10, #0000ff))): 0, 0
+					}
+				}
+			}
+		", "test", null, Incremental);
+		result.setParameter("w", 6);
+		result.setParameter("mode", "b");
+		Assert.equals("6,32", widthsDrawn(result.object));
+		result.setParameter("w", 7);
+		Assert.equals("7,32", widthsDrawn(result.object));
+		result.setParameter("on", true);
+		Assert.equals("7,31", widthsDrawn(result.object));
+	}
+
+	/** A show that failed is tried again by the next update, whatever param it sets. */
+	@Test
+	public function testAFailedShowIsTriedAgainByAnyParam():Void {
+		final result = buildFromSource("
+			#test programmable(on:bool=false, sheet:string=\"missing\", w:int=5) {
+				bitmap(generated(color($w, 10, #ff0000))): 0, 0
+				@(on => true) bitmap(sheet($sheet, \"nothing\")): 0, 0
+			}
+		", "test", null, Incremental);
+		function refused(change:Void -> Void):Bool
+			return try { change(); false; } catch (e:Dynamic) true;
+		Assert.isTrue(refused(() -> result.setParameter("on", true)), "the arm cannot be built");
+		Assert.isTrue(refused(() -> result.setParameter("w", 6)), "and the next update says so again");
+		result.setParameter("on", false);
+		Assert.isFalse(refused(() -> result.setParameter("w", 7)), "hidden again, nothing is left to try");
+	}
+
+	/** A hide the TweenManager dropped (clear) ends at the next update, whatever param it sets. */
+	@Test
+	public function testADroppedTransitionEndsAtTheNextUpdateOfAnyParam():Void {
+		final tm = new bh.base.TweenManager();
+		final builder = builderFromSource("
+			#test programmable(on:bool=true, w:int=5) {
+				transition { on: fade(1.0) }
+				bitmap(generated(color($w, 10, #ff0000))): 0, 0
+				@(on => true) bitmap(generated(color(31, 10, #00ff00))): 0, 0
+			}
+		");
+		builder.tweenManager = tm;
+		final result = builder.buildWithParameters("test", new Map(), null, null, true);
+		result.setParameter("on", false);
+		tm.update(0.1);
+		Assert.equals("5,31", widthsDrawn(result.object), "fading out");
+		tm.clear();
+		result.setParameter("w", 6);
+		Assert.equals("6", widthsDrawn(result.object), "the dropped fade ended");
+	}
+
 	// Steady-state setParameter on a transition-bearing programmable must not recompute
 	// per-Node param refs every call. findTransitionSpec asks getRelevantParamRefsForNode
 	// for the set of params that drive a node's visibility, and that set is fully

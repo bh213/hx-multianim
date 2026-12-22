@@ -16,9 +16,13 @@ permissions:
   contents: write
   pull-requests: write
 
+# A push to dev runs this for the push and again for its open pull request to main. The push run is
+# enough (its checks show on the pull request, and it updates the report comments there), so every
+# job is skipped for a pull request from this repository's own dev.
 jobs:
   compile:
     name: Compile (HL + JS)
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -98,6 +102,7 @@ jobs:
 
   build-order:
     name: Build order (${{ matrix.label }})
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -141,6 +146,7 @@ jobs:
 
   compile-server:
     name: Compile server (${{ matrix.label }})
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -185,6 +191,7 @@ jobs:
 
   test:
     name: Test (${{ matrix.label }})
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -275,7 +282,7 @@ jobs:
         path: test/screenshots/
         if-no-files-found: warn
 
-    - name: Prepare report for deployment
+    - name: Prepare report
       if: always() && matrix.mode == 'standard'
       run: |
         mkdir -p _report/screenshots
@@ -291,117 +298,15 @@ jobs:
             cp "$dir/reference.png" "_report/examples/$dirname/"
           fi
         done
-        # Disable Jekyll processing
-        touch _report/.nojekyll
+        cp build/test_result.txt _report/result.txt 2>/dev/null || true
 
-    - name: Deploy test report to GitHub Pages (push; dev under dev/)
-      id: test_report_push
-      if: always() && github.event_name == 'push' && matrix.mode == 'standard' && !inputs.skip-report-deploy
-      continue-on-error: true
-      uses: peaceiris/actions-gh-pages@v3
+    - name: Upload report
+      if: always() && matrix.mode == 'standard'
+      uses: actions/upload-artifact@v4
       with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_report
-        publish_branch: gh-pages
-        destination_dir: ${{ github.ref_name == 'main' && 'test-report' || format('{0}/test-report', github.ref_name) }}
-        keep_files: true
-
-    # A push to dev runs this workflow twice at once (the push and its open pull request),
-    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
-    - name: Wait before deploying again (push; dev under dev/)
-      if: always() && steps.test_report_push.outcome == 'failure'
-      run: sleep $((20 + RANDOM % 40))
-
-    - name: Deploy test report to GitHub Pages (push; dev under dev/), second attempt
-      if: always() && steps.test_report_push.outcome == 'failure'
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_report
-        publish_branch: gh-pages
-        destination_dir: ${{ github.ref_name == 'main' && 'test-report' || format('{0}/test-report', github.ref_name) }}
-        keep_files: true
-
-    - name: Deploy test report to GitHub Pages (PR)
-      id: test_report_pr
-      if: always() && github.event_name == 'pull_request' && matrix.mode == 'standard' && github.event.pull_request.head.repo.full_name == github.repository
-      continue-on-error: true
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_report
-        publish_branch: gh-pages
-        destination_dir: pr-${{ github.event.pull_request.number }}/test-report
-        keep_files: true
-
-    # A push to dev runs this workflow twice at once (the push and its open pull request),
-    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
-    - name: Wait before deploying again (PR)
-      if: always() && steps.test_report_pr.outcome == 'failure'
-      run: sleep $((20 + RANDOM % 40))
-
-    - name: Deploy test report to GitHub Pages (PR), second attempt
-      if: always() && steps.test_report_pr.outcome == 'failure'
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_report
-        publish_branch: gh-pages
-        destination_dir: pr-${{ github.event.pull_request.number }}/test-report
-        keep_files: true
-
-    - name: Comment PR with test results
-      if: always() && github.event_name == 'pull_request' && matrix.mode == 'standard' && github.event.pull_request.head.repo.full_name == github.repository
-      uses: actions/github-script@v7
-      with:
-        script: |
-          const prNumber = context.payload.pull_request.number;
-          const repoOwner = context.repo.owner;
-          const repoName = context.repo.repo;
-          const reportUrl = `https://${repoOwner}.github.io/${repoName}/pr-${prNumber}/test-report/screenshots/index.html`;
-          const passed = '${{ steps.test-results.outputs.passed }}' === 'true';
-          const result = `${{ steps.test-results.outputs.result }}`.trim();
-
-          // every page: one page is 30 comments, and the earlier report may be past it
-          const comments = await github.paginate(github.rest.issues.listComments, {
-            owner: repoOwner,
-            repo: repoName,
-            issue_number: prNumber,
-            per_page: 100,
-          });
-
-          const botComment = comments.find(comment =>
-            comment.user.type === 'Bot' &&
-            comment.body.includes('## Visual Test Report')
-          );
-
-          const statusIcon = passed ? ':white_check_mark:' : ':x:';
-          const body = [
-            '## Visual Test Report',
-            '',
-            `${statusIcon} **Result:** ${result}`,
-            '',
-            `**[View Full Report](${reportUrl})**`,
-            '',
-            '_Report includes side-by-side comparison of reference vs actual screenshots._',
-            '_Note: GitHub Pages may take up to a minute to update after deployment._'
-          ].join('\n');
-
-          if (botComment) {
-            await github.rest.issues.updateComment({
-              owner: repoOwner,
-              repo: repoName,
-              comment_id: botComment.id,
-              body: body
-            });
-          } else {
-            await github.rest.issues.createComment({
-              owner: repoOwner,
-              repo: repoName,
-              issue_number: prNumber,
-              body: body
-            });
-          }
+        name: test-report
+        path: _report/
+        if-no-files-found: warn
 
     - name: Fail if tests failed
       if: always() && steps.test-results.outputs.passed != 'true'
@@ -413,6 +318,7 @@ jobs:
     # Tile maps drawn with tiles captured from 3D, compared with the 3D pixel by pixel; each category
     # held to test/tile3d/baseline.txt. Local equivalent: test.bat 3d (report: build/tile3d/index.html).
     name: Tile maps against 3D
+    if: github.event_name != 'pull_request' || github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     # about 6.5 min on a fast desktop; a runner with software GL is slower
     timeout-minutes: 40
@@ -471,116 +377,117 @@ jobs:
         path: build/tile3d/
         if-no-files-found: warn
 
-  tile3d-publish:
-    # The tile3d report on GitHub Pages, as the test report is: tile3d-report/ on a push to main
-    # (dev/tile3d-report/ on one to dev),
-    # pr-<n>/tile3d-report/ on a pull request (with a comment linking it). After the test job,
-    # so the two never push gh-pages at once.
-    name: Publish tile maps report
-    needs: [tile3d, test]
-    if: always() && needs.tile3d.result != 'skipped' && needs.tile3d.result != 'cancelled' && ((github.event_name == 'push' && !inputs.skip-report-deploy) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+  publish-reports:
+    # Both reports on GitHub Pages in one commit: test-report/ and tile3d-report/ at the root on a
+    # push to main, under dev/ on one to dev, under pr-<n>/ on a pull request. Then a comment for
+    # each on the pull request (a push's: the open one from its branch).
+    name: Publish reports
+    needs: [test, tile3d]
+    if: >-
+      always()
+      && (needs.test.result == 'success' || needs.test.result == 'failure' || needs.tile3d.result == 'success' || needs.tile3d.result == 'failure')
+      && ((github.event_name == 'push' && !inputs.skip-report-deploy)
+        || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # One at a time over every run: two pushing gh-pages at once, one is rejected. GitHub keeps only
+    # the newest waiting run, so with three at once the middle one's reports are not published
+    # (they stay on that run as artifacts).
+    concurrency:
+      group: gh-pages-deploy
+      cancel-in-progress: false
 
     steps:
-    - name: Download report
+    - name: Download test report
+      # a job that broke before its report has none; the other is still published
+      continue-on-error: true
+      uses: actions/download-artifact@v4
+      with:
+        name: test-report
+        path: _site/test-report
+
+    - name: Download tile maps report
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: tile3d-report
-        path: _tile3d
+        path: _site/tile3d-report
 
-    - name: Prepare report for deployment
-      id: report
+    - name: Prepare reports
+      env:
+        FOLDER: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.ref_name != 'main' && github.ref_name || '') }}
+      id: site
       run: |
-        # the generated tilesets and atlases the run read: no page shows them
-        rm -rf _tile3d/res
-        find _tile3d -name '*.manim' -delete
-        touch _tile3d/.nojekyll
-        RESULT=$(tail -n 1 _tile3d/result.txt 2>/dev/null || echo "The run produced no result (result.txt missing)")
-        echo "result=$RESULT" >> $GITHUB_OUTPUT
+        mkdir -p _site
+        # the generated tilesets and atlases the 3D check read: no page shows them
+        rm -rf _site/tile3d-report/res
+        find _site -name '*.manim' -delete
+        # no Jekyll processing
+        touch _site/.nojekyll
+        echo "folder=$FOLDER" >> "$GITHUB_OUTPUT"
 
-    - name: Deploy report to GitHub Pages (push; dev under dev/)
-      id: tile3d_report_push
-      if: github.event_name == 'push'
-      continue-on-error: true
+    - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@v3
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_tile3d
+        publish_dir: ./_site
         publish_branch: gh-pages
-        destination_dir: ${{ github.ref_name == 'main' && 'tile3d-report' || format('{0}/tile3d-report', github.ref_name) }}
+        destination_dir: ${{ steps.site.outputs.folder }}
         keep_files: true
 
-    # A push to dev runs this workflow twice at once (the push and its open pull request),
-    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
-    - name: Wait before deploying again (push; dev under dev/)
-      if: always() && steps.tile3d_report_push.outcome == 'failure'
-      run: sleep $((20 + RANDOM % 40))
-
-    - name: Deploy report to GitHub Pages (push; dev under dev/), second attempt
-      if: always() && steps.tile3d_report_push.outcome == 'failure'
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_tile3d
-        publish_branch: gh-pages
-        destination_dir: ${{ github.ref_name == 'main' && 'tile3d-report' || format('{0}/tile3d-report', github.ref_name) }}
-        keep_files: true
-
-    - name: Deploy report to GitHub Pages (PR)
-      id: tile3d_report_pr
-      if: github.event_name == 'pull_request'
-      continue-on-error: true
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_tile3d
-        publish_branch: gh-pages
-        destination_dir: pr-${{ github.event.pull_request.number }}/tile3d-report
-        keep_files: true
-
-    # A push to dev runs this workflow twice at once (the push and its open pull request),
-    # and both push gh-pages: the one that loses is rejected. Wait and try once more.
-    - name: Wait before deploying again (PR)
-      if: always() && steps.tile3d_report_pr.outcome == 'failure'
-      run: sleep $((20 + RANDOM % 40))
-
-    - name: Deploy report to GitHub Pages (PR), second attempt
-      if: always() && steps.tile3d_report_pr.outcome == 'failure'
-      uses: peaceiris/actions-gh-pages@v3
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./_tile3d
-        publish_branch: gh-pages
-        destination_dir: pr-${{ github.event.pull_request.number }}/tile3d-report
-        keep_files: true
-
-    - name: Comment PR with the report
-      if: github.event_name == 'pull_request'
+    - name: Comment on the pull request
       uses: actions/github-script@v7
       env:
-        RESULT: ${{ steps.report.outputs.result }}
+        FOLDER: ${{ steps.site.outputs.folder }}
       with:
         script: |
-          const prNumber = context.payload.pull_request.number;
+          const fs = require('fs');
           const { owner, repo } = context.repo;
-          const reportUrl = `https://${owner}.github.io/${repo}/pr-${prNumber}/tile3d-report/index.html`;
-          const result = (process.env.RESULT || '').trim();
-          const passed = result.startsWith('PASS');
+          let prNumber = context.payload.pull_request?.number;
+          if (!prNumber) {
+            const branch = context.ref.replace('refs/heads/', '');
+            const { data: open } = await github.rest.pulls.list({ owner, repo, state: 'open', head: `${owner}:${branch}` });
+            prNumber = open[0]?.number;
+          }
+          if (!prNumber) return;
+
+          const folder = process.env.FOLDER;
+          const site = `https://${owner}.github.io/${repo}/${folder ? folder + '/' : ''}`;
+          const read = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+          const testResult = read('_site/test-report/result.txt');
+          const tileResult = read('_site/tile3d-report/result.txt').split('\n').pop();
+          const reports = [
+            {
+              title: '## Visual Test Report',
+              result: testResult || 'Tests did not produce results (build/test_result.txt missing)',
+              passed: testResult.includes('status: OK'),
+              url: site + 'test-report/screenshots/index.html',
+              note: '_Report includes side-by-side comparison of reference vs actual screenshots._',
+            },
+            {
+              title: '## Tile Maps Against 3D',
+              result: tileResult || 'The run produced no result (result.txt missing)',
+              passed: tileResult.startsWith('PASS'),
+              url: site + 'tile3d-report/index.html',
+              note: '_Each category against test/tile3d/baseline.txt; failing cases pictured with the 3D and the differing pixels._',
+            },
+          ];
           // every page: one page is 30 comments, and the earlier report may be past it
           const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 });
-          const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('## Tile Maps Against 3D'));
-          const body = [
-            '## Tile Maps Against 3D',
-            '',
-            `${passed ? ':white_check_mark:' : ':x:'} **Result:** ${result}`,
-            '',
-            `**[View Full Report](${reportUrl})**`,
-            '',
-            '_Each category against test/tile3d/baseline.txt; failing cases pictured with the 3D and the differing pixels._',
-            '_Note: GitHub Pages may take up to a minute to update after deployment._'
-          ].join('\n');
-          if (botComment)
-            await github.rest.issues.updateComment({ owner, repo, comment_id: botComment.id, body });
-          else
-            await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+          for (const report of reports) {
+            const body = [
+              report.title,
+              '',
+              `${report.passed ? ':white_check_mark:' : ':x:'} **Result:** ${report.result}`,
+              '',
+              `**[View Full Report](${report.url})**`,
+              '',
+              report.note,
+              '_Note: GitHub Pages may take up to a minute to update after deployment._',
+            ].join('\n');
+            const earlier = comments.find(c => c.user.type === 'Bot' && c.body.includes(report.title));
+            if (earlier)
+              await github.rest.issues.updateComment({ owner, repo, comment_id: earlier.id, body });
+            else
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+          }

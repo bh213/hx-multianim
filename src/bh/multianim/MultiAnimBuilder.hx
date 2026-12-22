@@ -672,6 +672,11 @@ class IncrementalUpdateContext {
 	 *  A pure counter — does not affect behavior. setParameter calls in steady state
 	 *  (no structural change) should not increment this. */
 	public var conditionalMapRebuildCount:Int = 0;
+	/** Counts the walks of the element tree applyConditionalChains made. An update makes one only
+	 *  for a param a condition or an `apply` uses. Pure instrumentation. */
+	#if MULTIANIM_ALLOC_TRACK
+	public var conditionalWalkCount:Int = 0;
+	#end
 	/** Counts how many times getRelevantParamRefsForNode computed a fresh param-ref set
 	 *  (cache miss). Param refs are deterministic per parsed Node, so steady-state
 	 *  setParameter calls on a transition-bearing programmable must reuse the cache and
@@ -736,6 +741,13 @@ class IncrementalUpdateContext {
 	var cachedEntryMap:Null<haxe.ds.StringMap<{object:h2d.Object, node:Node, sentinel:h2d.Object, parent:h2d.Object, layer:Int,
 		savedFlowProps:Null<SavedFlowProperties>}>> = null;
 	var cachedApplyMap:Null<haxe.ds.StringMap<ConditionalApplyEntry>> = null;
+	// The names whose change can alter what applyConditionalChains decides: those of the conditions,
+	// what a @final among them uses, and those of the applies' values. Null until an update needs
+	// them, and again when the maps above are.
+	var visibilityNames:Null<Array<String>> = null;
+	// The last walk threw part way (a hidden arm that could not be built): the next update, of any
+	// param, walks again.
+	var walkUnfinished:Bool = false;
 
 	public function new(builder:MultiAnimBuilder, indexedParams:Map<String, ResolvedIndexParameters>,
 			builderParams:BuilderParameters, rootNode:Node) {
@@ -2332,7 +2344,7 @@ class IncrementalUpdateContext {
 			// start a fade-in, then this pass would cancel it and start a fade-out,
 			// leaving the wrapper in graph at alpha=savedAlpha for the fade duration
 			// — a visible flash of an element whose chain decision never changed.
-			applyConditionalChains();
+			if (visibilityMayChange()) applyConditionalChains();
 
 			// Re-evaluate tracked expressions. Walk the reverse index keyed by paramName so
 			// only trackeds whose paramRefs intersect changedParams are examined — instead of
@@ -2551,7 +2563,32 @@ class IncrementalUpdateContext {
 			parent.childRebuilt();
 	}
 
+	/** Whether this update can show or hide an element, or change what an `apply` sets: a param a
+	 *  condition or an apply uses changed. Also when the last walk's answer does not stand: entries
+	 *  were added or dropped since, it did not finish, or a transition is in flight (one the
+	 *  TweenManager dropped is ended by the next walk, see dropCancelledTransitions). */
+	function visibilityMayChange():Bool {
+		if (conditionalEntries.length == 0 && conditionalApplyEntries.length == 0) return false;
+		if (walkUnfinished || cachedEntryMap == null || cachedApplyMap == null || activeTransitionTweens.length > 0) return true;
+		final conditions = ParamRefs.visibilityOf(rootNode);
+		if (!conditions.settled) return true;
+		var names = visibilityNames;
+		if (names == null) {
+			names = builder.expandFinalAliases(conditions.names).copy();
+			for (entry in conditionalApplyEntries)
+				for (name in entry.valueRefs)
+					if (!names.contains(name)) names.push(name);
+			visibilityNames = names;
+		}
+		for (param in changedParamList)
+			if (names.contains(param)) return true;
+		return false;
+	}
+
 	public function applyConditionalChains():Void {
+		#if MULTIANIM_ALLOC_TRACK
+		conditionalWalkCount++;
+		#end
 		// Walk the root node's children to resolve @else/@default chains with new params
 		if (rootNode.children == null) return;
 		// Build lookup maps keyed by uniqueNodeName for O(1) access in recursive walk.
@@ -2567,13 +2604,16 @@ class IncrementalUpdateContext {
 			for (ae in conditionalApplyEntries)
 				freshApply.set(ae.node.uniqueNodeName, ae);
 			cachedApplyMap = freshApply;
+			visibilityNames = null;
 		}
 		var chain = visibilityChain;
 		if (chain == null) {
 			chain = new ConditionChain((values, any) -> builder.matchConditions(values, any, indexedParams));
 			visibilityChain = chain;
 		}
+		walkUnfinished = true;
 		resolveVisibilityForChildren(chain, rootNode.children, cast cachedEntryMap, cast cachedApplyMap);
+		walkUnfinished = false;
 	}
 
 	// Made once: an update walks every container, and makes nothing for one
@@ -6105,7 +6145,7 @@ class MultiAnimBuilder {
 		final ctx = incrementalContext;
 		if (!incrementalMode || ctx == null) return [];
 		// Loop variables and constant aliases cannot change in the enclosing context.
-		return new RepeatPlan(node, ParamRefs.raw, names -> [
+		return RepeatPlan.built(node, names -> [
 			for (name in expandFinalAliases(names)) if (ctx.hasParameter(name)) name
 		]).triggers;
 	}

@@ -5030,7 +5030,7 @@ For the example above, the generated API provides:
 - **`create([params...])`** — on the factory; positional parameters, builds a new h2d tree and returns a new instance
 - **`createFrom({...})`** — on the factory; named parameters via anonymous struct, optional params can be omitted
 - **`setStatus(v)`**, **`setButtonText(v)`** — on the instance; typed setters that update visibility and expressions
-- **Static enum constants** — `MyUI_Button.Hover`, `MyUI_Button.Pressed`, `MyUI_Button.Normal` (on the factory class)
+- **Static enum constants** — `MyUI_Button.Hover`, `MyUI_Button.Pressed`, `MyUI_Button.Normal` (on the factory class). A choice that is no name in Haxe has the parameter's before it: `size:[100, 200]` gives `Size100`, `Size200`
 
 ### Parameter Type Mapping
 

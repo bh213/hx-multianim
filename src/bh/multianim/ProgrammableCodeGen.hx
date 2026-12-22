@@ -703,7 +703,8 @@ class ProgrammableCodeGen {
 	}
 
 	/** Generate static inline constants for enum params directly on the class.
-	 *  e.g. status:[hover, pressed, normal] → static inline var Hover = 0; etc. */
+	 *  e.g. status:[hover, pressed, normal] → static inline var Hover = 0; etc.
+	 *  size:[100, 200] → Size100 = 0, Size200 = 1 (enumConstantName). */
 	static function generateEnumConstants(fields:Array<Field>, pos:Position):Void {
 		for (name in paramNames) {
 			final def = paramDefs.get(name);
@@ -712,7 +713,7 @@ class ProgrammableCodeGen {
 					for (i in 0...values.length) {
 						fields.push({
 							pos: pos,
-							name: toPascalCase(values[i]),
+							name: enumConstantName(name, values[i]),
 							access: [APublic, AStatic, AInline],
 							kind: FVar(macro :Int, macro $v{i}),
 						});
@@ -720,6 +721,17 @@ class ProgrammableCodeGen {
 				default:
 			}
 		}
+	}
+
+	/** The constant of a choice: its own name, or, for one that is no name in Haxe (a number, a quoted
+	 *  text with a space), the parameter's before it, so two parameters with the same numbers keep
+	 *  their constants apart. */
+	static function enumConstantName(param:String, choice:String):String {
+		final own = toPascalCase(choice);
+		if (~/^[A-Za-z][A-Za-z0-9]*$/.match(own)) return own;
+		var word = "";
+		for (part in choice.split(" ")) word += toPascalCase(part);
+		return toPascalCase(param) + ~/[^A-Za-z0-9]/g.replace(word, "_");
 	}
 
 	static function parseViaSubprocess(manimPath:String):Map<String, Node> {
@@ -3762,7 +3774,7 @@ class ProgrammableCodeGen {
 	static function rebuildRepeatChildren(node:Node, varName:String, containerField:String, fields:Array<Field>, ctorExprs:Array<Expr>, repeatType:RepeatType, pos:Position, splice:Bool = false):Void {
 		if (node.children == null) return;
 
-		final repeat = new RepeatPlan(node, dependencies);
+		final repeat = RepeatPlan.generated(node, dependencies);
 		final forcedRefs = repeat.forced;
 		final axis = emittedAxis(repeatType);
 		final countExpr = axis.count;
@@ -4375,7 +4387,7 @@ class ProgrammableCodeGen {
 		// param its body (or its frames' selector) uses changes, so the body follows its params as in
 		// the builder (which tracks them); built only once when nothing it uses is a param
 		function emitFrameRepeat(fetchTiles:Expr, ?fetchNames:Expr):Void {
-			final refs = new RepeatPlan(node, dependencies).triggers;
+			final refs = RepeatPlan.generated(node, dependencies).triggers;
 			final rebuildMethodName = "_rebuildFrameRepeat_" + containerName;
 			final builtField = rebuildMethodName + "_built";
 			fields.push(makeField(builtField, FVar(macro :Bool, macro false), [APrivate], pos));
@@ -4445,7 +4457,7 @@ class ProgrammableCodeGen {
 				final arrayRef = macro $p{["this", arrayField]};
 				final valAssign:Expr = macro final _rt_val = arr[_rt_i];
 				final arrayLoopBody:Expr = {expr: EBlock([valAssign, loopBody]), pos: pos};
-				final repeat = new RepeatPlan(node, dependencies);
+				final repeat = RepeatPlan.generated(node, dependencies);
 				final forcedRefs = repeat.forced;
 				if (node.children != null) {
 					final rebuildTriggeredRefs = repeat.triggers;
@@ -5468,7 +5480,7 @@ class ProgrammableCodeGen {
 			textLoopVars.set(arrayValueY.valueVar, true);
 		}
 
-		final repeat = new RepeatPlan(node, dependencies);
+		final repeat = RepeatPlan.generated(node, dependencies);
 		final forcedRefs2D = repeat.forced;
 
 		// Record untracked param refs in the repeat body (see rebuildRepeatChildren for

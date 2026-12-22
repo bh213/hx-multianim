@@ -198,6 +198,29 @@ class AllocationSmokeTest extends BuilderTestBase {
 			+ few + " allocations an update with 1 container, " + many + " with 41.");
 	}
 
+	/** What working out a repeat's inputs makes, with `lines` elements in its body. */
+	static function allocationsOfItsInputs(lines:Int):Float {
+		final builder = BuilderTestBase.builderFromSource("
+			#many programmable(n:int=0, w:int=3) {
+				repeatable($i, step($n, dx: 5)) {
+					" + [for (_ in 0...lines) "bitmap(generated(color($w + $i, 4, #444444))): $i * 2, 0\n"].join("") + "
+				}
+			}
+		");
+		final repeat = @:privateAccess builder.multiParserResult.nodes.get("many").children[0];
+		final live = (names:Array<String>) -> [for (name in names) if (name != "i") name];
+		Assert.equals("n,w", bh.multianim.RepeatPlan.built(repeat, live).triggers.join(","));
+		return allocationsPerCall(() -> bh.multianim.RepeatPlan.built(repeat, live));
+	}
+
+	@Test
+	public function testARepeatsInputsAreWorkedOutOncePerFile():Void {
+		final few = allocationsOfItsInputs(1);
+		final many = allocationsOfItsInputs(41);
+		Assert.equals(few, many, "a build reads what the repeat uses from its node and does not walk the body again. Got "
+			+ few + " allocations with 1 element in it, " + many + " with 41.");
+	}
+
 	@Test
 	public function testARepeatsAxisBoxesNoNumbers():Void {
 		final range = bh.multianim.MultiAnimParser.RepeatType.RangeIterator(RVInteger(1000), RVInteger(5000), RVInteger(7));

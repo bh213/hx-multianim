@@ -79,7 +79,6 @@ class EnumNumericConditionalTest extends BuilderTestBase {
 
 	// ==================== Choices that are numbers or bools ====================
 
-	/** Builder only: `@:manim` makes a constant of each choice, which a number cannot name. */
 	static final NUMBER_CHOICES = "
 		#sized programmable(size:[1, 2, 4]=1) {
 			@(size=>1) bitmap(generated(color(31, 10, #00ff00))): 0, 0
@@ -131,6 +130,25 @@ class EnumNumericConditionalTest extends BuilderTestBase {
 		Assert.isTrue(inst.acceptsParameterValue("off", true), "codegen acceptsParameterValue");
 		inst.setOff(1);
 		Assert.equals("51", widthsOf(inst), "a typed setter takes the index");
+	}
+
+	/** A choice Haxe cannot name takes its parameter's name before it: `Size2`, `Zoom0_5`. */
+	@Test
+	public function testCodegen_NumberChoicesHaveConstants():Void {
+		final inst = createMp().numberChoices.create();
+		Assert.equals("31", widthsOf(inst), "the defaults");
+		inst.setSize(bh.test.MultiProgrammable_NumberChoices.Size4);
+		Assert.equals("34", widthsOf(inst), "a constant names its choice");
+		inst.setSize(bh.test.MultiProgrammable_NumberChoices.Size1);
+		inst.setLevel(bh.test.MultiProgrammable_NumberChoices.Level2);
+		Assert.equals("31,42", widthsOf(inst), "two parameters with the same numbers keep them apart");
+		inst.setZoom(bh.test.MultiProgrammable_NumberChoices.ZoomVeryBig);
+		Assert.equals("31,42,60", widthsOf(inst), "a quoted choice with a space");
+		Assert.equals(0, bh.test.MultiProgrammable_NumberChoices.Zoom0_5, "a fraction");
+		inst.setSize(2);
+		Assert.equals("34,42,60", widthsOf(inst), "a typed setter takes the index");
+		inst.setParameter("size", 2);
+		Assert.equals("32,42,60", widthsOf(inst), "setParameter takes the choice");
 	}
 
 	/** No generated field holds an index outside its enum, so numeric arms (`@(status < 0)`) need no guard. */

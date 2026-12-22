@@ -2473,6 +2473,23 @@ class NodeValueTools {
 	}
 }
 
+/** The names a repeat uses, as written. */
+typedef RepeatNames = {
+	/** Of a counted axis. */
+	final inputs:Array<String>;
+	/** Of an axis whose items can differ at the same length, and of the body's conditions. */
+	final gates:Array<String>;
+	/** Of such an axis and of all the body. */
+	final contents:Array<String>;
+}
+
+/** What decides which elements of a scope show. */
+typedef VisibilityNames = {
+	final names:Array<String>;
+	/** Every condition is decided by those names alone: none asks a callback, `$ctx` or an element. */
+	final settled:Bool;
+}
+
 @:nullSafety
 typedef Node = {
 	parent:Null<Node>,
@@ -2518,6 +2535,12 @@ typedef Node = {
 	cachedRelevantParamRefs:Null<Array<String>>,
 	/** Checked declaration order and defaults, shared by builds of this parsed scope. */
 	?cachedBuildPlan:BuildPlan,
+	/** On a repeat: the names its iterator and body use (RepeatPlan.namesOf), from the parse alone
+	 *  as cachedRelevantParamRefs is, so shared by every build of it. */
+	?cachedRepeatNames:RepeatNames,
+	/** On a programmable or a parameterized slot: the names its conditions use
+	 *  (ParamRefs.visibilityOf), shared likewise. */
+	?cachedVisibilityNames:VisibilityNames,
 	/** A root block written `#name export kind…`: true; absent on every other node. Read by
 	 *  tools (`MultiAnimResultTools.exportedNames`); an import reaches every block alike. */
 	?exported:Bool,

@@ -23,3 +23,13 @@ version: 1.0
     @(off=>true) bitmap(generated(color(50, 10, #ff0000))): 0, 0
     @(off=>false) bitmap(generated(color(51, 10, #00ff00))): 0, 0
 }
+
+// Choices that are no names in Haxe: numbers, a fraction, a word with a space. Two parameters with
+// the same numbers, as a size and a level have.
+#numberChoices programmable(size:[1, 2, 4]=1, level:[1, 2]=1, zoom:[0.5, "very big"]=0.5) {
+    @(size=>1) bitmap(generated(color(31, 10, #00ff00))): 0, 0
+    @(size=>2) bitmap(generated(color(32, 10, #ffff00))): 0, 0
+    @(size=>4) bitmap(generated(color(34, 10, #ff8800))): 0, 0
+    @(level=>2) bitmap(generated(color(42, 10, #ff0000))): 0, 20
+    @(zoom=>"very big") bitmap(generated(color(60, 10, #0000ff))): 0, 40
+}

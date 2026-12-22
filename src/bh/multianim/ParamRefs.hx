@@ -288,12 +288,16 @@ class ParamRefs {
 		return refs;
 	}
 
-	public function nodeConditions(node:Node, refs:Array<String>):Void {
-		final values = switch node.conditionals {
+	static function conditionsOf(node:Node):Null<Map<String, ConditionalValues>> {
+		return switch node.conditionals {
 			case Conditional(values, _): values;
 			case ConditionalElse(values): values;
 			case ConditionalDefault | NoConditional: null;
 		}
+	}
+
+	public function nodeConditions(node:Node, refs:Array<String>):Void {
+		final values = conditionsOf(node);
 		if (values != null)
 			for (key => value in values) {
 				addName(key, refs);
@@ -320,6 +324,54 @@ class ParamRefs {
 		if (node.children != null && followConditions(node))
 			for (child in node.children)
 				conditions(child, refs);
+	}
+
+	/** The names the conditions under `scope` use, worked out once per parsed scope. */
+	public static function visibilityOf(scope:Node):VisibilityNames {
+		final cached = scope.cachedVisibilityNames;
+		if (cached != null) return cached;
+		final names:Array<String> = [];
+		final settled = visibilityOfAll(scope.children, names);
+		final made:VisibilityNames = {names: names, settled: settled};
+		scope.cachedVisibilityNames = made;
+		return made;
+	}
+
+	/** Adds the names the conditions of `nodes` and all under them use; whether all are settled. */
+	static function visibilityOfAll(nodes:Null<Array<Node>>, names:Array<String>):Bool {
+		if (nodes == null) return true;
+		var settled = true;
+		for (node in nodes) {
+			raw.nodeConditions(node, names);
+			final values = conditionsOf(node);
+			if (values != null)
+				for (value in values)
+					if (!conditionIsSettled(value)) settled = false;
+			if (!visibilityOfAll(node.children, names)) settled = false;
+		}
+		return settled;
+	}
+
+	static function conditionIsSettled(cv:ConditionalValues):Bool {
+		return switch cv {
+			case CoRange(from, to, _, _): isSettled(from) && isSettled(to);
+			case CoNot(inner): conditionIsSettled(inner);
+			case CoAnyOf(values): !Lambda.exists(values, v -> !conditionIsSettled(v));
+			case CoTrue(expr): isSettled(expr);
+			case CoEnums(_) | CoIndex(_, _) | CoValue(_) | CoFlag(_) | CoAny | CoStringValue(_): true;
+		};
+	}
+
+	/** Worked out of literals and named values alone. */
+	static function isSettled(rv:Null<ReferenceableValue>):Bool {
+		if (rv == null) return true;
+		return switch rv {
+			case RVInteger(_) | RVFloat(_) | RVString(_) | RVReference(_): true;
+			case RVParenthesis(e) | EUnaryOp(_, e): isSettled(e);
+			case EBinop(_, a, b): isSettled(a) && isSettled(b);
+			case RVTernary(cond, t, f): isSettled(cond) && isSettled(t) && isSettled(f);
+			default: false;
+		};
 	}
 
 	/** Everything that can require rebuilding a switch arm or repeat body.
