@@ -24,10 +24,24 @@ class ConditionChain {
 		reset();
 	}
 
-	inline function reset():Void {
+	/** Start over, as before the first of a run of siblings. */
+	public inline function reset():Void {
 		previous = literal(false);
 		any = previous;
 	}
+
+	#if !macro
+	/** What the siblings so far decided. A walk that goes into a child's own siblings keeps it and
+	 *  resumes from it, so one chain serves the whole tree with nothing made per container. */
+	public inline function mark():Int {
+		return (previous ? 1 : 0) | (any ? 2 : 0);
+	}
+
+	public inline function resume(mark:Int):Void {
+		previous = mark & 1 != 0;
+		any = mark & 2 != 0;
+	}
+	#end
 
 	public function next(guard:NodeConditionalValues):Predicate {
 		return switch guard {

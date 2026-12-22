@@ -645,6 +645,34 @@ class Motion3DTest extends BuilderTestBase {
 		Assert.isTrue(tone == bar.getParameter("tone"), "and nothing of it was started");
 	}
 
+	// ---- an enum whose choices are numbers or bools ----
+
+	@Test
+	public function testABlocksNumberAndBoolChoicesAreTakenAsSuch():Void {
+		final crate = BuilderTestBase.builderFromSource("
+			#crate programmable3d(size:[1, 2, 4]=1, off:[true, false]=false) {
+				model: box(1, 1, 1)
+				@(size=>1) scale: 1
+				@(size=>2) scale: 2
+				@(size=>4) scale: 4
+				@(off=>true) scale: 8
+			}
+		").buildProgrammable3D("crate", ["size" => 2]);
+		function wide():Float {
+			final b = crate.getBounds();
+			return Math.round(b.xMax - b.xMin);
+		}
+		Assert.equals(2.0, wide(), "a build's 2 is the choice 2, not the one at index 2");
+		crate.setParameter("size", 4);
+		Assert.equals(4.0, wide(), "4 is a choice, past the indices");
+		crate.setParameter("size", 0);
+		Assert.equals(1.0, wide(), "0 is no choice: an index");
+		Assert.isTrue(crate.acceptsParameterValue("off", true) && crate.acceptsParameterValue("size", 4));
+		Assert.isFalse(crate.acceptsParameterValue("size", 7));
+		crate.setParameter("off", true);
+		Assert.equals(8.0, wide(), "a Bool is the choice of its name");
+	}
+
 	// ---- an enum by its index ----
 
 	@Test

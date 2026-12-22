@@ -16,3 +16,10 @@ version: 1.0
     @(status < 0)      bitmap(generated(color(20, 10, #aa00ff))): 30, 0
     @(status => 0..2)  bitmap(generated(color(20, 10, #0000ff))): 60, 0
 }
+
+// A bool written as an enum's choices, as many designs have `disabled:[true, false]`: a Bool from
+// code is the choice of its name.
+#boolChoices programmable(off:[true, false]=false) {
+    @(off=>true) bitmap(generated(color(50, 10, #ff0000))): 0, 0
+    @(off=>false) bitmap(generated(color(51, 10, #00ff00))): 0, 0
+}

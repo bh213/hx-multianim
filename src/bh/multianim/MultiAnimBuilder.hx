@@ -1702,10 +1702,7 @@ class IncrementalUpdateContext {
 		final def = getParamDefinition(name);
 		if (def == null) return false;
 		return switch def.type {
-			case PPTEnum(values):
-				if (Std.isOfType(value, String)) values.indexOf((cast value : String)) >= 0;
-				else if (Std.isOfType(value, Int)) (cast value : Int) >= 0 && (cast value : Int) < values.length;
-				else false;
+			case PPTEnum(values): ParamValues.findEnumIndex(value, values) >= 0;
 			default: true;
 		};
 	}
@@ -2571,14 +2568,22 @@ class IncrementalUpdateContext {
 				freshApply.set(ae.node.uniqueNodeName, ae);
 			cachedApplyMap = freshApply;
 		}
-		resolveVisibilityForChildren(rootNode.children, cast cachedEntryMap, cast cachedApplyMap);
+		var chain = visibilityChain;
+		if (chain == null) {
+			chain = new ConditionChain((values, any) -> builder.matchConditions(values, any, indexedParams));
+			visibilityChain = chain;
+		}
+		resolveVisibilityForChildren(chain, rootNode.children, cast cachedEntryMap, cast cachedApplyMap);
 	}
 
-	function resolveVisibilityForChildren(children:Array<Node>,
+	// Made once: an update walks every container, and makes nothing for one
+	var visibilityChain:Null<ConditionChain> = null;
+
+	function resolveVisibilityForChildren(chain:ConditionChain, children:Array<Node>,
 			entryMap:haxe.ds.StringMap<{object:h2d.Object, node:Node, sentinel:h2d.Object, parent:h2d.Object, layer:Int,
 				savedFlowProps:Null<SavedFlowProperties>}>,
 			applyMap:haxe.ds.StringMap<ConditionalApplyEntry>):Void {
-		final chain = new ConditionChain((values, any) -> builder.matchConditions(values, any, indexedParams));
+		var mark = 0;
 		for (childNode in children) {
 			// Find the tracked entry for this node via O(1) map lookup
 			final nodeKey = childNode.uniqueNodeName;
@@ -2586,7 +2591,9 @@ class IncrementalUpdateContext {
 			// Find conditional apply entry for this node (APPLY nodes have no tracked object)
 			var trackedApply = if (trackedEntry == null) applyMap.get(nodeKey) else null;
 
+			chain.resume(mark);
 			final matched = chain.next(childNode.conditionals);
+			mark = chain.mark();
 			if (childNode.conditionals.match(NoConditional)) {
 				// Reconcile only dirty unconditional applies to preserve changes made by the game.
 				if (trackedApply != null && applyValuesDirty(trackedApply))
@@ -2601,7 +2608,7 @@ class IncrementalUpdateContext {
 
 			// Recurse into children
 			if (childNode.children != null && childNode.children.length > 0)
-				resolveVisibilityForChildren(childNode.children, entryMap, applyMap);
+				resolveVisibilityForChildren(chain, childNode.children, entryMap, applyMap);
 		}
 	}
 }
@@ -5447,6 +5454,19 @@ class MultiAnimBuilder {
 		}
 	}
 
+	var buildChain:Null<ConditionChain> = null;
+
+	/** The builder's chain, started over. For a walk of one run of siblings that builds nothing. */
+	function freshChain():ConditionChain {
+		var chain = buildChain;
+		if (chain == null) {
+			chain = new ConditionChain((values, any) -> matchConditions(values, any, indexedParams));
+			buildChain = chain;
+		} else
+			chain.reset();
+		return chain;
+	}
+
 	/** Incremental-mode counterpart of resolveConditionalChildren's full-mode chain walk:
 	 *  instead of filtering, flags the @else/@default children whose chain position
 	 *  currently LOSES so the sibling loop can route them into build()'s deferred path
@@ -5455,7 +5475,7 @@ class MultiAnimBuilder {
 	 *  common case, no flags array is needed. */
 	function computeLosingChainArms(children:Array<Node>):Null<Array<Bool>> {
 		var flags:Null<Array<Bool>> = null;
-		final chain = new ConditionChain((values, any) -> matchConditions(values, any, indexedParams));
+		final chain = freshChain();
 		for (i in 0...children.length) {
 			final guard = children[i].conditionals;
 			final losing = !chain.next(guard) && guard.match(ConditionalElse(_) | ConditionalDefault);
@@ -5482,7 +5502,7 @@ class MultiAnimBuilder {
 			return children;
 
 		var result:Array<Node> = [];
-		final chain = new ConditionChain((values, any) -> matchConditions(values, any, indexedParams));
+		final chain = freshChain();
 		for (child in children) {
 			final guard = child.conditionals;
 			if (chain.next(guard) || guard.match(Conditional(_, _)))
@@ -12892,7 +12912,13 @@ class MultiAnimBuilder {
 	 *  preserved across a fallback into the builder. */
 	private static function dynamicToResolvedWithDef(type:DefinitionType, value:Dynamic, name:String = "parameter"):ResolvedIndexParameters {
 		if (type == PPTArray && value == null) return ArrayString(cast value);
-		return ParamValues.resolve(name, type, value);
+		return switch type {
+			// A generated field holds the index, never a choice that is a number
+			case PPTEnum(values) if (Std.isOfType(value, Int)):
+				final i = ParamValues.checkEnumIndex(name, cast value, values);
+				Index(i, values[i]);
+			default: ParamValues.resolve(name, type, value);
+		}
 	}
 
 	private static function dynamicToResolvedInferred(value:Dynamic):ResolvedIndexParameters {

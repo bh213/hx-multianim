@@ -1663,14 +1663,11 @@ class ProgrammableCodeGen {
 			final acceptCases:Array<Case> = [];
 			for (name => def in paramDefs) {
 				switch (def.type) {
-					case PPTEnum(values):
-						final nameCases:Array<Case> = [for (v in values) {values: [macro $v{v}], expr: macro true}];
-						final nameSwitch:Expr = {expr: ESwitch(macro (_value : String), nameCases, macro false), pos: pos};
-						acceptCases.push({values: [macro $v{name}], expr: macro {
-							if (Std.isOfType(_value, String)) return $nameSwitch;
-							if (Std.isOfType(_value, Int)) return (cast _value : Int) >= 0 && (cast _value : Int) < $v{values.length};
-							return false;
-						}});
+					case PPTEnum(_):
+						// the static setParameter's case made
+						final choices = "_choices_" + name;
+						acceptCases.push({values: [macro $v{name}],
+							expr: macro return bh.multianim.ParamValues.findEnumIndex(_value, $i{choices}) >= 0});
 					default:
 						acceptCases.push({values: [macro $v{name}], expr: macro return true});
 				}

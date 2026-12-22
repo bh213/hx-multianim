@@ -59,8 +59,9 @@ class RepeatPlan {
 		return Math.ceil((end - start) / step);
 	}
 
-	/** Lower a numeric iterator once, preserving the evaluation order of its operands. */
-	public static function axis<T>(type:RepeatType, zero:T, one:T, resolve:ReferenceableValue -> T, range:(T, T, T) -> T):RepeatAxis<T> {
+	/** Lower a numeric iterator once, preserving the evaluation order of its operands.
+	 *  Generic: HashLink boxes every value of a plain type parameter. */
+	@:generic public static function axis<T>(type:RepeatType, zero:T, one:T, resolve:ReferenceableValue -> T, range:(T, T, T) -> T):RepeatAxis<T> {
 		return switch type {
 			case StepIterator(x, y, repeats):
 				final count = resolve(repeats);

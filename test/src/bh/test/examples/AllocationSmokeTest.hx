@@ -160,4 +160,59 @@ class AllocationSmokeTest extends BuilderTestBase {
 
 		grid.dispose();
 	}
+
+	#if hl
+	/** Allocations one call of `fn` makes, all kinds of them (closures and boxed numbers too): the
+	 *  fewest over a few rounds, as other threads allocate meanwhile. */
+	static function allocationsPerCall(fn:Void -> Void):Float {
+		final calls = 100;
+		fn();
+		var fewest = Math.POSITIVE_INFINITY;
+		for (_ in 0...8) {
+			final before = hl.Gc.stats().allocationCount;
+			for (_ in 0...calls) fn();
+			fewest = Math.min(fewest, hl.Gc.stats().allocationCount - before);
+		}
+		return Math.ffloor(fewest / calls);
+	}
+
+	/** One setParameter on a programmable of `containers` layers, whose param shows one element. */
+	static function allocationsPerUpdate(containers:Int):Float {
+		final child = "layers() { bitmap(generated(color(4, 4, #444444))): 0, 0 }\n";
+		final result = BuilderTestBase.buildFromSource("
+			#many programmable(n:int=0) {
+				@(n => 1) bitmap(generated(color(4, 4, #ff0000))): 0, 0
+				@else bitmap(generated(color(4, 4, #00ff00))): 0, 0
+				" + [for (_ in 0...containers) child].join("") + "
+			}
+		", "many", null, Incremental);
+		var n = 0;
+		return allocationsPerCall(() -> result.setParameter("n", n = 1 - n));
+	}
+
+	@Test
+	public function testAnUpdateAllocatesNothingPerContainer():Void {
+		final few = allocationsPerUpdate(1);
+		final many = allocationsPerUpdate(41);
+		Assert.equals(few, many, "an update walks every container's children and makes nothing for one. Got "
+			+ few + " allocations an update with 1 container, " + many + " with 41.");
+	}
+
+	@Test
+	public function testARepeatsAxisBoxesNoNumbers():Void {
+		final range = bh.multianim.MultiAnimParser.RepeatType.RangeIterator(RVInteger(1000), RVInteger(5000), RVInteger(7));
+		final resolve = (rv:bh.multianim.MultiAnimParser.ReferenceableValue) -> switch rv {
+			case RVInteger(i): i;
+			default: 0;
+		};
+		final count = (start:Int, end:Int, step:Int) -> bh.multianim.RepeatPlan.rangeCount(start, end, step);
+		var total = 0;
+		final made = allocationsPerCall(() -> {
+			final axis = bh.multianim.RepeatPlan.axis(range, 0, 1, resolve, count);
+			total += axis.count + axis.start + axis.step + axis.dx + axis.dy;
+		});
+		Assert.isTrue(total > 0);
+		Assert.equals(1.0, made, "the axis itself and no boxed Int. Got " + made + " allocations a call.");
+	}
+	#end
 }

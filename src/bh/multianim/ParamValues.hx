@@ -7,7 +7,9 @@ import bh.multianim.MultiAnimParser;
 	on a `BuilderResult`, the parameters a build is given) and for codegen (an `@:manim` instance's
 	`setParameter`, typed setters and constructor):
 
-	- an enum: one of its values by name, or its index, checked;
+	- an enum: one of its values by name, or its index, checked. A number or a bool whose text is one
+	  of the values is that value (`2` of `[1, 2, 4]` is `2`, `true` of `[true, false]` is `true`);
+	  typed setters and constructors take the index alone;
 	- a number: an Int, a Float (truncated for a whole number) or a String of one; a `range` within
 	  its bounds, a `uint` not below 0;
 	- a bool: a Bool, 0 or 1, or the words `true`/`yes`/`1`/`false`/`no`/`0`;
@@ -19,19 +21,34 @@ import bh.multianim.MultiAnimParser;
 class ParamValues {
 	public static function refused(name:String, value:Dynamic, why:String):BuilderError {
 		final shown = Std.isOfType(value, String) ? '"' + Std.string(value) + '"' : Std.string(value);
-		return BuilderError.of('setParameter("' + name + '", ' + shown + ') rejected: ' + why, "invalid_param_value");
+		return BuilderError.of('parameter "' + name + '" does not take ' + shown + ': ' + why, "invalid_param_value");
 	}
 
 	public static function enumIndex(name:String, value:Dynamic, values:Array<String>):Int {
-		if (Std.isOfType(value, String)) {
-			final index = values.indexOf(cast value);
-			if (index >= 0) return index;
+		final index = findEnumIndex(value, values);
+		if (index >= 0) return index;
+		if (Std.isOfType(value, String))
 			throw refused(name, value, 'the enum has no value "$value" (' + values.join(", ") + ')');
-		}
-		if (Std.isOfType(value, Int)) {
+		if (Std.isOfType(value, Int))
 			return checkEnumIndex(name, cast value, values);
+		throw refused(name, value, "an enum takes one of its values, by name or index (" + values.join(", ") + ")");
+	}
+
+	/** The index `value` stands for, or -1 when an enum of `values` does not take it. */
+	public static function findEnumIndex(value:Dynamic, values:Array<String>):Int {
+		if (Std.isOfType(value, String)) return values.indexOf(cast value);
+		if (Std.isOfType(value, Int)) {
+			final n:Int = cast value;
+			// Text is made only for a choice that starts as a number does: an index of an enum of
+			// words, which widgets may set on every move, allocates nothing.
+			for (i in 0...values.length) {
+				final first = StringTools.fastCodeAt(values[i], 0);
+				if ((first == "-".code || (first >= "0".code && first <= "9".code)) && values[i] == Std.string(n))
+					return i;
+			}
+			return n >= 0 && n < values.length ? n : -1;
 		}
-		throw refused(name, value, "an enum takes one of its values, by name or index");
+		return Std.isOfType(value, Float) || Std.isOfType(value, Bool) ? values.indexOf(Std.string(value)) : -1;
 	}
 
 	public static function checkEnumIndex(name:String, index:Int, values:Array<String>):Int {

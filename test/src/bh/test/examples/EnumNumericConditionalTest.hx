@@ -76,4 +76,85 @@ class EnumNumericConditionalTest extends BuilderTestBase {
 		final inst:Dynamic = createMp().enumNumericConditional.create();
 		checkRefusesValuesOutsideTheEnum((k, v) -> inst.setParameter(k, v), cast inst, "codegen");
 	}
+
+	// ==================== Choices that are numbers or bools ====================
+
+	/** Builder only: `@:manim` makes a constant of each choice, which a number cannot name. */
+	static final NUMBER_CHOICES = "
+		#sized programmable(size:[1, 2, 4]=1) {
+			@(size=>1) bitmap(generated(color(31, 10, #00ff00))): 0, 0
+			@(size=>2) bitmap(generated(color(32, 10, #ffff00))): 0, 0
+			@(size=>4) bitmap(generated(color(34, 10, #ff8800))): 0, 0
+		}
+	";
+
+	static function widthsOf(obj:h2d.Object):String {
+		return [for (b in BuilderTestBase.findVisibleBitmapDescendants(obj)) Std.int(b.tile.width)].join(",");
+	}
+
+	/** What `make` gives draws, or why it is refused. */
+	static function drawnBy(make:Void -> h2d.Object):String {
+		return try widthsOf(make()) catch (e:BuilderError) e.message;
+	}
+
+	@Test
+	public function testABuildReadsANumberAsTheChoiceItNames():Void {
+		function built(size:Dynamic):String
+			return drawnBy(() -> BuilderTestBase.buildFromSource(NUMBER_CHOICES, "sized", ["size" => size], Incremental).object);
+		Assert.equals("32", built(2), "2 is the choice 2, not the one at index 2");
+		Assert.equals("34", built(4), "4 is a choice, past the indices");
+		Assert.equals("31", built(0), "0 is no choice: an index");
+		Assert.isTrue(built(7).indexOf("1, 2, 4") >= 0, "7 is neither: refused, with the choices");
+	}
+
+	@Test
+	public function testSetParameterReadsANumberAsTheChoiceItNames():Void {
+		final result = BuilderTestBase.buildFromSource(NUMBER_CHOICES, "sized", null, Incremental);
+		function drawnAfter(size:Dynamic):String
+			return drawnBy(() -> { result.setParameter("size", size); result.object; });
+		Assert.equals("32", drawnAfter(2), "2 is the choice 2, as at a build");
+		Assert.equals("34", drawnAfter(4), "4 is the choice 4");
+		Assert.equals("31", drawnAfter(0), "0 is no choice: an index");
+		Assert.equals("invalid_param_value", codeOf(() -> result.setParameter("size", 7)), "7 is neither");
+		Assert.isTrue(result.acceptsParameterValue("size", 4), "acceptsParameterValue says what setParameter takes");
+		Assert.isFalse(result.acceptsParameterValue("size", 7), "and what it refuses");
+	}
+
+	@Test
+	public function testABoolIsTheChoiceOfItsName():Void {
+		Assert.equals("50", drawnBy(() -> BuilderTestBase.buildFromFile(FIXTURE, "boolChoices", ["off" => true], Incremental).object), "at a build");
+		final built = BuilderTestBase.buildFromFile(FIXTURE, "boolChoices", null, Incremental);
+		final inst = createMp().boolChoices.create();
+		Assert.equals("50", drawnBy(() -> { built.setParameter("off", true); built.object; }), "builder setParameter");
+		Assert.equals("50", drawnBy(() -> { inst.setParameter("off", true); inst; }), "codegen setParameter");
+		Assert.isTrue(built.acceptsParameterValue("off", true), "builder acceptsParameterValue");
+		Assert.isTrue(inst.acceptsParameterValue("off", true), "codegen acceptsParameterValue");
+		inst.setOff(1);
+		Assert.equals("51", widthsOf(inst), "a typed setter takes the index");
+	}
+
+	/** No generated field holds an index outside its enum, so numeric arms (`@(status < 0)`) need no guard. */
+	@Test
+	public function testCodegen_TypedSetterAndConstructorRefuseAStrayIndex():Void {
+		final inst = createMp().enumNumericConditional.create();
+		for (stray in [-2147483648, -1, 3]) {
+			Assert.equals("invalid_param_value", codeOf(() -> inst.setStatus(stray)), "setStatus(" + stray + ")");
+			Assert.equals("invalid_param_value", codeOf(() -> createMp().enumNumericConditional.create(stray)), "create(" + stray + ")");
+		}
+		Assert.equals(2, countByWidth(inst).numericArms, "the numeric arms stay as they were");
+	}
+
+	@Test
+	public function testARefusedBuildValueIsNotBlamedOnSetParameter():Void {
+		final source = "
+			#inner programmable(size:[small, big]=small) { bitmap(generated(color(10, 10, #ff0000))): 0, 0 }
+			#outer programmable() { staticRef(inner, size => huge): 0, 0 }
+		";
+		function messageOf(name:String, params:Map<String, Dynamic>):String
+			return try { BuilderTestBase.buildFromSource(source, name, params); "(built)"; } catch (e:BuilderError) e.message;
+		for (message in [messageOf("inner", ["size" => "huge"]), messageOf("outer", [])]) {
+			Assert.isTrue(message.indexOf("huge") >= 0 && message.indexOf("small, big") >= 0, "names the value and the choices: " + message);
+			Assert.isTrue(message.indexOf("setParameter") < 0, "nobody called setParameter: " + message);
+		}
+	}
 }

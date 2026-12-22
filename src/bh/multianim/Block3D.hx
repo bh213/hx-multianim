@@ -98,8 +98,8 @@ class Block3D implements Live3D.Reloadable3D {
 
 	/**
 		A value as `setParameter` keeps it, as a 2D programmable's does (`ParamValues`): an enum's
-		value given by its index is its name, checked; a whole number is one (a Float cut to it, a text
-		read), within a `range`'s bounds and not under 0 for a `uint`; a float a Float; a bool a Bool;
+		value given by its index, or as a number or bool of its text, is its name, checked; a whole
+		number is one (a Float cut to it, a text read), within a `range`'s bounds and not under 0 for a `uint`; a float a Float; a bool a Bool;
 		a colour a number (a name or `#RRGGBB` read). What cannot be one is refused, nothing changed.
 		A value that is no number, text or bool (worked out already) is as given.
 	**/
@@ -111,8 +111,8 @@ class Block3D implements Live3D.Reloadable3D {
 		if (!text && !Std.isOfType(value, Float) && !Std.isOfType(value, Bool))
 			return value;
 		switch d.type {
-			case PPTEnum(values) if (!text && Std.isOfType(value, Int)):
-				return values[ParamValues.checkEnumIndex(name, value, values)];
+			case PPTEnum(values) if (!text):
+				return values[ParamValues.enumIndex(name, value, values)];
 			case PPTInt:
 				return ParamValues.toInt(name, value);
 			case PPTUnsignedInt:

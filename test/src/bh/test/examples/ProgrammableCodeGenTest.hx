@@ -4028,9 +4028,9 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		}
 		Assert.notNull(caught,
 			'setParameter("icon", Int) on a tile param must throw');
-		// Match the other primitive arms' message shape — explicit, sourced from setParameter.
-		Assert.isTrue(caught != null && caught.indexOf("setParameter") >= 0,
-			'thrown error must come from the setParameter dispatcher; got: $caught');
+		// Match the other primitive arms' message shape — it names the parameter.
+		Assert.isTrue(caught != null && caught.indexOf("parameter \"icon\"") >= 0,
+			'thrown error must name the parameter; got: $caught');
 		Assert.isTrue(caught != null && caught.indexOf("h2d.Tile") >= 0,
 			'thrown error must mention the required type (h2d.Tile); got: $caught');
 
@@ -4157,8 +4157,8 @@ class ProgrammableCodeGenTest extends VisualTestBase {
 		}
 		Assert.notNull(caught,
 			'setParameter("items", String) on an array param must throw');
-		Assert.isTrue(caught != null && caught.indexOf("setParameter") >= 0,
-			'thrown error must come from the setParameter dispatcher; got: $caught');
+		Assert.isTrue(caught != null && caught.indexOf("parameter \"items\"") >= 0,
+			'thrown error must name the parameter; got: $caught');
 		Assert.isTrue(caught != null && caught.indexOf("Array") >= 0,
 			'thrown error must mention the required type (Array); got: $caught');
 	}

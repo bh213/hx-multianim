@@ -795,6 +795,27 @@ class UIComponentTest extends BuilderTestBase {
 		Assert.isTrue(slider.getFloatValue() == 30, "the setting is the slider's value, in its own range");
 	}
 
+	/** The std.manim slider's design: its sizes are choices, `size` reaches it as a number. */
+	@Test
+	public function testASliderWhoseSizesAreChoicesTakesItsSize():Void {
+		final builder = BuilderTestBase.builderFromSource("
+			#slider programmable(status:[hover, pressed, normal]=normal, value:0..100=0, size:[100,200,300], disabled:[true, false]) {
+				@(size=>100) #end point: 100, 5
+				@(size=>200) #end point: 200, 5
+				@(size=>300) #end point: 300, 5
+				#start point: 0, 5
+			}
+		");
+		for (size in [100, 200, 300]) {
+			final slider = try UIStandardMultiAnimSlider.create(builder, "slider", size, 0) catch (e:Dynamic) {
+				Assert.fail("a slider of " + size + " was refused: " + Std.string(e));
+				continue;
+			}
+			final end = @:privateAccess slider.currentResult.getNamedDrawn("end");
+			Assert.equals(size * 1.0, end == null ? -1.0 : end.x, "a slider of " + size + " is drawn as that choice");
+		}
+	}
+
 	@Test
 	public function testASlidersValueIsInTheRangeSetAfterIt():Void {
 		final builder = BuilderTestBase.builderFromSource(SLIDER_MANIM);

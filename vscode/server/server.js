@@ -23523,20 +23523,47 @@ var bh_multianim_ParamValues = function() { };
 bh_multianim_ParamValues.__name__ = true;
 bh_multianim_ParamValues.refused = function(name,value,why) {
 	var shown = typeof(value) == "string" ? "\"" + Std.string(value) + "\"" : Std.string(value);
-	return new bh_multianim_BuilderError("setParameter(\"" + name + "\", " + shown + ") rejected: " + why,null,"invalid_param_value");
+	return new bh_multianim_BuilderError("parameter \"" + name + "\" does not take " + shown + ": " + why,null,"invalid_param_value");
 };
 bh_multianim_ParamValues.enumIndex = function(name,value,values) {
+	var index = bh_multianim_ParamValues.findEnumIndex(value,values);
+	if(index >= 0) {
+		return index;
+	}
 	if(typeof(value) == "string") {
-		var index = values.indexOf(value);
-		if(index >= 0) {
-			return index;
-		}
 		throw bh_multianim_ParamValues.refused(name,value,"the enum has no value \"" + Std.string(value) + "\" (" + values.join(", ") + ")");
 	}
 	if(typeof(value) == "number" && ((value | 0) === value)) {
 		return bh_multianim_ParamValues.checkEnumIndex(name,value,values);
 	}
-	throw bh_multianim_ParamValues.refused(name,value,"an enum takes one of its values, by name or index");
+	throw bh_multianim_ParamValues.refused(name,value,"an enum takes one of its values, by name or index (" + values.join(", ") + ")");
+};
+bh_multianim_ParamValues.findEnumIndex = function(value,values) {
+	if(typeof(value) == "string") {
+		return values.indexOf(value);
+	}
+	if(typeof(value) == "number" && ((value | 0) === value)) {
+		var n = value;
+		var _g = 0;
+		var _g1 = values.length;
+		while(_g < _g1) {
+			var i = _g++;
+			var first = values[i].charCodeAt(0);
+			if((first == 45 || first >= 48 && first <= 57) && values[i] == (n == null ? "null" : "" + n)) {
+				return i;
+			}
+		}
+		if(n >= 0 && n < values.length) {
+			return n;
+		} else {
+			return -1;
+		}
+	}
+	if(typeof(value) == "number" || typeof(value) == "boolean") {
+		return values.indexOf(Std.string(value));
+	} else {
+		return -1;
+	}
 };
 bh_multianim_ParamValues.checkEnumIndex = function(name,index,values) {
 	if(index < 0 || index >= values.length) {

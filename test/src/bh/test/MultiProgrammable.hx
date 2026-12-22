@@ -652,6 +652,9 @@ class MultiProgrammable extends bh.multianim.ProgrammableBuilder {
 	@:manim("test/examples/116-enumNumericConditional/enumNumericConditional.manim", "enumNumericConditional")
 	public var enumNumericConditional;
 
+	@:manim("test/examples/116-enumNumericConditional/enumNumericConditional.manim", "boolChoices")
+	public var boolChoices;
+
 	@:manim("test/examples/130-bracketMultiValueConditional/bracketMultiValueConditional.manim", "bracketMultiValueConditional")
 	public var bracketMultiValueConditional;
 

@@ -1814,10 +1814,7 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		if (d == null)
 			return false;
 		return switch d.type {
-			case PPTEnum(values):
-				if (Std.isOfType(value, String)) values.indexOf((cast value : String)) >= 0;
-				else if (Std.isOfType(value, Int)) (cast value : Int) >= 0 && (cast value : Int) < values.length;
-				else false;
+			case PPTEnum(values): ParamValues.findEnumIndex(value, values) >= 0;
 			default: true;
 		};
 	}

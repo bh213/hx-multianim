@@ -535,7 +535,7 @@ An integer type's default is an integer (`n:int=1.5` is a parse error); a `float
 
 | Type | Takes |
 |------|-------|
-| enum | one of its values by name, or its index (checked) |
+| enum | one of its values by name, or its index (checked). A number or a bool whose text is one of the values is that value: of `size:[100, 200, 300]`, `200` is `200`; of `off:[true, false]`, `true` is `true` |
 | `int`, `uint`, range, `flags`, a direction | an Int, a Float (truncated) or the text of a number; a range within its bounds (`lvl:1..5` refuses 6, and a default of 9 is a parse error), a `uint` not below 0 |
 | `float` | a number or its text; NaN and the infinities are no number, given as one or as text |
 | `bool` | a Bool, 0 or 1, or `true`/`yes`/`1`/`false`/`no`/`0` |
