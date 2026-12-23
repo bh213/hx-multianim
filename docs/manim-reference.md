@@ -1861,6 +1861,8 @@ trees.thing.setParameter("season", "autumn");       // every one follows the blo
 
 `Many3D` draws many of one thing together: each has a place, a turn round z, a size and a tint, and all share the thing's meshes and materials (its size, its `material` and `shader` lines, what it has attached), which the graphics card is given in a few calls. `Many3D.of(object)` takes any object as it stands. What is one thing's own is not there: a playing animation (a model with a skeleton is refused), points, pins, particles, what takes the pointer. A number stays the thing's own when others are removed. It is code only: no `.manim` line makes many.
 
+Figures with a skeleton that each play a clip of their own are a `Horde`: hundreds of soldiers, a call a model ([horde.md](horde.md)).
+
 Measured on 2026-12-16 (an i9-13900K and an RTX 3080, a 0.6 box each under a sun with its shadows, 640 by 360, the mean of 240 frames):
 
 | Things | HashLink, separate | HashLink, `Many3D` | Chrome, separate | Chrome, `Many3D` |
