@@ -114,6 +114,9 @@ least `pickPixels` across.
 **Light.** Figures take the scene's lights, throw and receive its shadow and stand in a `look`'s fog, in Heaps'
 forward renderer, which looks use as well; the PBR renderer is not supported.
 
+`edge` and `edgeAmount` put a light on the edges of all its figures at once (0, none, to begin with): they stand out
+from dark ground without the ground getting lighter. `rim` is the same for one figure, on top of it.
+
 **A slow card.** From the setting that shows least to the one that shows most:
 
 | | |

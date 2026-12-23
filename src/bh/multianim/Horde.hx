@@ -436,6 +436,11 @@ class Horde extends h3d.scene.Object {
 	/** The colour of the edge where a figure burns away. */
 	public var burn:Int = 0xFFA038;
 
+	/** A light on the edges of all its figures, 0xRRGGBB, and how strong. */
+	public var edge:Int = 0xFFFFFF;
+
+	public var edgeAmount:Float = 0;
+
 	/** How far a line is behind its figure, in the world's units and for a figure of size 1. */
 	public var outlineBehind:Float = 0.25;
 
@@ -938,8 +943,11 @@ private class HordeBatch extends h3d.scene.MeshBatch {
 			return;
 		needUpload = true;
 		final g = glow, l = line;
-		if (g != null)
+		if (g != null) {
 			g.burn.setColor(horde.burn);
+			g.edge.setColor(horde.edge);
+			g.edge.scale(horde.edgeAmount);
+		}
 		if (l != null) {
 			l.pixel = pixel;
 			l.behind = horde.outlineBehind;

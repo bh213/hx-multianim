@@ -224,6 +224,8 @@ class HordeGlow extends hxsl.Shader {
 		};
 		/** The colour of a figure's edge as it dissolves. */
 		@param var burn:Vec3;
+		/** The light on the edges of every figure. */
+		@param var edge:Vec3;
 		var transformedPosition:Vec3;
 		var transformedNormal:Vec3;
 		var pixelColor:Vec4;
@@ -232,6 +234,7 @@ class HordeGlow extends hxsl.Shader {
 		var figureFlash:Vec4;
 		function fragment() {
 			var away = 1. - abs(transformedNormal.normalize().dot((camera.position - transformedPosition).normalize()));
+			pixelColor.rgb += edge * smoothstep(0.55, 1., away);
 			pixelColor.rgb += figureRim.rgb * (figureRim.a * smoothstep(0.4, 1., away));
 			pixelColor.rgb = mix(pixelColor.rgb, figureFlash.rgb, figureFlash.a);
 			pixelColor.rgb = mix(pixelColor.rgb, burn, figureBurn);
