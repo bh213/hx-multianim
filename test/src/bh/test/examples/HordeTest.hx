@@ -154,6 +154,27 @@ class HordeTest extends utest.Test {
 		end(horde);
 	}
 
+	public function testColoursOnThePointsAreAPicture():Void {
+		final set = new HordeModels();
+		final asked:Array<Int> = [];
+		set.add("plain", [file("painted")]);
+		set.add("owned", [file("painted")], {
+			paint: c -> {
+				asked.push(c);
+				return c == 0xFF0000 ? 0xFF102030 : 0;
+			}
+		});
+		// a linear 0.216 is half on the screen
+		Assert.equals("ff0000 008000", [for (c in asked) StringTools.hex(c, 6).toLowerCase()].join(" "));
+		function colours(id:String):Array<Int> {
+			final p = set.get(id).texture.capturePixels();
+			return [p.getPixel(0, 0), p.getPixel(1, 0)];
+		}
+		Assert.same([0xFFFF0000, 0xFF008000], colours("plain"));
+		Assert.same([0xFF102030, 0x00000000], colours("owned"), "alpha 0 is where the owner's colour goes");
+		set.dispose();
+	}
+
 	public function testWhatIsNoModelIsSaid():Void {
 		final set = models();
 		Assert.stringContains("already", errorOf(() -> set.add("peg", [file("peg")])));

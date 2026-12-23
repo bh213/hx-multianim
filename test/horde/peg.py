@@ -1,5 +1,5 @@
 # The model HordeTest draws: a peg of two joints with an arm that points where it looks, in three levels
-# of detail, with five clips, and a post that does not move. python peg.py OUT_DIR writes peg.glb, peg.mid.glb, peg.far.glb and post.glb; what
+# of detail, with five clips, and a post that does not move. python peg.py OUT_DIR writes peg.glb, peg.mid.glb, peg.far.glb, post.glb and painted.glb; what
 # the test reads (test/res/horde/*.hmd) is made of them by heaps-gltf:
 #   hl build/gltf2hmd.hl peg.glb peg.hmd --sampling 24
 import json, struct, sys, os
@@ -9,7 +9,8 @@ def turn(axis, degrees):
     h = degrees * pi / 360
     return [axis[0] * sin(h), axis[1] * sin(h), axis[2] * sin(h), cos(h)]
 
-def write(path, sides, moves=True):
+# colours: colours on its points in place of a place in a picture: linear red below, green above
+def write(path, sides, moves=True, colours=False):
     pos, nor, uv, joint, weight, index = [], [], [], [], [], []
     def quad(points, normal, joints):
         first = len(pos)
@@ -57,6 +58,10 @@ def write(path, sides, moves=True):
         meshes=[dict(primitives=[dict(attributes=attributes, indices=indices, material=0)])], materials=[dict(name='peg', doubleSided=False)],
         skins=[dict(joints=[0, 1], inverseBindMatrices=binds)], animations=animations,
         buffers=[dict(byteLength=len(data))], bufferViews=views, accessors=accessors)
+    if colours:
+        del attributes['TEXCOORD_0']
+        attributes['COLOR_0'] = add([[1.0, 0, 0] if j[0] == 0 else [0, 0.2158605, 0] for j in joint], 'VEC3', 'f', 5126)
+        doc['buffers'][0]['byteLength'] = len(data)
     if not moves:
         for k in ('skins', 'animations'): del doc[k]
         del doc['nodes'][2]['skin']
@@ -72,3 +77,4 @@ def write(path, sides, moves=True):
 for suffix, sides in (('', 12), ('.mid', 6), ('.far', 4)):
     write(os.path.join(sys.argv[1], 'peg' + suffix + '.glb'), sides)
 write(os.path.join(sys.argv[1], 'post.glb'), 4, False)
+write(os.path.join(sys.argv[1], 'painted.glb'), 12, colours=True)

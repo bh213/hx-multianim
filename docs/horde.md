@@ -50,6 +50,8 @@ pictures come a moment later: `models.ready` says when they are all there.
 | `instead` | A clip to play for one a model has not: `shoot` is `attack`, `cheer` is `idle`, … |
 | `detail` | From how many pixels of height each level is drawn: `[150, 34, 0]` |
 | `add`, `addGlb` (`?options`) | `{facing, size, loops, events, detail, bothSides}`: this model's own |
+| `resolve` (option of `addGlb`) | `name -> bytes`: the pictures that lie beside the GLB, not in it |
+| `paint` (option) | for a model with colours on its points and no picture: `0xRRGGBB -> 0xAARRGGBB`, alpha 0 where the owner's colour goes |
 | `get(id)` | The `HordeModel`: `height`, `width`, `reach`, `clips`, `jointNames`, `shapes` |
 | `remove(id)`, `dispose()` | Frees them; the pictures stay their loader's |
 

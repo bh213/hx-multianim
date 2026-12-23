@@ -20,7 +20,12 @@ typedef HordeModelOptions = {
 	?detail:Array<Float>,
 	/** Its faces are seen from behind too, as a wing of one sheet must be; as its file says when not given
 	 *  (glTF's `doubleSided`). */
-	?bothSides:Bool
+	?bothSides:Bool,
+	/** For `addGlb`: gives the bytes of a picture that is a file beside the GLB, by its name in it. */
+	?resolve:String -> Null<haxe.io.Bytes>,
+	/** For a model with colours on its points and no picture: what each colour (0xRRGGBB) is painted as
+	 *  (0xAARRGGBB, alpha 0 where the owner's colour goes); as it is when not given. */
+	?paint:Int -> Int
 };
 
 /** One clip of a model, as it is in the picture of poses. */
@@ -116,6 +121,8 @@ private typedef ShapeRead = {
 	// four a point: which of the model's joints, and how much
 	joint:Array<Int>,
 	weight:Array<Float>,
+	// 0xRRGGBB a point, for a model with colours and no picture; else empty
+	color:Array<Int>,
 	index:Array<Int>
 };
 
@@ -164,6 +171,8 @@ class HordeModel {
 
 	// half floats, `columns` pixels of 8 bytes a row
 	var poses:haxe.io.Bytes = haxe.io.Bytes.alloc(0);
+	// the colours of its points, in the order of the pixels of the picture made of them
+	final colors:Array<Int> = [];
 	// where each joint is among the points as they are read, before any pose
 	final rests:Array<h3d.col.Point> = [];
 
@@ -299,7 +308,7 @@ class HordeModels {
 		return add(id, [
 			for (i in 0...files.length) {
 				final name = i == 0 ? id : id + "." + i;
-				final gltf = hxd.fmt.gltf.GltfModel.fromBytes(name, files[i], null, {sampling: fps});
+				final gltf = hxd.fmt.gltf.GltfModel.fromBytes(name, files[i], options != null ? options.resolve : null, {sampling: fps});
 				gltf.pictures = i == 0;
 				new Model3D(name, () -> gltf.makeObject(false), n -> gltf.loadAnimation(n), () -> gltf.animationNames());
 			}
@@ -349,6 +358,8 @@ class HordeModels {
 			// far away a point needs no more than the two joints that move it most
 			final joints = level < 2 ? 4 : 2;
 			final read = readShape(model, m, level);
+			if (read.color.length > 0)
+				colours(model, read, o.paint);
 			model.shapes.push(shapeOf(read, joints));
 			if (level == 0)
 				measure(model, read);
@@ -357,6 +368,45 @@ class HordeModels {
 		all.push(model);
 		drop();
 		return model;
+	}
+
+	/** Colours on the points become places in a small picture, a pixel each: the shader reads one thing. */
+	function colours(model:HordeModel, read:ShapeRead, paint:Null<Int -> Int>):Void {
+		final side = 32;
+		final places:Map<Int, Int> = [for (i => c in model.colors) c => i];
+		for (v in 0...read.vertices) {
+			final c = read.color[v];
+			var i = places.get(c);
+			if (i == null) {
+				i = model.colors.length;
+				if (i >= side * side)
+					throw 'HordeModels: "' + model.id + '" has more than ' + side * side + ' colours on its points: give it a picture';
+				model.colors.push(c);
+				places.set(c, i);
+			}
+			read.uv[v * 2] = (i % side + 0.5) / side;
+			read.uv[v * 2 + 1] = (Std.int(i / side) + 0.5) / side;
+		}
+		final pixels = hxd.Pixels.alloc(side, side, RGBA);
+		pixels.clear(0xFFFFFFFF);
+		for (i => c in model.colors)
+			pixels.setPixel(i % side, Std.int(i / side), paint != null ? paint(c) : 0xFF000000 | c);
+		final had = model.texture;
+		if (had != null)
+			had.dispose();
+		final t = new h3d.mat.Texture(side, side, null, RGBA);
+		t.setName("horde colours");
+		t.filter = Nearest;
+		t.mipMap = None;
+		t.uploadPixels(pixels);
+		t.realloc = () -> t.uploadPixels(pixels);
+		model.texture = t;
+	}
+
+	/** A linear colour's channel, as glTF has it on points, from 0 to 255 as it is on the screen. */
+	static function shownAs(v:Float):Int {
+		final s = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+		return s <= 0 ? 0 : (s >= 1 ? 255 : Math.round(s * 255));
 	}
 
 	/** Takes a model out: no figure may be drawn from it any more. */
@@ -573,6 +623,11 @@ class HordeModels {
 		final inputs = [new hxd.BufferFormat.BufferInput("position", DVec3), new hxd.BufferFormat.BufferInput("normal", DVec3)];
 		if (has("uv"))
 			inputs.push(new hxd.BufferFormat.BufferInput("uv", DVec2));
+		// Heaps keeps three floats of a colour, or four with what is see-through
+		final painted = !has("uv") && has("color");
+		final paints = painted ? geometry.vertexFormat.getInput("color").type.getSize() : 0;
+		if (painted)
+			inputs.push(new hxd.BufferFormat.BufferInput("color", paints == 4 ? DVec4 : DVec3));
 		if (skin != null) {
 			inputs.push(new hxd.BufferFormat.BufferInput("weights", DVec3));
 			inputs.push(new hxd.BufferFormat.BufferInput("indexes", DBytes4));
@@ -581,7 +636,7 @@ class HordeModels {
 		final data = lib.getBuffers(geometry, format);
 		final stride = format.stride;
 		final n = geometry.vertexCount;
-		final read:ShapeRead = {vertices: n, position: [], normal: [], uv: [], joint: [], weight: [], index: [for (i in data.indexes) i]};
+		final read:ShapeRead = {vertices: n, position: [], normal: [], uv: [], joint: [], weight: [], color: [], index: [for (i in data.indexes) i]};
 		// the joint of the model for each the file's points may name: apart for each part a skin is drawn in
 		final parts:Array<{first:Int, count:Int, joints:Array<Int>}> = [];
 		if (skin != null) {
@@ -610,6 +665,15 @@ class HordeModels {
 				read.normal.push(data.vertexes[p++]);
 			for (_ in 0...2)
 				read.uv.push(has("uv") ? data.vertexes[p++] : 0.0);
+			if (painted) {
+				var c = 0;
+				for (n in 0...paints) {
+					final v = data.vertexes[p++];
+					if (n < 3)
+						c = c << 8 | shownAs(v);
+				}
+				read.color.push(c);
+			}
 			for (_ in 0...4) {
 				read.joint.push(0);
 				read.weight.push(0);
