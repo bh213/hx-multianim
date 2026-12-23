@@ -59,6 +59,9 @@ One `HordeModels` can serve many hordes.
 figures of these models may look like. Without it the first line, the first figure that burns away in a game each
 hold it up for a moment, while their shader is made.
 
+On Windows a game can keep every shader it has made in a file, and ship that file: before the app starts,
+`h3d.impl.Driver.setShaderCache(new h3d.impl.ShaderCache("shaders.cache", null, Binary))`.
+
 ## A figure
 
 | | |
@@ -132,9 +135,9 @@ a line; an RTX 3080 and a Core i9-13900K:
 
 | Figures | Processor, Windows | Card, Windows | Processor, Chrome | Card, Chrome | Calls | Triangles |
 |---|---|---|---|---|---|---|
-| 100 | 0.1 ms | 0.3 ms | 0.3 ms | 0.3 ms | 20 | 310,000 |
-| 250 | 0.2 ms | 0.5 ms | 0.6 ms | 0.5 ms | 27 | 880,000 |
-| 500 | 0.3 ms | 0.8 ms | 0.6 ms | 0.8 ms | 33 | 1,840,000 |
+| 100 | 0.1 ms | 0.3 ms | 0.3 ms | 0.3 ms | 20 | 300,000 |
+| 250 | 0.2 ms | 0.5 ms | 0.6 ms | 0.5 ms | 35 | 870,000 |
+| 500 | 0.3 ms | 0.8 ms | 0.6 ms | 0.8 ms | 41 | 1,850,000 |
 | 250 as Heaps objects | 3.9 ms | 3.9 ms | 2.7 ms | 1.2 ms | 504 | |
 
 With the processor kept busy by other programs the figures' times doubled at most.
