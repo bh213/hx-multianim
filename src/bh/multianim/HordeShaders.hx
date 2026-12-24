@@ -166,6 +166,9 @@ class HordeSkin extends hxsl.Shader {
 
 		function fragment() {
 			if (cut) {
+				// `__init__` is left out where a shader writes the value itself, also when it does so only now and
+				// then: Apple's cards then had anything at all in it, and a figure half there was drawn in it
+				figureBurn = 0.;
 				// a pattern of holes on the screen for what is half there
 				var grain = fract(52.9829189 * fract(fragCoord.x * 0.06711056 + fragCoord.y * 0.00583715));
 				if (grain >= figureState.y)

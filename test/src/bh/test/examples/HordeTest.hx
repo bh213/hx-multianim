@@ -3,6 +3,7 @@ package bh.test.examples;
 import bh.base.Model3D;
 import bh.multianim.Horde;
 import bh.multianim.HordeModels;
+import bh.multianim.HordeShaders;
 import utest.Assert;
 
 /**
@@ -435,6 +436,57 @@ class HordeTest extends utest.Test {
 		Assert.equals(0, horde.calls);
 		Assert.stringContains("no model", errorOf(() -> horde.prepare(["wolf"])));
 		end(horde);
+	}
+
+	/** What a pixel reads has been written on the way there: what has not is 0 on most cards, and anything on Apple's. */
+	public function testNoPixelReadsWhatWasNotWritten():Void {
+		final cache = @:privateAccess new hxsl.Cache();
+		for (cut in [false, true]) {
+			final skin = new HordeSkin();
+			skin.painted = true;
+			skin.cut = cut;
+			final out = cache.getLinkShader([Value("output.color")], "output.position");
+			var list = new hxsl.ShaderList(out);
+			for (s in ([skin, new HordeGlow(), new h3d.shader.BaseMesh()] : Array<hxsl.Shader>)) {
+				s.updateConstants(new hxsl.Globals());
+				list = new hxsl.ShaderList(s, list);
+			}
+			final made = cache.link(list, Default).fragment.data;
+			final had = [for (v in made.vars) if (v.kind == Local) v.id => false];
+			final wrong = [];
+			for (f in made.funs)
+				unwritten(f.expr, had, v -> wrong.push(v.name));
+			Assert.isTrue(Lambda.exists(made.vars, v -> v.name == "figureBurn"));
+			Assert.equals("", wrong.join(", "), cut ? "half there" : "whole");
+		}
+	}
+
+	/** Goes through a shader in its order; `had` says of each value whether it is written by then, whatever way was taken. */
+	static function unwritten(e:Null<hxsl.Ast.TExpr>, had:Map<Int, Bool>, found:hxsl.Ast.TVar->Void):Void {
+		if (e == null)
+			return;
+		switch e.e {
+			case TVar(v):
+				if (had.get(v.id) == false)
+					found(v);
+			case TBinop(OpAssign, {e: TVar(v)}, value):
+				unwritten(value, had, found);
+				if (had.exists(v.id))
+					had.set(v.id, true);
+			case TIf(when, then, other):
+				unwritten(when, had, found);
+				final a = had.copy(), b = had.copy();
+				unwritten(then, a, found);
+				unwritten(other, b, found);
+				for (id in [for (id in had.keys()) id])
+					had.set(id, a.get(id) == true && b.get(id) == true);
+			case TFor(_, _, loop):
+				unwritten(loop, had.copy(), found);
+			case TWhile(_, loop, _):
+				unwritten(loop, had.copy(), found);
+			default:
+				hxsl.Ast.Tools.iter(e, one -> unwritten(one, had, found));
+		}
 	}
 
 	public function testEachHasItsPlaceTurnAndColours():Void {
