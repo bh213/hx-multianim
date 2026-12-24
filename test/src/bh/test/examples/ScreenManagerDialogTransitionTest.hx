@@ -70,6 +70,39 @@ class ScreenManagerDialogTransitionTest extends utest.Test {
 		d2.getSceneRoot().remove();
 	}
 
+	/** From a dialog over a dialog to a screen: what they all lay over is let go of, or kept once when it is that screen. **/
+	@Test
+	public function testScreenFromADialogOverADialogLeavesNothingBehind():Void {
+		for (fade in [false, true]) {
+			final fx = fade ? Fade(0.2) : null, how = fade ? "with a fade" : "at once";
+			final sm = newManager();
+			final a = new ProbeScreen(sm), b = new ProbeScreen(sm), d1 = new ProbeScreen(sm), d2 = new ProbeScreen(sm), d3 = new ProbeScreen(sm);
+			function open():Void {
+				sm.modalDialog(d1, a, "d1");
+				sm.modalDialog(d2, d1, "d2");
+				sm.modalDialog(d3, d2, "d3");
+			}
+			sm.switchTo(a);
+			open();
+			sm.switchTo(a, null, fx);
+			sm.finalizeTransition();
+			Assert.equals(1, sm.activeScreens.length, 'back to the screen under them, $how: only that one is active');
+			Assert.isTrue(sm.activeScreens.contains(a));
+			Assert.notNull(a.getSceneRoot().parent, "it is on the stage");
+			Assert.isTrue(sm.activeScreenControllers.contains(a), "and hears the player");
+			open();
+			sm.switchTo(b, null, fx);
+			sm.finalizeTransition();
+			Assert.equals(1, sm.activeScreens.length, 'to another screen, $how: only that one is active');
+			Assert.isNull(a.getSceneRoot().parent, "the one under the dialogs is off the stage");
+			sm.switchTo(a, null, fx);
+			sm.finalizeTransition();
+			Assert.notNull(a.getSceneRoot().parent, "and comes back when it is asked for");
+			Assert.equals(1, sm.activeScreens.length);
+			for (x in [a, b, d1, d2, d3]) x.getSceneRoot().remove();
+		}
+	}
+
 	@Test
 	public function testAnimatedDialogClose_RestoresUnderlyingDialog():Void {
 		// A dialog opened over another dialog captures the inner dialog as its

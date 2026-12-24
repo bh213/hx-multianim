@@ -909,6 +909,14 @@ class ScreenManager {
 		}
 	}
 
+	/** The mode below every dialog of this one: dialogs opened over dialogs each keep the mode they opened from. **/
+	static function underDialogs(of:ScreenManagerMode):ScreenManagerMode {
+		return switch of {
+			case Dialog(_, _, previousMode, _): underDialogs(previousMode);
+			default: of;
+		}
+	}
+
 	public function updateScreenMode(newScreenMode:ScreenManagerMode, ?data:Dynamic) {
 		final previousMode = mode;
 
@@ -1017,7 +1025,7 @@ class ScreenManager {
 						removeModalOverlay();
 						removedScreens = [oldDialog];
 						// Also remove underlying screens that were kept in scene while dialog was open
-						switch previousMode {
+						switch underDialogs(previousMode) {
 							case Single(single): removedScreens.push(single);
 							case MasterAndSingle(master, single): removedScreens.push(master); removedScreens.push(single);
 							default:
@@ -1031,7 +1039,7 @@ class ScreenManager {
 						else
 							overrideActiveScreenControllers = [single];
 						// Remove screens from previousMode that aren't part of newScreenMode
-						switch previousMode {
+						switch underDialogs(previousMode) {
 							case MasterAndSingle(master, _oldSingle):
 								if (master != single) removedScreens.push(master);
 								if (_oldSingle != single) removedScreens.push(_oldSingle);
@@ -1050,7 +1058,7 @@ class ScreenManager {
 						// Restore controllers for screens already in scene
 						overrideActiveScreenControllers = [single, master];
 						// Remove screens from previousMode that aren't part of newScreenMode
-						switch previousMode {
+						switch underDialogs(previousMode) {
 							case MasterAndSingle(_oldMaster, _oldSingle):
 								if (_oldMaster != master && _oldMaster != single) removedScreens.push(_oldMaster);
 								if (_oldSingle != single && _oldSingle != master) removedScreens.push(_oldSingle);
@@ -1221,6 +1229,10 @@ class ScreenManager {
 				// A dialog under that one is shown again by the close, with its overlay and blur; the
 				// switch below takes that dialog away too, and nothing on that path removes an overlay.
 				removeModalOverlay();
+				// Going to a screen, every dialog under it goes as well: what is compared below is the
+				// screen they lay over, which otherwise stayed active, or was made active twice.
+				if (!newScreenMode.match(Dialog(_, _, _, _)) && mode.match(Dialog(_, _, _, _)))
+					updateScreenMode(underDialogs(mode));
 			default:
 		}
 
