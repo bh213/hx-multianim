@@ -2964,13 +2964,16 @@ class MacroManimParser {
 	public static final LOOK_3D:Map<String, {spec:Map<String, String>, main:Null<String>, none:Bool}> = [
 		"sun" => {spec: ["direction" => "V", "color" => "c", "power" => "n"], main: null, none: true},
 		"shadows" => {spec: ["size" => "n", "color" => "c", "power" => "n", "bias" => "n", "soft" => "n"], main: "size", none: true},
+		"environment" => {spec: ["file" => "s", "power" => "n"], main: "file", none: true},
+		"exposure" => {spec: ["value" => "n"], main: "value", none: true},
+		"bloom" => {spec: ["amount" => "n"], main: "amount", none: true},
 		"ambient" => {spec: ["color" => "c", "ground" => "c"], main: "color", none: false},
 		"background" => {spec: ["color" => "c"], main: "color", none: false},
 		"sky" => {spec: ["color" => "c", "horizon" => "c", "below" => "c", "glow" => "n"], main: "color", none: true},
 		"fog" => {spec: ["color" => "c", "from" => "n", "to" => "n"], main: "color", none: true},
 	];
 
-	static inline final LOOK_3D_SAID = "sun, shadows, ambient, background, sky, fog";
+	static inline final LOOK_3D_SAID = "sun, shadows, ambient, background, sky, fog, environment, exposure, bloom";
 
 	/** A `camera`'s numbers, each with its kind. */
 	public static final CAMERA_3D:Map<String, String> = [

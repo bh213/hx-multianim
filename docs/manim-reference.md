@@ -1462,7 +1462,51 @@ Three more root blocks say what a 3D scene is lit with, what it is seen through 
 | `sky: c[, horizon: c][, below: c][, glow: n]` / `sky: none` | A sky behind everything, in place of the one colour: `c` overhead going over to `horizon` with no line between them, `below` under the horizon, and the sun where the `sun` line puts it, `glow` times as strong (1; 0 for no sun in the sky). With no `horizon` it is the fog's colour, so what is far fades into the sky; then the background's; then the top's made paler. With no `below`, the horizon's. `look.skyOf(s3d)` is the `Sky3D` |
 | `fog: c[, from: d][, to: d]` / `fog: none` | What is far is mixed towards a colour: not at all up to `from` units from the camera, wholly at `to` |
 
-A later line that holds sets over an earlier one, argument by argument (`@(time => night) sun: color: #5068A8` keeps the day's direction). A look with no line of a kind that holds leaves what the scene has (what Heaps gives, or what the game set): when a line stops holding, what the scene had before the look set it is back (the light from everywhere, the shadow's size, colour, power, bias and edge, the engine's background). `look.applyTo(s3d, engine)` puts it on a scene (and the engine's background), `removeFrom(s3d)` takes it off and leaves the scene as it was before; setting a parameter changes the scene it is on. It is for Heaps' forward renderer. Fog is on everything a `.manim` file puts in the scene, lit or not: models and shapes, an `unlit` material, an outline, beams, trails and particles, at one distance as far in it as each other, but for a `material`, `trail`, `beam` or `particles3d` that says `fog: no`. It is over the sun's shadow too: what is in the shade far off is gone in the fog like the rest. What adds its light (`blend: add`) fades to nothing rather than to the fog's colour, and what is see-through stays as see-through. The sky, a `model3d` and 2D pins have none. What a game draws itself with no light (`h3d.scene.Graphics`, a sea or a sky with a shader of its own) stays as it is; `Look3D.FogMark3D.put(mesh.material.mainPass, true)` puts the fog on it, and `false` keeps it off something lit (on a material of a `programmable3d` too, until a `material` line that holds says `fog:`). Set a renderer of your own (`s3d.renderer`) before `applyTo`: one set later has no fog on what is not lit until the look is set again. A renderer a game made with a drawing pass of its own keeps that, and has the fog on what is lit alone. The sky is not lit and casts no shadow; under an `ortho` camera it is the one colour of the way the camera looks.
+A later line that holds sets over an earlier one, argument by argument (`@(time => night) sun: color: #5068A8` keeps the day's direction). A look with no line of a kind that holds leaves what the scene has (what Heaps gives, or what the game set): when a line stops holding, what the scene had before the look set it is back (the light from everywhere, the shadow's size, colour, power, bias and edge, the engine's background). `look.applyTo(s3d, engine)` puts it on a scene (and the engine's background), `removeFrom(s3d)` takes it off and leaves the scene as it was before; setting a parameter changes the scene it is on. The scene determines the lighting system. See below for PBR.
+
+**Classic forward fog.** Fog is on everything a `.manim` file puts in the scene, lit or not: models and shapes, an `unlit` material, an outline, beams, trails and particles, at one distance as far in it as each other, but for a `material`, `trail`, `beam` or `particles3d` that says `fog: no`. It is over the sun's shadow too: what is in the shade far off is gone in the fog like the rest. What adds its light (`blend: add`) fades to nothing rather than to the fog's colour, and what is see-through stays as see-through. The sky, a `model3d` and 2D pins have none. What a game draws itself with no light (`h3d.scene.Graphics`, a sea or a sky with a shader of its own) stays as it is; `Look3D.FogMark3D.put(mesh.material.mainPass, true)` puts the fog on it, and `false` keeps it off something lit (on a material of a `programmable3d` too, until a `material` line that holds says `fog:`). Set a renderer of your own (`s3d.renderer`) before `applyTo`: one set later has no fog on what is not lit until the look is set again. A renderer a game made with a drawing pass of its own keeps that, and has the fog on what is lit alone. The sky is not lit and casts no shadow; under an `ortho` camera it is the one colour of the way the camera looks.
+
+#### Lighting in a PBR scene
+
+Set `h3d.mat.PbrMaterialSetup.set()` before constructing your app, scenes and materials. The same
+`look.applyTo(s3d, engine)` works for deferred and forward PBR bodies. No change to a `scene` block
+is required. The three extra controls below are optional. A classic forward scene ignores them.
+
+```manim
+#battlefield look(time: [day, night] = day) {
+    sun: direction(-0.5, 0.55, -0.75), color: #FFF0D8, power: 2
+    shadows: 2048, soft: 3
+    ambient: #8FA0C0, ground: #5A5040
+    sky: #468BCC, horizon: #C3D9EA
+    fog: #A8BCC8, from: 34, to: 90
+    exposure: 0.2
+    bloom: 0.15
+    @(time => night) environment: "night.hdr", power: 0.7
+    @(time => night) sun: color: #8098FF, power: 0.3
+    @(time => night) exposure: -0.5
+}
+```
+
+| PBR line | Effect |
+|---|---|
+| `environment: "file.hdr"[, power: n]` | Load a 2:1 equirectangular panorama through the resource loader. Heaps filters it for diffuse light and reflections. Power defaults to 1. |
+| `exposure: n` | Set Heaps tone mapping exposure. Zero is neutral and negative values darken the scene. |
+| `bloom: n` | Add a blurred quarter-resolution image of bright areas before tone mapping. Zero disables the pass. |
+
+An explicit environment takes precedence over `ambient` and `ground`. Otherwise the look generates
+a small gradient panorama from those colours. Without either setting the scene keeps its previous
+environment. The visible `sky` is independent of reflections. Changing power alone reuses the filtered
+textures. A later `environment: none`, `exposure: none` or `bloom: none` cancels the corresponding line.
+
+Use `look.pbrSunOf(s3d)` to access the PBR sun and `look.sunOf(s3d)` for the classic sun. PBR shadows
+belong to this sun. The light uses the size, bias and softness settings. Heaps uses the shadow power
+for exponential filtering. The classic shadow colour has no PBR equivalent. Use ambient or environment
+lighting to tint shaded surfaces. Adjust sun power for the PBR light response.
+
+PBR fog uses the nearest depth at each pixel after lighting and before tone mapping. It leaves the sky
+and later overlays clear. Per-material `fog: no` only works with classic forward fog. Transparent effects
+that omit depth writes use the depth behind them. Light-only views skip sky, fog, exposure and bloom.
+Call `look.removeFrom(s3d)` when changing looks to restore the previous scene settings.
 
 ### `camera`: what it is seen through
 

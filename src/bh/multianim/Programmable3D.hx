@@ -2950,14 +2950,13 @@ class Programmable3D extends h3d.scene.Object implements Live3D.Reloadable3D imp
 		instance.loop = clip.loop;
 		instance.speed = baseSpeed * clip.speed;
 		final last = instance.frameCount - 1;
-		final events:Array<{frame:Int, data:String}> = [];
+		instance.setEvents([]);
 		for (e in clip.events) {
 			var frame = Math.round(e.seconds * instance.sampling);
 			if (frame < 0) frame = 0;
 			if (frame > last) frame = last;
-			events.push({frame: frame, data: e.name});
+			instance.addEvent(frame, e.name);
 		}
-		instance.setEvents(events);
 	}
 
 	function fire(event:String):Void {

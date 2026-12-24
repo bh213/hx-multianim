@@ -257,7 +257,7 @@ class Programmable3DTest extends BuilderTestBase {
 		out.push("shaders " + shadersOf(thing).join(" | "));
 		final a = thing.model.currentAnimation;
 		out.push("plays " + thing.animation() + (a == null ? "" : " " + a.name + " loop " + a.loop + " speed " + a.speed
-			+ " events " + [for (i in 0...a.frameCount) if (a.getEvents() != null && a.getEvents()[i] != null) i + ":" + a.getEvents()[i].join("+")].join(" ")));
+			+ " events " + [for (i in 0...a.frameCount) if (a.getEvents() != null && a.getEvents()[i] != null) i + ":" + [for (event in a.getEvents()[i]) event.name].join("+")].join(" ")));
 		out.push("meta " + thing.metaNumber("radius") + " " + thing.metaString("kind") + " " + StringTools.hex(thing.metaColor("mark"), 6) + " "
 			+ thing.metaNumber("reach"));
 		return out.join("\n");
@@ -540,7 +540,7 @@ class Programmable3DTest extends BuilderTestBase {
 		// at its end exactly is in it
 		final atEnd = builderOf(StringTools.replace(late, "0.9", "0.5")).buildProgrammable3D("knight", ["anim" => "throw"]);
 		final events = atEnd.model.currentAnimation.getEvents();
-		Assert.same(["release"], events[4], "an event at the clip's end is told on its last frame");
+		Assert.same(["release"], [for (e in events[4]) e.name], "an event at the clip's end is told on its last frame");
 
 		// a time from a parameter that goes past the end after the thing is built: said, not refused
 		final byParameter = "
@@ -564,7 +564,7 @@ class Programmable3DTest extends BuilderTestBase {
 				Assert.stringContains("test-3d: programmable3d #knight, line 6", warned[0]);
 			}
 			Assert.equals(0.9, thing.getParameter("at"), "the value is kept");
-			Assert.same(["release"], thing.model.currentAnimation.getEvents()[4], "and the event is told at the clip's end, as before");
+			Assert.same(["release"], [for (e in thing.model.currentAnimation.getEvents()[4]) e.name], "and the event is told at the clip's end, as before");
 			thing.setParameter("anim", "idle");
 			thing.setParameter("anim", "throw");
 			Assert.equals(1, warned.length, "once for an event at a time, not at every read");

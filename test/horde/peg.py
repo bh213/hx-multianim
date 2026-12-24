@@ -10,7 +10,7 @@ def turn(axis, degrees):
     return [axis[0] * sin(h), axis[1] * sin(h), axis[2] * sin(h), cos(h)]
 
 # colours: colours on its points in place of a place in a picture: linear red below, green above
-def write(path, sides, moves=True, colours=False):
+def write(path, sides, moves=True, colours=False, keep_uv=False, joint_count=2):
     pos, nor, uv, joint, weight, index = [], [], [], [], [], []
     def quad(points, normal, joints):
         first = len(pos)
@@ -40,8 +40,11 @@ def write(path, sides, moves=True, colours=False):
             a['max'] = [max(r[i] for r in rows) for i in range(len(rows[0]))]
         accessors.append(a)
         return len(accessors) - 1
+    if joint_count > 2:
+        # Force several skin splits with distinct global joint indices.
+        joint = [[i % joint_count, 0, 0, 0] for i in range(len(pos))]
     attributes = dict(POSITION=add(pos, 'VEC3', 'f', 5126), NORMAL=add(nor, 'VEC3', 'f', 5126), TEXCOORD_0=add(uv, 'VEC2', 'f', 5126),
-                      JOINTS_0=add(joint, 'VEC4', 'B', 5121), WEIGHTS_0=add(weight, 'VEC4', 'f', 5126))
+                      JOINTS_0=add(joint, 'VEC4', 'H', 5123) if joint_count > 256 else add(joint, 'VEC4', 'B', 5121), WEIGHTS_0=add(weight, 'VEC4', 'f', 5126))
     indices = add([[i] for i in index], 'SCALAR', 'H', 5123)
     binds = add([[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.9, 0, 1]], 'MAT4', 'f', 5126)
     X = [1, 0, 0]
@@ -58,8 +61,14 @@ def write(path, sides, moves=True, colours=False):
         meshes=[dict(primitives=[dict(attributes=attributes, indices=indices, material=0)])], materials=[dict(name='peg', doubleSided=False)],
         skins=[dict(joints=[0, 1], inverseBindMatrices=binds)], animations=animations,
         buffers=[dict(byteLength=len(data))], bufferViews=views, accessors=accessors)
+    if joint_count > 2:
+        extra = list(range(3, joint_count + 1))
+        doc['nodes'][0]['children'].extend(extra)
+        doc['nodes'].extend(dict(name='joint' + str(i)) for i in extra)
+        doc['skins'] = [dict(joints=[0, 1] + extra)]
     if colours:
-        del attributes['TEXCOORD_0']
+        if not keep_uv:
+            del attributes['TEXCOORD_0']
         attributes['COLOR_0'] = add([[1.0, 0, 0] if j[0] == 0 else [0, 0.2158605, 0] for j in joint], 'VEC3', 'f', 5126)
         doc['buffers'][0]['byteLength'] = len(data)
     if not moves:
@@ -78,3 +87,5 @@ for suffix, sides in (('', 12), ('.mid', 6), ('.far', 4)):
     write(os.path.join(sys.argv[1], 'peg' + suffix + '.glb'), sides)
 write(os.path.join(sys.argv[1], 'post.glb'), 4, False)
 write(os.path.join(sys.argv[1], 'painted.glb'), 12, colours=True)
+write(os.path.join(sys.argv[1], 'paint-uv.glb'), 12, colours=True, keep_uv=True)
+write(os.path.join(sys.argv[1], 'too-many-joints.glb'), 33, joint_count=257)

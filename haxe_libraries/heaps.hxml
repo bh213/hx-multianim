@@ -1,4 +1,4 @@
-# @install: lix --silent download "gh://github.com/rokodel-ai/heaps#4425479ac6f3c4ae481839305e944b8b3838d1ac" into heaps/2.1.0/github/4425479ac6f3c4ae481839305e944b8b3838d1ac
+# @install: lix --silent download "gh://github.com/rokodel-ai/heaps#71864bca506ac2d3800d359124a885ec78b9abe3" into heaps/2.1.0/github/71864bca506ac2d3800d359124a885ec78b9abe3
 -lib format
--cp ${HAXE_LIBCACHE}/heaps/2.1.0/github/4425479ac6f3c4ae481839305e944b8b3838d1ac/
+-cp ${HAXE_LIBCACHE}/heaps/2.1.0/github/71864bca506ac2d3800d359124a885ec78b9abe3/
 -D heaps=2.1.0

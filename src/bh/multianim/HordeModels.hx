@@ -50,7 +50,12 @@ class HordeClip {
 		this.steps = steps;
 		this.seconds = seconds;
 		this.loops = loops;
-		this.events = events;
+		// Preserve the caller's order for simultaneous marks and leave shared settings untouched.
+		this.events = events.copy();
+		for (event in this.events)
+			if (!Math.isFinite(event.at) || event.at < 0 || event.at > 1)
+				throw 'HordeModels: "' + name + '" has an event outside the clip';
+		haxe.ds.ArraySort.sort(this.events, (a, b) -> a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 	}
 }
 
@@ -63,6 +68,7 @@ class HordeShape extends h3d.prim.MeshPrimitive {
 	/** How many joints move one point here: 4, 2 or 1. */
 	public final joints:Int;
 
+	final layout:hxd.BufferFormat;
 	final floats:hxd.FloatBuffer;
 	final order:hxd.IndexBuffer;
 	final bounds:h3d.col.Bounds;
@@ -83,12 +89,13 @@ class HordeShape extends h3d.prim.MeshPrimitive {
 		return f;
 	}
 
-	public function new(floats:hxd.FloatBuffer, order:hxd.IndexBuffer, joints:Int, bounds:h3d.col.Bounds) {
+	public function new(floats:hxd.FloatBuffer, order:hxd.IndexBuffer, joints:Int, bounds:h3d.col.Bounds, painted:Bool = false) {
+		layout = painted ? format().append("paintUV", DVec2) : format();
 		this.floats = floats;
 		this.order = order;
 		this.joints = joints;
 		this.bounds = bounds;
-		vertices = Std.int(floats.length / format().stride);
+		vertices = Std.int(floats.length / layout.stride);
 	}
 
 	override function triCount():Int
@@ -105,7 +112,7 @@ class HordeShape extends h3d.prim.MeshPrimitive {
 
 	override function alloc(engine:h3d.Engine):Void {
 		dispose();
-		final made = new h3d.Buffer(vertices, format());
+		final made = new h3d.Buffer(vertices, layout);
 		made.uploadFloats(floats, 0, vertices);
 		buffer = made;
 		indexes = h3d.Indexes.alloc(order);
@@ -121,7 +128,7 @@ private typedef ShapeRead = {
 	// four a point: which of the model's joints, and how much
 	joint:Array<Int>,
 	weight:Array<Float>,
-	// 0xRRGGBB a point, for a model with colours and no picture; else empty
+	// 0xRRGGBB a point, replaced with palette indices before packing
 	color:Array<Int>,
 	index:Array<Int>
 };
@@ -130,6 +137,9 @@ private typedef ShapeRead = {
 @:allow(bh.multianim.HordeModels)
 class HordeModel {
 	public final id:String;
+	public var retired(default, null) = false;
+	// Only this texture belongs to Horde. The loader owns the material textures.
+	public var palette(default, null):Null<h3d.mat.Texture>;
 
 	/** Its levels of detail, the finest first. */
 	public final shapes:Array<HordeShape> = [];
@@ -155,6 +165,12 @@ class HordeModel {
 
 	public var texture(default, null):Null<h3d.mat.Texture> = null;
 	public var normalMap(default, null):Null<h3d.mat.Texture> = null;
+
+	/** The first level's surface parameters. Property shaders keep the loader's texture packing. */
+	public final baseColor = new h3d.Vector4(1, 1, 1, 1);
+	public var properties(default, null):Null<hxsl.Shader>;
+	public var emission(default, null):Null<hxsl.Shader>;
+	final surfaceTextures:Array<h3d.mat.Texture> = [];
 
 	/** Whether its faces are seen from behind too. */
 	public var bothSides(default, null):Bool = false;
@@ -272,6 +288,9 @@ class HordeModels {
 
 	function get_ready():Bool {
 		for (m in all) {
+			for (t in m.surfaceTextures)
+				if (t.flags.has(Loading))
+					return false;
 			final a = m.texture, b = m.normalMap;
 			if ((a != null && a.flags.has(Loading)) || (b != null && b.flags.has(Loading)))
 				return false;
@@ -334,6 +353,8 @@ class HordeModels {
 		final mesh = meshOf(root, id);
 		for (n in jointsOf(mesh))
 			model.jointNames.push(n);
+		if (model.jointNames.length > 256)
+			throw 'HordeModels: "' + id + '" has ' + model.jointNames.length + ' bound joints, maximum 256';
 		final skinned = Std.downcast(mesh, h3d.scene.Skin);
 		for (j in 0...model.jointNames.length) {
 			final p = new h3d.col.Point();
@@ -350,7 +371,39 @@ class HordeModels {
 			model.poses.blit(i * width, rowsMade[i], 0, width);
 
 		final material = mesh.material;
+		model.baseColor.load(material.color);
 		model.texture = material.texture;
+		final pass = material.mainPass;
+		model.properties = pass.getShader(h3d.shader.pbr.PropsValues);
+		final packed = pass.getShader(h3d.shader.pbr.PropsTexture);
+		if (packed != null) {
+			model.properties = packed;
+			model.surfaceTextures.push(packed.texture);
+		}
+		#if heaps_gltf
+		final factors = pass.getShader(hxd.fmt.gltf.Shaders.PbrProps);
+		final maps = pass.getShader(hxd.fmt.gltf.Shaders.PbrPropsTextured);
+		if (factors != null)
+			model.properties = factors;
+		if (maps != null) {
+			if (maps.occlusionOnUV2)
+				throw 'HordeModels: "' + id + '" needs a second UV set for occlusion';
+			model.properties = maps;
+			if (maps.hasMetalRough)
+				model.surfaceTextures.push(maps.metalRoughTexture);
+			if (maps.hasOcclusion)
+				model.surfaceTextures.push(maps.occlusionTexture);
+		}
+		final extra = material.getPass("forwardAlpha");
+		final emission = extra == null ? null : extra.getShader(hxd.fmt.gltf.Shaders.EmissionPbr);
+		if (emission != null) {
+			if (emission.hasTexture && emission.useUV2)
+				throw 'HordeModels: "' + id + '" needs a second UV set for emission';
+			model.emission = emission;
+			if (emission.hasTexture)
+				model.surfaceTextures.push(emission.texture);
+		}
+		#end
 		model.normalMap = material.normalMap;
 		model.bothSides = o.bothSides != null ? o.bothSides : material.mainPass.culling == None;
 		for (level in 0...levels.length) {
@@ -358,21 +411,27 @@ class HordeModels {
 			// far away a point needs no more than the two joints that move it most
 			final joints = level < 2 ? 4 : 2;
 			final read = readShape(model, m, level);
+			if (level > 0 && (read.color.length > 0) != (model.colors.length > 0))
+				throw 'HordeModels: level ' + level + ' of "' + id + '" has a different vertex colour layout';
 			if (read.color.length > 0)
-				colours(model, read, o.paint);
+				indexColours(model, read);
 			model.shapes.push(shapeOf(read, joints));
 			if (level == 0)
 				measure(model, read);
 		}
+		// Upload only after every level and joint mapping has passed validation.
+		if (model.colors.length > 0)
+			makePalette(model, o.paint);
 		byId.set(id, model);
 		all.push(model);
 		drop();
 		return model;
 	}
 
-	/** Colours on the points become places in a small picture, a pixel each: the shader reads one thing. */
-	function colours(model:HordeModel, read:ShapeRead, paint:Null<Int -> Int>):Void {
-		final side = 32;
+	static inline final PALETTE_SIDE = 32;
+
+	static function indexColours(model:HordeModel, read:ShapeRead):Void {
+		final side = PALETTE_SIDE;
 		final places:Map<Int, Int> = [for (i => c in model.colors) c => i];
 		for (v in 0...read.vertices) {
 			final c = read.color[v];
@@ -384,23 +443,30 @@ class HordeModels {
 				model.colors.push(c);
 				places.set(c, i);
 			}
-			read.uv[v * 2] = (i % side + 0.5) / side;
-			read.uv[v * 2 + 1] = (Std.int(i / side) + 0.5) / side;
+			read.color[v] = i;
 		}
+	}
+
+	static function makePalette(model:HordeModel, paint:Null<Int -> Int>):Void {
+		final side = PALETTE_SIDE;
 		final pixels = hxd.Pixels.alloc(side, side, RGBA);
 		pixels.clear(0xFFFFFFFF);
 		for (i => c in model.colors)
 			pixels.setPixel(i % side, Std.int(i / side), paint != null ? paint(c) : 0xFF000000 | c);
-		final had = model.texture;
-		if (had != null)
-			had.dispose();
 		final t = new h3d.mat.Texture(side, side, null, RGBA);
 		t.setName("horde colours");
 		t.filter = Nearest;
 		t.mipMap = None;
-		t.uploadPixels(pixels);
+		try {
+			t.uploadPixels(pixels);
+		} catch (e) {
+			t.dispose();
+			throw e;
+		}
 		t.realloc = () -> t.uploadPixels(pixels);
-		model.texture = t;
+		model.palette = t;
+		if (model.texture == null)
+			model.texture = t;
 	}
 
 	/** A linear colour's channel, as glTF has it on points, from 0 to 255 as it is on the screen. */
@@ -416,6 +482,11 @@ class HordeModels {
 			return;
 		byId.remove(id);
 		all.remove(m);
+		m.retired = true;
+		if (m.palette != null) {
+			m.palette.realloc = null;
+			m.palette.dispose();
+		}
 		for (s in m.shapes)
 			s.dispose();
 		drop();
@@ -430,8 +501,10 @@ class HordeModels {
 
 	function drop():Void {
 		final p = picture;
-		if (p != null)
+		if (p != null) {
+			p.realloc = null;
 			p.dispose();
+		}
 		picture = null;
 	}
 
@@ -502,11 +575,14 @@ class HordeModels {
 
 	static function meshOf(root:h3d.scene.Object, id:String):h3d.scene.Mesh {
 		final found = [for (m in root.getMeshes()) if (Std.isOfType(m.primitive, h3d.prim.HMDModel)) m];
-		final skins = [for (m in found) if (Std.isOfType(m, h3d.scene.Skin)) m];
-		final of = skins.length > 0 ? skins : found;
-		if (of.length != 1)
-			throw 'HordeModels: "' + id + '" has ' + of.length + ' meshes, and a horde\'s model is one';
-		return of[0];
+		if (found.length != 1)
+			throw 'HordeModels: "' + id + '" has ' + found.length + ' meshes, expected one';
+		final mesh = found[0];
+		// Skin splits may repeat the same material for several joint groups.
+		for (material in mesh.getMeshMaterials())
+			if (material != mesh.material)
+				throw 'HordeModels: "' + id + '" has more than one material';
+		return mesh;
 	}
 
 	static function jointsOf(mesh:h3d.scene.Mesh):Array<String> {
@@ -624,7 +700,9 @@ class HordeModels {
 		if (has("uv"))
 			inputs.push(new hxd.BufferFormat.BufferInput("uv", DVec2));
 		// Heaps keeps three floats of a colour, or four with what is see-through
-		final painted = !has("uv") && has("color");
+		final painted = has("color");
+		if (!has("uv") && (model.texture != null || model.normalMap != null || model.surfaceTextures.length > 0))
+			throw 'HordeModels: level ' + level + ' of "' + model.id + '" needs UVs for its textures';
 		final paints = painted ? geometry.vertexFormat.getInput("color").type.getSize() : 0;
 		if (painted)
 			inputs.push(new hxd.BufferFormat.BufferInput("color", paints == 4 ? DVec4 : DVec3));
@@ -738,11 +816,16 @@ class HordeModels {
 			floats.push(haxe.io.FPHelper.i32ToFloat(bits));
 			for (k in 0...3)
 				floats.push(hull[v * 3 + k]);
+			if (read.color.length > 0) {
+				final i = read.color[v];
+				floats.push((i % PALETTE_SIDE + 0.5) / PALETTE_SIDE);
+				floats.push((Std.int(i / PALETTE_SIDE) + 0.5) / PALETTE_SIDE);
+			}
 		}
 		final out = new hxd.IndexBuffer();
 		for (i in index)
 			out.push(place[i]);
-		return new HordeShape(floats, out, joints, bounds);
+		return new HordeShape(floats, out, joints, bounds, read.color.length > 0);
 	}
 
 	/** For every point the normals of all the points at the same place, together: hard edges and the seams of

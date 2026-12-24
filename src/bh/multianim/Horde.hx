@@ -74,7 +74,14 @@ class Figure {
 	public var data:Dynamic = null;
 
 	/** Not in its horde any more. */
-	public var removed(default, null):Bool = false;
+	public var removed(get, never):Bool;
+	var gone = false;
+
+	inline function get_removed():Bool
+		return gone || model.retired;
+
+	inline function drawable():Bool
+		return !removed && visible && opacity > 0 && dissolved < 1;
 
 	/** The clip it plays. */
 	public var clip(get, never):String;
@@ -88,7 +95,11 @@ class Figure {
 	/** How tall it was on the screen when it was last looked at, in pixels. */
 	public var pixels(default, null):Float = 0;
 
+	// Allocated only for velocity targets. Rows are local to the model.
+	var previous:Null<hxd.FloatBuffer>;
+	var lastDraw = -1;
 	var now:HordeClip;
+	var nextEvent = 0;
 	var at:Float = 0; // seconds in the clip at its own speed
 	var speed:Float = 1;
 	var loop:Bool = true;
@@ -102,7 +113,7 @@ class Figure {
 	var beforeLoop:Bool = true;
 	var fade:Float = 0;
 	var faded:Float = 0;
-	// counts what `play` was called for: what a callback starts is not gone on with as the clip that ended
+	// A callback may replace the clip or seek, even if it resumes immediately.
 	var plays:Int = 0;
 
 	var tintColor:Int = 0xFFFFFF;
@@ -126,7 +137,7 @@ class Figure {
 		now = idle != null ? idle : model.clips[0];
 		loop = now.loops;
 		// those that stand together do not breathe together
-		at = loop ? Math.random() * now.seconds : 0;
+		seek(loop ? Math.random() * now.seconds : 0);
 	}
 
 	inline function get_clip():String
@@ -204,12 +215,22 @@ class Figure {
 		speed = s;
 		loop = round;
 		ended = false;
-		at = o.from != null ? o.from * c.seconds : 0;
+		seek(o.from != null ? Math.max(0, Math.min(1, o.from)) * c.seconds : 0);
+	}
+
+	function seek(time:Float):Void {
+		at = time;
+		nextEvent = 0;
+		while (nextEvent < now.events.length && now.events[nextEvent].at * now.seconds < time)
+			nextEvent++;
 	}
 
 	/** Holds its clip at a part of its length. */
 	public function hold(progress:Float):Void {
-		at = Math.max(0, Math.min(1, progress)) * now.seconds;
+		plays++;
+		final time = Math.max(0, Math.min(1, progress)) * now.seconds;
+		if (time != at)
+			seek(time);
 		paused = true;
 	}
 
@@ -243,9 +264,9 @@ class Figure {
 
 	/** Takes it out of its horde. */
 	public function remove():Void {
-		if (removed)
+		if (gone)
 			return;
-		removed = true;
+		gone = true;
 		horde.gone(this);
 	}
 
@@ -315,62 +336,58 @@ class Figure {
 		if (paused || ended || dt <= 0)
 			return;
 		var left = dt * speed;
-		// a long frame may go round a short clip more than once
-		var turns = 0;
-		while (left > 0 && turns++ < 8) {
-			final c = now, was = plays;
-			final to = at + left;
-			if (to < c.seconds || c.seconds <= 0) {
-				tell(at, to);
-				if (plays == was)
-					at = Math.min(to, c.seconds);
+		if (left <= 0 || !Math.isFinite(left) || now.seconds <= 0)
+			return;
+		final c = now, was = plays;
+		while (left > 0) {
+			// A repeated clip with no pending callbacks can skip whole cycles.
+			if (loop && onEnd == null && (onEvent == null || c.events.length == 0)) {
+				final time = at + left;
+				if (time < c.seconds && c.events.length == 0)
+					at = time;
+				else
+					seek(time % c.seconds);
 				return;
 			}
-			left = to - c.seconds;
-			tell(at, c.seconds + 1);
-			if (plays != was || removed)
+			final to = Math.min(c.seconds, at + left);
+			// Subtract a full cycle only while it is representable in the remaining time.
+			final remaining = left - (to - at);
+			if (remaining == left && at < c.seconds)
 				return;
-			if (loop) {
-				at = 0;
-				final f = onEnd;
-				if (f != null) {
-					onEnd = null;
-					f();
+			left = remaining;
+			// Consume a mark before dispatch so a pause at the mark can resume without repeating it.
+			while (nextEvent < c.events.length) {
+				final event = c.events[nextEvent];
+				final time = event.at * c.seconds;
+				if (time > to)
+					break;
+				nextEvent++;
+				if (onEvent != null) {
+					at = time;
+					onEvent(event.name);
+					if (plays != was || removed || paused)
+						return;
 				}
-				if (plays != was || removed)
-					return;
-				continue;
 			}
-			at = c.seconds;
-			ended = true;
+			at = to;
+			if (at < c.seconds)
+				return;
+			ended = !loop;
 			final f = onEnd;
 			onEnd = null;
-			if (f != null)
+			if (f != null) {
 				f();
-			if (plays != was || removed)
-				return;
+				if (plays != was || removed || paused)
+					return;
+			}
+			if (loop) {
+				seek(0);
+				continue;
+			}
 			final after = next != null ? next : horde.models.holds.indexOf(c.name) >= 0 ? "" : "idle";
 			if (after != "" && (model.clip(after) != null || next != null))
 				play(after);
 			return;
-		}
-		if (left > 0)
-			at = 0;
-	}
-
-	/** Says what happens in the clip from one moment (it included) to another (not). */
-	function tell(from:Float, to:Float):Void {
-		final f = onEvent;
-		if (f == null)
-			return;
-		final was = plays, c = now;
-		for (e in c.events) {
-			final t = e.at * c.seconds;
-			if (t >= from && t < to) {
-				f(e.name);
-				if (plays != was || removed)
-					return;
-			}
 		}
 	}
 }
@@ -393,8 +410,8 @@ class Figure {
 
 	Its figures' clips go on as the scene is drawn, by the scene's time, unless `auto` is false and the
 	game calls `update`. The figures stand in the world: the horde's own place and turn are not used.
-	They take the scene's lights, its shadow, and a `look`'s fog, and throw a shadow of their own. It is
-	for Heaps' forward renderer, as looks are.
+	They take the scene's lights, its shadow, and a `look`'s fog, and throw a shadow of their own. The default materials
+	follow the scene renderer. Supply PbrHordeMaterials(true) to use forward PBR.
 
 	How it works: `HordeModels` has put every frame of every clip into a picture, and the vertex shader
 	(`HordeSkin`) reads the joints' matrices from it. What goes to the card each frame is 112 bytes a
@@ -454,17 +471,23 @@ class Horde extends h3d.scene.Object {
 	public var triangles(default, null):Int = 0;
 	public var calls(default, null):Int = 0;
 
-	final batches:Map<String, Array<Null<HordeBatch>>> = new Map();
+	final batches:Map<HordeModel, Array<Null<HordeBatch>>> = new Map();
 	final every:Array<HordeBatch> = [];
 	final values = new hxd.FloatBuffer(HordeBatch.SLOTS * 4);
 	var busy = false;
 	var laidOut = -1;
-	var noProj:Null<h3d.Matrix> = null;
+	final customMaterials:Null<HordeMaterials>;
+	var activeRenderer:Null<h3d.scene.Renderer>;
+	var factory:HordeMaterials;
+	@:allow(bh.multianim.HordeBatch)
+	var velocity = false;
+	var frame = 0;
 	var wanted:Array<HordeModel> = [];
 
-	public function new(?parent:h3d.scene.Object, models:HordeModels) {
+	public function new(?parent:h3d.scene.Object, models:HordeModels, ?materials:HordeMaterials) {
 		super(parent);
 		this.models = models;
+		customMaterials = materials;
 		name = "horde";
 	}
 
@@ -517,6 +540,10 @@ class Horde extends h3d.scene.Object {
 			throw e;
 		}
 		busy = false;
+		compact();
+	}
+
+	function compact():Void {
 		var k = 0;
 		for (i in 0...figures.length) {
 			final f = figures[i];
@@ -540,10 +567,16 @@ class Horde extends h3d.scene.Object {
 
 	/** The nearest figure a ray goes through, or null. Each is a capsule round how it stands; `which` leaves some out. */
 	public function pick(ray:h3d.col.Ray, ?which:Figure->Bool):Null<Figure> {
+		var node:h3d.scene.Object = this;
+		while (node != null) {
+			if (!node.visible)
+				return null;
+			node = node.parent;
+		}
 		var best:Null<Figure> = null, near = 1e30;
 		final d = ray.getDir(), o = ray.getPos();
 		for (f in figures) {
-			if (!f.visible || !f.pickable || f.removed || f.dissolved >= 1)
+			if (!f.pickable || !f.drawable())
 				continue;
 			final body = f.model.body;
 			final c = Math.cos(f.turn) * f.size, s = Math.sin(f.turn) * f.size;
@@ -599,25 +632,31 @@ class Horde extends h3d.scene.Object {
 	/** Frees what the horde drew with. The models stay. */
 	public function dispose():Void {
 		clear();
+		wanted.resize(0);
+		clearBatches();
+		remove();
+	}
+
+	function clearBatches():Void {
 		for (b in every)
 			b.remove();
 		every.resize(0);
 		batches.clear();
-		remove();
 	}
 
 	function batch(model:HordeModel, level:Int, kind:HordeKind):HordeBatch {
-		var of = batches.get(model.id);
+		var of = batches.get(model);
 		if (of == null) {
 			of = [];
-			batches.set(model.id, of);
+			batches.set(model, of);
 		}
 		final at = level * HordeBatch.KINDS + (kind : Int);
 		while (of.length <= at)
 			of.push(null);
 		var b = of[at];
 		if (b == null) {
-			b = new HordeBatch(models, model, level, kind, this);
+			b = new HordeBatch(models, model, level, kind, this, factory);
+			b.open(this);
 			of[at] = b;
 			every.push(b);
 		}
@@ -628,31 +667,20 @@ class Horde extends h3d.scene.Object {
 		super.sync(ctx);
 		if (auto)
 			update(ctx.elapsedTime);
-		if (ctx.visibleFlag) {
-			noShadow(ctx);
+		// A clip callback can detach or reparent us. MeshBatch.begin requires a live scene.
+		if (getScene() != ctx.scene)
+			return;
+		if (ctx.visibleFlag && visible) {
+			if (activeRenderer != ctx.scene.renderer) {
+				clearBatches();
+				activeRenderer = ctx.scene.renderer;
+				factory = customMaterials != null ? customMaterials : HordeMaterials.forScene(ctx.scene);
+			}
+			factory.begin(ctx, models);
+			velocity = ctx.computeVelocity;
+			frame++;
 			gather(ctx);
 		}
-	}
-
-	/** Heaps does not draw its shadow when nothing in sight throws one: the last one stays where it was, or, when
-	 *  there was none yet, what takes a shadow cannot be drawn at all. Until the shadow is drawn in this
-	 *  frame there is none. */
-	function noShadow(ctx:h3d.scene.RenderContext):Void {
-		final pass = ctx.scene.renderer.getPass(h3d.pass.DefaultShadowMap);
-		if (pass == null)
-			return;
-		final g = ctx.globals;
-		final packed = @:privateAccess pass.format == h3d.mat.Texture.nativeFormat;
-		g.set("shadow.map", {texture: models.white(), channel: packed ? hxsl.Channel.PackedFloat : hxsl.Channel.R});
-		if (noProj == null) {
-			final m = new h3d.Matrix();
-			m.identity();
-			noProj = m;
-		}
-		g.set("shadow.proj", noProj);
-		g.set("shadow.color", pass.color);
-		g.set("shadow.power", 0.);
-		g.set("shadow.bias", 0.);
 	}
 
 	/** Every figure in sight given to what draws it. */
@@ -660,8 +688,21 @@ class Horde extends h3d.scene.Object {
 		final poses = models.poses;
 		if (laidOut != models.laidOut) {
 			laidOut = models.laidOut;
-			for (b in every)
-				b.posesAt(poses);
+			// Each sharing horde drops retired batches when it first sees the new atlas.
+			// The set need not retain references to hordes that have left their scene.
+			var keep = 0;
+			for (b in every) {
+				if (b.model.retired) {
+					batches.remove(b.model);
+					b.remove();
+				} else {
+					b.posesAt(poses);
+					every[keep++] = b;
+				}
+			}
+			every.resize(keep);
+			if (!auto)
+				compact();
 		}
 		final cam = ctx.camera;
 		final target = ctx.engine.getCurrentTarget();
@@ -682,7 +723,7 @@ class Horde extends h3d.scene.Object {
 		}
 		// where the sun's shadow falls, for what is out of sight but whose shadow is not
 		var sun:Null<h3d.Vector> = null;
-		if (shadows) {
+		if (shadows && !factory.allCasters) {
 			final scene = ctx.scene;
 			final light = scene.lightSystem != null ? scene.lightSystem.shadowLight : null;
 			sun = light != null ? @:privateAccess light.getShadowDirection() : null;
@@ -696,7 +737,7 @@ class Horde extends h3d.scene.Object {
 		final v = values;
 		shown = 0;
 		for (one in figures) {
-			if (one.removed || !one.visible || one.dissolved >= 1 || one.opacity <= 0) {
+			if (!one.drawable()) {
 				one.level = -1;
 				continue;
 			}
@@ -706,9 +747,11 @@ class Horde extends h3d.scene.Object {
 			final mz = one.z + tall * 0.5;
 			final seen = inSight(one.x, one.y, mz, r);
 			var shade = shadows;
-			if (!seen && shade) {
+			if (!seen && shade && !factory.allCasters) {
 				final s = sun;
-				if (s == null || s.z > -0.05)
+				if (s == null)
+					shade = true; // Heaps selects the shadow light after the first sync
+				else if (s.z > -0.05)
 					shade = false;
 				else {
 					// from its middle to where its middle's shadow lies
@@ -757,7 +800,20 @@ class Horde extends h3d.scene.Object {
 				color(16, one.tintColor, one.tintAmount);
 				color(20, one.rimColor, one.rimAmount);
 				color(24, one.flashColor, one.flashOver > 0 ? one.flashAmount * one.flashLeft / one.flashOver : one.flashAmount);
+				if (velocity) {
+					if (one.previous == null)
+						one.previous = new hxd.FloatBuffer(9);
+					final prev = one.previous;
+					for (i in 0...9) {
+						final offset = i == 6 || i == 7 ? model.row : 0;
+						v[32 + i] = one.lastDraw == frame - 1 ? prev[i] + offset : v[i];
+						prev[i] = v[i] - offset;
+					}
+					one.lastDraw = frame;
+				}
 				batch(model, level, cut ? BodyCut : Body).put(v, r, tall);
+				if (factory.separateEffects && (edgeAmount != 0 || one.rimAmount != 0 || one.flashAmount != 0 || one.dissolved > 0 || model.emission != null))
+					batch(model, level, cut ? EffectsCut : Effects).put(v, r, tall);
 				final line = one.outline;
 				if (line != null && one.dissolved <= 0) {
 					color(28, line, one.outlineWidth);
@@ -777,11 +833,18 @@ class Horde extends h3d.scene.Object {
 			v[1] = cam.target.y;
 			v[2] = cam.target.z;
 			for (model in wanted) {
+				if (model.retired)
+					continue;
 				v[6] = v[7] = model.row;
-				for (level in 0...model.shapes.length)
+				for (level in 0...model.shapes.length) {
 					for (kind in [Body, BodyCut, Line, LineCut, Shade, ShadeCut])
 						if (shadows || (kind != Shade && kind != ShadeCut))
 							batch(model, level, kind).put(v, 0, 0);
+					if (factory.separateEffects) {
+						batch(model, level, Effects).put(v, 0, 0);
+						batch(model, level, EffectsCut).put(v, 0, 0);
+					}
+				}
 			}
 			wanted = [];
 		}
@@ -821,69 +884,70 @@ private enum abstract HordeKind(Int) to Int {
 	var ShadeCut = 3;
 	var Line = 4;
 	var LineCut = 5;
+	var Effects = 6;
+	var EffectsCut = 7;
 }
 
 /** What draws one level of detail of one model, in one of its ways: the figures, their shadows, their lines. Heaps'
  *  own batch, with what is a figure's own copied to it as it is. */
 private class HordeBatch extends h3d.scene.MeshBatch {
-	public static inline final KINDS = 6;
+	public static inline final KINDS = 8;
 
 	/** How many times four numbers a figure has. */
-	public static inline final SLOTS = 8;
+	public static inline final SLOTS = 11;
 
 	public final shape:HordeShape;
 
-	final models:HordeModels;
-	final model:HordeModel;
+	public final model:HordeModel;
 	final skin:HordeSkin;
 	final glow:Null<HordeGlow>;
+	final normals:Null<HordeNormals>;
 	final line:Null<HordeLine>;
 	final kind:HordeKind;
 	final slots:Array<h3d.Vector4>;
+	var useHeaps = false;
 	var mapped:Array<{data:h3d.scene.MeshBatch.BatchData, from:Array<Int>, to:Array<Int>}> = [];
 
-	public function new(models:HordeModels, model:HordeModel, level:Int, kind:HordeKind, parent:h3d.scene.Object) {
-		super(model.shapes[level], h3d.mat.Material.create(), parent);
-		this.models = models;
+	public function new(models:HordeModels, model:HordeModel, level:Int, kind:HordeKind, parent:Horde, factory:HordeMaterials) {
+		final mat = switch kind {
+			case Body, BodyCut: factory.createBody(model, level);
+			case Shade, ShadeCut: factory.createShadow(model, level);
+			case Line, LineCut: factory.createOutline(model, level);
+			case Effects, EffectsCut: factory.createEffects(model, level);
+		}
+		super(model.shapes[level], mat, parent);
 		this.model = model;
 		this.kind = kind;
 		shape = model.shapes[level];
 		material.name = model.id;
-		material.shadows = false;
 		final pass = material.mainPass;
+		final body = kind == Body || kind == BodyCut;
+		final effects = kind == Effects || kind == EffectsCut;
 		skin = new HordeSkin();
-		skin.cut = kind == BodyCut || kind == ShadeCut || kind == LineCut;
-		skin.picture = model.texture != null ? model.texture : models.white();
-		skin.bumps = model.normalMap != null && level == 0 ? model.normalMap : null;
-		if (model.bothSides)
+		skin.outer = kind == Line || kind == LineCut;
+		skin.cut = kind == BodyCut || kind == ShadeCut || kind == LineCut || kind == EffectsCut;
+		if (model.bothSides && !skin.outer)
 			pass.culling = None;
 		pass.addShader(skin);
-		slots = [skin.place, skin.pose, skin.state, skin.owner, skin.tint, skin.rim, skin.flash, skin.line];
-		var g:Null<HordeGlow> = null, l:Null<HordeLine> = null;
-		switch kind {
-			case Body, BodyCut:
-				skin.painted = true;
-				skin.bothSides = model.bothSides ? 1 : 0;
-				material.receiveShadows = true;
-				g = new HordeGlow();
-				pass.addShader(g);
-			case Shade, ShadeCut:
-				// a material that is nothing but its shadow: the shadow map asks for `castShadows`, which gives the
-				// material a second pass that is not wanted
-				material.castShadows = true;
-				material.removePass(material.getPass("shadow"));
-				pass.setPassName("shadow");
-				pass.enableLights = false;
-			case Line, LineCut:
-				skin.outer = true;
-				pass.enableLights = false;
-				pass.culling = Front;
-				l = new HordeLine();
-				pass.addShader(l);
-				Look3D.FogMark3D.put(pass, true);
+		slots = [skin.place, skin.pose, skin.state, skin.owner, skin.tint, skin.rim, skin.flash, skin.line,
+			skin.lastPlace, skin.lastPose, skin.lastState];
+		if (skin.cut)
+			pass.addShader(new HordeCut());
+		if (body) {
+			final surface = new HordeSurface();
+			surface.painted = model.palette != null;
+			surface.palette = model.palette;
+			surface.picture = model.texture != null && model.texture != model.palette ? model.texture : models.white();
+			pass.addShader(surface);
 		}
-		glow = g;
-		line = l;
+		normals = body || effects ? new HordeNormals() : null;
+		if (normals != null) {
+			normals.bothSides = model.bothSides ? 1 : 0;
+			normals.bumps = level == 0 ? model.normalMap : null;
+			pass.addShader(normals);
+		}
+		glow = pass.getShader(HordeGlow);
+		line = skin.outer ? pass.addShader(new HordeLine()) : null;
 		calcBounds = false;
 		posesAt(models.poses);
 	}
@@ -903,18 +967,34 @@ private class HordeBatch extends h3d.scene.MeshBatch {
 	/** Nothing in it yet. */
 	public function open(horde:Horde):Void {
 		instanceCount = 0;
-		if (skin.bumps != null && skin.painted && skin.normalMap != horde.normalMaps) {
-			skin.normalMap = horde.normalMaps;
+		final motion = (kind == Body || kind == BodyCut) && horde.velocity;
+		if (skin.velocity != motion) {
+			skin.velocity = motion;
+			shadersChanged = true;
+		}
+		if (normals != null && normals.bumps != null && normals.normalMap != horde.normalMaps) {
+			normals.normalMap = horde.normalMaps;
 			shadersChanged = true;
 		}
 		instanced.initBounds();
 	}
 
-	/** One more: its eight times four numbers, how far it reaches from its middle, how tall it is. */
+	/** One more: its instance data, how far it reaches from its middle, how tall it is. */
 	public function put(values:hxd.FloatBuffer, reach:Float, tall:Float):Void {
 		if (instanceCount == 0) {
 			begin();
 			map();
+		}
+		instanced.bounds.addSpherePos(values[0], values[1], values[2] + tall * 0.5, reach);
+		if (useHeaps) {
+			// A custom material can add other per-instance parameters. Let MeshBatch
+			// pack those itself, including per-object globals and non-Vec4 values.
+			for (i in 0...slots.length) {
+				final a = i * 4;
+				slots[i].set(values[a], values[a + 1], values[a + 2], values[a + 3]);
+			}
+			emitInstance();
+			return;
 		}
 		for (one in mapped) {
 			final data = one.data;
@@ -932,9 +1012,6 @@ private class HordeBatch extends h3d.scene.MeshBatch {
 				into[b + 3] = values[a + 3];
 			}
 		}
-		final b = instanced.bounds;
-		final x:Float = values[0], y:Float = values[1], z:Float = values[2] + tall * 0.5;
-		b.addSpherePos(x, y, z, reach);
 		instanceCount++;
 	}
 
@@ -966,21 +1043,25 @@ private class HordeBatch extends h3d.scene.MeshBatch {
 		return n;
 	}
 
+	var lastMapping:Null<h3d.scene.MeshBatch.BatchData>;
+
 	/** Where in what is sent to the card each of the shader's fours goes. */
 	function map():Void {
-		if (mapped.length > 0 && mapped[0].data == dataPasses)
+		if (lastMapping == dataPasses)
 			return;
+		lastMapping = dataPasses;
+		useHeaps = false;
 		mapped = [];
 		var p = dataPasses;
 		while (p != null) {
 			final from = [], to = [];
 			var a = p.params;
 			while (a != null) {
-				if (a.perObjectGlobal != null)
-					throw 'Horde: a shader wants ' + a.perObjectGlobal.path + ', which a figure has not';
-				final slot = slots.indexOf(p.shaders[a.instance].getParamValue(a.index));
-				if (slot < 0)
-					throw 'Horde: a shader wants ' + a.name + ', which a figure has not';
+				final slot = a.perObjectGlobal == null && p.shaders[a.instance] == skin ? slots.indexOf(skin.getParamValue(a.index)) : -1;
+				if (slot < 0) {
+					useHeaps = true;
+					return;
+				}
 				from.push(slot * 4);
 				to.push(a.pos);
 				a = a.next;

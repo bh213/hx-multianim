@@ -245,8 +245,25 @@ jobs:
     - name: Create build directory
       run: mkdir -p build
 
+    # Exercise the optional GLB reader in one matrix entry. Standard still tests Heaps alone.
+    - name: Checkout heaps-gltf for Horde
+      if: matrix.mode == 'dev'
+      uses: actions/checkout@v4
+      with:
+        repository: rokodel-ai/heaps-gltf
+        ref: 43ad721b1a1527efa1e8eb414a325bf50455b19b
+        path: build/heaps-gltf
+        persist-credentials: false
+
     - name: Compile tests
-      run: haxe test-hx-multianim-ci.hxml ${{ matrix.extra-args }}
+      run: |
+        gltf=()
+        if [[ "${{ matrix.mode }}" == dev ]]; then
+          python3 test/horde/peg.py build
+          gltf=(-cp build/heaps-gltf/src -D heaps_gltf -D horde_glb_tests -resource build/paint-uv.glb@paintUV
+                -resource build/too-many-joints.glb@tooManyJoints)
+        fi
+        haxe test-hx-multianim-ci.hxml ${{ matrix.extra-args }} "${gltf[@]}"
 
     - name: Run tests
       env:

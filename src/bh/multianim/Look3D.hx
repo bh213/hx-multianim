@@ -265,6 +265,7 @@ private typedef ShadowWas3D = {size:Int, color:h3d.Vector, power:Float, bias:Flo
 
 private typedef LookHeld3D = {
 	scene:h3d.scene.Scene,
+	pbr:Null<PbrLook3D>,
 	sun:Null<h3d.scene.fwd.DirLight>,
 	fog:Null<Fog3D>,
 	sky:Null<Sky3D>,
@@ -333,8 +334,8 @@ private class LookMark3D extends h3d.scene.Object {
 	another at the horizon (the fog's, when it says none), with the sun in it; `ambient` with `ground`
 	lights what faces up and what faces down differently; `soft` blurs the shadow's edge. A scene with
 	no line of a kind that holds keeps what it had: when a line stops holding, and when the look is
-	taken off, what the scene had before the look set it is put back. It is for
-	Heaps' forward renderer. Its fog is on what the lights are on and on what a `.manim` file draws with no
+	taken off, what the scene had before the look set it is put back. A PBR scene uses depth fog after lighting.
+	In classic forward rendering fog is on what the lights are on and on what a `.manim` file draws with no
 	light (particles, beams, trails, an `unlit` material), each but for its `fog: no`; what a game draws
 	with no light itself (a sky, a sea, `h3d.scene.Graphics`) stays as it is until `FogMark3D` marks it.
 **/
@@ -368,6 +369,13 @@ class Look3D extends Block3D {
 	/** The shadow: `off` for `shadows: none`. Null when the block has no `shadows` line. */
 	public var shadows(default, null):Null<{off:Bool, size:Int, color:Int, power:Float, bias:Float, soft:Null<Float>}> = null;
 
+	/** Optional HDR panorama for PBR indirect light. Takes precedence over ambient. */
+	public var environment(default, null):Null<{file:String, power:Float}>;
+
+	/** Heaps tone mapping exposure and intensity of the bloom added before tone mapping. */
+	public var exposure(default, null):Null<Float>;
+	public var bloom(default, null):Null<Float>;
+
 	final scenes:Array<LookHeld3D> = [];
 
 	function new(builder:MultiAnimBuilder, name:String, node:Node, def:Block3DDef, ?parameters:Map<String, Dynamic>) {
@@ -392,9 +400,14 @@ class Look3D extends Block3D {
 		}
 		// refused before anything of the look is in the scene or the scene among the look's: one taken
 		// and then refused would be lit again at every `setParameter`, and refuse that for every scene
-		forwardLights(scene);
+		final pbr = Std.downcast(scene.renderer, h3d.scene.pbr.Renderer);
+		if (pbr == null)
+			forwardLights(scene);
+		else if (!Std.isOfType(scene.lightSystem, h3d.scene.pbr.LightSystem))
+			throw builder.builderErrorAt(node, 'look #' + blockName + ': the PBR renderer needs PBR lights');
 		final held:LookHeld3D = {
 			scene: scene,
+			pbr: pbr == null ? null : new PbrLook3D(pbr),
 			sun: null,
 			fog: null,
 			sky: null,
@@ -410,7 +423,12 @@ class Look3D extends Block3D {
 		scenes.push(held);
 		scene.addChild(held.mark);
 		listed();
-		put(held);
+		try {
+			put(held);
+		} catch (e:Dynamic) {
+			removeFrom(scene);
+			throw e;
+		}
 	}
 
 	/** Takes this look off a scene: its sun, sky and fog go, and the scene's other light, its shadow and
@@ -419,6 +437,8 @@ class Look3D extends Block3D {
 		for (held in scenes.copy()) {
 			if (held.scene != scene)
 				continue;
+			if (held.pbr != null)
+				held.pbr.remove();
 			final sun = held.sun;
 			if (sun != null)
 				sun.remove();
@@ -484,7 +504,15 @@ class Look3D extends Block3D {
 		held.backgroundOf = null;
 	}
 
-	/** The sun this look made in a scene, or null. */
+	/** The directional light owned by this look in a PBR scene. */
+	public function pbrSunOf(scene:h3d.scene.Scene):Null<h3d.scene.pbr.DirLight> {
+		for (held in scenes)
+			if (held.scene == scene && held.pbr != null)
+				return held.pbr.sun;
+		return null;
+	}
+
+	/** The directional light owned by this look in a classic forward scene. */
 	public function sunOf(scene:h3d.scene.Scene):Null<h3d.scene.fwd.DirLight> {
 		for (held in scenes)
 			if (held.scene == scene)
@@ -567,6 +595,25 @@ class Look3D extends Block3D {
 			shadows = {off: false, size: size, color: color(shade, 0x000000), power: num(shade, "power", 30), bias: num(shade, "bias", 0.01), soft: soft};
 		}
 
+		final env = said.get("environment");
+		if (env != null) {
+			final file = env.get("file");
+			final path = file != null ? builder.resolveAsString(file[0]) : "";
+			if (StringTools.trim(path) == "")
+				throw fail(at("environment"), "environment needs a panorama file");
+			final power = num(env, "power", 1.);
+			if (power < 0)
+				throw fail(at("environment"), "environment power must be at least zero");
+			environment = {file: path, power: power};
+		} else {
+			environment = null;
+		}
+		final exp = said.get("exposure"), glow = said.get("bloom");
+		exposure = exp == null ? null : num(exp, "value", 0);
+		bloom = glow == null ? null : num(glow, "amount", 0);
+		if (bloom != null && bloom < 0)
+			throw fail(at("bloom"), "bloom must be at least zero");
+
 		final amb = said.get("ambient");
 		ambient = amb != null ? color(amb, 0x808080) : null;
 		final under = amb != null ? amb.get("ground") : null;
@@ -626,6 +673,63 @@ class Look3D extends Block3D {
 		// a scene that was emptied (`removeChildren`, a level cleared) has what the look keeps in it again
 		if (held.mark.parent != scene)
 			scene.addChild(held.mark);
+		if (held.pbr != null)
+			held.pbr.apply(this, scene, builder.resourceLoader, held.lightOnly, held.engine != null);
+		else
+			putForward(held);
+
+		final dir = sunDirection;
+		final dome = held.lightOnly ? null : sky;
+		var ball = held.sky;
+		if (dome != null) {
+			if (ball == null) {
+				ball = new Sky3D(scene);
+				if (held.pbr != null) {
+					// Use hardware depth without overwriting the scene depth sampled by fog.
+					final pass = ball.material.mainPass;
+					pass.setPassName("forwardAlpha");
+					pass.layer = -100;
+					final gamma = new h3d.shader.pbr.GammaCorrect();
+					gamma.setPriority(-2);
+					pass.addShader(gamma);
+				}
+				held.sky = ball;
+			} else if (ball.parent != scene) {
+				scene.addChild(ball);
+			}
+			ball.shader.top.load(Block3D.vector(dome.top));
+			ball.shader.horizon.load(Block3D.vector(dome.horizon));
+			ball.shader.below.load(Block3D.vector(dome.below));
+			if (dir != null) {
+				final to = dir.clone();
+				to.normalize();
+				ball.shader.sunWay.set(-to.x, -to.y, -to.z);
+				ball.shader.sunColor.load(Block3D.vector(sunColor, dome.glow));
+			} else {
+				ball.shader.sunWay.set(0, 0, 1);
+				ball.shader.sunColor.set(0, 0, 0);
+			}
+		} else if (ball != null) {
+			ball.remove();
+			held.sky = null;
+		}
+
+		final engine = held.engine;
+		final back = background;
+		if (engine != null && back != null) {
+			if (held.backgroundOf != engine) {
+				backgroundBack(held);
+				held.backgroundWas = engine.backgroundColor;
+				held.backgroundOf = engine;
+			}
+			engine.backgroundColor = 0xFF000000 | back;
+		} else {
+			backgroundBack(held);
+		}
+	}
+
+	function putForward(held:LookHeld3D):Void {
+		final scene = held.scene;
 		final dir = sunDirection;
 		var sun = held.sun;
 		if (dir != null) {
@@ -682,32 +786,6 @@ class Look3D extends Block3D {
 			}
 		}
 
-		final dome = held.lightOnly ? null : sky;
-		var ball = held.sky;
-		if (dome != null) {
-			if (ball == null) {
-				ball = new Sky3D(scene);
-				held.sky = ball;
-			} else if (ball.parent != scene) {
-				scene.addChild(ball);
-			}
-			ball.shader.top.load(Block3D.vector(dome.top));
-			ball.shader.horizon.load(Block3D.vector(dome.horizon));
-			ball.shader.below.load(Block3D.vector(dome.below));
-			if (dir != null) {
-				final to = dir.clone();
-				to.normalize();
-				ball.shader.sunWay.set(-to.x, -to.y, -to.z);
-				ball.shader.sunColor.load(Block3D.vector(sunColor, dome.glow));
-			} else {
-				ball.shader.sunWay.set(0, 0, 1);
-				ball.shader.sunColor.set(0, 0, 0);
-			}
-		} else if (ball != null) {
-			ball.remove();
-			held.sky = null;
-		}
-
 		final mist = held.lightOnly ? null : fog;
 		if (mist != null) {
 			var shader = held.fog;
@@ -747,19 +825,6 @@ class Look3D extends Block3D {
 			}
 		} else {
 			shadowsBack(held);
-		}
-
-		final engine = held.engine;
-		final back = background;
-		if (engine != null && back != null) {
-			if (held.backgroundOf != engine) {
-				backgroundBack(held);
-				held.backgroundWas = engine.backgroundColor;
-				held.backgroundOf = engine;
-			}
-			engine.backgroundColor = 0xFF000000 | back;
-		} else {
-			backgroundBack(held);
 		}
 	}
 }
