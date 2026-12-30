@@ -327,15 +327,15 @@
 </head>
 <body>
     <h1>Visual Test Report</h1>
-    <div class="timestamp">Generated: 2026-12-22 12:11:38</div>
+    <div class="timestamp">Generated: 2026-12-30 11:42:53</div>
     <div class="summary">
         <strong>Summary:</strong> 137 tests,         <span style="color: #4CAF50;">137 passed</span>,         <span style="color: #f44336;">0 failed</span>
-        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 5.2s, visual 34.1s)</span>
+        <span style="color: #999; font-size: 13px; margin-left: 10px;">(unit 6.1s, visual 49.6s)</span>
     </div>
     <div class="unit-tests-section">
         <h2>Unit Tests</h2>
         <div class="unit-tests-summary all-passed">
-            <strong>29121 assertions:</strong>             <span style="color: #4CAF50;">29121 passed</span>
+            <strong>29400 assertions:</strong>             <span style="color: #4CAF50;">29400 passed</span>
             <button class="expand-btn" id="unitToggleBtn" onclick="toggleUnitDetails()">Show Details</button>
         </div>
         <div class="unit-details" id="unitDetails">
@@ -2412,6 +2412,7 @@
                 <div class="unit-method pass">testEveryWayOfPuttingAPixelOverThePicture: OK <span class="dots">..........</span></div>
                 <div class="unit-method pass">testFogNoIsSeenThroughIt: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testManyKeepEveryShaderOfAMaterial: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testShadowsAreSwitchedOffWhileTheSceneIsDrawn: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testTheFogFollowsTheLook: OK <span class="dots">.......</span></div>
                 <div class="unit-method pass">testTheFogIsOverAShadow: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testTheSettingIsRefusedWhereItIsNone: OK <span class="dots">..</span></div>
@@ -2422,7 +2423,7 @@
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">FontCapMetricsTest</div>
-                <div class="unit-method pass">testALetterWiderThanMaxWidthStaysOnItsLine: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testALetterWiderThanMaxWidthStaysOnItsLine: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testBuilder: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testCodegen: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testFontManagerValues: OK <span class="dots">........</span></div>
@@ -2431,6 +2432,8 @@
                 <div class="unit-method pass">testInkAlignCountsKerningAtALinesEnds: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testInkAlignPadding: OK <span class="dots">......</span></div>
                 <div class="unit-method pass">testInkFixture: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testLetterSpacingKeepsACentredLineInTheMiddle: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testLinesAreBrokenAndMeasured: OK <span class="dots">................</span></div>
                 <div class="unit-method pass">testMeasuredMetrics: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testMetricsOfFnt: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testRegisteredOffsetXLeavesCentredAndRightAlignedInkInPlace: OK <span class="dots">...</span></div>
@@ -2481,6 +2484,48 @@
                 <div class="unit-method pass">testDirectionToAngleReflectsLayoutOrientation: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testTheEdgeTowardADirectionFacesThatNeighbourOnBothLayouts: OK <span class="dots">....................................................</span></div>
                 <div class="unit-method pass">testToOffsetCoordinatesRoundTripsThroughOddQConversion: OK <span class="dots">............</span></div>
+            </div>
+            <div class="unit-class">
+                <div class="unit-class-name">HordeTest</div>
+                <div class="unit-method pass">testAClipItHasNotIsAnothers: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAClipPlaysOnceTellsItsEventAndGoesBack: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testAClipThatIsPlayedEveryFrameGoesOn: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testALongFrameSkipsNothing: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testAModelIsReadWithItsLevelsAndClips: OK <span class="dots">...........</span></div>
+                <div class="unit-method pass">testAModelWithNoJoints: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAPictureWithNoPerspective: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testAPointOfTheFigure: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testAPoseIsDrawnAsItIsReckoned: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testAShadowFallsAndGoes: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testAllItMayLookLikeIsMadeReady: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testColourWithoutShadowsAndFirstNormalMap: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testColoursOnThePointsAreAPicture: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testDeathStaysAndThenSaysWhatIsNext: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testDeferredPbr: OK <span class="dots">........</span></div>
+                <div class="unit-method pass">testDissolve: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testEachHasItsPlaceTurnAndColours: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testEventsSeeTheirPoseAndCanStopTheClock: OK <span class="dots">.........</span></div>
+                <div class="unit-method pass">testExtraInstanceParameter: OK <span class="dots">.</span></div>
+                <div class="unit-method pass">testFacingAndSizeAreTheModels: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testFiguresOfAModelAreOneCall: OK <span class="dots">......</span></div>
+                <div class="unit-method pass">testFirstFrameIncludesOffscreenCasters: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testForwardPbr: OK <span class="dots">.......</span></div>
+                <div class="unit-method pass">testLevelsOfDetailBySizeOnTheScreen: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testLodValidationAndTextureOwnership: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testManyLoopsKeepTheirEventsAndPhase: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testModelsAddedAndTakenAwayWhileAHordeIsDrawn: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testMoreThanACallHolds: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testNoPixelReadsWhatWasNotWritten: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testPbrLook: OK <span class="dots">................................................</span></div>
+                <div class="unit-method pass">testPickAtAPointOfTheScreen: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testRemovedDuringSyncCanBeDrawnAgain: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testReusingAnIdRetiresEverySharedBatch: OK <span class="dots">..........</span></div>
+                <div class="unit-method pass">testSpeedAndSeconds: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testTheNearestUnderARayIsFound: OK <span class="dots">............</span></div>
+                <div class="unit-method pass">testTheOrderOfTrianglesKeepsThemAndCostsLess: OK <span class="dots">...</span></div>
+                <div class="unit-method pass">testThePosesAreTheClips: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testWhatAClipTellsMayChangeTheHorde: OK <span class="dots">.....</span></div>
+                <div class="unit-method pass">testWhatIsNoModelIsSaid: OK <span class="dots">.....</span></div>
             </div>
             <div class="unit-class">
                 <div class="unit-class-name">IncrementalReviewTest</div>
@@ -2636,6 +2681,7 @@
                 <div class="unit-method pass">testAFinalInASwitchArmStaysInTheArm: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testAFinalIsListedByItsValue: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testAJukeboxsKeysNeedTheirTracks: OK <span class="dots">..</span></div>
+                <div class="unit-method pass">testALooksPanoramaIsAFileItNeeds: OK <span class="dots">.</span></div>
                 <div class="unit-method pass">testAMapOfSeveralTilesetsTakesACellFromTheTilesetThatDeclaresIt: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testARampsPiecesAndItsTopAreTheAtlasCells: OK <span class="dots">..</span></div>
                 <div class="unit-method pass">testASheetNamedByAParameterIsListedByItsDefaultAndSaysSo: OK <span class="dots">.....</span></div>
@@ -3913,7 +3959,7 @@
                 <div class="unit-method pass">testParticlesTrailsAndBeamsOnAThing: OK <span class="dots">...................</span></div>
                 <div class="unit-method pass">testPiecesAreBornMoveAndEnd: OK <span class="dots">.................</span></div>
                 <div class="unit-method pass">testPiecesHeldBackHaveNotEndedBeforeTheyBegin: OK <span class="dots">.....</span></div>
-                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">.............................................</span></div>
+                <div class="unit-method pass">testPiecesThatLoopFallAndMoveWithTheirThing: OK <span class="dots">...........................................</span></div>
                 <div class="unit-method pass">testPiecesTurnAndGrowWithWhatTheyAreOn: OK <span class="dots">.....</span></div>
                 <div class="unit-method pass">testPinsAreDrawnNearestOnTop: OK <span class="dots">...........</span></div>
                 <div class="unit-method pass">testPinsOfWhatIsAttachedAndOfASceneInAView: OK <span class="dots">....................</span></div>
@@ -3924,7 +3970,7 @@
                 <div class="unit-method pass">testWhatA3DBlockMakesOfAValue: OK <span class="dots">............................</span></div>
                 <div class="unit-method pass">testWhatA3DLineIsGivenTwiceIsRefused: OK <span class="dots">.........</span></div>
                 <div class="unit-method pass">testWhatACameraRefuses: OK <span class="dots">.......</span></div>
-                <div class="unit-method pass">testWhatALookRefuses: OK <span class="dots">...............</span></div>
+                <div class="unit-method pass">testWhatALookRefuses: OK <span class="dots">..................</span></div>
                 <div class="unit-method pass">testWhatAMaterialRefuses: OK <span class="dots">........</span></div>
                 <div class="unit-method pass">testWhatASceneRefuses: OK <span class="dots">..........</span></div>
                 <div class="unit-method pass">testWhatAThingOfAnImportRefuses: OK <span class="dots">.............</span></div>
@@ -3957,6 +4003,7 @@
                 <div class="unit-method pass">testReopenedDialogAfterInstantCloseDoesNotReplayItsResult: OK <span class="dots">...</span></div>
                 <div class="unit-method pass">testReopenedDialogAfterSwitchScreenDoesNotReplayItsResult: OK <span class="dots">....</span></div>
                 <div class="unit-method pass">testSameDialogModeRefreshKeepsOverlayAndFiresNoPhantomResult: OK <span class="dots">....</span></div>
+                <div class="unit-method pass">testScreenFromADialogOverADialogLeavesNothingBehind: OK <span class="dots">................</span></div>
                 <div class="unit-method pass">testSingleToSingle_UILeavingFiresWhileAttached: OK <span class="dots">..</span></div>
             </div>
             <div class="unit-class">
