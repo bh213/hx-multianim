@@ -1,0 +1,10 @@
+sheet: mock
+animation walk {
+    fps: 10
+    loop: yes
+    playlist {
+        file: "a.png"
+        filter tint: #FF0000
+        file: "b.png"
+    }
+}

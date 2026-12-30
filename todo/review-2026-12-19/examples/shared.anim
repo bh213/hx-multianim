@@ -1,0 +1,10 @@
+sheet: mock
+animation test {
+    fps: 10
+    playlist {
+        filter brightness: 0.5
+        event impact { damage:int => 5 }
+        event muzzle 1,2
+        file: "a.png"
+    }
+}

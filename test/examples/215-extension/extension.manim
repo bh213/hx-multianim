@@ -1,0 +1,142 @@
+version: 1.0
+
+// An integration point by itself: its inputs bound to parameters, its settled outputs read
+#extHero programmable(anim:[idle, walk, attack]=idle, fast:bool=false, hat:[none, hat, cape]=none, label:string="x") {
+	#hero ext stub("chars/hero.stub", animation: $anim, speed: ?($fast) 2.0 : 1.0, skins: ["base", $hat], mode: ?($anim == attack) angry : calm, count: 3, color: #FF0000, attachments: [hand => "sword"]): 10, 40
+	#dur text(dd, $hero.out("duration"), #FFFFFF): 0, 0
+	#spark bitmap(generated(color(2, 2, #FFFF00))): $hero.point("hand")
+	#lbl text(dd, $label, #FFFFFF): 0, 10
+}
+
+// Its box in a flow, from `size:`
+#extFlow programmable() {
+	flow(layout: horizontal) {
+		bitmap(generated(color(5, 5, #00FF00)));
+		#hero ext stub("chars/a.stub", size: 40, 12);
+		#after bitmap(generated(color(5, 5, #0000FF)));
+	}
+}
+
+// One an iteration
+#extRepeat programmable(n:uint=3) {
+	repeatable($i, step(3, dx: 30)) {
+		#hero[$i] ext stub("chars/a.stub", count: $i): 0, 0
+	}
+}
+
+// One an arm
+#extArms programmable(big:bool=false) {
+	@(big=>true) #hero ext stub("chars/a.stub", animation: attack): 0, 0
+	@else #hero ext stub("chars/a.stub", animation: walk): 0, 0
+	#spark bitmap(generated(color(2, 2, #FFFF00))): $hero.point("hand")
+}
+
+// A point the description lists as live: refused in an expression
+#extLivePoint programmable() {
+	#hero ext stub("chars/a.stub"): 0, 0
+	#spark bitmap(generated(color(2, 2, #FFFFFF))): $hero.point("tip")
+}
+
+// Tinted and scaled as any element
+#extLook programmable(s:float=1) {
+	#hero ext stub("chars/a.stub") {
+		tint: #FF0000
+		scale: $s
+		pos: 5, 5
+	}
+}
+
+// An arm that is a container: the ext inside it, read from outside
+#extNested programmable(big:bool=false) {
+	@(big=>true) layers() {
+		#hero ext stub("chars/a.stub", animation: attack): 0, 0
+	}
+	@else layers() {
+		#hero ext stub("chars/a.stub", animation: walk): 0, 0
+	}
+	#spark bitmap(generated(color(2, 2, #FFFF00))): $hero.point("hand")
+}
+
+// In a @switch arm: an input set in place, its outputs read from outside the switch
+#extSwitch programmable(mode:[a, b]=a, anim:[idle, walk, attack]=idle, k:uint=1, label:string="x") {
+	@switch(mode) {
+		a {
+			#hero ext stub("chars/a.stub", animation: $anim): 0, 0
+			#lbl text(dd, $label, #FFFFFF): 0, 30
+		}
+		b {
+			#hero ext stub("chars/a.stub", animation: attack): 0, 0
+		}
+	}
+	#dur text(dd, $hero.out("duration"), #FFFFFF): 0, 0
+	#scaled text(dd, '${$hero.out("duration") * $k}', #FFFFFF): 0, 10
+	#box text(dd, $hero.out("size"), #FFFFFF): 0, 20
+	#whole text(dd, $hero.out("duration") * $k, #FFFFFF): 0, 40
+}
+
+// An arm hidden when built, its input bound to a parameter
+#extArmInput programmable(big:bool=false, anim:[idle, walk, attack]=idle) {
+	@(big=>true) #hero ext stub("chars/a.stub", animation: $anim): 0, 0
+	@else #hero ext stub("chars/a.stub", animation: walk): 0, 0
+	#dur text(dd, $hero.out("duration"), #FFFFFF): 0, 0
+}
+
+// A name with one site generated and others built at run time (a @switch arm's)
+#extMixed programmable(big:bool=false, mode:[a, b]=a) {
+	@(big=>true) #hero ext stub("chars/a.stub", animation: attack): 0, 0
+	@else {
+		@switch(mode) {
+			a {
+				#hero ext stub("chars/a.stub", animation: walk): 0, 0
+			}
+			b {
+				#hero ext stub("chars/a.stub", animation: idle): 0, 0
+			}
+		}
+	}
+	#dur text(dd, $hero.out("duration"), #FFFFFF): 0, 0
+}
+
+// One a cell of a grid of iterations, counted when written and from a parameter
+#extGrid programmable() {
+	repeatable2d($x, $y, step(2, dx: 30), step(2, dy: 30)) {
+		#hero[$x, $y] ext stub("chars/a.stub", count: $x * 10 + $y): 0, 0
+	}
+}
+#extGridN programmable(n:uint=2) {
+	repeatable2d($x, $y, step($n, dx: 30), step(2, dy: 30)) {
+		#hero[$x, $y] ext stub("chars/a.stub", count: $x * 10 + $y): 0, 0
+	}
+}
+
+// An output that is no number: text where text is wanted, an error where a number is
+#extNames programmable() {
+	#hero ext stub("chars/a.stub"): 0, 0
+	#names text(dd, '${$hero.out("animationNames")}', #FFFFFF): 0, 0
+	#joined text(dd, '${$hero.out("animationNames") + 2}', #FFFFFF): 0, 10
+}
+#extNamesAsNumber programmable(k:uint=2) {
+	#hero ext stub("chars/a.stub"): 0, 0
+	#bad bitmap(generated(color(2, 2, #FFFFFF))) {
+		alpha: $hero.out("animationNames") * $k
+	}
+}
+
+// A point of an ext a parameter moves
+#extMoved programmable(px:int=10) {
+	#hero ext stub("chars/a.stub"): $px, 40
+	#spark bitmap(generated(color(2, 2, #FFFF00))): $hero.point("hand")
+}
+
+// A colour by its name
+#extNamedColor programmable(warm:bool=false) {
+	#hero ext stub("chars/a.stub", color: ?($warm) red : blue): 0, 0
+	#plain ext stub("chars/a.stub", color: black): 0, 0
+}
+
+// One an iteration of a repeat whose count is a parameter
+#extRepeatN programmable(n:uint=2) {
+	repeatable($i, step($n, dx: 30)) {
+		#hero[$i] ext stub("chars/a.stub", count: $i): 0, 0
+	}
+}

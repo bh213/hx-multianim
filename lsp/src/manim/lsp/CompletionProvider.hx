@@ -20,14 +20,22 @@ class CompletionProvider {
 			case ParticlesBody: particleCompletions();
 			case CurvesBody: curvesBodyCompletions();
 			case CurveBody: curveCompletions();
-			case PathsBody: pathCompletions();
+			case PathsBody: pathsBodyCompletions();
+			case PathBody: pathCompletions();
 			case AnimatedPathBody: animatedPathCompletions();
 			case SettingsBody: settingsCompletions();
 			case TransitionBody: transitionCompletions();
+			case TilesetTransitionBody: tilesetTransitionCompletions();
 			case FilterPosition: filterCompletions();
 			case ProgrammableParams: paramTypeCompletions();
 			case DataBody: dataCompletions();
 			case InteractiveParams: [];
+			case Programmable3DBody: lineCompletions(ManimKeywordInfo.programmable3DLines);
+			case Particles3DBody: lineCompletions(ManimKeywordInfo.particles3DLines);
+			case Look3DBody: lineCompletions(ManimKeywordInfo.look3DLines);
+			case Camera3DBody: lineCompletions(ManimKeywordInfo.camera3DSettings);
+			case Scene3DBody: lineCompletions(ManimKeywordInfo.scene3DLines);
+			case Nested3DBody: [];
 			case AfterDollar(prefix): referenceCompletions(ctx.paramNames, prefix);
 			case AfterAt: conditionalCompletions();
 			case AfterConditionalOpen: paramNameCompletions(ctx.paramNames);
@@ -40,13 +48,22 @@ class CompletionProvider {
 		final items:Array<LspCompletionItem> = [];
 		items.push(snippet("import", "import \"$1\" as \"$2\"", "Import external .manim file"));
 		items.push(kw("version:", "File version header"));
+		items.push(kw(ManimKeywordInfo.exportKeyword, ManimKeywordInfo.exportDescription));
 
 		for (ctor in ManimKeywordInfo.allElementCtors) {
 			if (ManimKeywordInfo.isTopLevel(ctor)) {
 				addElementItem(items, ctor);
 			}
 		}
+		// the three words a BLOCK3D is written as
+		for (block in ManimKeywordInfo.block3DKinds)
+			items.push(snippet(block.name, block.snippet, block.description));
 		return items;
+	}
+
+	/** The lines of a 3D block's body, each by its word. */
+	static function lineCompletions(lines:Array<{name:String, description:String}>):Array<LspCompletionItem> {
+		return [for (line in lines) kw(line.name, line.description)];
 	}
 
 	static function elementCompletions():Array<LspCompletionItem> {
@@ -59,8 +76,8 @@ class CompletionProvider {
 		// Properties
 		items.push(snippet("settings", "settings {\n\t$0\n}", "Component settings block"));
 		items.push(snippet("transition", "transition {\n\t$0\n}", "Animated parameter transitions"));
-		for (prop in ["filter:", "blendMode:", "scale:", "alpha:", "rotation:", "tint:", "layer:"])
-			items.push(kw(prop, 'Set ${prop.substr(0, prop.length - 1)}'));
+		for (prop in ["filter:", "blendMode:", "scale:", "alpha:", "rotation:", "tint:", "layer:", "smooth:", "flipX:", "flipY:"])
+			items.push(kw(prop, 'Set ' + prop.substr(0, prop.length - 1)));
 		return items;
 	}
 
@@ -111,6 +128,13 @@ class CompletionProvider {
 		return items;
 	}
 
+	/** Directly inside `paths { }`: the `#name path { }` declarations go there, their commands inside them. */
+	static function pathsBodyCompletions():Array<LspCompletionItem> {
+		return [snippet("path", "#" + "$" + "{1:name} path {
+	$0
+}", "Define a named path")];
+	}
+
 	static function pathCompletions():Array<LspCompletionItem> {
 		return [for (cmd in ManimKeywordInfo.allPathCommands) kw(ManimKeywordInfo.pathName(cmd), ManimKeywordInfo.pathDescription(cmd))];
 	}
@@ -137,6 +161,7 @@ class CompletionProvider {
 			kw("float", "Float field type"),
 			kw("string", "String field type"),
 			kw("bool", "Boolean field type"),
+			kw("color", "Colour field type (#RRGGBB, 0xAARRGGBB, a colour's name), an Int"),
 		];
 	}
 
@@ -163,8 +188,21 @@ class CompletionProvider {
 		return items;
 	}
 
+	/** A tileset's `transition a, b { … }`: its autotile (one a frame) and the terrains that count as `b`. */
+	static function tilesetTransitionCompletions():Array<LspCompletionItem> {
+		return [
+			snippet("autotile", "autotile: ${1:name}", "The autotile drawn over b's own where b meets a (one a frame when b is animated)"),
+			snippet("ignore", "ignore: ${1:terrain}",
+				"Terrains below b that count as b: a cell of b that also touches them still meets a, and no edge faces them"),
+		];
+	}
+
 	static function filterCompletions():Array<LspCompletionItem> {
-		return [for (f in ManimKeywordInfo.completableFilters) kw(ManimKeywordInfo.filterName(f), ManimKeywordInfo.filterDescription(f))];
+		final items = [for (f in ManimKeywordInfo.completableFilters) kw(ManimKeywordInfo.filterName(f), ManimKeywordInfo.filterDescription(f))];
+		// The engine's shaders are filters too (filter: crt(curve: 0.2))
+		for (info in bh.multianim.ShaderCatalog.shaders)
+			items.push(kw(info.name, ManimKeywordInfo.shaderDescription(info)));
+		return items;
 	}
 
 	static function paramTypeCompletions():Array<LspCompletionItem> {
@@ -174,7 +212,7 @@ class CompletionProvider {
 	static function referenceCompletions(paramNames:Array<String>, prefix:String):Array<LspCompletionItem> {
 		final items:Array<LspCompletionItem> = [];
 		for (name in paramNames)
-			items.push({label: '$$name', kind: CompletionKind.Variable, detail: "Parameter reference"});
+			items.push({label: "$" + name, kind: CompletionKind.Variable, detail: "Parameter reference"});
 		items.push({label: "$grid", kind: CompletionKind.Module, detail: "Grid coordinate system"});
 		items.push({label: "$hex", kind: CompletionKind.Module, detail: "Hex coordinate system"});
 		items.push({label: "$ctx", kind: CompletionKind.Module, detail: "Context (width, height, random, font)"});

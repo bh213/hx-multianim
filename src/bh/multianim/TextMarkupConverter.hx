@@ -9,7 +9,8 @@ package bh.multianim;
  *   [img:name]                   → <img src="name"/>               (self-closing)
  *   [align:left|center|right]...[/] → <p align="...">...</p>
  *   [link:id]...[/]              → <a href="id">...</a>
- *   [/]                          → closes most recently opened tag (stack-based)
+ *   [/]                          → closes most recently opened tag (stack-based); given the declared
+ *                                  style names, a [name] that is none of them is text, not a tag
  *   [[                           → literal [ (escape sequence)
  *
  * Colors and fonts are set via named styles (styles: {name: color(...) font(...)}).
@@ -17,12 +18,52 @@ package bh.multianim;
  *
  * Works at both macro time and runtime (no runtime-only APIs).
  */
+private enum MarkupPieceKind {
+	MPText;
+	MPRaw;
+	MPOpen;
+	MPClose;
+}
+
+/** One piece of a marked-up text while `convert` matches opening tags to their `[/]`. */
+private typedef MarkupPiece = {
+	final kind:MarkupPieceKind;
+	final text:String;
+	var tag:Null<String>;
+	var matched:Bool;
+	/** An opening tag as written, `[name]`: written back when nothing closes it. */
+	final ?source:String;
+	/** `[align:]`/`[link:]`: closed at the end when nothing closes it. */
+	final ?autoClose:Bool;
+}
+
 class TextMarkupConverter {
+	/** The style names a richText declares (`styles: {gold: …, dmg: …}`), as `convert` takes them:
+	 *  joined with commas ("gold,dmg"). Null when it declares none. */
+	public static function styleNamesOf(styles:Null<Array<MultiAnimParser.TextStyleDef>>):Null<String> {
+		return styles == null ? null : [for (s in styles) s.name].join(",");
+	}
+
+	/** Whether `name` is one of the comma-joined `names`, without allocating. */
+	static function listsName(names:String, name:String):Bool {
+		var at = names.indexOf(name);
+		while (at >= 0) {
+			final end = at + name.length;
+			if ((at == 0 || names.charCodeAt(at - 1) == ",".code) && (end == names.length || names.charCodeAt(end) == ",".code))
+				return true;
+			at = names.indexOf(name, at + 1);
+		}
+		return false;
+	}
+
 	/**
 	 * Convert [tag]...[/] markup to HTML.
 	 * If no markup found, returns input unchanged.
+	 * `styleNames`, the declared styles joined with commas (`styleNamesOf`): a `[name]` that is none
+	 * of them is text ("[gold]Press [A] to jump[/]": `[A]` stays, `[/]` closes `[gold]`). Null: any
+	 * `[name]` is a style.
 	 */
-	public static function convert(text:String):String {
+	public static function convert(text:String, ?styleNames:String):String {
 		if (text == null || text.length == 0) return text;
 
 		// Escape XML special characters before markup conversion.
@@ -32,79 +73,110 @@ class TextMarkupConverter {
 
 		if (text.indexOf("[") < 0) return text;
 
-		var buf = new StringBuf();
-		var tagStack:Array<String> = [];
+		// Two passes. First the text is cut into pieces and every opening tag is matched to the
+		// `[/]` that closes it (stack-based). Then the pieces are written out: a `[styleName]` that
+		// nothing closes is plain text ("Press [A] to jump"), not an HTML tag Heaps cannot parse; an
+		// `[align:]` or `[link:]` left open is closed at the end; a `[/]` with nothing open is dropped.
+		final pieces:Array<MarkupPiece> = [];
+		final open:Array<MarkupPiece> = [];
+		var plain = new StringBuf();
+		function flushPlain() {
+			final s = plain.toString();
+			if (s.length > 0) pieces.push({kind: MPText, text: s, tag: null, matched: false});
+			plain = new StringBuf();
+		}
 		var i = 0;
-		var len = text.length;
-
+		final len = text.length;
 		while (i < len) {
-			var ch = text.charCodeAt(i);
+			final ch = text.charCodeAt(i);
 			if (ch == "[".code && i + 1 < len && text.charCodeAt(i + 1) == "[".code) {
 				// [[ → literal [
-				buf.add("[");
+				plain.add("[");
 				i += 2;
-			} else if (ch == "[".code) {
-				var closeIdx = text.indexOf("]", i + 1);
-				if (closeIdx < 0) {
-					buf.addChar(ch);
-					i++;
-					continue;
-				}
+				continue;
+			}
+			if (ch != "[".code) {
+				plain.addChar(ch);
+				i++;
+				continue;
+			}
+			final closeIdx = text.indexOf("]", i + 1);
+			if (closeIdx < 0) {
+				plain.addChar(ch);
+				i++;
+				continue;
+			}
+			final tag = text.substring(i + 1, closeIdx);
+			final source = text.substring(i, closeIdx + 1);
+			final piece:Null<MarkupPiece> = if (tag == "br") {
+				{kind: MPRaw, text: "<br/>", tag: null, matched: true};
+			} else if (tag == "/") {
+				{kind: MPClose, text: source, tag: null, matched: false};
+			} else if (StringTools.startsWith(tag, "img:")) {
+				{kind: MPRaw, text: '<img src="' + tag.substring(4) + '"/>', tag: null, matched: true};
+			} else if (StringTools.startsWith(tag, "align:")) {
+				{kind: MPOpen, text: '<p align="' + tag.substring(6) + '">', tag: "p", matched: false, source: source, autoClose: true};
+			} else if (StringTools.startsWith(tag, "link:")) {
+				{kind: MPOpen, text: '<a href="' + tag.substring(5) + '">', tag: "a", matched: false, source: source, autoClose: true};
+			} else if (isValidStyleName(tag) && (styleNames == null || listsName(styleNames, tag))) {
+				// Named style: [damage] → <damage>, [b] → <_s_b> (escape HTML built-ins)
+				final safeTag = escapeStyleName(tag);
+				{kind: MPOpen, text: "<" + safeTag + ">", tag: safeTag, matched: false, source: source, autoClose: false};
+			} else null;
+			if (piece == null) {
+				// Not a recognized tag — literal [ and go on after it
+				plain.addChar(ch);
+				i++;
+				continue;
+			}
+			flushPlain();
+			pieces.push(piece);
+			switch piece.kind {
+				case MPOpen:
+					open.push(piece);
+				case MPClose:
+					final opener = open.pop();
+					if (opener != null) {
+						opener.matched = true;
+						piece.matched = true;
+						piece.tag = opener.tag;
+					}
+				default:
+			}
+			i = closeIdx + 1;
+		}
+		flushPlain();
 
-				var tag = text.substring(i + 1, closeIdx);
-
-				if (tag == "br") {
-					buf.add("<br/>");
-					// self-closing — no stack push
-					i = closeIdx + 1;
-				} else if (tag == "/") {
-					if (tagStack.length > 0) {
-						var openTag = tagStack.pop();
+		final buf = new StringBuf();
+		final autoClosed:Array<String> = [];
+		for (piece in pieces) {
+			switch piece.kind {
+				case MPText:
+					buf.add(piece.text);
+				case MPRaw:
+					buf.add(piece.text);
+				case MPOpen:
+					if (piece.matched) buf.add(piece.text);
+					else if (piece.autoClose == true) {
+						buf.add(piece.text);
+						autoClosed.push(piece.tag ?? "");
+					} else buf.add(piece.source);
+				case MPClose:
+					if (piece.matched) {
 						buf.add("</");
-						buf.add(openTag);
+						buf.add(piece.tag);
 						buf.add(">");
 					}
-					i = closeIdx + 1;
-				} else if (StringTools.startsWith(tag, "img:")) {
-					var imgName = tag.substring(4);
-					buf.add('<img src="');
-					buf.add(imgName);
-					buf.add('"/>');
-					// self-closing — no stack push
-					i = closeIdx + 1;
-				} else if (StringTools.startsWith(tag, "align:")) {
-					var align = tag.substring(6);
-					buf.add('<p align="');
-					buf.add(align);
-					buf.add('">');
-					tagStack.push("p");
-					i = closeIdx + 1;
-				} else if (StringTools.startsWith(tag, "link:")) {
-					var linkId = tag.substring(5);
-					buf.add('<a href="');
-					buf.add(linkId);
-					buf.add('">');
-					tagStack.push("a");
-					i = closeIdx + 1;
-				} else if (isValidStyleName(tag)) {
-					// Named style: [damage] → <damage>, [b] → <_s_b> (escape HTML built-ins)
-					var safeTag = escapeStyleName(tag);
-					buf.add("<");
-					buf.add(safeTag);
-					buf.add(">");
-					tagStack.push(safeTag);
-					i = closeIdx + 1;
-				} else {
-					// Not a recognized tag — emit literal [tag]
-					buf.addChar(ch);
-					i++;
-				}
-			} else {
-				buf.addChar(ch);
-				i++;
 			}
 		}
-
+		// Left open: innermost first
+		var k = autoClosed.length;
+		while (k > 0) {
+			k--;
+			buf.add("</");
+			buf.add(autoClosed[k]);
+			buf.add(">");
+		}
 		return buf.toString();
 	}
 

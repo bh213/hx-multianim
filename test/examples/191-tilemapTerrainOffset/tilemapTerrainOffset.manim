@@ -1,0 +1,66 @@
+version: 1.0
+
+// A wall whose frames are twice as tall as a cell (16x32 on a 16 grid): the brick face stands up
+// from the wall's cell over the cell behind it. Left, with the tileset's tileOffset: 0, -16, which
+// moves every frame of the tileset: the floor goes up 16 px with the wall, leaving the map's last
+// row of floor short and its first cut off. Right, with offset: 0, -16 on the wall terrain alone:
+// the floor stays on its cells, and only the wall is lifted. Both sort the wall among the figures
+// by its own cells (draw: sorted): the figure behind the wall is hidden by it, the two in front are
+// drawn over it. The art is drawn for these tests (test/res/walls/LICENSE.txt).
+
+#walls atlas2("walls/walls.png") {
+    floor: 0, 0, 16, 16, index: 0
+    floor: 16, 0, 16, 16, index: 1
+    wallHigh: 0, 16, 16, 32, index: 0
+}
+
+#wallHigh autotile { format: blob47 tileSize: 16 sheet: "walls", name: "wallHigh" mapping: [46: 0] allowPartialMapping: true }
+
+#hallWhole tileset {
+    tileSize: 16
+    tileOffset: 0, -16
+    atlas: "walls"
+    terrain floor { cells: "floor" }
+    terrain wall { autotile: wallHigh draw: sorted }
+}
+
+#hallOwn tileset {
+    tileSize: 16
+    atlas: "walls"
+    terrain floor { cells: "floor" }
+    terrain wall { autotile: wallHigh offset: 0, -16 draw: sorted }
+}
+
+#roomWhole tilemap {
+    tileset: hallWhole
+    size: 8, 5
+    legend { ".": floor, "#": wall }
+    terrain: ["........", "........", ".###.##.", "........", "........"]
+    decor {
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #3070E0)))): 40, 28
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #E05030)))): 56, 60
+        bitmap(pivot(0.5, 1.0, generated(color(8, 44, #40C060)))): 96, 52
+    }
+}
+
+#roomOwn tilemap {
+    tileset: hallOwn
+    size: 8, 5
+    legend { ".": floor, "#": wall }
+    terrain: ["........", "........", ".###.##.", "........", "........"]
+    decor {
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #3070E0)))): 40, 28
+        bitmap(pivot(0.5, 1.0, generated(color(8, 20, #E05030)))): 56, 60
+        bitmap(pivot(0.5, 1.0, generated(color(8, 44, #40C060)))): 96, 52
+    }
+}
+
+#tilemapTerrainOffset programmable() {
+    text(f3x5, "tileOffset: 0, -16 (all)", #555555, left): 8, 110
+    bitmap(generated(color(128, 80, #202020))): 8, 24
+    tilemap(roomWhole): 8, 24
+
+    text(f3x5, "terrain wall { offset: 0, -16 }", #555555, left): 160, 110
+    bitmap(generated(color(128, 80, #202020))): 160, 24
+    tilemap(roomOwn): 160, 24
+}

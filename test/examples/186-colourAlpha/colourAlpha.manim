@@ -1,0 +1,59 @@
+version: 1.0
+
+// DEC-9: a colour's alpha byte is honoured where it is drawn, in the builder and codegen.
+// Every row stands half over white, half over black, so see-through shows as grey.
+// Columns: opaque, half alpha (#RRGGBB80), transparent, 0x with a zero top byte, a $param.
+
+#colourAlpha programmable(c:color=#00FF0080) {
+  bitmap(generated(color(150, 25, #FFFFFF))): 0, 0
+  bitmap(generated(color(150, 25, #000000))): 0, 25
+  bitmap(generated(color(150, 25, #FFFFFF))): 0, 50
+  bitmap(generated(color(150, 25, #000000))): 0, 75
+
+  // generated(color(…))
+  bitmap(generated(color(20, 40, #FF0000))): 5, 5
+  bitmap(generated(color(20, 40, #FF000080))): 35, 5
+  bitmap(generated(color(20, 40, transparent))): 65, 5
+  bitmap(generated(color(20, 40, 0xFF0000))): 95, 5
+  bitmap(generated(color(20, 40, $c))): 125, 5
+
+  // graphics(): fills and lines
+  graphics(
+    rect(#0000FF, filled, 20, 40): 5, 55;
+    rect(#0000FF80, filled, 20, 40): 35, 55;
+    circle(#0000FF80, 3, 9): 75, 75;
+    line(#0000FF80, 4, 0, 0, 20, 40): 95, 55;
+    rect($c, filled, 20, 40): 125, 55
+  );
+
+  // text and richText, each over white and over black
+  bitmap(generated(color(150, 12, #FFFFFF))): 0, 100
+  bitmap(generated(color(150, 12, #000000))): 0, 112
+  repeatable($row, range(0, 2)) {
+    text(f3x5, "ABC", #FF00FF): 5, 103 + $row * 12
+    text(f3x5, "ABC", #FF00FF80): 35, 103 + $row * 12
+    richText(f3x5, "ABC", #FF00FF80): 65, 103 + $row * 12
+    text(f3x5, "ABC", 0xFF00FF): 95, 103 + $row * 12
+    text(f3x5, "ABC", $c): 125, 103 + $row * 12
+  }
+}
+
+// For ColourAlphaTest: one colour parameter, drawn as a tile, a filled rect and a text, read
+// back from pixels and the text's alpha after setParameter (a param alpha animation reaching 0).
+#colourAlphaParam programmable(c:color=#FF0000) {
+  #tile bitmap(generated(color(4, 4, $c))): 0, 0
+  graphics(rect($c, filled, 4, 4)): 8, 0
+  #label text(f3x5, "A", $c): 16, 0
+}
+
+// For ColourAlphaTest: pixels() shapes known when compiled, their colours read back exactly.
+// Alphas 0x40..0xBF lost their top bits in codegen (a float made an int at macro time).
+#colourAlphaPixels programmable() {
+  #px pixels(
+    pixel 0, 0, #FF000080
+    pixel 1, 0, 0x40FF0000
+    pixel 2, 0, #00FF00BF
+    pixel 3, 0, 0x7F0000FF
+    pixel 4, 0, #FFFFFF
+  ): 0, 0
+}

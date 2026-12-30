@@ -1,0 +1,7 @@
+# Run from the repository root. NullDriver requires a build without hldx or hlsdl.
+hx-multianim.hxml
+-D MULTIANIM_DEV
+-D resourcesPath=test/res
+-cp todo/review-2026-12-19
+-main ReviewProbe
+-hl build/review-2026-12-19.hl

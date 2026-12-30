@@ -1,0 +1,7 @@
+corners.png
+  Plain coloured pieces of a raised level's side (a face, its two ends, a wedge past each end and
+  an end against higher ground, each two cells tall) and a ground cell, drawn for hx-multianim's
+  tile map tests of a rise's corner pieces (test/examples/192-tilemapRiseCorners, TilemapTest),
+  dedicated to the public domain: CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

@@ -44,8 +44,8 @@ class VisualTestBase extends utest.Test {
 			sys.FileSystem.createDirectory(screenshotDir);
 		}
 
-		if (appInstance != null && Std.isOfType(appInstance, TestApp)) {
-			cast(appInstance, TestApp).subscribeToUpdate(onAppUpdate);
+		if (appInstance != null && Std.isOfType(appInstance, VisualTestApp)) {
+			cast(appInstance, VisualTestApp).subscribeToUpdate(onAppUpdate);
 		}
 	}
 
@@ -250,7 +250,7 @@ class VisualTestBase extends utest.Test {
 	}
 
 	public function getActualImagePath():String {
-		return 'test/screenshots/${testName}_actual.png';
+		return 'test/screenshots/' + testName + '_actual.png';
 	}
 
 	public function getDisplayName():String {
@@ -393,7 +393,7 @@ class VisualTestBase extends utest.Test {
 			return;
 		}
 
-		var builderPath = 'test/screenshots/${testName}_actual.png';
+		var builderPath = 'test/screenshots/' + testName + '_actual.png';
 		applyLifecycle(result.object, lifecycle);
 		var builderRaw = captureScreenshotRaw(sizeX, sizeY);
 
@@ -438,7 +438,7 @@ class VisualTestBase extends utest.Test {
 
 		applyLifecycle(macroRoot, lifecycle);
 
-		var macroPath = 'test/screenshots/${testName}_macro.png';
+		var macroPath = 'test/screenshots/' + testName + '_macro.png';
 		var referencePath = getReferenceImagePath();
 		var macroRaw = captureScreenshotRaw(sizeX, sizeY);
 		var displayName = getDisplayName();
@@ -544,7 +544,7 @@ class VisualTestBase extends utest.Test {
 
 		if (testTitle != null && testTitle.length > 0) addTitleOverlay();
 
-		var macroPath = 'test/screenshots/${testName}_macro.png';
+		var macroPath = 'test/screenshots/' + testName + '_macro.png';
 		var referencePath = getReferenceImagePath();
 		var macroRaw = captureScreenshotRaw(1280, 720);
 		var displayName = getDisplayName();
@@ -654,7 +654,7 @@ class VisualTestBase extends utest.Test {
 
 		if (testTitle != null && testTitle.length > 0) addTitleOverlay();
 
-		var macroPath = 'test/screenshots/${testName}_macro.png';
+		var macroPath = 'test/screenshots/' + testName + '_macro.png';
 		var referencePath = getReferenceImagePath();
 		var macroRaw = captureScreenshotRaw(1280, 720);
 		var displayName = getDisplayName();
@@ -708,7 +708,7 @@ class VisualTestBase extends utest.Test {
 		if (macroThreshold == null) macroThreshold = builderThreshold;
 
 		var actualPath = getActualImagePath();
-		var macroPath = 'test/screenshots/${testName}_macro.png';
+		var macroPath = 'test/screenshots/' + testName + '_macro.png';
 		var referencePath = getReferenceImagePath();
 		var displayName = getDisplayName();
 
@@ -741,7 +741,7 @@ class VisualTestBase extends utest.Test {
 	/**
 	 * Enqueue builder-only screenshot to the image processing pool.
 	 */
-	public function enqueueBuilder(builderRaw:Null<ImageProcessingPool.RawPixels>, ?threshold:Float, ?orderIndex:Int):Void {
+	public function enqueueBuilder(builderRaw:Null<ImageProcessingPool.RawPixels>, ?threshold:Float, ?orderIndex:Int, ?note:String):Void {
 		if (threshold == null) threshold = 1.0;
 
 		var actualPath = getActualImagePath();
@@ -756,12 +756,13 @@ class VisualTestBase extends utest.Test {
 				actualPath: actualPath,
 				actualRaw: builderRaw,
 				threshold: threshold,
+				note: note,
 			});
 		} else {
 			var builderPng = builderRaw != null ? ImageProcessingPool.encodePng(builderRaw) : null;
 			if (builderPng != null) sys.io.File.saveBytes(actualPath, builderPng);
 			var sim = builderPng != null ? ImageProcessingPool.computeSimilarityFromBytes(builderPng, loadFileBytes(referencePath)) : 0.0;
-			HtmlReportGenerator.addResult(displayName, referencePath, actualPath, sim >= threshold, sim, null, threshold, orderIndex);
+			HtmlReportGenerator.addResult(displayName, referencePath, actualPath, sim >= threshold, sim, note, threshold, orderIndex);
 		}
 	}
 
@@ -857,8 +858,8 @@ class VisualTestBase extends utest.Test {
 		var pct = Math.round(similarity * 10000) / 100;
 		if (pct >= 100.0 && similarity < 1.0) {
 			var diffPixels = totalPixels - Math.round(similarity * totalPixels);
-			return '${pct}% (${diffPixels}px differ)';
+			return '$pct% (' + diffPixels + 'px differ)';
 		}
-		return '${pct}%';
+		return '$pct%';
 	}
 }

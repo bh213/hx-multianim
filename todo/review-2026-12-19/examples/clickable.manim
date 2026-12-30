@@ -1,0 +1,5 @@
+version: 1.0
+#squad programmable3d() {
+    model: box(1, 1, 1)
+    interactive(sphere(1), "ball")
+}

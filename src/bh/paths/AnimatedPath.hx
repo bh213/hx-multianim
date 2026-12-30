@@ -32,6 +32,11 @@ class AnimatedPathState {
 	public var cycle:Int;
 	public var custom:Map<String, Float>;
 
+	/** The path's height here (its `z:`), and how it climbs, in radians (positive going up). Both 0
+	 *  on a path with no heights: what a 3D thing riding the path reads beside `position` and `angle`. */
+	public var height:Float = 0.;
+	public var pitch:Float = 0.;
+
 	public function new(position:FPoint, angle:Float, rate:Float, speed:Float, scale:Float, alpha:Float, rotation:Float, color:Int, done:Bool, cycle:Int,
 			custom:Map<String, Float>) {
 		this.position = position;
@@ -105,14 +110,24 @@ class CustomCurveBinding {
 
 @:nullSafety
 class AnimatedPath {
+	/** `state.color` without a color curve: opaque white (colors are 0xAARRGGBB). */
+	public static inline final DEFAULT_COLOR:Int = 0xFFFFFFFF;
+
 	public final path:Path;
 	final mode:AnimatedPathMode;
 	final pathLength:Float;
+
+	/** The most cycles of a loop one `update` goes through; what is left of a longer time is the next update's. */
+	public static inline final MAX_CYCLES_PER_UPDATE = 100000;
 
 	public var loop:Bool = false;
 	public var pingPong:Bool = false;
 	/** Override the animatedPath's duration at runtime. Only applies to Time mode. */
 	public var durationOverride:Null<Float> = null;
+	/** Distance mode: screen distance per unit of path length, for a caller that draws the path
+	 *  scaled (the card hand stretches a raw path to where a card flies). The speed is then in
+	 *  screen units, so a longer flight takes longer. 1 = the path as it is. */
+	public var distanceScale:Float = 1.0;
 
 	var time:Float = 0.;
 	var distance:Float = 0.;
@@ -145,7 +160,9 @@ class AnimatedPath {
 		this.path = path;
 		this.mode = mode;
 		this.pathLength = path.totalLength;
-		if (pathLength <= 0) throw 'pathLength must be > 0';
+		// A zero-length path (Stretch(p, p)) is fine — the object stays at p while its curves
+		// play — but a path without segments has no position at all.
+		if (path.singlePaths.length == 0) throw 'animated path needs a path with at least one segment';
 		this.currentState = {
 			position: new FPoint(0, 0),
 			angle: 0.,
@@ -154,7 +171,7 @@ class AnimatedPath {
 			scale: 1.,
 			alpha: 1.,
 			rotation: 0.,
-			color: 0xFFFFFF,
+			color: DEFAULT_COLOR,
 			done: false,
 			cycle: 0,
 			custom: []
@@ -167,7 +184,13 @@ class AnimatedPath {
 		insertSorted(segments, {startRate: startRate, curve: curve});
 	}
 
-	/** Add a color curve segment with per-segment start/end colors. */
+	/** Whether a color curve drives `color` (without one it stays DEFAULT_COLOR). */
+	public inline function hasColorCurve():Bool {
+		return colorCurveSegments.length > 0;
+	}
+
+	/** Add a color curve segment with per-segment start/end colors, 0xAARRGGBB: every channel,
+	 *  alpha included, is interpolated. */
 	public function addColorCurveSegment(startRate:Float, curve:ICurve, startColor:Int, endColor:Int):Void {
 		var left = 0;
 		var right = colorCurveSegments.length;
@@ -265,9 +288,11 @@ class AnimatedPath {
 		switch mode {
 			case Distance(baseSpeed):
 				var currentRate = getDistanceRate();
-				var speedMultiplier = evaluateCurveSlot(speedCurveSegments, currentRate);
+				// The speed curve maps PATH POSITION rate -> multiplier, like every
+				// other curve slot — mirror it during reversed (pingPong) cycles.
+				var speedMultiplier = evaluateCurveSlot(speedCurveSegments, if (reversed) 1.0 - currentRate else currentRate);
 				effectiveSpeed = baseSpeed * speedMultiplier;
-				distance += dt * effectiveSpeed;
+				distance += dt * effectiveSpeed / distanceScale;
 				rate = getDistanceRate();
 				modeComplete = rate >= 1.0;
 
@@ -285,46 +310,90 @@ class AnimatedPath {
 				modeComplete = timeRate >= 1.0;
 		}
 
-		// Fire events up to current rate
-		while (currentEventIndex < timedEvents.length) {
-			final ev = timedEvents[currentEventIndex];
-			if (ev.atRate <= rate) {
-				computeState(if (reversed) 1.0 - ev.atRate else ev.atRate);
-				currentState.speed = effectiveSpeed;
-				currentState.cycle = cycleCount;
-				fireEvent(ev.eventName);
-				currentEventIndex++;
-			} else
+		// A long update may cross several cycles of a loop: each one's events, its end and the next
+		// one's start happen in order, and what is left of the time is spent in the last.
+		var wraps = 0;
+		while (true) {
+			// Fire events up to current progress. An event's atRate marks a PATH
+			// POSITION: in reversed (pingPong) cycles the position sweeps 1 -> 0,
+			// so events trigger in descending atRate order, each when the object
+			// actually passes its position — and the delivered state is computed
+			// at that position.
+			while (currentEventIndex < timedEvents.length) {
+				final ev = if (reversed) timedEvents[timedEvents.length - 1 - currentEventIndex] else timedEvents[currentEventIndex];
+				final triggerProgress = if (reversed) 1.0 - ev.atRate else ev.atRate;
+				if (pingPong && cycleCount > 0 && triggerProgress <= 0.0) {
+					// Once per pass: an event at the turnaround point was fired as the
+					// leg before arrived there; the leg leaving it does not fire it again.
+					currentEventIndex++;
+				} else if (triggerProgress <= rate) {
+					computeState(ev.atRate);
+					currentState.speed = effectiveSpeed;
+					currentState.cycle = cycleCount;
+					fireEvent(ev.eventName);
+					currentEventIndex++;
+				} else
+					break;
+			}
+
+			if (!modeComplete)
 				break;
-		}
 
-		if (modeComplete) {
-			if (loop || pingPong) {
-				// Complete this cycle
-				computeState(if (reversed) 0. else 1.0);
+			if (!(loop || pingPong)) {
+				computeState(1.0);
 				currentState.speed = effectiveSpeed;
 				currentState.cycle = cycleCount;
-				fireEvent("cycleEnd");
+				currentState.done = true;
+				fireEvent("pathEnd");
 				onUpdate(currentState);
+				isDone = true;
+				return currentState;
+			}
 
-				// Start new cycle
-				cycleCount++;
-				currentEventIndex = 0;
-				switch mode {
-					case Time(baseDuration): time -= if (durationOverride != null) durationOverride else baseDuration;
-					case Distance(_): distance -= pathLength;
-				}
-				if (pingPong) reversed = !reversed;
-				fireEvent("cycleStart");
-				// Re-compute rate for remainder of this frame
-				switch mode {
-					case Distance(baseSpeed):
-						rate = getDistanceRate();
-					case Time(baseDuration):
-						var duration = if (durationOverride != null) durationOverride else baseDuration;
-						var timeRate = Math.min(time / duration, 1.0);
-						rate = if (progressCurveSegments.length > 0) evaluateCurveSlot(progressCurveSegments, timeRate) else timeRate;
-				}
+			// Complete this cycle
+			computeState(if (reversed) 0. else 1.0);
+			currentState.speed = effectiveSpeed;
+			currentState.cycle = cycleCount;
+			fireEvent("cycleEnd");
+			onUpdate(currentState);
+
+			// Start new cycle
+			cycleCount++;
+			currentEventIndex = 0;
+			switch mode {
+				case Time(baseDuration): time -= if (durationOverride != null) durationOverride else baseDuration;
+				case Distance(_): distance -= pathLength;
+			}
+			if (pingPong) reversed = !reversed;
+			// cycleStart announces the NEW cycle: deliver its starting state
+			// (start-of-cycle position, new cycle index) — not the end state
+			// of the cycle that just finished.
+			computeState(if (reversed) 1.0 else 0.0);
+			currentState.speed = effectiveSpeed;
+			currentState.cycle = cycleCount;
+			fireEvent("cycleStart");
+			// Re-compute rate for remainder of this frame. The time left may be another whole cycle,
+			// gone through in turn. A cycle that takes no time, or has no length, is never used up:
+			// one of those an update; and no more than MAX_CYCLES_PER_UPDATE of any, so that a time
+			// that is no number of seconds ends too.
+			wraps++;
+			var consumable:Bool;
+			switch mode {
+				case Distance(baseSpeed):
+					rate = getDistanceRate();
+					consumable = pathLength > 0;
+					modeComplete = rate >= 1.0;
+				case Time(baseDuration):
+					var duration = if (durationOverride != null) durationOverride else baseDuration;
+					var timeRate = Math.min(time / duration, 1.0);
+					rate = if (progressCurveSegments.length > 0) evaluateCurveSlot(progressCurveSegments, timeRate) else timeRate;
+					consumable = duration > 0;
+					// (Time mode is done when its time is, not when a progress curve passes 1)
+					modeComplete = timeRate >= 1.0;
+			}
+			if (modeComplete && (!consumable || wraps >= MAX_CYCLES_PER_UPDATE)) {
+				// at the new cycle's end and not to be gone round again now: its events and its end
+				// are the next update's
 				if (reversed) rate = 1.0 - rate;
 				computeState(rate);
 				currentState.speed = effectiveSpeed;
@@ -332,14 +401,6 @@ class AnimatedPath {
 				onUpdate(currentState);
 				return currentState;
 			}
-			computeState(1.0);
-			currentState.speed = effectiveSpeed;
-			currentState.cycle = cycleCount;
-			currentState.done = true;
-			fireEvent("pathEnd");
-			onUpdate(currentState);
-			isDone = true;
-			return currentState;
 		}
 
 		if (reversed) rate = 1.0 - rate;
@@ -354,6 +415,10 @@ class AnimatedPath {
 		currentState.rate = rate;
 		path.getPointInto(rate, currentState.position);
 		currentState.angle = path.getTangentAngle(rate);
+		if (path.tall) {
+			currentState.height = path.getHeight(rate);
+			currentState.pitch = path.getPitch(rate);
+		}
 		currentState.scale = evaluateCurveSlot(scaleCurveSegments, rate);
 		currentState.alpha = evaluateCurveSlot(alphaCurveSegments, rate);
 		currentState.rotation = evaluateCurveSlotDefault(rotationCurveSegments, rate, 0.);
@@ -374,7 +439,8 @@ class AnimatedPath {
 	}
 
 	inline function getDistanceRate():Float {
-		return if (pathLength <= 0) 0. else Math.min(distance / pathLength, 1.0);
+		// A zero-length path has no distance to cover: it is done at once, not never
+		return if (pathLength <= 0) 1. else Math.min(distance / pathLength, 1.0);
 	}
 
 	/** Evaluate curve segments at given rate. Returns 1.0 if no segments. */
@@ -429,7 +495,7 @@ class AnimatedPath {
 				break;
 		}
 
-		if (activeIndex < 0) return 0xFFFFFF;
+		if (activeIndex < 0) return DEFAULT_COLOR;
 
 		var segment = colorCurveSegments[activeIndex];
 		var segStart = segment.startRate;
@@ -443,6 +509,8 @@ class AnimatedPath {
 	}
 
 	static inline function lerpColor(c1:Int, c2:Int, t:Float):Int {
+		var a1 = (c1 >>> 24) & 0xFF;
+		var a2 = (c2 >>> 24) & 0xFF;
 		var r1 = (c1 >> 16) & 0xFF;
 		var g1 = (c1 >> 8) & 0xFF;
 		var b1 = c1 & 0xFF;
@@ -452,7 +520,8 @@ class AnimatedPath {
 		var r = Std.int(r1 + (r2 - r1) * t);
 		var g = Std.int(g1 + (g2 - g1) * t);
 		var b = Std.int(b1 + (b2 - b1) * t);
-		return (r << 16) | (g << 8) | b;
+		var a = Std.int(a1 + (a2 - a1) * t);
+		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
 	function insertSorted(segments:Array<CurveSegment>, segment:CurveSegment):Void {

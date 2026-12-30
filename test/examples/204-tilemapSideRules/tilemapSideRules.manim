@@ -1,0 +1,68 @@
+version: 1.0
+
+// A map seen from the side, its decoration placed by rules that read one neighbour: `none` is a cell
+// with no terrain (the air), `above:`/`below:`/`left:`/`right:` the one cell that way. Flowers, tufts
+// and rocks stand in the air right over the ground, reeds hang upside down under the two ledges,
+// lilies lie on the pool where it is open to the air, a sign stands on each right end of a top and
+// blue flowers on the tops between the ends. Outside the map counts as `none`.
+// Art: test/res/decor and test/res/bridges (CC0), drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    water: 0, 0, 16, 16, index: 0
+    water: 16, 0, 16, 16, index: 1
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+}
+
+#dc atlas2("decor/decor.png") {
+    flowerRed: 0, 0, 16, 16
+    flowerYellow: 16, 0, 16, 16
+    flowerBlue: 32, 0, 16, 16
+    tuft: 48, 0, 16, 16
+    rock: 64, 0, 16, 16
+    reeds: 80, 0, 16, 16
+    lily: 96, 0, 16, 16
+    sign: 112, 0, 16, 16
+}
+
+#cave tileset {
+    tileSize: 16
+    atlas: "br"
+    terrain grass { cells: "grass" }
+    terrain water { cells: "water" }
+}
+
+#side tilemap {
+    tileset: cave
+    size: 20, 10
+    legend { "#": grass, "~": water, " ": none }
+    terrain: [
+        "                    ",
+        "                    ",
+        "     ####           ",
+        "                    ",
+        "            ######  ",
+        "##                  ",
+        "###                 ",
+        "####   ##~~####   ##",
+        "#####  ########  ###",
+        "####################"
+    ]
+    layer decor {
+        sheet: "dc"
+        seed: 5
+        rule { on: none  below: grass  chance: 55%  cell: flowerRed | flowerYellow | tuft 3 | rock }
+        rule { on: none  above: grass  chance: 60%  cell: reeds flipY }
+    }
+    layer tops {
+        sheet: "dc"
+        seed: 2
+        rule { on: water  above: none  cell: lily }
+        rule { on: grass  above: none  right: none  cell: sign }
+        rule { on: grass  above: none  not left: none  not right: none  chance: 70%  cell: flowerBlue }
+    }
+}
+
+#tilemapSideRules programmable() {
+    tilemap(side): 0, 0
+}

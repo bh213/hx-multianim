@@ -1,0 +1,107 @@
+version: 1.0
+
+// A raised level's corners cut on a slant: the levels legend marks the corner cell ("/" a 45° cut,
+// "L" a 2:1 one), the cut finds which corner of the level it is on and draws its piece there in
+// place of the edge, a 2:1 corner on the cell beside it too, and under a bottom corner its slanted
+// face in place of the side. Where cuts follow each other the level's inner corners between them
+// are drawn as its middle. Top left: a rectangle with its four corners cut; top right: a diamond of
+// 45° staircases; bottom left: a hill with 2:1 slopes; bottom right: a long 45° slope.
+// Art: test/res/cuts (CC0), drawn for this test.
+
+#ct atlas2("cuts/cuts.png") {
+    grass: 0, 16, 16, 16, index: 0
+    grass: 16, 16, 16, 16, index: 1
+    faceL: 32, 16, 16, 16
+    face: 48, 16, 16, 16
+    faceR: 64, 16, 16, 16
+    nw: 80, 16, 16, 16
+    ne: 96, 16, 16, 16
+    sw: 112, 16, 16, 16
+    se: 128, 16, 16, 16
+    faceSW: 144, 16, 16, 16
+    faceSE: 160, 16, 16, 16
+    nw2a: 0, 32, 16, 16
+    nw2b: 16, 32, 16, 16
+    ne2a: 32, 32, 16, 16
+    ne2b: 48, 32, 16, 16
+    sw2a: 64, 32, 16, 16
+    sw2b: 80, 32, 16, 16
+    se2a: 96, 32, 16, 16
+    se2b: 112, 32, 16, 16
+    faceSW2a: 128, 32, 16, 16
+    faceSW2b: 144, 32, 16, 16
+    faceSE2a: 160, 32, 16, 16
+    faceSE2b: 176, 32, 16, 16
+}
+
+// the plateau's top: N W middle E S, NW NE SW SE, the inner corners NE NW SE SW
+#top autotile {
+    format: cross
+    tileSize: 16
+    file: "cuts/cuts.png"
+    region: [0, 0, 208, 16]
+}
+
+#hills tileset {
+    tileSize: 16
+    atlas: "ct"
+    edge: top
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 1 }
+    cut slope { nw: "nw" ne: "ne" sw: "sw" se: "se" faceSW: "faceSW" faceSE: "faceSE" }
+    cut gentle {
+        nw: "nw2a", "nw2b"
+        ne: "ne2a", "ne2b"
+        sw: "sw2a", "sw2b"
+        se: "se2a", "se2b"
+        faceSW: "faceSW2a", "faceSW2b"
+        faceSE: "faceSE2a", "faceSE2b"
+    }
+}
+
+#land tilemap {
+    tileset: hills
+    size: 26, 15
+    legend { ".": grass }
+    terrain: [
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+        ".........................."
+    ]
+    levels {
+        legend { "/": cut slope, "L": cut gentle }
+        rows: [
+            "00000000000000000000000000",
+            "0/111111/00000//0000000000",
+            "0111111110000/11/000000000",
+            "011111111000/1111/00000000",
+            "0/111111/000/1111/00000000",
+            "0000000000000/11/000000000",
+            "00000000000000//0000000000",
+            "00000000000000000000000000",
+            "00000000000000000000000000",
+            "00000L11L000000000000/1100",
+            "000L111111L000000000/11100",
+            "0L1111111111L000000/111100",
+            "0L1111111111L00000/1111100",
+            "000000000000000000/1111100",
+            "00000000000000000000000000"
+        ]
+    }
+}
+
+#tilemapCutCorners programmable() {
+    tilemap(land): 0, 0
+}

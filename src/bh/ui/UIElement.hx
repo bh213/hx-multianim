@@ -7,6 +7,7 @@ import bh.multianim.MultiAnimParser.ResolvedIndexParameters;
 import bh.multianim.MultiAnimParser.TileSource;
 import bh.multianim.MultiAnimParser.GeneratedTileType;
 import bh.ui.UIMultiAnimDropdown;
+import bh.ui.controllers.UIController.Pointer;
 import h2d.col.Point;
 import h2d.Object;
 import h2d.col.Bounds;
@@ -50,12 +51,20 @@ class TileHelper {
 		return TileSourceValue(TSSheetWithIndex(RVString(sheetName), RVString(name), RVInteger(index)));
 	}
 
+	/** An opaque black rectangle. **/
 	public static function generatedRect(width:Int, height:Int):ResolvedIndexParameters {
-		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(0x00000000))));
+		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(0xFF000000))));
 	}
 
+	/** A rectangle of `color`, game code's `0xRRGGBB` (a zero top byte is opaque, as `HeapsUtils.solidTile`
+		reads it); `0xAARRGGBB` with a top byte for another alpha. A `.manim` colour keeps its alpha as written. **/
 	public static function generatedRectColor(width:Int, height:Int, color:Int):ResolvedIndexParameters {
-		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(color))));
+		return TileSourceValue(TSGenerated(SolidColor(RVInteger(width), RVInteger(height), RVInteger(gameColor(color)))));
+	}
+
+	/** Game code's colour as a `.manim` one: `0xRRGGBB` (zero top byte) made opaque, any other kept. **/
+	public static function gameColor(color:Int):Int {
+		return color >>> 24 == 0 ? color | 0xFF000000 : color;
 	}
 }
 
@@ -137,9 +146,13 @@ interface UIElementListValue {
 
 /**
  * Interface for UI elements that can be controlled (dragged, receive outside clicks, etc).
- * Used by UI controllers to manage user interaction.
+ * Used by UI controllers to manage user interaction. There is one per pointer: an event's
+ * `control` is its pointer's, so a capture or an outside click it starts is that pointer's alone.
  */
 interface Controllable {
+	/** The pointer whose events this control carries (`Pointer.mouse` for keys and the wheel too). */
+	public var pointer(default, null):Pointer;
+	/** This pointer's capture: while on, every event of the pointer goes to the element that started it. */
 	public var captureEvents(default, null):CaptureEventsControl;
 	public function trackOutsideClick(enabled:Bool):Void;
 	public function pushEvent(event:UIScreenEvent, source:UIElement):Void;
@@ -208,8 +221,19 @@ enum ControllerEvents {
  * Used for communication between UI controls and the screen logic.
  */
 enum UIScreenEvent {
+	/** A left click (or a finger's tap). From an interactive: a left release on it. */
 	UIClick;
+	/** A left press (or a finger's). */
 	UIPush;
+	/** A click of another button on an interactive (1 right, 2 middle), or a finger held on it for
+	 *  `UIInteractiveWrapper.longPressSeconds` (button 1, as a right click; its lift gives no `UIClick`). */
+	UIClickOther(button:Int);
+	/** The pointer came over the element (true) or left it (false). A button sends it; a disabled one does not. */
+	UIHover(over:Bool);
+	/** A dropdown's panel started to open. */
+	UIOpen;
+	/** A dropdown's panel started to close: by a click, a choice, the pointer leaving, or a click outside. */
+	UIClose;
 	UICustomEvent(eventName:String, data:Dynamic);
 	UIToggle(pressed:Bool);
 	UIChangeValue(value:Int);
@@ -222,10 +246,22 @@ enum UIScreenEvent {
 	UIEntering(?data:Dynamic);
 	UILeaving;
 	UIClickOutside;
-	UIInteractiveEvent(event:UIScreenEvent, id:String, metadata:BuilderResolvedSettings);
+	/** An `interactive()`'s event, with the pointer that made it: `pointer.kind` tells a finger from
+	 *  the mouse, `==` two fingers apart. A hover's is the first pointer over it (enter) or the last to
+	 *  leave; `Pointer.mouse` for one made in code. */
+	UIInteractiveEvent(event:UIScreenEvent, id:String, metadata:BuilderResolvedSettings, pointer:Pointer);
 	UITextChange(text:String);
 	UITextSubmit(text:String);
 	UIFocusChange(focused:Bool);
+}
+
+/**
+ * A widget built from a programmable says what its root `settings { }` are, so the screen reads
+ * what the design wrote there for it: `sound.click => "ui.confirm"` for the sound its click plays.
+ */
+interface UIElementRootSettings {
+	/** Null before the widget has been built. */
+	function getRootSettings():Null<bh.multianim.MultiAnimBuilder.BuilderResolvedSettings>;
 }
 
 /**

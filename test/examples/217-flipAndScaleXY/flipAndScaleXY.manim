@@ -1,0 +1,39 @@
+version: 1.0
+
+// A bitmap's picture mirrored where it is drawn; anything else mirrored about its origin; a scale per axis
+#flipAndScaleXY programmable(s:float=1, n:uint=3) {
+    // the arrow as drawn, then mirrored in its own box: it stays where it was, pointing the other way
+    bitmap(sheet("crew2", "Arrow_dir0", 1)): 0, 0
+    bitmap(sheet("crew2", "Arrow_dir0", 1)) {
+        flipX: yes
+        pos: 50, 0
+    }
+    @flipY bitmap(sheet("crew2", "Arrow_dir1", 1)): 100, 0
+    @flipX @flipY bitmap(sheet("crew2", "Arrow_dir0", 1), center): 172, 11
+    // a group mirrored about its origin: drawn to the left of it
+    layers() {
+        flipX: yes
+        pos: 40, 30
+        graphics(rect(#E0C040, filled, 30, 10): 0, 0; rect(#4080E0, filled, 10, 10): 0, 10): 0, 0
+    }
+    // each axis its own scale, in a block and as a prefix
+    graphics(rect(#40C060, filled, 10, 10): 0, 0) {
+        scale: 3, 1
+        pos: 50, 30
+    }
+    @scale(1, 2) graphics(rect(#C04040, filled, 10, 10): 0, 0): 90, 30
+    // a flip on a scale a parameter gives
+    layers() {
+        flipY: yes
+        scale: $s
+        pos: 150, 60
+        graphics(rect(#FFFFFF, filled, 10, 20): 0, 0; rect(#E0C040, filled, 10, 5): 10, 0): 0, 0
+    }
+    // mirrored bitmaps in a repeat a parameter counts
+    repeatable($i, range(0, $n)) {
+        bitmap(sheet("crew2", "Arrow_dir0", 1)) {
+            flipX: yes
+            pos: $i * 50, 70
+        }
+    }
+}

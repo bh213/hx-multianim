@@ -1,0 +1,98 @@
+version: 1.0
+
+// Layers that scroll at their own speed, and a layer's offset. The same map is drawn twice: on top
+// as it stands, below moved 160 px to the left, as a camera that moved right would show it. The
+// ground, its track, signs and trees move the whole 160 px; the clouds (parallax: 0.5, 1) move half
+// as far, 80 px, and so do their shadows, a layer of the same cells drawn under the actors, its
+// pictures moved 6 px right and 14 px down (offset: 6, 14) onto the ground below each cloud.
+// Art: test/res/decor and test/res/bridges (CC0), drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+}
+
+#dc atlas2("decor/decor.png") {
+    tree: 0, 16, 32, 32
+    track: 32, 16, 16, 16
+    arrow: 64, 16, 16, 16
+    cloud: 96, 16, 32, 16
+    cloudShadow: 96, 32, 32, 16
+}
+
+#meadow tileset {
+    tileSize: 16
+    atlas: "br"
+    terrain grass { cells: "grass" }
+    cell tree { size: 2, 2 }
+    cell cloud { size: 2, 1 draw: top }
+    cell cloudShadow { size: 2, 1 draw: under }
+}
+
+#sky tilemap {
+    tileset: meadow
+    size: 40, 8
+    legend { ".": grass }
+    terrain: [
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................"
+    ]
+    layer ground {
+        sheet: "dc"
+        legend { "-": track, ">": arrow, "t": tree }
+        rows: [
+            "                                        ",
+            "                                        ",
+            "    >         >         >         >     ",
+            "----------------------------------------",
+            "                                        ",
+            "                                        ",
+            "  t       t       t       t       t     ",
+            "                                        "
+        ]
+    }
+    layer shadows {
+        sheet: "dc"
+        draw: under
+        offset: 6, 14
+        parallax: 0.5, 1
+        legend { "c": cloudShadow }
+        rows: [
+            "                                        ",
+            "  c          c            c        c    ",
+            "                                        ",
+            "        c           c          c        ",
+            "                                        ",
+            "                                        ",
+            "                                        ",
+            "                                        "
+        ]
+    }
+    layer clouds {
+        sheet: "dc"
+        draw: top
+        parallax: 0.5, 1
+        legend { "c": cloud }
+        rows: [
+            "                                        ",
+            "  c          c            c        c    ",
+            "                                        ",
+            "        c           c          c        ",
+            "                                        ",
+            "                                        ",
+            "                                        ",
+            "                                        "
+        ]
+    }
+}
+
+#tilemapParallax programmable() {
+    tilemap(sky): 0, 0
+    tilemap(sky): -160, 144
+}

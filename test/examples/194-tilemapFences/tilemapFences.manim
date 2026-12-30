@@ -1,0 +1,83 @@
+version: 1.0
+
+// A fence along the cells' edges: a layer on corners (on: corners), its rows one more each way than
+// the map's cells, each "+" a post. A cell drawn by a connect16 autotile (cell fence { autotile: … })
+// joins the post to the posts beside it, N 1 + E 2 + S 4 + W 8, its piece centred on the corner.
+//
+// Left: on the corners, a pen with a gate, a run to the map's edge and a lone post. Middle: the
+// same posts with a set that has no ends (allowPartialMapping: an end draws the straight piece
+// through it, so the gate's posts carry the rail on). Right: the same autotile on a layer on cells,
+// the fence through the cells' middles.
+// Tiles: drawn for these tests (test/res/fence, CC0).
+
+#art atlas2("fence/fence.png") {
+    grass: 0, 16, 16, 16
+}
+
+#fence16 autotile {
+    format: connect16
+    tileSize: 16
+    file: "fence/fence.png"
+    region: [0, 0, 256, 16]
+}
+
+#fenceNoEnds autotile {
+    format: connect16
+    tileSize: 16
+    file: "fence/fence.png"
+    region: [0, 0, 256, 16]
+    allowPartialMapping: true
+    mapping: [0: 0, 3: 3, 5: 5, 6: 6, 7: 7, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15]
+}
+
+#farm tileset {
+    tileSize: 16
+    atlas: "art"
+    terrain grass { cells: "grass" }
+    cell fence { autotile: fence16 }
+    cell rail { autotile: fenceNoEnds }
+}
+
+#onCorners tilemap {
+    tileset: farm
+    size: 7, 6
+    legend { ".": grass }
+    terrain: [".......", ".......", ".......", ".......", ".......", "......."]
+    layer fences {
+        on: corners
+        legend { "+": fence }
+        rows: ["        ", " +++++  ", " +   +  ", " +   +++", " ++ ++  ", "      + ", "        "]
+    }
+}
+
+#noEnds tilemap {
+    tileset: farm
+    size: 7, 6
+    legend { ".": grass }
+    terrain: [".......", ".......", ".......", ".......", ".......", "......."]
+    layer fences {
+        on: corners
+        legend { "+": rail }
+        rows: ["        ", " +++++  ", " +   +  ", " +   +++", " ++ ++  ", "      + ", "        "]
+    }
+}
+
+#onCells tilemap {
+    tileset: farm
+    size: 7, 6
+    legend { ".": grass }
+    terrain: [".......", ".......", ".......", ".......", ".......", "......."]
+    layer fences {
+        legend { "+": fence }
+        rows: ["       ", " +++++ ", " +   + ", " +   ++", " ++ ++ ", "      +"]
+    }
+}
+
+#tilemapFences programmable() {
+    tilemap(onCorners): 8, 8
+    text(f3x5, "on: corners", #333333, left): 8, 108
+    tilemap(noEnds): 136, 8
+    text(f3x5, "a set without ends", #333333, left): 136, 108
+    tilemap(onCells): 264, 8
+    text(f3x5, "the same on cells", #333333, left): 264, 108
+}

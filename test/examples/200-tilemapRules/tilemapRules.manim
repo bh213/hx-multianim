@@ -1,0 +1,117 @@
+version: 1.0
+
+// A layer of cells placed by rules, read off the map's terrain: reeds in the water beside the land
+// (none on the cliff faces, where a side is drawn), lilies in the water away from it, rocks on the
+// grass along the shore, trees of 2x2 cells on the grass away from the water, flowers and tufts
+// scattered on the rest, each drawn by its weight. Each rule fills only the cells no earlier one did,
+// and the sign written in the layer's rows is the map's own. The draws are seeded per cell, so the
+// map comes out the same every build.
+// Art: test/res/decor, test/res/bridges and test/res/cuts (CC0), drawn for these tests.
+
+#br atlas2("bridges/bridges.png") {
+    water: 0, 0, 16, 16, index: 0
+    water: 16, 0, 16, 16, index: 1
+    grass: 0, 48, 16, 16, index: 0
+    grass: 16, 48, 16, 16, index: 1
+    faceL: 32, 48, 16, 16
+    face: 48, 48, 16, 16
+    faceR: 64, 48, 16, 16
+}
+
+#dc atlas2("decor/decor.png") {
+    flowerRed: 0, 0, 16, 16
+    flowerYellow: 16, 0, 16, 16
+    flowerBlue: 32, 0, 16, 16
+    tuft: 48, 0, 16, 16
+    rock: 64, 0, 16, 16
+    reeds: 80, 0, 16, 16
+    lily: 96, 0, 16, 16
+    sign: 112, 0, 16, 16
+    tree: 0, 16, 32, 32
+}
+
+// the island's top: N W middle E S, NW NE SW SE, the inner corners NE NW SE SW
+#top autotile {
+    format: cross
+    tileSize: 16
+    file: "cuts/cuts.png"
+    region: [0, 0, 208, 16]
+}
+
+#lake tileset {
+    tileSize: 16
+    atlas: "br"
+    edge: top
+    terrain water { cells: "water" }
+    terrain grass { cells: "grass" }
+    rise 1 { side: "face" left: "faceL" right: "faceR" span: 1 }
+    cell tree { size: 2, 2 }
+}
+
+#island tilemap {
+    tileset: lake
+    size: 24, 14
+    legend { ".": grass, "~": water }
+    terrain: [
+        "~~~~~~~~~~~~~~~~~~~~~~~~",
+        "~~~..........~~~~~~~~~~~",
+        "~~............~~~~....~~",
+        "~~....................~~",
+        "~~.....................~",
+        "~~.....................~",
+        "~~~~...................~",
+        "~~~~.....~~~~..........~",
+        "~~~~.....~~~~.........~~",
+        "~~~~..........~~......~~",
+        "~~~~..........~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~~~~~"
+    ]
+    levels: [
+        "000000000000000000000000",
+        "000111111111100000000000",
+        "001111111111110000111100",
+        "001111111111111111111100",
+        "001111111111111111111110",
+        "001111111111111111111110",
+        "000011111111111111111110",
+        "000011111000011111111110",
+        "000011111000011111111100",
+        "000011111111110011111100",
+        "000011111111110000000000",
+        "000000000000000000000000",
+        "000000000000000000000000",
+        "000000000000000000000000"
+    ]
+    layer plants {
+        sheet: "dc"
+        legend { "s": sign }
+        rows: [
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "      s                 ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        ",
+            "                        "
+        ]
+        seed: 3
+        rule { on: water  beside: grass  chance: 45%  cell: reeds }
+        rule { on: water  not beside: grass  chance: 6%  cell: lily }
+        rule { on: grass  beside: water  chance: 10%  cell: rock }
+        rule { on: grass  not beside: water  chance: 12%  cell: tree }
+        rule { on: grass  chance: 30%  cell: flowerRed 2 | flowerYellow 2 | flowerBlue 1 | tuft 4 }
+    }
+}
+
+#tilemapRules programmable() {
+    tilemap(island): 0, 0
+}

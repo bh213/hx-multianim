@@ -1,0 +1,37 @@
+sheet: mock
+states: flag0(on, off),
+    flag1(on, off),
+    flag2(on, off),
+    flag3(on, off),
+    flag4(on, off),
+    flag5(on, off),
+    flag6(on, off),
+    flag7(on, off),
+    flag8(on, off),
+    flag9(on, off),
+    flag10(on, off),
+    flag11(on, off),
+    flag12(on, off),
+    flag13(on, off),
+    flag14(on, off),
+    flag15(on, off),
+    flag16(on, off),
+    flag17(on, off),
+    flag18(on, off),
+    flag19(on, off),
+    flag20(on, off),
+    flag21(on, off),
+    flag22(on, off),
+    flag23(on, off),
+    flag24(on, off),
+    flag25(on, off),
+    flag26(on, off),
+    flag27(on, off),
+    flag28(on, off),
+    flag29(on, off),
+    flag30(on, off),
+    flag31(on, off)
+animation test {
+    fps: 10
+    playlist { file: "a.png" }
+}

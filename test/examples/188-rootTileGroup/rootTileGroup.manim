@@ -1,0 +1,15 @@
+version: 1.0
+
+// CG-24: a root `programmable tilegroup` is baked into one TileGroup in the builder and in codegen.
+// A strip, a row whose second cell differs (a conditional on the loop variable), a cell placed by a
+// parameter, and the root's own alpha and position.
+#rootTileGroup programmable tilegroup(n:uint=5, gap:int=30) {
+  pos: 4, 4
+  alpha: 0.9
+  bitmap(generated(color(64, 10, #3060C0))): 0, 0
+  repeatable($i, step($n, dx: 12)) {
+    @($i => 1) bitmap(generated(color(8, 8, #FF4040))): 0, 14
+    @else bitmap(generated(color(8, 8, #40C040))): 0, 14
+  }
+  bitmap(generated(color(10, 10, #FFFF00))): $gap, 28
+}
