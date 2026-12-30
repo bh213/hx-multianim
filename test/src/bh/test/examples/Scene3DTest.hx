@@ -489,6 +489,10 @@ class Scene3DTest extends BuilderTestBase {
 		Assert.stringContains("is no direction", errorOf(() -> builderOf("#a look() { sun: direction(0, 0, 0) }").buildLook3D("a")));
 		Assert.stringContains("is no distance", errorOf(() -> builderOf("#a look() { fog: #fff, from: 10, to: 5 }").buildLook3D("a")));
 		Assert.stringContains("is not a size", errorOf(() -> builderOf("#a look() { shadows: 4 }").buildLook3D("a")));
+		Assert.stringContains("bloom must be at least zero", errorOf(() -> builderOf("#a look() { bloom: -1 }").buildLook3D("a")));
+		Assert.stringContains("environment power must be at least zero",
+			errorOf(() -> builderOf("#a look() { environment: 'sky.hdr', power: -1 }").buildLook3D("a")));
+		Assert.stringContains("needs a panorama file", errorOf(() -> builderOf("#a look() { environment: '' }").buildLook3D("a")));
 		Assert.stringContains("is not a look", errorOf(() -> builderOf(SET).buildLook3D("shot")));
 		Assert.stringContains("not found", errorOf(() -> builderOf(SET).buildLook3D("nope")));
 		// a refused value is not kept

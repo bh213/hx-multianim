@@ -25,6 +25,18 @@ class ManimNeedsTest extends utest.Test {
 	}
 
 	@Test
+	public function testALooksPanoramaIsAFileItNeeds() {
+		final n = needs('#day look(time:[noon, dusk]=noon) {
+			environment: $$time + ".hdr"
+			@(time => dusk) environment: none
+		}
+		#night look() { environment: "night.hdr", power: 0.7 }');
+		final tiles = n.tiles.copy();
+		tiles.sort(Reflect.compare);
+		Assert.same(["dusk.hdr", "night.hdr", "noon.hdr"], tiles);
+	}
+
+	@Test
 	public function testAnAnimsNeedsGoThroughOnlyTheStatesThatDecideWhatIsLoaded() {
 		// 32 states of two values: every combination of them is 2^32
 		final states = [for (i in 0...32) 'f$i(off, on)'].join(", ");

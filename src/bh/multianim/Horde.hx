@@ -418,6 +418,7 @@ class Figure {
 	figure for the picture and 48 for its shadow. More in docs/horde.md.
 **/
 class Horde extends h3d.scene.Object {
+	/** For `Figure.point`, which fills and reads it with no call out in between: one serves every horde. */
 	@:allow(bh.multianim.Figure)
 	static final scratch = new h3d.Matrix();
 

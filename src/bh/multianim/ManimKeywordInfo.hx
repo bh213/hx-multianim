@@ -202,6 +202,9 @@ class ManimKeywordInfo {
 		{name: "background", description: "What is behind everything: background: c"},
 		{name: "sky", description: "A sky from one colour overhead to another at the horizon: sky: c[, horizon: c][, below: c][, glow: n], or sky: none"},
 		{name: "fog", description: "fog: c[, from: d][, to: d], or fog: none"},
+		{name: "environment", description: "PBR only: a 2:1 panorama for diffuse light and reflections: environment: \"file.hdr\"[, power: n], or environment: none"},
+		{name: "exposure", description: "PBR only: how bright tone mapping makes the scene, 0 neutral, or exposure: none"},
+		{name: "bloom", description: "PBR only: how strongly what is bright glows, 0 for none, or bloom: none"},
 	];
 
 	/** The settings of a `camera`'s lines. */

@@ -1000,9 +1000,13 @@ class ManimNeedsTools {
 					}
 				}
 			case BLOCK3D(_, def):
-				// a model a scene stands somewhere, by every value its name can have
+				// a model a scene stands somewhere, by every value its name can have, and a look's panorama
 				for (line in def.statements) {
 					switch line.kind {
+						case S3Setting("environment", args, _):
+							final file = args.get("file");
+							if (file != null && file.length > 0)
+								fileRV(file[0]);
 						case S3Place(_, A3Model(file, _), _, _, _, _, _, _):
 							final files = names(file);
 							if (files != null)
