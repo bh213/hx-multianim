@@ -53,8 +53,9 @@ class HordeMaterials {
 		throw "Separate effects require an overlay material";
 	}
 
-	/** A missing forward shadow pass leaves stale globals in the pinned Heaps renderer.
-	 *  Set neutral values before drawing. A real shadow pass overwrites them. */
+	/** A forward renderer that sets no shadow globals on a frame without a shadow pass (Heaps' own; the
+	 *  pinned fork's does) leaves the last ones, whose map is gone. Set neutral values before drawing.
+	 *  A real shadow pass overwrites them. */
 	final noProjection = h3d.Matrix.I();
 
 	public function begin(ctx:RenderContext, models:HordeModels):Void {

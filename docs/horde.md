@@ -144,10 +144,11 @@ final horde = new Horde(scene, models, new PbrHordeMaterials(true));
   creation methods. Return a fresh material for each batch. Horde supplies skinning and cutouts.
   Extra instance parameters use Heaps' `MeshBatch.emitInstance()` packing.
 
-**WebGL.** The pinned [Rokodel fork](https://github.com/rokodel-ai/heaps/commit/71864bca506ac2d3800d359124a885ec78b9abe3)
+**WebGL.** The pinned [Rokodel fork](https://github.com/rokodel-ai/heaps/commit/f0098f7dcdfdba36585ef91c58757bc31ce360af)
 includes the [Heaps ES6 shader cache fix](https://github.com/HeapsIO/heaps/commit/80abb046f566c2e66359a25698c203c619f46af9).
-Use the standard build or `-D js-es=6` directly. This revision adds two fixes to upstream `3bd87fa9`
-for Haxe 4 material cloning and the optional DirectX background-window flag. Windows builds use HashLink and hldx 1.15.
+Use the standard build or `-D js-es=6` directly. This revision adds three fixes to upstream `3bd87fa9`:
+Haxe 4 material cloning, the optional DirectX background-window flag, and the shadow settings of a frame that draws no
+shadow (see [The Heaps fork](../TECHNICAL-DOCS.md#the-heaps-fork)). Windows builds use HashLink and hldx 1.15.
 
 `edge` and `edgeAmount` put a light on the edges of all its figures at once (0, none, to begin with): they stand out
 from dark ground without the ground getting lighter. `rim` is the same for one figure, on top of it.

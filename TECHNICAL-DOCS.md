@@ -20,6 +20,29 @@ The library has three main layers:
                                                                       (compile-time)
 ```
 
+## The Heaps fork
+
+`haxe_libraries/heaps.hxml` pins a commit of [rokodel-ai/heaps](https://github.com/rokodel-ai/heaps), branch
+`compat/hldx-1.15`: upstream's `master`, unchanged, with our own commits last. Keep it so, one commit a fix, and an
+update is a rebase, where a fix that upstream has taken falls away by itself:
+
+```sh
+git fetch upstream                      # https://github.com/HeapsIO/heaps.git
+git tag pin-<old sha>                   # the commit pinned now stays reachable after the rebase
+git rebase upstream/master
+git push origin pin-<old sha> && git push --force-with-lease origin compat/hldx-1.15
+```
+
+Then put the new commit in `haxe_libraries/heaps.hxml` (three times) and run `test.bat run` and `test.bat 3d`. Our commits:
+
+- **Guard background window creation on older hldx bindings**: DirectX builds with HashLink 1.15.
+- **Bypass HMD material setters individually for Haxe 4**: a cached PBR material is cloned without side effects.
+- **Set the shadow globals on frames without a shadow pass**: with shadows off, or the last caster gone, what is lit
+  read a disposed shadow map ("Missing texture" on DirectX).
+
+What the engine changes in Heaps for every game, whichever Heaps it uses, is not there but in build macros
+(`AtlasMacroInit.init()`).
+
 ## Parser
 
 `MultiAnimParser.parseFile()` is the public entry point — a thin facade that delegates to `MacroManimParser.parseFile()`. The parser is a **hand-written recursive-descent parser** using `peek()` / `advance()` / `match()` / `expect()`. The same parser runs at both compile time (via macros) and runtime. An earlier implementation used a modified fork of hxparse; that has been fully removed.

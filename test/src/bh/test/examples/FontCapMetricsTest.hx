@@ -151,8 +151,8 @@ class FontCapMetricsTest extends BuilderTestBase {
 	}
 
 	/**
-		A letter wider than the box: Heaps' wrap puts an empty line before it, a line lower than a narrow
-		one; InkText keeps it on its line (big glyphs, a damage number in a box narrower than it).
+		A letter wider than the box stays on its line, with no empty line before it (big glyphs, a damage
+		number in a box narrower than it).
 	**/
 	@Test
 	public function testALetterWiderThanMaxWidthStaysOnItsLine():Void {
@@ -160,10 +160,6 @@ class FontCapMetricsTest extends BuilderTestBase {
 		final oneLine = new bh.base.InkText(font);
 		oneLine.text = "H";
 		final lineHeight = oneLine.textHeight;
-		final plain = new h2d.Text(font);
-		plain.maxWidth = 3;
-		plain.text = "H";
-		Assert.isTrue(plain.textHeight > lineHeight, "precondition: Heaps draws the 5 px H a line down in a 3 px box");
 		for (align in [h2d.Text.Align.Left, h2d.Text.Align.Center, h2d.Text.Align.Right]) {
 			final ink = new bh.base.InkText(font);
 			ink.maxWidth = 3;
@@ -178,7 +174,50 @@ class FontCapMetricsTest extends BuilderTestBase {
 		final wrapped = new bh.base.InkText(font);
 		wrapped.maxWidth = 12;
 		wrapped.text = "HH HH";
-		Assert.equals(2 * lineHeight, wrapped.textHeight, "a wrap at a space is as Heaps makes it");
+		Assert.equals(2 * lineHeight, wrapped.textHeight, "a wrap at a space");
+	}
+
+	/** Lines are broken by InkText itself, the same with every Heaps: at a space, else inside the word. */
+	@Test
+	public function testLinesAreBrokenAndMeasured():Void {
+		final font = FontManager.getFontByName("o4b03");
+		final h = font.getChar("H".code).width, space = font.getChar(" ".code).width;
+		function check(text:String, width:Null<Float>, spacing:Float, lines:String, sizes:Array<Float>, ?breaks:Bool) {
+			final ink = new bh.base.InkText(font);
+			ink.letterSpacing = spacing;
+			ink.maxWidth = width;
+			if (breaks == false) ink.lineBreak = false;
+			final got:Array<Float> = [];
+			final what = '"$text" in $width, spacing $spacing';
+			Assert.equals(lines, @:privateAccess ink.splitRawText(text, 0, 0, got), what);
+			Assert.same(sizes, got, what + ": " + got);
+		}
+		check("HH HH", 3 * h, 0, "HH\nHH", [2 * h, 2 * h]);
+		check("HH HH", null, 0, "HH HH", [4 * h + space]);
+		check("HH HH", 3 * h, 0, "HH HH", [4 * h + space], false);
+		// inside a word: no line wider than the box, each letter counted on its own line
+		check("HHHHH", 2.5 * h, 0, "HH\nHH\nH", [2 * h, 2 * h, h]);
+		check("HHHHH", 2 * h + 3, 2, "H\nH\nH\nH\nH", [for (_ in 0...5) h + 2]);
+		check("HH\n\nH", 2 * h, 0, "HH\n\nH", [2 * h, 0, h]);
+		// a script without spaces: a line does not begin with a mark that closes
+		final kanji = font.getChar("漢".code).width, stop = font.getChar("。".code).width;
+		check("漢漢。漢", 2 * kanji, 0, "漢\n漢。\n漢", [kanji, kanji + stop, kanji]);
+		check("", 10, 0, "", []);
+	}
+
+	/** Letter spacing after the last letter is not ink: a centred line stands in the middle with it too. */
+	@Test
+	public function testLetterSpacingKeepsACentredLineInTheMiddle():Void {
+		final font = FontManager.getFontByName("o4b03");
+		function start(spacing:Float):Float {
+			final ink = new bh.base.InkText(font);
+			ink.maxWidth = 100;
+			ink.letterSpacing = spacing;
+			ink.textAlign = h2d.Text.Align.Center;
+			ink.text = "H";
+			return startOf(ink);
+		}
+		Assert.equals(start(0), start(6), "one letter has nothing between");
 	}
 
 	/** A distance field's boxes carry its blur on every side: measured, a right edge takes it off too. */

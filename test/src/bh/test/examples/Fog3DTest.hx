@@ -287,6 +287,31 @@ class Fog3DTest extends BuilderTestBase {
 		s3d.dispose();
 	}
 
+	/** What was in the shadow map is gone a frame after it is no longer drawn: what is lit does not read it. */
+	@Test
+	public function testShadowsAreSwitchedOffWhileTheSceneIsDrawn():Void {
+		final builder = builderOf(SET + "
+			#day look(shade:bool=true) {
+				sun: direction(-1, 0, 0), color: #FFFFFF
+				ambient: #404040
+				@(shade => true) shadows: 256
+				@else shadows: none
+			}");
+		final thing = builder.buildProgrammable3D("plain");
+		final look = builder.buildLook3D("day");
+		final s3d = sceneOf(thing, look);
+		final lit = middle(s3d, 10, 0xFF000000, 3);
+		Assert.isTrue(((lit >> 16) & 0xFF) > 0x90, "lit: #" + StringTools.hex(lit, 6));
+		look.setParameter("shade", false);
+		same(lit, middle(s3d, 10, 0xFF000000, 3), "with shadows: none");
+		look.setParameter("shade", true);
+		same(lit, middle(s3d, 10, 0xFF000000, 3), "and with them again");
+		for (m in thing.getMaterials())
+			m.castShadows = false;
+		same(lit, middle(s3d, 10, 0xFF000000, 3), "with nothing that casts one");
+		s3d.dispose();
+	}
+
 	@Test
 	public function testAnOutlineGoesWithWhatItIsRound():Void {
 		final builder = builderOf(SET);
